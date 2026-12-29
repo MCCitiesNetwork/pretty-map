@@ -57,9 +57,9 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
             permissions.addPermission(new Permission(HIDE, "Allows players to choose how much the web map shows of them,"
                     + " with /prettymap hide and show", PermissionDefault.TRUE));
         }
-        if (permissions.getPermission(PlayerRules.UNSEEN) == null) {
-            permissions.addPermission(new Permission(PlayerRules.UNSEEN, "Keeps players off the web map, whatever they choose",
-                    PermissionDefault.FALSE));
+        if (permissions.getPermission(PlayerRules.SHOWN) == null) {
+            permissions.addPermission(new Permission(PlayerRules.SHOWN, "Players without it are never on the web map, whatever they choose",
+                    PermissionDefault.TRUE));
         }
     }
 
@@ -113,7 +113,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     public void shutdown(@NotNull PrettyMapPlugin plugin) {
         plugin.removePart(PlayerNews.PART);
         plugin.getServer().getPluginManager().removePermission(HIDE);
-        plugin.getServer().getPluginManager().removePermission(PlayerRules.UNSEEN);
+        plugin.getServer().getPluginManager().removePermission(PlayerRules.SHOWN);
         this.shown.close();
         super.shutdown(plugin);
     }

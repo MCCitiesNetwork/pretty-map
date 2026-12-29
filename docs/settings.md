@@ -163,5 +163,5 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 
 - `underground` means that no light of the sky reaches a player and that there is stone, earth or sand above. So caves and cellars count, and rooms without a window do not.
-- Spectators and invisible or vanished players never show, and no setting changes that. The same goes for whoever has the permission `prettymap.unseen`, which nobody has at first, not even operators. A permissions plugin gives it to whoever has all permissions (`*`), so set it to `false` for them if they should be on the map: `/lp user Steve permission set prettymap.unseen false`.
+- Spectators and invisible or vanished players never show, and no setting changes that. The same goes for whoever has the permission `prettymap.shown` set to `false`, such as with `/lp user Steve permission set prettymap.shown false`. Everybody has it at first.
 - Players who used `/prettymap show` before the version that brought `at-first` count as never having chosen.

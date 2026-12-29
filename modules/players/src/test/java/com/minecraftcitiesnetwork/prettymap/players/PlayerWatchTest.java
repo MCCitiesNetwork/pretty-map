@@ -65,7 +65,7 @@ class PlayerWatchTest {
             default -> throw new AssertionError(name);
         });
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
-                "isInvisible", false, "getMetadata", List.of(), "hasPermission", false, "isSneaking", false,
+                "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes));
         this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true));
         stand(world, 1);
@@ -120,7 +120,7 @@ class PlayerWatchTest {
     void whoIsHiddenNeverLeavesTheServer() {
         this.choices.choose(this.player, Share.FULL);
         for (Map.Entry<String, Object> reason : Map.<String, Object>of("getGameMode", GameMode.SPECTATOR, "isInvisible", true,
-                "hasPermission", true).entrySet()) {
+                "hasPermission", false).entrySet()) {
             Object before = this.ann.put(reason.getKey(), reason.getValue());
             Assertions.assertEquals("", hear(), reason.getKey());
             this.ann.put(reason.getKey(), before);

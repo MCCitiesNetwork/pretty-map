@@ -16,8 +16,10 @@ import org.jetbrains.annotations.Nullable;
 /** Puts together what a player chose, what the owner of the server set, and who never shows. Main thread only. */
 record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings> settings) {
 
-    /** Whoever has it is never on the map. */
-    static final String UNSEEN = "prettymap.unseen";
+    /**
+     * Whoever has it set to false is never on the map. The other way round, whoever has all permissions would vanish from it.
+     */
+    static final String SHOWN = "prettymap.shown";
 
     /** How much the map shows of somebody right now. */
     @NotNull Share of(@NotNull Player player) {
@@ -40,8 +42,8 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
         if (player.isInvisible() || player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean)) {
             return "while you are invisible";
         }
-        if (player.hasPermission(UNSEEN)) {
-            return "because of the permission " + UNSEEN;
+        if (!player.hasPermission(SHOWN)) {
+            return "without the permission " + SHOWN;
         }
         World world = player.getWorld();
         return this.settings.get().whyHidden(List.of(world.getName(), world.getKey().toString()),
