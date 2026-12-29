@@ -244,6 +244,8 @@ async function seeTower(x, z) {
 
 test('an open page follows the settings', async () => {
 	await open('0,0,200,50,0');
+	// What the page has found out itself. This town has no sea, so it is made up
+	await page.evaluate(() => { view.about.water = [.1, .2, .3]; });
 	map.set({ title: 'Another name', 'only-flat': true, 'time-of-day': 'night' });
 	await page.waitForFunction(() => document.title === 'Another name');
 	await page.waitForFunction(() => view.cam.p === 0);
@@ -252,6 +254,7 @@ test('an open page follows the settings', async () => {
 	await page.locator('#time [aria-pressed=true]', { hasText: 'Night' }).waitFor();
 	await page.waitForFunction(() => view.relief);
 	// Without lamps there is only the day, whatever else is set
+	assert.deepEqual(await page.evaluate(() => view.about.water), [.1, .2, .3], 'the sea keeps its colour');
 	map.set({ 'time-of-day': 'night', night: false });
 	await page.locator('#time').waitFor({ state: 'hidden' });
 	await page.waitForFunction(() => !view.relief);

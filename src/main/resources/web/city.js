@@ -171,9 +171,9 @@ export class City {
 		if (fixedOf({ worlds, ...same }) !== fixedOf({ ...this.about, worlds: this.worlds })) return false;
 		worlds.forEach((world, i) => become(this.worlds[i], world));
 		this.#same = same;
-		const { shapes, props, id } = this.about;
-		// These come with the files that need them
-		become(this.about, { ...same, shapes, props, ...worlds.find(world => world.id === id) });
+		const { shapes, props, water, id } = this.about;
+		// These come with the files that need them, or the page has worked them out
+		become(this.about, { ...same, shapes, props, water, ...worlds.find(world => world.id === id) });
 		return true;
 	}
 
