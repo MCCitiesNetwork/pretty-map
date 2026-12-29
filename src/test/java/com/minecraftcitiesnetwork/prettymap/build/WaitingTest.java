@@ -32,6 +32,19 @@ class WaitingTest {
     }
 
     @Test
+    void theOwnerMayWantALongerRest() {
+        ChunkLedger.Place patch = new ChunkLedger.Place(0, 0);
+        this.waiting.setRest(60_000, 0);
+        this.waiting.rest(patch, 1000, 5000);
+        this.waiting.add(patch, new ChunkPlace(0, 0), 1001, 0);
+        Assertions.assertEquals(61_000, this.waiting.dueAt(patch));
+        // And nobody waits for the end of it when it is a short one again
+        this.waiting.setRest(400, 2000);
+        Assertions.assertEquals(6000, this.waiting.dueAt(patch));
+        Assertions.assertEquals(Set.of(new ChunkPlace(0, 0)), this.waiting.take(patch));
+    }
+
+    @Test
     void everyoneGetsATurnWhenManyBuildFarApart() {
         Map<ChunkLedger.Place, Integer> turns = new HashMap<>();
         long now = 0;

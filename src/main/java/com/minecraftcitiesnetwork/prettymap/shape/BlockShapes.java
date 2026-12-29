@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -18,6 +19,8 @@ public final class BlockShapes implements Looks {
 
     private static final int MOST = 65534;
     private static final Pattern FLUID = Pattern.compile("water|lava|bubble_column");
+    /** Without it the sea would have holes, and rough cells would still show it. */
+    private static final Pattern STAYS = Pattern.compile("water|bubble_column");
     private static final Pattern UNSEEN = Pattern.compile("(cave_|void_)?air|light|barrier|structure_void|moving_piston");
     private static final Pattern WET = Pattern.compile("kelp|kelp_plant|seagrass|tall_seagrass");
     private static final Pattern MERGES = Pattern.compile("glass|leaves|ice$|slime|honey|copper_grate");
@@ -30,6 +33,7 @@ public final class BlockShapes implements Looks {
 
     private final Assets assets;
     private final Function<String, Map<String, String>> defaults;
+    private final Set<String> hidden;
     private final ShapeTable table;
     private final ModelReader reader;
     private final BiomePaints biomes;
@@ -64,6 +68,8 @@ public final class BlockShapes implements Looks {
                          int paint, int painted, boolean hasTop) {
     }
 
+    private static final Entry UNSEEN_ENTRY = new Entry(List.of(), false, false, false, false, 0, 0, 0, 0, false);
+
     /** How a face lies, for the page: its side in the lowest three bits, and then these. */
     private static final int DOWN = 2;
     private static final int UP = 3;
@@ -84,15 +90,23 @@ public final class BlockShapes implements Looks {
     /** The map is mostly seen at an angle, where plants hide more than from straight above. */
     private static final double SLANTED = 1.5;
 
+    /** Shows all blocks. */
+    public BlockShapes(@NotNull Assets assets, @NotNull Function<String, Map<String, String>> defaults,
+                       @NotNull Map<String, Climate> biomes, @NotNull List<String> known) {
+        this(assets, defaults, biomes, Set.of(), known);
+    }
+
     /**
      * @param defaults the properties a block has when nothing else is said, by its name. Worlds leave those out
      * @param biomes   those that the server has, by their names
+     * @param hidden   names of blocks that are never drawn, with their namespace. Water always is
      * @param known    the kinds met before, in their old order, so that pieces written with them stay right
      */
     public BlockShapes(@NotNull Assets assets, @NotNull Function<String, Map<String, String>> defaults,
-                       @NotNull Map<String, Climate> biomes, @NotNull List<String> known) {
+                       @NotNull Map<String, Climate> biomes, @NotNull Set<String> hidden, @NotNull List<String> known) {
         this.assets = assets;
         this.defaults = defaults;
+        this.hidden = hidden;
         this.table = new ShapeTable(assets);
         this.reader = new ModelReader(assets, this.table);
         this.biomes = new BiomePaints(assets, biomes);
@@ -129,10 +143,11 @@ public final class BlockShapes implements Looks {
         if (number >= MOST) {
             throw new IllegalStateException("The world has more than " + MOST + " kinds of block");
         }
-        Entry entry = read(name, plain, properties(name, state));
+        boolean isHidden = this.hidden.contains(name) && !STAYS.matcher(plain).matches();
+        Entry entry = isHidden ? hidden(plain, properties(name, state)) : read(name, plain, properties(name, state));
         this.names.add(state);
         this.entries.add(entry);
-        remember(number, name, FLAT.matcher(state).matches(), entry);
+        remember(number, isHidden ? "" : name, !isHidden && FLAT.matcher(state).matches(), entry);
         this.numbers.put(state, number);
         return number;
     }
@@ -179,7 +194,7 @@ public final class BlockShapes implements Looks {
 
     private @NotNull Entry read(@NotNull String name, @NotNull String plain, @NotNull Map<String, String> properties) {
         if (UNSEEN.matcher(plain).matches()) {
-            return new Entry(List.of(), false, false, false, false, 0, 0, 0, 0, false);
+            return UNSEEN_ENTRY;
         }
         if (FLUID.matcher(plain).matches()) {
             return fluid(name, plain.equals("lava"), Integer.parseInt(properties.getOrDefault("level", "0")));
@@ -195,8 +210,16 @@ public final class BlockShapes implements Looks {
         List<Face> drawn = DrawnBlocks.faces(plain, properties, this.table);
         faces.addAll(drawn);
         Entry dry = drawn.isEmpty() ? entry(faces, merges, false) : withDrawn(faces, plain);
-        boolean standsInWater = WET.matcher(plain).matches() || "true".equals(properties.get("waterlogged"));
-        return standsInWater && !dry.solid ? inWater(dry) : dry;
+        return standsInWater(plain, properties) && !dry.solid ? inWater(dry) : dry;
+    }
+
+    private static boolean standsInWater(@NotNull String plain, @NotNull Map<String, String> properties) {
+        return WET.matcher(plain).matches() || "true".equals(properties.get("waterlogged"));
+    }
+
+    /** Nothing but the water around it, or there would be a hole in that. */
+    private @NotNull Entry hidden(@NotNull String plain, @NotNull Map<String, String> properties) {
+        return standsInWater(plain, properties) ? inWater(UNSEEN_ENTRY) : UNSEEN_ENTRY;
     }
 
     /** The same block with the water around it, or the water beside it would end there with a wall. From afar it stays as it is. */

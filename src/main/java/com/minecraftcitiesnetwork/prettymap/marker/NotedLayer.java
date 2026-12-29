@@ -65,6 +65,10 @@ final class NotedLayer implements MarkerLayer {
         return this.head.id;
     }
 
+    synchronized @NotNull String name() {
+        return this.head.name;
+    }
+
     private static @NotNull String worldId(@NotNull Keyed world) {
         Key key = world.key();
         return MapWorld.idOf(key.namespace(), key.value());

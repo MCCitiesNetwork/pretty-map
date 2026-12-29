@@ -90,6 +90,10 @@ class MapWorkerTest {
     }
 
     private Packs packs;
+    private volatile DrawingRules rules = DrawingRules.USUAL;
+    private volatile boolean isBusy;
+    /** The thread asks for the rules once in each turn. */
+    private final AtomicInteger turns = new AtomicInteger();
 
     @BeforeEach
     void pack() throws IOException {
@@ -113,7 +117,10 @@ class MapWorkerTest {
         Path out = this.folder.resolve("map");
         Files.createDirectories(out);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), () -> false, () -> percent,
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), () -> this.isBusy, () -> {
+            this.turns.incrementAndGet();
+            return this.rules.withShare(percent);
+        },
                 this::hear, this.log.logger());
         worker.add(world, out, live, () -> true, (store, ground) -> { }, () -> { });
         Thread thread = Thread.ofPlatform().start(worker);
@@ -197,6 +204,14 @@ class MapWorkerTest {
         Assertions.assertEquals(was, Files.readAllLines(looks));
     }
 
+    /** With all six sides, as they are in the game. */
+    private static void writeCube(@NotNull Path pack) throws IOException {
+        String sides = Stream.of("up", "down", "north", "south", "west", "east")
+                .map(side -> "\"" + side + "\":{\"texture\":\"#a\"}").collect(Collectors.joining(","));
+        Files.writeString(pack.resolve("models/cube.json"), "{\"textures\":{\"a\":\"none\"},\"elements\":["
+                + "{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{" + sides + "}}]}");
+    }
+
     @Test
     void anotherPackIsUsedWithoutARestart() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
@@ -208,16 +223,86 @@ class MapWorkerTest {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "pages load the shapes again");
             Assertions.assertEquals(1, worker.done(), "but nothing looks different");
             // With all six sides stone fills more of its place
-            String sides = Stream.of("up", "down", "north", "south", "west", "east")
-                    .map(side -> "\"" + side + "\":{\"texture\":\"#a\"}").collect(Collectors.joining(","));
-            Files.writeString(other.resolve("models/cube.json"), "{\"textures\":{\"a\":\"none\"},\"elements\":["
-                    + "{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{" + sides + "}}]}");
+            writeCube(other);
             this.packs.add(List.of(this.folder.resolve("other-pack")));
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS));
             for (int i = 0; i < 100 && worker.done() < 2; i++) {
                 Thread.sleep(50);
             }
             Assertions.assertEquals(2, worker.done(), "drawn anew");
+        });
+    }
+
+    @Test
+    void hiddenBlocksAreGoneAndComeBack() throws IOException, InterruptedException {
+        writeCube(this.folder.resolve("pack/assets/minecraft"));
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
+        run(worker -> {
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
+            List<String> names = Files.readAllLines(this.folder.resolve("map/blocks.txt"));
+            this.packs.use(null, List.of("minecraft:stone"));
+            waitFor(() -> worker.done() == 2);
+            Assertions.assertEquals(names, Files.readAllLines(this.folder.resolve("map/blocks.txt")), "the numbers stay");
+            // The same again is nothing new
+            this.packs.use(null, List.of("minecraft:stone"));
+            Assertions.assertFalse(this.packs.isOther());
+            this.packs.use(null, List.of());
+            waitFor(() -> worker.done() == 3);
+        });
+    }
+
+    @Test
+    void nothingIsDrawnDuringAPauseAndAllOfItAfterwards() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        Memory live = new Memory();
+        this.rules = new DrawingRules(100, 5, 400, 0, true);
+        run(world("one", "region"), live, 100, worker -> {
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
+            Thread.sleep(4500);
+            worker.pause(true);
+            Thread.sleep(300);
+            int turns = this.turns.get();
+            live.build(new ChunkPlace(7, 7), "minecraft:gold_block");
+            Assertions.assertNull(this.changes.poll(3, TimeUnit.SECONDS));
+            Assertions.assertTrue(live.built.isEmpty(), "but it was noticed");
+            Assertions.assertTrue(this.turns.get() - turns < 40, "it does not run in circles meanwhile: " + (this.turns.get() - turns));
+            Assertions.assertEquals(1, worker.done());
+            worker.pause(false);
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the change");
+            Assertions.assertEquals(2, worker.done());
+        });
+        // What was not drawn before the end is drawn after the next start
+        run(world("one", "region"), live, 100, worker -> {
+            worker.pause(true);
+            live.build(new ChunkPlace(6, 6), "minecraft:gold_block");
+            Thread.sleep(1500);
+        });
+        run(world("one", "region"), live, 100, worker -> waitFor(() -> worker.done() == 1));
+    }
+
+    @Test
+    void nobodyLooksForLampsWithoutANight() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        this.rules = new DrawingRules(100, 5, 400, 0, false);
+        Path light = this.folder.resolve("map/light");
+        run(worker -> {
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
+            Thread.sleep(2000);
+            Assertions.assertTrue(Files.notExists(light));
+            this.rules = DrawingRules.USUAL;
+            waitFor(() -> Files.exists(light));
+        });
+    }
+
+    @Test
+    void newLandWaitsWhileTheServerIsBusy() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        this.isBusy = true;
+        run(worker -> {
+            Assertions.assertNull(this.changes.poll(2, TimeUnit.SECONDS));
+            Assertions.assertTrue(worker.isWaiting());
+            this.isBusy = false;
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS));
         });
     }
 

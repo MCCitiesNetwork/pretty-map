@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assertions;
@@ -52,6 +53,12 @@ class InWaterTest {
                     .filter(face -> (places.get(face).getAsInt() & BELOW_MORE) != 0).count(), "sides without a slit below more water");
             Assertions.assertEquals(shapes.colour(dry), shapes.colour(soaked), "from afar it looks as before");
             Assertions.assertEquals(shapes.fill(dry), shapes.fill(soaked));
+            BlockShapes fewer = new BlockShapes(assets, name -> Map.of(), Map.of(), Set.of("minecraft:fence", "minecraft:water"), shapes.names());
+            JsonObject now = JsonParser.parseString(fewer.json()).getAsJsonObject();
+            Assertions.assertEquals(shapes.names(), fewer.names(), "the numbers stay");
+            Assertions.assertEquals(0, now.getAsJsonArray("faces").get(dry).getAsInt());
+            Assertions.assertEquals(FACES_OF_WATER, now.getAsJsonArray("faces").get(soaked).getAsInt(), "no hole in the water");
+            Assertions.assertEquals(FACES_OF_WATER, now.getAsJsonArray("faces").get(shapes.numberOf("minecraft:water")).getAsInt());
         }
     }
 }

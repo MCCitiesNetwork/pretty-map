@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +43,7 @@ class MapServerTest {
     private MapServer.Card card = new MapServer.Card("Map", "", false, false);
     private String title = "Map";
     private String link = "";
+    private WebRules rules = WebRules.USUAL;
     private byte @Nullable [] appIcon;
 
     @BeforeEach
@@ -58,7 +60,7 @@ class MapServerTest {
                 world -> world.isEmpty() || world.equals("the_end") ? this.feed : null, new SomeExtras(),
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},
                         (level, x, z) -> null), () -> true, () -> false), () -> this.link,
-                new WebApi(() -> false, List::of, new SomeExtras()), Logger.getLogger("test"));
+                new WebApi(() -> false, () -> this.rules, List::of, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));
     }
 
@@ -420,5 +422,32 @@ class MapServerTest {
         Assertions.assertEquals("image/png", answer.headers().firstValue("Content-Type").orElse(""));
         Assertions.assertEquals("image/jpeg", get("/preview?at=5,6,3000").headers().firstValue("Content-Type").orElse(""));
         Assertions.assertEquals(404, get("/preview?at=../../secret").statusCode());
+    }
+
+    @Test
+    void otherWebsitesAndSearchEnginesDoWhatTheOwnerWants() throws IOException, InterruptedException {
+        HttpResponse<String> open = get("/");
+        Assertions.assertTrue(open.headers().firstValue("Content-Security-Policy").isEmpty());
+        Assertions.assertTrue(open.headers().firstValue("X-Robots-Tag").isEmpty());
+        String tag = open.headers().firstValue("ETag").orElseThrow();
+        Assertions.assertEquals(304, get("/", "If-None-Match", tag).statusCode());
+        this.rules = new WebRules(false, WebRules.framing(List.of("https://forum.example.com/map/", "*.Example.org", "a; script-src *")), 1, 100,
+                Set.of(), Proxies.NONE);
+        HttpResponse<String> closed = get("/", "If-None-Match", tag);
+        Assertions.assertEquals(200, closed.statusCode(), "or a browser would go on with what it has");
+        Assertions.assertEquals("frame-ancestors 'self' https://forum.example.com *.example.org",
+                closed.headers().firstValue("Content-Security-Policy").orElse(""));
+        Assertions.assertEquals("noindex", closed.headers().firstValue("X-Robots-Tag").orElse(""));
+        Assertions.assertTrue(get("/map.json").headers().firstValue("Content-Security-Policy").isEmpty());
+        // So many pages may be open already
+        this.feed.open(1);
+        Assertions.assertEquals(503, get("/live").statusCode());
+    }
+
+    @Test
+    void namesThatAreNoneOpenTheMapToNobody() {
+        Assertions.assertEquals("", WebRules.framing(List.of()));
+        Assertions.assertEquals("frame-ancestors 'self'", WebRules.framing(List.of("not a website")));
+        Assertions.assertEquals("frame-ancestors 'self' *", WebRules.framing(List.of("*")));
     }
 }

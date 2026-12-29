@@ -37,7 +37,9 @@ row.append(...buttons.map(([, button]) => button));
 let chosen = forGood.get(KEY), told = null, timer, clockTimer, onChange = () => { };
 if (!(chosen in KINDS)) chosen = null;
 
-const kindNow = () => chosen ?? view.about.timeOfDay ?? 'day';
+/** Without lamps, as the owner of the server may want it, there is only the day. */
+const hasNight = () => view.about.hasNight !== false;
+const kindNow = () => hasNight() ? chosen ?? view.about.timeOfDay ?? 'day' : 'day';
 /** One of the two clocks stops while a computer sleeps, and the other one goes back when somebody sets it. */
 const sinceTold = () => Math.max(performance.now() - told.at, Date.now() - told.date);
 const timeNow = () => (told.time + sinceTold() / TICK_MS * told.speed) % DAY;
@@ -66,6 +68,7 @@ function ticksLeft(time) {
 function renew(isByClock) {
 	clearTimeout(timer);
 	const kind = kindNow();
+	row.hidden = !hasNight();
 	for (const [each, button] of buttons) button.setAttribute('aria-pressed', each === kind);
 	if (kind === 'world' && told) timer = after(ticksLeft(timeNow()), () => renew(true));
 	onChange(isByClock);

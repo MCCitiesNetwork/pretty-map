@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.command;
 
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +29,12 @@ public interface MapOwner {
 
     /** Players get this address from now on. The answer says how that went. */
     void chooseLink(@NotNull String link, @NotNull Consumer<String> answer);
+
+    /** Stops drawing, also over a restart, or goes on with it. The answer says how that went. */
+    void pause(boolean isPaused, @NotNull Consumer<String> answer);
+
+    /** The names of all layers that the map has now, by their ids. */
+    @NotNull Map<String, String> layers();
 
     /** Reads the settings and markers again, and says how that went, maybe in several messages. */
     void reload(@NotNull Consumer<String> answer);

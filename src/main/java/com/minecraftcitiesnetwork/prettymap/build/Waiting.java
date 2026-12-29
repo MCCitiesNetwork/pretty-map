@@ -15,8 +15,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class Waiting {
 
-    /** A place is drawn at most this often, however quickly somebody builds there. */
-    private static final long REST = 400;
     /** Drawing one place takes at most about a tenth of the time. */
     private static final int REST_PER_COST = 8;
     /** Also after a drawing that was a lot of work, such as the first ones after a start. */
@@ -28,6 +26,16 @@ final class Waiting {
 
     private final Map<ChunkLedger.Place, Entry> patches = new HashMap<>();
     private final Map<ChunkLedger.Place, Long> restUntil = new HashMap<>();
+    /** A place is drawn at most this often, however quickly somebody builds there. */
+    private long rest = DrawingRules.USUAL.rest();
+
+    /** Places have another rest from now on. None of those that wait has to wait for the end of a longer one. */
+    void setRest(long rest, long now) {
+        this.rest = rest;
+        long latest = now + Math.max(rest, LONGEST_REST);
+        this.restUntil.replaceAll((patch, until) -> Math.min(until, latest));
+        this.patches.replaceAll((patch, entry) -> entry.dueAt <= latest ? entry : new Entry(entry.chunks, latest));
+    }
 
     /** @param later how many milliseconds it may take longer than usual */
     void add(@NotNull ChunkLedger.Place patch, @NotNull ChunkPlace chunk, long now, long later) {
@@ -59,7 +67,7 @@ final class Waiting {
     /** @param cost how many milliseconds of a processor core the drawing took */
     void rest(@NotNull ChunkLedger.Place patch, long now, long cost) {
         this.restUntil.values().removeIf(until -> until < now);
-        this.restUntil.put(patch, now + Math.clamp(cost * REST_PER_COST, REST, LONGEST_REST));
+        this.restUntil.put(patch, now + Math.clamp(cost * REST_PER_COST, this.rest, Math.max(this.rest, LONGEST_REST)));
     }
 
     @NotNull Set<ChunkLedger.Place> patches() {

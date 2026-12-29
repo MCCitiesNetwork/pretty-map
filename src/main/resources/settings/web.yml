@@ -14,3 +14,9 @@ certificate-key: ''
 
 # Lets other websites and programs ask for worlds, heights, markers and players. See docs/api.md.
 web-api: false
+
+# With false Google and other search engines leave the map out.
+search-engines: true
+
+# Websites that may show the map inside their pages, such as https://forum.example.com. With none here, every website may.
+embed-on: []

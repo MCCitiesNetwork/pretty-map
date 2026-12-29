@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -40,8 +40,6 @@ public final class MapWorker implements Runnable {
     private static final long NOTICE_EVERY = WorldDrawing.NOTICE_EVERY;
     /** How often to look for chunks that were saved again. */
     private static final long LOOK_EVERY = 5_000;
-    /** While the server is busy, changes may take this share of the time in percent, and new land none. */
-    private static final int SHARE_WHILE_BUSY = 5;
     private static final int ONE_CORE = 100;
     private static final long NANOS = 1_000_000;
     /** After something went wrong that nobody expected. */
@@ -66,7 +64,9 @@ public final class MapWorker implements Runnable {
     private final ShapeFiles shapeFiles;
     private final PropFiles propFiles;
     private final BooleanSupplier isServerBusy;
-    private final IntSupplier share;
+    private final Supplier<DrawingRules> wanted;
+    /** What the owner had set at the last turn. */
+    private DrawingRules rules = DrawingRules.USUAL;
     private final Consumer<Change> listener;
     private final Logger logger;
     private final Troubles troubles;
@@ -105,6 +105,7 @@ public final class MapWorker implements Runnable {
      */
     private final Pace changePace = new Pace();
     private volatile boolean isStopped;
+    private volatile boolean isPaused;
     /** Something happened that the thread should not sleep through. */
     private final Semaphore alarm = new Semaphore(0);
     /** They build new land while the map may use more than one core. */
@@ -122,14 +123,15 @@ public final class MapWorker implements Runnable {
     /** Whether anybody still has the large working memory that drawing needs. */
     private boolean hasMemory;
 
+    /** @param rules what the owner has set. Asked again and again, as that may change */
     public MapWorker(@NotNull Packs packs, @NotNull ShapeFiles shapeFiles, @NotNull PropFiles propFiles,
-                     @NotNull BooleanSupplier isServerBusy, @NotNull IntSupplier share,
+                     @NotNull BooleanSupplier isServerBusy, @NotNull Supplier<DrawingRules> rules,
                      @NotNull Consumer<Change> listener, @NotNull Logger logger) {
         this.packs = packs;
         this.shapeFiles = shapeFiles;
         this.propFiles = propFiles;
         this.isServerBusy = isServerBusy;
-        this.share = share;
+        this.wanted = rules;
         this.listener = listener;
         this.logger = logger;
         this.troubles = new Troubles(logger);
@@ -187,6 +189,15 @@ public final class MapWorker implements Runnable {
     /** Draws everything anew, while the old map stays on show. */
     public void redrawAll() {
         this.isRedrawWanted = true;
+    }
+
+    /** Leaves the map as it is until this is called with false. What is built meanwhile is noted, and drawn then. Any thread may call this. */
+    public void pause(boolean isPaused) {
+        this.isPaused = isPaused;
+    }
+
+    public boolean isPaused() {
+        return this.isPaused;
     }
 
     /**
@@ -304,6 +315,8 @@ public final class MapWorker implements Runnable {
         // Blocks that they meet from here on would get numbers that the new shapes do not know of
         this.builders.settle();
         this.worlds.forEach(WorldDrawing::forgetFlights);
+        // Of blocks met since the last time nobody would know that they looked otherwise
+        saveLooks();
         try {
             readPacks();
         } catch (IOException | RuntimeException ex) {
@@ -316,6 +329,7 @@ public final class MapWorker implements Runnable {
             readPacksAgain();
         }
         followOrders();
+        followRules();
         for (String id = this.landChanges.poll(); id != null; id = this.landChanges.poll()) {
             for (WorldDrawing world : this.worlds) {
                 if (world.id().equals(id)) {
@@ -348,16 +362,17 @@ public final class MapWorker implements Runnable {
             each("look at the saved files of", world -> world.look(now));
         }
         boolean isBusy = this.isServerBusy.getAsBoolean();
-        int percent = Math.clamp(this.share.getAsInt(), 1, isBusy ? SHARE_WHILE_BUSY : Integer.MAX_VALUE);
+        boolean isPaused = this.isPaused;
+        int percent = this.rules.shareNow(isBusy);
         int atOnce = BuildThreads.count(percent);
         landAll(percent, atOnce);
-        if (this.builders.busy() == 0 && BuildThreads.count(this.share.getAsInt()) < 2) {
+        if (this.builders.busy() == 0 && BuildThreads.count(this.rules.share()) < 2) {
             // The share is a smaller one now
             this.builders.relax();
         }
         WorldDrawing.Task next = next(now);
         // With all builders at work, new land has to wait until one of them is done
-        boolean isIdle = next == null
+        boolean isIdle = isPaused || next == null
                 || !next.isChange() && (isBusy || atOnce > 1 && this.builders.busy() >= atOnce);
         long wait = isIdle ? 0 : (next.isChange() ? this.changePace : this.pace).left(System.nanoTime(), percent);
         if (!isIdle && wait <= 0) {
@@ -373,7 +388,7 @@ public final class MapWorker implements Runnable {
         show();
         saveIfDue();
         // With nothing to draw there is time to take away land outside the map, to look for lamps, and to make the files smaller, one in each turn
-        boolean hasTidied = next == null && !isBusy && this.builders.busy() == 0 && this.pace.left(start, percent) <= 0
+        boolean hasTidied = next == null && !isPaused && !isBusy && this.builders.busy() == 0 && this.pace.left(start, percent) <= 0
                 && this.worlds.stream().anyMatch(world -> world.trim() || world.light(now) || world.tidy(now));
         if (!isIdle || hasTidied) {
             this.pace.add(start, this.clock.getCurrentThreadCpuTime() - worked, percent);
@@ -392,11 +407,19 @@ public final class MapWorker implements Runnable {
             long end = System.nanoTime();
             due = Math.min(due, System.currentTimeMillis() + Math.ceilDiv(this.pace.left(end, percent), NANOS));
         }
-        if (isIdle || !next.isChange()) {
-            // Otherwise one is due already, and only has to wait for its turn
+        if (!isPaused && (isIdle || !next.isChange())) {
+            // Otherwise one is due already, and only has to wait for its turn or for the end of the pause
             due = Math.min(due, this.worlds.stream().mapToLong(WorldDrawing::changeDue).min().orElse(Long.MAX_VALUE));
         }
         rest(Math.clamp(due - System.currentTimeMillis(), 1, NOTICE_EVERY));
+    }
+
+    private void followRules() {
+        DrawingRules now = this.wanted.get();
+        if (!now.equals(this.rules)) {
+            this.rules = now;
+            this.worlds.forEach(world -> world.follow(now, System.currentTimeMillis()));
+        }
     }
 
     /** Every world grows from its middle outwards, so that none has to wait for another to be finished. */
@@ -504,6 +527,7 @@ public final class MapWorker implements Runnable {
         try {
             WorldDrawing drawing = new WorldDrawing(next.world, next.folder, next.live, next.isWatched, this.propFiles,
                     this.readers, this::isStopped, this.logger);
+            drawing.follow(this.rules, System.currentTimeMillis());
             drawing.showLooks(this.shapes);
             drawing.showProps(this.props.getOrDefault(next.world.id(), Props.NONE));
             // Also when all of it is drawn, as that may have been otherwise before

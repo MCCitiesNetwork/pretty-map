@@ -1,12 +1,15 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
+import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
+import com.minecraftcitiesnetwork.prettymap.web.WebRules;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -189,5 +192,79 @@ class SettingsLoaderTest {
         Assertions.assertEquals("world", loader.load().with(choices).page().timeOfDay());
         Files.writeString(page, Files.readString(page).replace("time-of-day: World", "time-of-day: noon"));
         Assertions.assertEquals("day", loader.load().with(choices).page().timeOfDay());
+    }
+
+    private @NotNull PrettyMapSettings with(@NotNull String file, @NotNull String more) throws IOException {
+        SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
+        loader.load();
+        Files.writeString(this.folder.resolve("settings/" + file + ".yml"), more);
+        return loader.load();
+    }
+
+    @Test
+    void withNothingSetTheMapIsDrawnAndServedAsUsual() throws IOException {
+        for (PrettyMapSettings usual : List.of(with("server", "{}"), with("web", "{}"))) {
+            Assertions.assertEquals(DrawingRules.USUAL, usual.server().drawing());
+            Assertions.assertEquals(45, usual.server().pauseAboveMspt());
+            Assertions.assertEquals(List.of(), usual.server().hideBlocks());
+            Assertions.assertEquals("", usual.server().mapFolder());
+            Assertions.assertNull(usual.server().gameMenu(), "it has the title of the page");
+            WebRules rules = usual.web().rules();
+            Assertions.assertEquals(new WebRules(true, "", 2000, 100, Set.of(), rules.proxies()), rules);
+        }
+    }
+
+    @Test
+    void wrongNumbersForDrawingBreakNothing() throws IOException {
+        ServerSettings low = with("server", "core-percent: 3\npause-above-mspt: 1\ncore-percent-while-busy: 90\nredraw-same-place-every: 0.01\n"
+                + "wait-while-nobody-looks: -5\nnight: false").server();
+        Assertions.assertEquals(new DrawingRules(3, 3, 400, 0, false), low.drawing());
+        Assertions.assertEquals(10, low.pauseAboveMspt());
+        ServerSettings high = with("server", "core-percent: 200\npause-above-mspt: 90\ncore-percent-while-busy: 90\nredraw-same-place-every: 2.5\n"
+                + "wait-while-nobody-looks: 600").server();
+        Assertions.assertEquals(new DrawingRules(200, 90, 2500, 600_000, true), high.drawing());
+        Assertions.assertEquals(50, high.pauseAboveMspt());
+        Assertions.assertTrue(high.accepted().acceptMojangDownload());
+        Assertions.assertEquals(high, withoutConsent(high.accepted()), "nothing else is another one");
+    }
+
+    private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
+        return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
+                all.waitWhileNobodyLooks(), all.night(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+    }
+
+    @Test
+    void namesAreTakenAsPeopleWriteThem() throws IOException {
+        ServerSettings settings = with("server", "hide-blocks: [' Cobweb', 'minecraft:cobweb', 'nexo:thing', '']\nresource-packs: ['', ' a.zip ']\n"
+                + "map-folder: ' /mnt/map '\ngame-menu: ''").server();
+        Assertions.assertEquals(List.of("minecraft:cobweb", "nexo:thing"), settings.hideBlocks());
+        Assertions.assertEquals(List.of("a.zip"), settings.resourcePacks());
+        Assertions.assertEquals("/mnt/map", settings.mapFolder());
+        Assertions.assertEquals("", settings.gameMenu());
+    }
+
+    @Test
+    void visitorsMayDoWhatTheOwnerWants() throws IOException {
+        WebRules rules = with("web", "search-engines: false\nembed-on: [forum.example.com, '']\nlive-pages-per-world: 5\napi-questions: 3\n"
+                + "api-hide: [Players, heights]\ntrusted-proxies: [203.0.113.0/24]").web().withLink("a.example").rules();
+        Assertions.assertEquals(new WebRules(false, "frame-ancestors 'self' forum.example.com", 5, 10, Set.of("players", "heights"), rules.proxies()), rules);
+        Assertions.assertEquals(10_000, with("web", "api-questions: 99999999").web().rules().questions());
+    }
+
+    @Test
+    void aPauseStaysOverARestart() throws IOException {
+        PluginFolder folder = new PluginFolder(this.folder);
+        Assertions.assertFalse(new Choices(folder).isPaused());
+        new Choices(folder).pause(true);
+        Assertions.assertTrue(new Choices(folder).isPaused());
+        new Choices(folder).pause(false);
+        Assertions.assertFalse(new Choices(folder).isPaused());
+    }
+
+    @Test
+    void theMapMayLieElsewhere() {
+        PluginFolder folder = new PluginFolder(this.folder);
+        Assertions.assertEquals(this.folder.resolve("generated/map"), folder.map(""));
+        Assertions.assertEquals(Path.of("maps/city"), folder.map("maps/city"));
     }
 }

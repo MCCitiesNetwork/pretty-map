@@ -27,6 +27,7 @@ import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.MapServer;
 import com.minecraftcitiesnetwork.prettymap.web.PagePart;
 import com.minecraftcitiesnetwork.prettymap.web.WebApi;
+import com.minecraftcitiesnetwork.prettymap.web.WebRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.BindException;
@@ -111,6 +112,8 @@ public final class PrettyMap implements AutoCloseable {
     private final Thread thread;
     private final MapServer server;
     private final LinkPreviews previews;
+    /** What web.yml says about visitors, as {@link #moveToSettings} read it. */
+    private volatile WebRules visitorRules;
     private final Map<String, Shown> worlds = new ConcurrentHashMap<>();
     /** Of all worlds that were ever on the map, as modules go on telling them things. */
     private final Map<String, LiveFeed> feeds = new ConcurrentHashMap<>();
@@ -144,14 +147,16 @@ public final class PrettyMap implements AutoCloseable {
         Files.createDirectories(folder);
         this.folders = new MapFolders(folder);
         this.packs = new Packs(around.packs(), around.defaults(), around.biomes(), logger);
+        this.packs.use(null, settings.get().server().hideBlocks());
+        this.visitorRules = settings.get().web().rules();
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().server().corePercent(), this::tell, logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
         this.server = new MapServer(this::read, () -> settings.get().page().title(), this::about, this::known, this::feedFor, extras,
                 this.previews, () -> settings.get().web().link(),
-                new WebApi(() -> settings.get().web().webApi(), this::openWorlds, extras), logger);
+                new WebApi(() -> settings.get().web().webApi(), () -> this.visitorRules, this::openWorlds, extras), () -> this.visitorRules, logger);
         try {
             this.server.moveTo(now.web().webAddress());
         } catch (IOException ex) {
@@ -165,6 +170,11 @@ public final class PrettyMap implements AutoCloseable {
         }
         this.thread = Thread.ofPlatform().name("PrettyMap").priority(Thread.MIN_PRIORITY).daemon()
                 .unstarted(this.worker);
+    }
+
+    /** Whether a map lies in this folder. */
+    static boolean isMap(@NotNull Path folder) {
+        return Files.exists(folder.resolve(ShapeFiles.NAMES));
     }
 
     /**
@@ -191,6 +201,15 @@ public final class PrettyMap implements AutoCloseable {
     /** Goes by other resource packs before those of the settings from now on, or by new content of the same ones. */
     public void usePacks(@NotNull List<Path> packs) {
         this.packs.add(packs);
+    }
+
+    /**
+     * Goes by the resource packs and hidden blocks of the settings from now on. What looks different is drawn anew.
+     *
+     * @param packs new ones, or null when they are as they were
+     */
+    public void showLooks(@Nullable List<Path> packs) {
+        this.packs.use(packs, this.settings.get().server().hideBlocks());
     }
 
     /** Says which worlds {@link #add} brings next. Until all are open, pages wait. */
@@ -426,6 +445,9 @@ public final class PrettyMap implements AutoCloseable {
         json.addProperty("iconNames", now.page().iconNames());
         json.addProperty("iconNamesSide", now.page().iconNamesSide());
         json.addProperty("copyCoordinatesAs", now.page().copyCoordinatesAs());
+        if (!now.server().night()) {
+            json.addProperty("hasNight", false);
+        }
         addVersions(json);
         JsonArray list = new JsonArray();
         for (Shown shown : this.opening.isEmpty() ? inOrder() : List.<Shown>of()) {
@@ -580,11 +602,12 @@ public final class PrettyMap implements AutoCloseable {
     }
 
     /**
-     * Goes by the address, port and certificate that the settings have now. When that fails, the old ones stay.
+     * Goes by what web.yml says now. When its address, port or certificate cannot be used, the old ones stay.
      *
-     * @return whether anything is different now
+     * @return whether the address is another one now
      */
     public boolean moveToSettings() throws IOException {
+        this.visitorRules = this.settings.get().web().rules();
         return this.server.moveTo(this.settings.get().web().webAddress());
     }
 

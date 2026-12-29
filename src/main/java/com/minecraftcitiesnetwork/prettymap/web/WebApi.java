@@ -50,6 +50,7 @@ public final class WebApi {
     private static final int OK = 200;
 
     private final BooleanSupplier isOn;
+    private final Supplier<WebRules> rules;
     private final Supplier<List<Shown>> worlds;
     private final MapServer.Extras extras;
     private final LongSupplier nanos;
@@ -108,21 +109,34 @@ public final class WebApi {
     }
 
     /** @param worlds those on the map now, in the order of the settings. Asked from any thread */
-    public WebApi(@NotNull BooleanSupplier isOn, @NotNull Supplier<List<Shown>> worlds, @NotNull MapServer.Extras extras) {
-        this(isOn, worlds, extras, System::nanoTime);
+    public WebApi(@NotNull BooleanSupplier isOn, @NotNull Supplier<WebRules> rules, @NotNull Supplier<List<Shown>> worlds,
+                  @NotNull MapServer.Extras extras) {
+        this(isOn, rules, worlds, extras, System::nanoTime);
     }
 
-    WebApi(@NotNull BooleanSupplier isOn, @NotNull Supplier<List<Shown>> worlds, @NotNull MapServer.Extras extras,
-           @NotNull LongSupplier nanos) {
+    WebApi(@NotNull BooleanSupplier isOn, @NotNull Supplier<WebRules> rules, @NotNull Supplier<List<Shown>> worlds,
+           @NotNull MapServer.Extras extras, @NotNull LongSupplier nanos) {
         this.isOn = isOn;
+        this.rules = rules;
         this.worlds = worlds;
         this.extras = extras;
         this.nanos = nanos;
         this.limit = new VisitorLimit(nanos);
     }
 
-    boolean isOn() {
-        return this.isOn.getAsBoolean();
+    /**
+     * Whether there is an answer to this at all.
+     *
+     * @param path what stands behind {@link #PATH}
+     */
+    boolean isOn(@NotNull String path) {
+        return this.isOn.getAsBoolean() && !this.rules.get().hidden().contains(kind(path));
+    }
+
+    /** What the owner can hide it by. Modules answer under their own names. */
+    private static @NotNull String kind(@NotNull String path) {
+        String first = path.split("/", 2)[0];
+        return first.equals("height") ? "heights" : first;
     }
 
     /**
@@ -130,11 +144,11 @@ public final class WebApi {
      *
      * @param path  what stands behind {@link #PATH}
      * @param from  who is at the other end of the connection, or null when nobody knows
-     * @param named what the last X-Forwarded-For says, if there is any
+     * @param named what X-Forwarded-For says, if there is any
      */
     @NotNull CompletableFuture<Reply> answer(@NotNull String path, @NotNull String query, @Nullable InetAddress from,
                                              @Nullable String named) throws IOException {
-        int wait = this.limit.count(from, named);
+        int wait = this.limit.count(from, named, this.rules.get());
         if (wait > 0) {
             return done(error(429, "Too many questions. Ask again in " + wait + " seconds.", wait));
         }
@@ -205,7 +219,8 @@ public final class WebApi {
     private @NotNull Shown world(@NotNull Question question) {
         String id = question.text("world");
         return this.worlds.get().stream().filter(shown -> id.isEmpty() || shown.world.id().equals(id)).findFirst()
-                .orElseThrow(() -> new Question.Refusal(404, "There is no such world on the map. " + PATH + "worlds lists them."));
+                .orElseThrow(() -> new Question.Refusal(404, "There is no such world on the map."
+                        + (isOn("worlds") ? " " + PATH + "worlds lists them." : "")));
     }
 
     private static @NotNull JsonObject about(@NotNull Shown shown) {

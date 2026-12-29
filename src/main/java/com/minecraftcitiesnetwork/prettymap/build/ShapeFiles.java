@@ -23,6 +23,8 @@ public final class ShapeFiles {
 
     /** Raise it when the same blocks are drawn in another way, such as in other colours from afar: then all is drawn anew. */
     static final int STYLE = 5;
+    /** The file that every map has: the kinds of block, in the order of their numbers. */
+    public static final String NAMES = "blocks.txt";
 
     private final Path folder;
     private final GrowingFile shapesFile;
@@ -49,7 +51,7 @@ public final class ShapeFiles {
     }
 
     private static @NotNull Path names(@NotNull Path folder) {
-        return folder.resolve("blocks.txt");
+        return folder.resolve(NAMES);
     }
 
     private @NotNull Path looks() {

@@ -45,7 +45,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Java2D, as small servers lack parts of the system for that. `LinkPreviews.find` and `readAddress` in `web/worlds.js` read the same addresses: change them together.
 - `WebApi` answers other websites under `/api/v1/`, only while `web-api` is on. Its addresses and what they give are fixed: add to them, but
   change nothing (`docs/api.md`). It must not tell more than pages hear. A module answers there with `LiveFeed.answer`, which any thread may
-  call, so it only promises the answer. `VisitorLimit` believes `X-Forwarded-For` only from the same computer or a private network.
+  call, so it only promises the answer. `Proxies` says whose
+  `X-Forwarded-For` to believe, for `VisitorLimit` and `Visits`. `api-hide` works on the first word of a path, so it also hides what modules answer.
 - `GroundMap.heightsAt` is what plugins and websites hear of heights. Close to land that is not drawn it works out the ground itself, as
   the files in `tops/` have 0 there.
 - After a start `GroundMap` reads the land from afar out of the files of level 3 and works out levels 4 to 6 from them, whatever size the map had
@@ -93,6 +94,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - What pages know of the settings is `PrettyMap.about()`. After a reload open pages get it as the part `:settings`, `City.follow` puts it into `view.about`, and
   `settings.onChange` tells whoever has to do something then. So read `view.about` each time instead of keeping a value. What only a new page can show stands in `FIXED` in `city.js`.
   Never put a setting into the version of the scripts, or everybody loads all of them again.
+- `DrawingRules` and `WebRules` are what the drawing thread and the web server know of the settings. Both ask for them anew each time, so a reload needs nothing else.
+  A setting that is only in `docs/settings.md` and not in the bundled file has to work when it is missing: `SettingsLoader` fills in only what is in the bundled file.
 - Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.
 - `PluginFolder` says what lies where: `settings/` is the owner's, `generated/` can be made again. Never write anything into `settings/` but a file that is missing, or
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.
@@ -178,7 +181,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,
   and `DrawnBlocks` says which block gets which. `Pictures` packs small parts of large pictures into shared layers.
-- `Packs` can change while the map runs (`PrettyMapPlugin.usePack`). `MapWorker` then reads all shapes again, and draws anew
+- `PackCopies` gives the owner's packs: zips as copies in `generated/packs/`, so that somebody can replace one while it is read. `hide-blocks` is part of the looks like a pack:
+  a hidden block keeps its number and has no faces, and water around it stays.
+- `Packs` can change while the map runs (`PrettyMapPlugin.usePack`, or a reload). `MapWorker` then reads all shapes again, and draws anew
   only when blocks look different. `PackLayers` picks the files for this version of the game, `Sprites` makes the pictures
   that have no file of their own.
 - `CardText` and `SettingReader` are for modules whose texts, lists and colours the owner of the server can choose. A line of a

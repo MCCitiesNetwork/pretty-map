@@ -10,7 +10,7 @@ class VisitsTest {
 
     private static @NotNull String after(@NotNull String from, @Nullable String forwarded) {
         Visits visits = new Visits();
-        visits.add(InetAddress.ofLiteral(from), forwarded);
+        visits.add(InetAddress.ofLiteral(from), forwarded, Proxies.NONE);
         return visits.describe();
     }
 
