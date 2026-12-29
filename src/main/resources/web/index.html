@@ -158,7 +158,11 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 <div id="chosen" hidden></div>
 <button type="button" id="spot" class="copies" hidden><span></span></button>
 <div id="camera" role="group" aria-label="View">
-	<button type="button" id="where" class="copies" hidden><span></span></button>
+	<div id="where" role="group" aria-label="Coordinates" hidden>
+		<label>X<input name="x" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
+		<span>Y<b></b></span>
+		<label>Z<input name="z" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
+	</div>
 	<span id="clock" title="Time in the world" hidden></span>
 	<button type="button" id="ruler" aria-label="Measure" title="Measure" hidden></button>
 	<button type="button" id="flat">2D</button>

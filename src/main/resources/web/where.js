@@ -1,8 +1,11 @@
 // Tells the coordinates under the mouse, and how high the ground is there. Without a mouse, or while it is not on the map, those
-// in the middle of the picture. A click on them copies x and z. A click on the map with the right button offers those of that place.
-import { canCopy, clear, copyFrom, tell } from './coordinates.js';
+// in the middle of the picture. Whoever types others there gets to that place. A click on the map with the right button offers to
+// copy those of that place.
+import { canCopy, clear, copyFrom, readCoordinates, tell } from './coordinates.js';
 import { BOTTOM } from './heights.js';
 import { knowLand, placeAt } from './land.js';
+import { lead } from './lead.js';
+import { travel } from './travel.js';
 import './view.js';
 
 /** With the right button down the mouse turns the map. When it moved further than this, in pixels, it did not click. */
@@ -10,7 +13,8 @@ const STILL = 6;
 /** Space between what is offered and the edge of the window. */
 const EDGE = 12;
 
-const button = document.querySelector('#where'), spot = document.querySelector('#spot');
+const box = document.querySelector('#where'), height = box.querySelector('b'), spot = document.querySelector('#spot');
+const fields = [...box.querySelectorAll('input')];
 const ruler = document.querySelector('#ruler');
 let mouse = null, waiting = 0, pressed = null, ground = null;
 
@@ -43,8 +47,35 @@ function offer(x, y) {
 
 function renew() {
 	waiting = 0;
-	const [x, z] = shown();
-	tell(button, [x, heightOf(x, z), z]);
+	// Not while somebody types
+	if (box.contains(document.activeElement)) return;
+	const place = shown(), high = String(heightOf(...place) ?? '');
+	fields.forEach((field, i) => write(field, place[i]));
+	if (height.textContent !== high) height.textContent = high;
+}
+
+function write(field, number) {
+	if (field.value === String(number)) return;
+	field.value = number;
+	fit(field);
+}
+
+/** The strip keeps its width while the numbers change, but shows long ones as a whole. */
+const fit = field => field.style.setProperty('--letters', Math.max(4, field.value.length));
+
+/** Reads what was typed: one number in each field, or both in one, as they are copied. */
+function typed(field) {
+	const both = readCoordinates(field.value);
+	return both ?? (fields.every(({ value }) => /^\s*-?\d{1,8}\s*$/.test(value)) ? fields.map(({ value }) => +value) : null);
+}
+
+function goFrom(field) {
+	const place = typed(field);
+	if (!place) return field.select();
+	field.blur();
+	lead.stop();
+	// To the middle of the block, so that it is this one that the strip tells
+	travel.to(place[0] + .5, place[1] + .5);
 }
 
 const later = () => {
@@ -59,9 +90,27 @@ view.canvas.addEventListener('pointerleave', () => {
 	mouse = null;
 	later();
 });
+for (const field of fields) {
+	let isNew = false;
+	field.onfocus = () => {
+		isNew = true;
+	};
+	field.onclick = () => {
+		if (isNew) field.select();
+		isNew = false;
+	};
+	field.oninput = () => fit(field);
+	field.onblur = later;
+	field.onkeydown = event => {
+		if (event.key !== 'Enter' && event.key !== 'Escape') return;
+		// The panel stays open, and no marker opens
+		event.stopPropagation();
+		event.preventDefault();
+		if (event.key === 'Enter') goFrom(field);
+		else field.blur();
+	};
+}
 if (canCopy) {
-	clear(button);
-	button.onclick = () => copyFrom(button, shown());
 	view.canvas.addEventListener('pointerdown', event => {
 		pressed = event.button === 2 ? [event.clientX, event.clientY] : null;
 	});
@@ -80,12 +129,10 @@ if (canCopy) {
 		// The panel stays open
 		event.stopPropagation();
 	}, true);
-} else {
-	button.disabled = true;
 }
 view.afterPicture.push(later);
 renew();
-button.hidden = false;
+box.hidden = false;
 // Only once the map is there, as nothing waits for it
 knowLand().then(part => {
 	ground = part;

@@ -46,9 +46,8 @@ time-of-day: day
 icon-names: hover
 icon-names-side: above
 
-# What a click on the coordinates copies. This can be pasted into commands such as /tp, where ~ stands for the height that
-# the player is at. For the numbers alone, use '{x} {z}'. Markers and players have a height of their own, so theirs are
-# always x, y and z.
+# How x and z are copied after a right-click on the map. This can be pasted into commands such as /tp, where ~ stands for
+# the player's height. For the numbers alone, use '{x} {z}'. Markers and players always give x, y and z.
 copy-coordinates-as: '{x} ~ {z}'
 
 # Where the map can be opened. With a web server in front of it on the same computer, use 127.0.0.1 as the address.

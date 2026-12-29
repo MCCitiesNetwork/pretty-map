@@ -140,6 +140,32 @@ test('a pinch on the touchpad of a Mac zooms in Safari as well', async () => {
 	assert.deepEqual(errors, []);
 });
 
+test('typed coordinates bring the map there', async () => {
+	await open('0,0,150,0,0');
+	const x = page.getByRole('textbox', { name: 'X' }), z = page.getByRole('textbox', { name: 'Z' });
+	const isThere = (x, z) => page.waitForFunction(([x, z]) => Math.floor(view.cam.x) === x && Math.floor(view.cam.z) === z, [x, z]);
+	await x.click();
+	await page.keyboard.type('-40');
+	await page.keyboard.press('Tab');
+	await page.keyboard.type('25');
+	await page.keyboard.press('Enter');
+	await isThere(-40, 25);
+	assert.equal((await camera()).distance, 150);
+	// Both at once, as the map copies them
+	await z.fill('12 ~ -30');
+	await z.press('Enter');
+	await isThere(12, -30);
+	const saysAgain = () => page.waitForFunction(() => document.querySelector('#where [name=x]').value === '12');
+	await saysAgain();
+	// Nonsense moves nothing, and is gone afterwards
+	await x.fill('home');
+	await x.press('Enter');
+	await x.press('Escape');
+	await saysAgain();
+	await isThere(12, -30);
+	assert.deepEqual(errors, []);
+});
+
 test('a search finds a marker and shows what it is', async () => {
 	await open();
 	await page.locator('#bar input').fill('town');

@@ -1,5 +1,6 @@
 // Finds markers, coordinates and what modules know of in the open world.
 import { book } from './marker-book.js';
+import { readCoordinates } from './coordinates.js';
 import { panel } from './panel.js';
 import { parts } from './parts.js';
 import './view.js';
@@ -7,8 +8,6 @@ import './view.js';
 const MOST = 12;
 /** Shorter texts are found only where a word begins, or nearly everything would match. */
 const INSIDE_FROM = 3;
-/** "2814 4152", "2814, 75, 4152" and "x 2814 z 4152" are all coordinates. The height in the middle does not matter. */
-const COORDINATES = /^x?\s*(-?\d{1,8})\s*[,\s]\s*(?:y?\s*-?\d{1,4}\s*[,\s]\s*)?z?\s*(-?\d{1,8})$/i;
 
 const part = document.querySelector('#search'), field = document.querySelector('#bar input');
 const list = part.querySelector('ul'), nothing = part.querySelector('p');
@@ -51,8 +50,8 @@ function find(text) {
 }
 
 function findCoordinates(text) {
-	const [, x, z] = COORDINATES.exec(text) ?? [];
-	return x ? [{ name: `${+x}, ${+z}`, kind: 'Coordinates', choose: () => showSpot(+x, +z) }] : [];
+	const place = readCoordinates(text);
+	return place ? [{ name: place.join(', '), kind: 'Coordinates', choose: () => showSpot(...place) }] : [];
 }
 
 // What draws markers is loaded only when it is needed

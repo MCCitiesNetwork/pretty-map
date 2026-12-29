@@ -99,11 +99,11 @@ addEventListener('pointerup', event => {
 	if (Math.hypot(event.clientX - hand.x, event.clientY - hand.y) < STILL) panel.close();
 });
 
-/** On a phone the panel stands on the keyboard, not behind it. */
+/** On a phone the panel and the coordinates stand on the keyboard, not behind it. */
 function makeRoom() {
 	const { height, offsetTop, scale } = visualViewport;
 	const covered = scale === 1 ? Math.max(0, Math.round(innerHeight - height - offsetTop)) : 0;
-	box.style.setProperty('--keyboard', `${covered}px`);
+	document.documentElement.style.setProperty('--keyboard', `${covered}px`);
 }
 visualViewport.addEventListener('resize', makeRoom);
 visualViewport.addEventListener('scroll', makeRoom);

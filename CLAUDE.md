@@ -138,7 +138,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `wishes.js` fetches the files of lamps and rooms: what is in the picture first, then what lies beside it, and several show in one picture.
 - `card.js` is what the panel says about one thing: `markers.js` and modules show theirs with it. `coordinates.js` tells and copies coordinates, there and in `where.js`.
 - `where.js` tells the coordinates under the mouse, or in the middle of the picture without one, and the height of the ground, which
-  stays empty until it is known, and on the globe. Heights for people and modules come from `steepLandOf` in `marker-ground.js`, as GROUND alone lies
+  stays empty until it is known, and on the globe. Its x and z are fields: whoever types others goes there, and meanwhile they stand still. Heights for people and modules come from `steepLandOf` in `marker-ground.js`, as GROUND alone lies
   deep inside hills; markers use `landOf`, which never climbs a house.
   A right-click opens its own small box, the only thing besides the panel that opens.
 - `measure.js` measures lines and areas, and `where.js` loads it with the first click on the ruler. `measure-line.js` works out the numbers and

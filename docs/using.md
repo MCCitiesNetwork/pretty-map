@@ -62,7 +62,9 @@ People can search for players, for the names of markers in all layers of the ope
 
 The clock beside the coordinates tells the time in the world: a day there lasts 20 minutes, and begins at 06:00.
 
-The map shows the coordinates under the mouse and how high the ground is there, and on a phone those in the middle of the map. A click there copies x and z, as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `settings.yml` it is the numbers alone. A right-click on the map offers the coordinates of that place, and a click on a player or a marker shows theirs.
+The map shows the coordinates under the mouse and how high the ground is there, and on a phone those in the middle of the map. Type others into the fields and press Enter to go there. Both can also be pasted into one field, as `2814 ~ 4152`.
+
+A right-click on the map offers the coordinates of that place, and a click copies them, as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `settings.yml` it is the numbers alone. A click on a player or a marker shows theirs, to be copied as well.
 
 ## Measuring
 
