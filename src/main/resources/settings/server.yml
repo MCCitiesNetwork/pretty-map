@@ -14,6 +14,9 @@ hide-blocks: []
 #  - packs/city.zip
 resource-packs: []
 
+# The name of the map in the game's pause menu, or '' for none. Without this it is the title of the page.
+# game-menu: Our city
+
 # Other names for the command /prettymap. They change with a restart.
 aliases:
   - map
