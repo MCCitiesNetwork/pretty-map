@@ -50,6 +50,44 @@ class PatchBuilderTest {
         Assertions.assertEquals(0, patch.ground().getFirst().heights()[0]);
     }
 
+    /** Two sections of rock with a tunnel to the east in the upper one, which starts at the bottom of a shaft with a lid at x. */
+    private static @NotNull PieceReader tunnel(int shaft, @NotNull String lid) {
+        PatchBuilder.Chunks land = (x, z) -> {
+            long[] data = new long[256];
+            for (int i = 0; i < 16 && z == 0; i++) {
+                int from = x * 16 + i;
+                for (int y = 8; y < 16 && from >= shaft; y++) {
+                    int at = y << 8 | 8 << 4 | i;
+                    data[at / 16] |= (from > shaft && y > 8 ? 0L : y == 15 ? 2L : 1L) << at % 16 * 4;
+                }
+            }
+            return List.of(new ChunkSection(-4, new String[] {"minecraft:stone"}, null),
+                    new ChunkSection(-3, new String[] {"minecraft:stone", "minecraft:air", lid}, data));
+        };
+        return reader(new PatchBuilder(new RandomWorld.KnownLooks()).build(new PatchView(0, 0, WorldKind.LAND), land), 0);
+    }
+
+    /** The page leaves out rooms from afar, and the sky would show through a cave that counts as one. */
+    @Test
+    void cavesAreNoRoomsHoweverDeepTheyAreSeen() {
+        PieceReader open = tunnel(2, "minecraft:air");
+        for (int x = 2; x <= 2 + 30; x++) {
+            Assertions.assertEquals(Looks.AIR, open.cell(x, 24, 8), "at " + x);
+        }
+        int end = open.cell(2 + 31, 24, 8);
+        Assertions.assertTrue(end != Looks.AIR && end < Looks.ROOM, "closed where daylight ends");
+        PieceReader shut = tunnel(2, "minecraft:glass");
+        Assertions.assertEquals(Looks.ROOM, shut.cell(2, 24, 8));
+        Assertions.assertEquals(Looks.ROOM, shut.cell(2 + 30, 24, 8));
+    }
+
+    @Test
+    void daylightComesFromBeyondThePatch() {
+        PieceReader piece = tunnel(-30, "minecraft:air");
+        Assertions.assertEquals(Looks.AIR, piece.cell(0, 24, 8));
+        Assertions.assertNotEquals(Looks.AIR, piece.cell(1, 24, 8));
+    }
+
     /** 16 layers of floor, 16 of air, and rock from there up to the 192nd layer. */
     private static @NotNull List<ChunkSection> hall(int x, int z) {
         List<ChunkSection> sections = new ArrayList<>();

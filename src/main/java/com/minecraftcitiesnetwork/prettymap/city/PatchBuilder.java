@@ -38,9 +38,11 @@ public final class PatchBuilder {
     /** So much air below the roof makes a hall. A smaller gap in the rock does not. */
     private static final int HALL = 4;
 
-    /** How many blocks daylight goes in under a roof. What it never reaches is left out. */
-    private static final int DAYLIGHT = 24;
-    private static final int THROUGH_DOORS = 14;
+    /**
+     * How many blocks daylight goes in under a roof. What it never reaches is left out. More than 31 needs a wider
+     * {@link #MARGIN}, which costs a third more time for each patch.
+     */
+    private static final int DAYLIGHT = 30;
     /** So many blocks away a block can make a difference: daylight, and what stands next to it. */
     static final int REACH = DAYLIGHT + 1;
     /** So many chunks away daylight can come from. */
@@ -515,7 +517,7 @@ public final class PatchBuilder {
             this.skyBelow[column] = below;
         }
         this.spread.run(this.marks, this.box, this.height, this.litFrom, this.skyBelow, LIT, SOLID, DAYLIGHT);
-        this.spread.run(this.marks, this.box, this.height, this.outsideFrom, this.skyBelow, OUTSIDE, SHUT, THROUGH_DOORS);
+        this.spread.run(this.marks, this.box, this.height, this.outsideFrom, this.skyBelow, OUTSIDE, SHUT, DAYLIGHT);
         for (int column = 0; column < columns; column++) {
             this.lowestLit[column] = lowestLit(column * this.height);
         }
