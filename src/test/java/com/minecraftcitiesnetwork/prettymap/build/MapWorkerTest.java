@@ -7,6 +7,7 @@ import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -371,6 +373,66 @@ class MapWorkerTest {
         });
         Assertions.assertEquals(0, builders());
         Assertions.assertEquals(0, this.log.count("Could not"));
+    }
+
+    /** Builders are at work on other land while the world is exchanged, and none of what they bring may end up in the new one. */
+    @Test
+    void aWorldGetsAnotherAreaWhileItIsDrawn() throws IOException, InterruptedException {
+        List<ChunkPlace> chunks = new ArrayList<>();
+        for (int x = -16; x < 32; x++) {
+            for (int z = -16; z < 32; z++) {
+                chunks.add(new ChunkPlace(x, z));
+            }
+        }
+        TestWorld.write(this.folder.resolve("region"), 100, chunks,
+                chunk -> List.of(new ChunkSection(4, new String[] {"minecraft:stone"}, null)));
+        Path out = this.folder.resolve("map");
+        MapWorld small = world("one", "region");
+        MapWorld large = new MapWorld("one", small.regions(), new MapArea(128, 128, 380, 63), WorldKind.LAND);
+        Memory live = new Memory();
+        run(large, live, 400, worker -> {
+            waitFor(() -> worker.done() > 5);
+            worker.remove("one");
+            worker.add(small, out, live, () -> true, (store, ground) -> { }, () -> { });
+            waitFor(() -> outside(out, small) == 0 && this.log.count("Deleted what the map of one had") > 0);
+            Assertions.assertEquals(small.area(), DrawnArea.of(out, 63));
+            waitFor(() -> worker.left() == 0);
+            this.changes.clear();
+            live.build(new ChunkPlace(7, 7), "minecraft:gold_block");
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "a change after that");
+            Assertions.assertEquals(0, outside(out, small));
+        });
+        Assertions.assertEquals(0, this.log.count("Could not"));
+    }
+
+    private static int outside(@NotNull Path folder, @NotNull MapWorld world) {
+        try {
+            return DrawnArea.outside(folder, world.area());
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    @Test
+    void aWorldThatIsGoneIsDrawnNoMore() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        Memory live = new Memory();
+        run(world("one", "region"), live, 100, worker -> {
+            Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS));
+            waitFor(() -> worker.left() == 0);
+            worker.remove("one");
+            // It does one after the other, so once this one is open the first is gone
+            CountDownLatch isGone = new CountDownLatch(1);
+            worker.add(world("two", "nothing"), this.folder.resolve("map/worlds/two"), LiveChunks.NONE, () -> true,
+                    (store, ground) -> { }, isGone::countDown);
+            Assertions.assertTrue(isGone.await(20, TimeUnit.SECONDS));
+            this.changes.clear();
+            live.build(new ChunkPlace(7, 7), "minecraft:gold_block");
+            Assertions.assertNull(this.changes.poll(3, TimeUnit.SECONDS));
+            Assertions.assertEquals(1, live.built.size(), "nobody asks what was built there");
+        });
+        // Its files stay for when it comes back
+        Assertions.assertTrue(Files.exists(this.folder.resolve("map/list.gz")));
     }
 
     private static void waitFor(@NotNull BooleanSupplier until) throws InterruptedException {

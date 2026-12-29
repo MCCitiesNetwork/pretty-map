@@ -3,7 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 import com.minecraftcitiesnetwork.prettymap.anvil.Biomes;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
-import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,6 +21,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
@@ -43,6 +43,7 @@ import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.StructureGrowEvent;
+import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,27 +52,42 @@ import org.jetbrains.annotations.Nullable;
  * about commands and most plugins, so it also copies one loaded chunk after the other. Copying is the main thread's
  * work, and it stops for the tick when its little time is over.
  */
-final class EventWatch implements LiveChunks, Listener, Runnable {
+final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
 
     private static final int TICKS_BETWEEN = 10;
     private static final long NANOS_PER_TICK = 150_000;
 
     private final World world;
-    private final MapArea area;
+    private MapArea area;
     private final BlockNames names;
     /** Where something happened, and in which tick. Main thread only, like the two below. */
     private final Map<ChunkPlace, Integer> marked = new LinkedHashMap<>();
     private final Deque<ChunkPlace> round = new ArrayDeque<>();
     private int tick;
+    private BukkitTask task;
 
     private final ChunkCopies<ChunkSnapshot> copies = new ChunkCopies<>(this::sections);
     private final Map<BlockData, String> nameOf = new HashMap<>();
     private final SectionPacker packer = new SectionPacker();
 
-    EventWatch(@NotNull World world, @NotNull MapArea area, @NotNull BlockNames names) {
+    EventWatch(@NotNull World world, @NotNull BlockNames names) {
         this.world = world;
-        this.area = area;
         this.names = names;
+    }
+
+    void runBy(@NotNull BukkitTask task) {
+        this.task = task;
+    }
+
+    @Override
+    public void show(@NotNull MapArea area) {
+        this.area = area;
+    }
+
+    @Override
+    public void stop() {
+        HandlerList.unregisterAll(this);
+        this.task.cancel();
     }
 
     private void mark(@NotNull Block block) {

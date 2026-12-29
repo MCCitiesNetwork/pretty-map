@@ -172,6 +172,7 @@ final class WorldDrawing {
             // Before any of its files go: if the map is larger again after a kill, all of that has to be drawn
             this.ledger.save(Set.of());
         }
+        DrawnArea.write(folder, this.area);
         this.ground = new GroundMap(this.store, this.area.west(), this.area.north(), this.area.steps());
         // From older versions, which did not find the land again in a map of another size
         Files.deleteIfExists(folder.resolve("ground.gz"));
@@ -826,6 +827,20 @@ final class WorldDrawing {
     /** Gives back the memory that only drawing needs. */
     void relax() {
         this.readAhead.clear();
+    }
+
+    /** Writes down what is only in memory, and lets go of all files. Nobody may use it after that. */
+    void close(long now) {
+        save(now);
+        relax();
+        try {
+            this.regions.close();
+        } catch (IOException ex) {
+            this.logger.log(Level.FINE, "Could not close a file of the world", ex);
+        }
+        if (this.light != null) {
+            this.light.close();
+        }
     }
 
     /** Drawing may end wherever this is called. */

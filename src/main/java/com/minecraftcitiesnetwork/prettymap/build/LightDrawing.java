@@ -306,7 +306,7 @@ final class LightDrawing {
         }
     }
 
-    private void close() {
+    void close() {
         try {
             this.regions.close();
         } catch (IOException ex) {

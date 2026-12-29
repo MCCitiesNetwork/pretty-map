@@ -1,6 +1,5 @@
 package com.minecraftcitiesnetwork.prettymap;
 
-import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.Land;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.build.Props;
@@ -39,6 +38,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -65,6 +66,16 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** So many markers that were left out are named in the chat. */
     private static final int MOST_PROBLEMS = 5;
 
+    /** So long after the first reload the second one counts as a yes. */
+    private static final long SURE_WITHIN = TimeUnit.MINUTES.toNanos(5);
+
+    /** @param name what the settings called it when it came */
+    private record Shown(@NotNull String name, @NotNull WorldWatch.Watch watch) {
+    }
+
+    private record Doubt(@NotNull MapWorld next, long since) {
+    }
+
     private final AtomicReference<PrettyMapSettings> settings = new AtomicReference<>();
     private volatile PrettyMap map;
     private volatile boolean isBusy;
@@ -78,8 +89,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private BlockDefaults defaults;
     private MarkerService markers;
     private Modules modules;
-    /** The ids of the worlds that are on the map or on their way. Main thread only. */
-    private final Set<String> shown = new HashSet<>();
+    /** The worlds that are on the map or on their way, by their ids. Main thread only. */
+    private final Map<String, Shown> shown = new HashMap<>();
+    /** Areas that would delete land, by the ids of their worlds, until somebody says so once more. */
+    private final Map<String, Doubt> doubts = new ConcurrentHashMap<>();
     /** What modules want drawn, by the ids of worlds. Main thread only. */
     private final Map<String, Land> lands = new HashMap<>();
     private final Map<String, Props> props = new HashMap<>();
@@ -421,7 +434,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 } catch (IOException ex) {
                     getLogger().log(Level.SEVERE, "The page lacks what modules add to it.", ex);
                 }
-                addWorlds().forEach(name -> getLogger().severe(notThere(name)));
+                followWorlds(getLogger()::severe);
                 this.markers.readFiles(problems -> { });
                 this.isStarting = false;
                 done.accept(true);
@@ -441,63 +454,116 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         if (this.map == null) {
             return;
         }
-        addWorlds();
+        followWorlds(problem -> { });
         this.markers.readFiles(problems -> { });
     }
 
-    private static @NotNull String notThere(@NotNull String name) {
-        return "There is no world named " + name + " yet. If that stays so, change it in worlds.yml.";
-    }
-
     /**
-     * Shows the settings as they are now, and puts the worlds on the map that are there now and are not on it yet. Main thread only.
+     * Makes the worlds on the map those of the settings, as far as the server has them now. Main thread only.
      *
-     * @return the names of those that are not there
+     * @param answer hears what is not as the settings want it
      */
-    private @NotNull List<String> addWorlds() {
+    private void followWorlds(@NotNull Consumer<String> answer) {
         PrettyMap running = this.map;
         if (running == null) {
-            return List.of();
+            return;
         }
         List<WorldSettings> all = this.settings.get().worlds();
-        List<String> missing = new ArrayList<>();
+        Set<String> names = new HashSet<>();
         Map<String, PrettyMap.Wish> wishes = new HashMap<>();
         Map<String, Runnable> found = new LinkedHashMap<>();
         for (int i = 0; i < all.size(); i++) {
             WorldSettings wanted = all.get(i);
+            names.add(wanted.world());
             World world = Worlds.find(getServer(), wanted.world());
             if (world == null) {
-                missing.add(wanted.world());
+                answer.accept("There is no world named " + wanted.world() + " yet. If that stays so, change it in worlds.yml.");
                 continue;
             }
-            MapWorld shown = Worlds.describe(world, wanted);
+            MapWorld next = Worlds.describe(world, wanted);
             PrettyMap.Wish wish = new PrettyMap.Wish(i, wanted);
-            if (wishes.putIfAbsent(shown.id(), wish) != null) {
-                getLogger().warning(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
-            } else if (this.shown.add(shown.id())) {
-                LiveChunks live = WorldWatch.start(this, world, shown, this.defaults);
-                found.put(shown.id(), () -> add(running, world, shown, wish, live));
+            if (wishes.putIfAbsent(next.id(), wish) != null) {
+                answer.accept(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
+                continue;
+            }
+            Shown before = this.shown.get(next.id());
+            if (before == null) {
+                Shown now = new Shown(wanted.world(), WorldWatch.start(this, world, next, this.defaults));
+                this.shown.put(next.id(), now);
+                found.put(next.id(), () -> add(running, world, next, wish, now));
+            } else {
+                MapWorld drawn = running.world(next.id());
+                if (drawn == null) {
+                    answer.accept("The map of " + wanted.title() + " is still opening. If you changed its area, reload again in a moment.");
+                } else if (!drawn.equals(next)) {
+                    getServer().getScheduler().runTaskAsynchronously(this, () -> change(running, next, wish, before, answer));
+                }
             }
         }
         running.expect(found.keySet());
         running.showSettings(wishes);
         found.values().forEach(add -> getServer().getScheduler().runTaskAsynchronously(this, add));
-        return missing;
+        this.shown.entrySet().removeIf(entry -> {
+            // One that the server has unloaded for a while still stands in the settings
+            boolean isGone = !wishes.containsKey(entry.getKey()) && !names.contains(entry.getValue().name);
+            if (isGone) {
+                running.remove(entry.getKey());
+                entry.getValue().watch.stop();
+            }
+            return isGone;
+        });
     }
 
-    private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld shown, @NotNull PrettyMap.Wish wish,
-                     @NotNull LiveChunks live) {
+    private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld next, @NotNull PrettyMap.Wish wish,
+                     @NotNull Shown shown) {
         try {
-            LiveFeed feed = running.add(shown, wish, live);
-            this.markers.open(shown.id(), feed);
-            if (isEnabled()) {
-                getServer().getScheduler().runTask(this, () -> {
-                    this.feeds.put(world, feed);
+            MapWorld kept = running.withoutLoss(next, wish.place());
+            LiveFeed feed = running.add(kept, wish, shown.watch);
+            this.markers.open(next.id(), feed);
+            onMainThread(() -> {
+                if (!kept.equals(next) && this.shown.get(next.id()) == shown) {
+                    shown.watch.show(kept.area());
+                }
+                // One that was here before comes back with the same feed
+                if (this.feeds.put(world, feed) == null) {
                     this.partWorlds.values().forEach(part -> part.accept(world, feed));
-                });
-            }
+                }
+            });
         } catch (IOException ex) {
-            getLogger().log(Level.SEVERE, "Could not put " + shown.id() + " on the map.", ex);
+            getLogger().log(Level.SEVERE, "Could not put " + next.id() + " on the map.", ex);
+        }
+    }
+
+    /** Draws a world with another area, or asks first when that would delete land. Not on the main thread. */
+    private void change(@NotNull PrettyMap running, @NotNull MapWorld next, @NotNull PrettyMap.Wish wish, @NotNull Shown shown,
+                        @NotNull Consumer<String> answer) {
+        try {
+            int lost = running.lostBy(next);
+            long now = System.nanoTime();
+            Doubt before = this.doubts.remove(next.id());
+            boolean isSure = before != null && before.next.equals(next) && now - before.since < SURE_WITHIN;
+            if (lost > 0 && !isSure) {
+                this.doubts.put(next.id(), new Doubt(next, now));
+                onMainThread(() -> answer.accept("The new area of " + wish.settings().title() + " leaves out " + PrettyMap.inWords(lost)
+                        + " that are drawn. To delete them from the map, use /prettymap reload again within five minutes."));
+                return;
+            }
+            onMainThread(() -> {
+                if (this.shown.get(next.id()) != shown) {
+                    return;
+                }
+                shown.watch.show(next.area());
+                getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                    try {
+                        running.add(next, wish, shown.watch);
+                    } catch (IOException ex) {
+                        getLogger().log(Level.SEVERE, "Could not change the map of " + next.id() + ".", ex);
+                    }
+                });
+                answer.accept("The map of " + wish.settings().title() + " has its new area now.");
+            });
+        } catch (IOException ex) {
+            getLogger().log(Level.SEVERE, "Could not find out what is drawn of " + next.id() + ". Its area stays as it was.", ex);
         }
     }
 
@@ -523,7 +589,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                     return;
                 }
                 if (isRead) {
-                    addWorlds().forEach(name -> answer.accept(notThere(name)));
+                    followWorlds(answer);
                     this.markers.readFiles(problems -> answer.accept(aboutMarkers(problems)));
                     this.modules.reload(answer);
                 }

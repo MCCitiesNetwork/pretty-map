@@ -18,19 +18,29 @@ public final class WorldWatch {
     /** For trying out what happens on a server whose insides are others: {@code -Dprettymap.api-only=true}. */
     private static final String API_ONLY = "prettymap.api-only";
 
+    /** What the server has of a world in memory. */
+    public interface Watch extends LiveChunks {
+
+        /** Looks after this area from now on. Main thread only. */
+        void show(@NotNull MapArea area);
+
+        /** Main thread only. */
+        void stop();
+    }
+
     private WorldWatch() {
     }
 
     /** Main thread only. */
-    public static @NotNull LiveChunks start(@NotNull Plugin plugin, @NotNull World world, @NotNull MapWorld shown,
+    public static @NotNull Watch start(@NotNull Plugin plugin, @NotNull World world, @NotNull MapWorld shown,
                                             @NotNull BlockDefaults defaults) {
         MapArea area = shown.area();
         BlockNames names = new BlockNames(defaults);
         if (!Boolean.getBoolean(API_ONLY)) {
             try {
-                MemoryWatch watch = new MemoryWatch(world, area, ServerSections.find(chunkClass()), names,
+                MemoryWatch watch = new MemoryWatch(world, ServerSections.find(chunkClass()), names,
                         new FreshSaves(new RegionFolder(shown.regions())));
-                watch.start();
+                watch.show(area);
                 plugin.getServer().getPluginManager().registerEvents(watch, plugin);
                 return watch;
             } catch (ReflectiveOperationException | RuntimeException ex) {
@@ -38,9 +48,10 @@ public final class WorldWatch {
                         + " Changes by commands and some plugins show later.", ex);
             }
         }
-        EventWatch watch = new EventWatch(world, area, names);
+        EventWatch watch = new EventWatch(world, names);
+        watch.show(area);
         plugin.getServer().getPluginManager().registerEvents(watch, plugin);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, watch, 1, 1);
+        watch.runBy(plugin.getServer().getScheduler().runTaskTimer(plugin, watch, 1, 1));
         return watch;
     }
 

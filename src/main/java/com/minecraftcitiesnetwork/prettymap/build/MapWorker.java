@@ -71,13 +71,20 @@ public final class MapWorker implements Runnable {
     private final Logger logger;
     private final Troubles troubles;
 
+    /** What to do about worlds, in this order. */
+    private sealed interface Order {
+    }
+
+    private record Removed(@NotNull String id) implements Order {
+    }
+
     /** @param folder where its map lies */
     private record Added(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
                          @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen,
-                         @NotNull Runnable whenTried) {
+                         @NotNull Runnable whenTried) implements Order {
     }
 
-    private final Queue<Added> added = new ConcurrentLinkedQueue<>();
+    private final Queue<Order> orders = new ConcurrentLinkedQueue<>();
     private final List<WorldDrawing> worlds = new ArrayList<>();
     /** Of worlds that are not drawn as a whole, by their ids. */
     private final Map<String, Land> lands = new ConcurrentHashMap<>();
@@ -128,6 +135,12 @@ public final class MapWorker implements Runnable {
         this.troubles = new Troubles(logger);
     }
 
+    /** Draws a world no more. Its files stay. Any thread may call this, and {@link #add} it again after that. */
+    public void remove(@NotNull String worldId) {
+        this.orders.add(new Removed(worldId));
+        this.alarm.release();
+    }
+
     /**
      * Takes one more world on. Any thread may call this.
      *
@@ -139,7 +152,7 @@ public final class MapWorker implements Runnable {
     public void add(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
              @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen,
              @NotNull Runnable whenTried) {
-        this.added.add(new Added(world, folder, live, isWatched, whenOpen, whenTried));
+        this.orders.add(new Added(world, folder, live, isWatched, whenOpen, whenTried));
     }
 
     /**
@@ -302,7 +315,7 @@ public final class MapWorker implements Runnable {
         if (this.packs.isOther()) {
             readPacksAgain();
         }
-        openAdded();
+        followOrders();
         for (String id = this.landChanges.poll(); id != null; id = this.landChanges.poll()) {
             for (WorldDrawing world : this.worlds) {
                 if (world.id().equals(id)) {
@@ -465,27 +478,47 @@ public final class MapWorker implements Runnable {
         }
     }
 
-    private void openAdded() {
-        for (Added next = this.added.poll(); next != null; next = this.added.poll()) {
-            try {
-                WorldDrawing drawing = new WorldDrawing(next.world, next.folder, next.live, next.isWatched, this.propFiles,
-                        this.readers, this::isStopped, this.logger);
-                drawing.showLooks(this.shapes);
-                drawing.showProps(this.props.getOrDefault(next.world.id(), Props.NONE));
-                // Also when all of it is drawn, as that may have been otherwise before
-                drawing.showOnly(this.lands.get(next.world.id()));
-                if (this.isRedrawnAll) {
-                    drawing.redraw();
-                    drawing.save(System.currentTimeMillis());
-                }
-                this.worlds.add(drawing);
-                next.whenOpen.accept(drawing.store(), drawing.ground());
-                this.lastLook = 0;
-            } catch (IOException | RuntimeException ex) {
-                this.logger.log(Level.SEVERE, "The map of " + next.world.id() + " cannot be read and stays as it is.", ex);
-            } finally {
-                next.whenTried.run();
+    private void followOrders() throws InterruptedException {
+        for (Order next = this.orders.poll(); next != null; next = this.orders.poll()) {
+            switch (next) {
+                case Added added -> open(added);
+                case Removed removed -> close(removed.id);
             }
+        }
+    }
+
+    private void close(@NotNull String id) throws InterruptedException {
+        // What is being built now may belong to it
+        this.builders.settle();
+        this.worlds.forEach(WorldDrawing::forgetFlights);
+        this.worlds.removeIf(world -> {
+            boolean isIt = world.id().equals(id);
+            if (isIt) {
+                world.close(System.currentTimeMillis());
+            }
+            return isIt;
+        });
+    }
+
+    private void open(@NotNull Added next) {
+        try {
+            WorldDrawing drawing = new WorldDrawing(next.world, next.folder, next.live, next.isWatched, this.propFiles,
+                    this.readers, this::isStopped, this.logger);
+            drawing.showLooks(this.shapes);
+            drawing.showProps(this.props.getOrDefault(next.world.id(), Props.NONE));
+            // Also when all of it is drawn, as that may have been otherwise before
+            drawing.showOnly(this.lands.get(next.world.id()));
+            if (this.isRedrawnAll) {
+                drawing.redraw();
+                drawing.save(System.currentTimeMillis());
+            }
+            this.worlds.add(drawing);
+            next.whenOpen.accept(drawing.store(), drawing.ground());
+            this.lastLook = 0;
+        } catch (IOException | RuntimeException ex) {
+            this.logger.log(Level.SEVERE, "The map of " + next.world.id() + " cannot be read and stays as it is.", ex);
+        } finally {
+            next.whenTried.run();
         }
     }
 

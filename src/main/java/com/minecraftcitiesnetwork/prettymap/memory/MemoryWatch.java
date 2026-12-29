@@ -3,7 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.FreshSaves;
-import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -17,6 +16,7 @@ import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * Finds out what was built by looking at the loaded chunks, whoever did it and however. The thread of the map does all
  * of it; the main thread only says which chunks come and go.
  */
-final class MemoryWatch implements LiveChunks, Listener {
+final class MemoryWatch implements WorldWatch.Watch, Listener {
 
     /** The server saves a chunk only after it is gone. Until then only its memory knows the last changes. */
     private static final long KEEP_AFTER_UNLOAD = 15_000;
@@ -56,7 +56,8 @@ final class MemoryWatch implements LiveChunks, Listener {
     }
 
     private final World world;
-    private final MapArea area;
+    /** Main thread only. */
+    private MapArea area;
     private final ServerSections server;
     private final BlockNames names;
     private final FreshSaves saves;
@@ -64,17 +65,19 @@ final class MemoryWatch implements LiveChunks, Listener {
     private final Map<Object, String> nameOf = new IdentityHashMap<>();
     private int round;
 
-    MemoryWatch(@NotNull World world, @NotNull MapArea area, @NotNull ServerSections server, @NotNull BlockNames names,
+    MemoryWatch(@NotNull World world, @NotNull ServerSections server, @NotNull BlockNames names,
                 @NotNull FreshSaves saves) {
         this.world = world;
-        this.area = area;
         this.server = server;
         this.names = names;
         this.saves = saves;
     }
 
-    /** Takes over the chunks that are there already. Main thread only. */
-    void start() {
+    @Override
+    public void show(@NotNull MapArea area) {
+        this.area = area;
+        this.chunks.keySet().removeIf(chunk -> !area.mayShow(chunk.x(), chunk.z()));
+        // Those that are there already
         for (Chunk chunk : this.world.getLoadedChunks()) {
             add(chunk);
         }
@@ -82,8 +85,16 @@ final class MemoryWatch implements LiveChunks, Listener {
 
     private void add(@NotNull Chunk chunk) {
         if (chunk.getWorld().equals(this.world) && this.area.mayShow(chunk.getX(), chunk.getZ())) {
-            this.chunks.put(new ChunkPlace(chunk.getX(), chunk.getZ()), new Loaded(this.server.open(chunk)));
+            Object now = this.server.open(chunk);
+            // What is known of one that was there before stays
+            this.chunks.compute(new ChunkPlace(chunk.getX(), chunk.getZ()),
+                    (place, before) -> before != null && before.unloadedAt == 0 && before.chunk == now ? before : new Loaded(now));
         }
+    }
+
+    @Override
+    public void stop() {
+        HandlerList.unregisterAll(this);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

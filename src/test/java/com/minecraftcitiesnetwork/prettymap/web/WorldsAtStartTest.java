@@ -89,8 +89,11 @@ class WorldsAtStartTest {
     }
 
     private void add(@NotNull String name, int place) throws IOException {
-        this.map.add(new MapWorld(name, this.folder.resolve(name), new MapArea(0, 0, RADIUS, 63), WorldKind.LAND),
-                new PrettyMap.Wish(place, wanted(name)), LiveChunks.NONE);
+        this.map.add(world(name, RADIUS), new PrettyMap.Wish(place, wanted(name)), LiveChunks.NONE);
+    }
+
+    private @NotNull MapWorld world(@NotNull String name, int radius) {
+        return new MapWorld(name, this.folder.resolve(name), new MapArea(0, 0, radius, 63), WorldKind.LAND);
     }
 
     private @NotNull List<String> worlds() throws IOException, InterruptedException {
@@ -122,6 +125,34 @@ class WorldsAtStartTest {
         Assertions.assertEquals(List.of(), worlds());
         add("city", 0);
         waitFor(List.of("city", "nether"));
+    }
+
+    @Test
+    void aWorldGoesAndComesBack() throws IOException, InterruptedException {
+        this.map.expect(List.of("city", "nether"));
+        add("city", 0);
+        add("nether", 1);
+        waitFor(List.of("city", "nether"));
+        this.map.remove("nether");
+        Assertions.assertFalse(this.map.isOpen("nether"));
+        waitFor(List.of("city"));
+        add("nether", 1);
+        waitFor(List.of("city", "nether"));
+    }
+
+    @Test
+    void anotherAreaCountsAsSoonAsItIsOpen() throws IOException, InterruptedException {
+        add("city", 0);
+        waitUntilOpen("city");
+        Assertions.assertFalse(this.map.shows("city", 300, 0));
+        this.map.add(world("city", 400), new PrettyMap.Wish(0, wanted("city")), LiveChunks.NONE);
+        Assertions.assertTrue(this.map.isOpen("city"), "pages keep the one before");
+        while (!this.map.shows("city", 300, 0)) {
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        // Nothing is drawn, so nothing would be lost
+        Assertions.assertEquals(0, this.map.lostBy(world("city", RADIUS)));
+        Assertions.assertEquals(world("city", RADIUS), this.map.withoutLoss(world("city", RADIUS), 0));
     }
 
     /** What a page would hear: the names of all worlds, and how each opens. */
