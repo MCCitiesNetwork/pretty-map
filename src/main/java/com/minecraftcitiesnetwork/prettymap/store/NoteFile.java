@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
 final class NoteFile {
 
     /** Of what a file takes on the disk. */
-    private static final int BLOCK = 4096;
+    static final int BLOCK = 4096;
     /** Before each note: x, z, its length, and the checksum of those and the note. */
     private static final int HEAD = 4 * Integer.BYTES;
     private static final int SUMMED = 3 * Integer.BYTES;

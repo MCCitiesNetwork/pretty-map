@@ -199,23 +199,16 @@ class LightFilesTest {
         Assertions.assertTrue(LightFiles.read(this.map, "0/0_0.gz", before.get("0/0_0.gz")).isFixed());
     }
 
-    /** Of very few bytes the usual gzip sometimes makes one or two less. */
     @Test
-    void noFileGetsLarger() throws IOException {
-        byte[][] chunks = new byte[LightFiles.CHUNKS][];
-        chunks[235] = new byte[12 * 512];
-        chunks[235][8] = 1;
-        chunks[235][16] = 2;
-        chunks[235][24] = 3;
-        chunks[235][32] = 1;
+    void whatFitsIntoOneBlockStaysAsItIs() throws IOException {
         LightFiles files = new LightFiles(this.map);
-        files.putBoxes(7, 11, chunks);
-        Path file = this.map.resolve("light/3/7_11.gz");
-        long was = Files.size(file);
+        files.put(0, 0, one());
+        Path file = this.map.resolve("light/0/0_0.gz");
+        byte[] was = Files.readAllBytes(file);
         while (files.tidy(Long.MAX_VALUE)) {
             // Until all of them are done
         }
-        Assertions.assertTrue(Files.size(file) <= was, Files.size(file) + " instead of " + was);
+        Assertions.assertArrayEquals(was, Files.readAllBytes(file));
     }
 
     @Test

@@ -280,6 +280,7 @@ eighth bit says that more follow.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
   nothing to draw. Without the line `packing 3` it is from an older version, and all files are packed again. The ninth byte of a file
   says how it was packed: 4 in a hurry, 1 by the plugin's own gzip (`Squeezer`), and 2 by that of Java, as levels 9 to 11 are. Browsers unpack those quicker.
+  A file stays as it was when the plugin's own gzip would make it larger, and so does each file in `light/` of up to 4 kB.
 - `list.log` and `chunks.log`: what changed since `list.gz` and `chunks.gz` were written. After the server was killed,
   the plugin goes on from there. It draws again what may show blocks that the server has lost.
 

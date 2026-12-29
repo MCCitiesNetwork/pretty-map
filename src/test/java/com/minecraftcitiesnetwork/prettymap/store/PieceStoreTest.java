@@ -194,6 +194,17 @@ class PieceStoreTest {
         }
     }
 
+    /** Of very few bytes the usual gzip sometimes makes one or two less. */
+    @Test
+    void noFileGetsLarger() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        Path file = this.folder.resolve("0/0_0.gz");
+        long was = Files.size(file);
+        tidyAll(store);
+        Assertions.assertTrue(Files.size(file) <= was, Files.size(file) + " instead of " + was);
+    }
+
     @Test
     void whatGoesWhileItIsPackedDoesNotComeBack() throws IOException {
         PieceStore store = new PieceStore(this.folder);
