@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
+import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 
 /** Turns warps into markers. */
@@ -18,6 +20,8 @@ final class WarpMarkers {
     private static final double ABOVE_GROUND = 1;
     /** Where there is no room for all, sponsored warps show first, and then those with the most visits. */
     private static final int SPONSORED = 1_000_000_000;
+    /** What the owner of the server calls it when a warp is nobody's. */
+    private static final String OF_SERVER = "server";
 
     private final WarpSettings settings;
     private final Map<String, String> ownIcons;
@@ -34,11 +38,19 @@ final class WarpMarkers {
     @NotNull Map<String, Marker> of(@NotNull List<String> worlds, @NotNull List<Place> warps) {
         Map<String, Marker> markers = new HashMap<>();
         for (Place warp : warps) {
-            if (isAllowed(warp) && this.settings.filter().shows(worlds, warp)) {
+            if (isAllowed(warp) && isShown(worlds, warp)) {
                 markers.put(String.valueOf(warp.id()), marker(worlds.getFirst(), warp));
             }
         }
         return markers;
+    }
+
+    private boolean isShown(@NotNull List<String> worlds, @NotNull Place warp) {
+        ShownFilter filter = this.settings.filter();
+        return filter.showsAll() || filter.shows(worlds,
+                warp.owner() == null ? List.of(OF_SERVER) : List.of(warp.owner().toString(), warp.ownerName()),
+                Stream.concat(Stream.of("warp:" + warp.command()),
+                        warp.categories().stream().map(category -> "category:" + category.id())).toList());
     }
 
     private boolean isAllowed(@NotNull Place warp) {
@@ -53,10 +65,7 @@ final class WarpMarkers {
                 .label(this.settings.text().title(values)).detail(this.settings.text().details(values, Marker::plain))
                 .size(this.settings.size()).distance(0, this.settings.farthest())
                 .importance(warp.sponsored() != null ? SPONSORED : Math.clamp(warp.visits(), 0, SPONSORED - 1));
-        String icon = this.settings.icons().of(warp);
-        Integer colour = SettingReader.colour(icon);
-        return (colour == null ? marker.icon(this.ownIcons.getOrDefault(icon, icon)) : marker.icon("dot").colour(colour))
-                .build();
+        return SettingReader.wear(marker, this.settings.icons().of(warp), this.ownIcons).build();
     }
 
     /** What is empty or must not be shown is not in it. */
@@ -85,7 +94,7 @@ final class WarpMarkers {
             values.put("favourites", number(warp.favourites()));
         }
         if (warp.price() > 0) {
-            values.put("price", String.format(Locale.ROOT, warp.price() % 1 == 0 ? "%,.0f" : "%,.2f", warp.price()));
+            values.put("price", this.settings.currency().of(warp.price()));
         }
         if (warp.created() > 0) {
             values.put("created", Instant.ofEpochMilli(warp.created()).atZone(this.zone).toLocalDate().toString());

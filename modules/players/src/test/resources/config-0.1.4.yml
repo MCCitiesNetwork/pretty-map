@@ -1,0 +1,3 @@
+# Whether players have their own skins and faces on the map. Your server gets the skins from Mojang and passes them on, so
+# visitors never ask Mojang themselves.
+faces: true

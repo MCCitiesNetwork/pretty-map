@@ -1,0 +1,61 @@
+# What the layer is called on the page, and whether people see it before they switch it on.
+name: Claims
+shown-at-first: false
+
+# Everybody who opens the map can see what these two show.
+# Says whose each claim is, and lets people search for claims by that name.
+owners: false
+# Says who may build, open containers, enter and manage.
+trusted: false
+
+# Shows claims that belong to no player.
+admin-claims: true
+# Shows the parts that claims are divided into.
+subdivisions: false
+# Draws claims as walls from their depth to the sky, not flat on the ground. Walls hide much of what is built there.
+walls: false
+
+# Which claims are on the map. Each entry is a player (Steve, or the UUID), world:world_nether for all claims of a world,
+# world_nether/Steve for those of one player there, or administrator. With an empty list under "only", all are shown.
+only: []
+hide: []
+
+colours:
+  claims: "#fab005"
+  admin-claims: "#9c36b5"
+  subdivisions: "#f1f3f5"
+  # Gives each owner a colour of their own. Only with "owners: true", as it shows which claims belong together.
+  one-for-each-owner: false
+  # Your own choice for some players, such as  Steve: "#2b8a3e"
+  # This shows on the map also with "owners: false".
+  of-owners: {}
+  # Your own choice for some claims by their number, such as  "42": "#2b8a3e"
+  of-claims: {}
+# How thick the outline is, in pixels, and how much the colour covers the land, from 0 to 1.
+width: 2
+opacity: 0.25
+# Claims are shown only from this near, in blocks.
+farthest: 2500
+
+# What a claim is called, and what a click shows below that. A line is left out when something in it is empty or not to
+# be shown: with "owners: false" no line with {owner} is there. A line is left out as
+# well when the title already says the same. Claims without a title are not in the search.
+# {owner} {size} {width} {height} {area} {subdivisions} {id} {world} {managers} {builders} {containers} {accessors}
+# {nobody} is the word "nobody" for claims in which nobody is trusted.
+# **bold**, *slanted* and [links](https://example.com) work in the details.
+texts:
+  claim: "Claim of {owner}, {size}"
+  admin-claim: "Administrative claim, {size}"
+  subdivision: "Part of a claim of {owner}, {size}"
+  details:
+    - "**Size:** {size}"
+    - "**Area:** {area} blocks"
+    - "**Subdivisions:** {subdivisions}"
+    - "**May manage:** {managers}"
+    - "**May build:** {builders}"
+    - "**May open containers:** {containers}"
+    - "**May enter:** {accessors}"
+    - "**Trusted:** {nobody}"
+
+# Changes show at once when GriefPrevention tells of them. For all others, every claim is read again after so many seconds.
+read-again-after: 30

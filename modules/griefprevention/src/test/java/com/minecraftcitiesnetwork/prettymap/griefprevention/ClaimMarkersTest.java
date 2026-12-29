@@ -149,6 +149,8 @@ class ClaimMarkersTest {
     @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
         List<String> problems = new ArrayList<>();
+        ConfigurationNode old = YamlConfigurationLoader.builder().url(ClaimMarkersTest.class.getResource("/config-0.1.4.yml")).build().load();
+        Assertions.assertEquals(settings(problems), ClaimSettings.read(old, problems::add));
         Assertions.assertEquals(settings(problems), ClaimSettings.read(BasicConfigurationNode.root(), problems::add));
         Assertions.assertEquals(List.of(), problems);
     }

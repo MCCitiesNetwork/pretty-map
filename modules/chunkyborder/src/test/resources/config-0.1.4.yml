@@ -1,0 +1,3 @@
+# Whether the map also shows the land beyond ChunkyBorder's borders. With false it ends at the border of each world.
+# Changes with /prettymap reload. A world without a border is always shown as a whole.
+show-beyond: false

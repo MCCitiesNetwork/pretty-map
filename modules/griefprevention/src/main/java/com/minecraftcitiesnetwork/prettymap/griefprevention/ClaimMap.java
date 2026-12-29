@@ -37,13 +37,15 @@ final class ClaimMap implements AutoCloseable {
     private final Logger logger;
     private final ExecutorService worker;
     private final MarkerLayer layer;
-    private final ClaimReader reader;
-    private final ClaimMarkers markers;
-    private final int looksBetweenAll;
+    /** Only the worker asks for them. */
+    private final Names names;
+    private ClaimReader reader;
+    private ClaimMarkers markers;
+    private int looksBetweenAll;
     private final Listener changes = new Listener() {
     };
     private final BukkitTask looks;
-    private boolean isChanged = true;
+    private boolean isChanged;
     private int looksSinceAll;
 
     private ClaimMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull ClaimSettings settings) {
@@ -53,10 +55,8 @@ final class ClaimMap implements AutoCloseable {
         this.worker = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().daemon().name("PrettyMap griefprevention").factory());
         this.layer = map.layer(plugin, "griefprevention.claims", settings.name());
-        this.layer.setShownAtFirst(settings.isShownAtFirst());
-        this.reader = new ClaimReader(settings);
-        this.markers = new ClaimMarkers(settings, new Names(id -> this.server.getOfflinePlayer(id).getName()));
-        this.looksBetweenAll = settings.secondsBetweenAll();
+        this.names = new Names(id -> this.server.getOfflinePlayer(id).getName());
+        use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
                     (ignored, event) -> this.isChanged = true, plugin);
@@ -71,6 +71,20 @@ final class ClaimMap implements AutoCloseable {
         return new ClaimMap(plugin, map, settings);
     }
 
+    /** What is on the map stays there until the next look, which is within a second. */
+    void use(@NotNull ClaimSettings settings) {
+        this.layer.setName(settings.name());
+        this.layer.setShownAtFirst(settings.isShownAtFirst());
+        this.reader = new ClaimReader(settings);
+        this.markers = new ClaimMarkers(settings, this.names);
+        this.looksBetweenAll = settings.secondsBetweenAll();
+        this.isChanged = true;
+    }
+
+    static @NotNull List<String> names(@NotNull World world) {
+        return List.of(world.getName(), world.getKey().toString());
+    }
+
     /**
      * GriefPrevention tells of most changes before it makes them, so the claims are read a little later. It does not tell
      * when a command deletes the claims of a world, or when another plugin changes the size of one.
@@ -82,13 +96,13 @@ final class ClaimMap implements AutoCloseable {
         this.isChanged = false;
         this.looksSinceAll = 0;
         Map<World, List<Land>> claims = this.reader.read(this.server.getWorlds());
-        this.worker.execute(() -> show(claims));
+        ClaimMarkers now = this.markers;
+        this.worker.execute(() -> show(claims, now));
     }
 
-    private void show(@NotNull Map<World, List<Land>> claims) {
+    private void show(@NotNull Map<World, List<Land>> claims, @NotNull ClaimMarkers now) {
         try {
-            claims.forEach((world, ofWorld) -> this.layer.replaceAll(world,
-                    this.markers.of(List.of(world.getName(), world.getKey().toString()), ofWorld)));
+            claims.forEach((world, ofWorld) -> this.layer.replaceAll(world, now.of(names(world), ofWorld)));
         } catch (RuntimeException ex) {
             this.logger.log(Level.WARNING, "Could not show the claims of GriefPrevention. The map keeps those it has.", ex);
         }

@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.griefprevention;
 
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
+import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
 import java.util.List;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNull;
@@ -14,7 +15,7 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param secondsBetweenAll how often all claims are read even if nothing was heard
  */
 record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean showsOwners, boolean showsTrusted,
-                     boolean showsAdminClaims, boolean showsSubdivisions, boolean hasWalls, @NotNull ClaimFilter filter,
+                     boolean showsAdminClaims, boolean showsSubdivisions, boolean hasWalls, @NotNull ShownFilter filter,
                      @NotNull ClaimColours colours, double width, double opacity, double farthest,
                      @NotNull ClaimTexts texts, int secondsBetweenAll) {
 
@@ -35,7 +36,7 @@ record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean shows
         return new ClaimSettings(name.isEmpty() ? "Claims" : name, file.node("shown-at-first").getBoolean(false),
                 showsOwners, file.node("trusted").getBoolean(false), file.node("admin-claims").getBoolean(true),
                 file.node("subdivisions").getBoolean(false), file.node("walls").getBoolean(false),
-                ClaimFilter.of(reader.list(file.node("only"), List.of()), reader.list(file.node("hide"), List.of())),
+                ShownFilter.read(file, reader),
                 new ClaimColours(reader.colour(colours.node("claims"), GOLD),
                         reader.colour(colours.node("admin-claims"), PURPLE),
                         reader.colour(colours.node("subdivisions"), WHITE),

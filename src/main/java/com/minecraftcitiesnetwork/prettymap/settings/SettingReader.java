@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
+import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +50,23 @@ public record SettingReader(@NotNull Consumer<String> problems) {
             }
         });
         return Map.copyOf(colours);
+    }
+
+    /** Names by name, such as icons of kinds of things. The first are in small letters. */
+    public static @NotNull Map<String, String> names(@NotNull ConfigurationNode from) {
+        Map<String, String> names = new HashMap<>();
+        from.childrenMap().forEach((key, node) -> names.put(String.valueOf(key).toLowerCase(Locale.ROOT), node.getString("dot")));
+        return Map.copyOf(names);
+    }
+
+    /**
+     * Gives a point the icon that somebody wrote: the name of a picture, or a colour for a dot of that colour.
+     *
+     * @param own what the pictures that come with the module are called on the map, by the names that owners write
+     */
+    public static @NotNull Marker.Builder wear(@NotNull Marker.Builder point, @NotNull String icon, @NotNull Map<String, String> own) {
+        Integer colour = colour(icon);
+        return colour == null ? point.icon(own.getOrDefault(icon, icon)) : point.icon("dot").colour(colour);
     }
 
     /** The colour in a text such as "#2b8a3e". Null when it is something else. */

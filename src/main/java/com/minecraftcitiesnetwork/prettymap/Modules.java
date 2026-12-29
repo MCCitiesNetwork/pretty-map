@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.LoadedModule;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleLifecycleManager;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleLoader;
+import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -79,8 +80,7 @@ final class Modules {
                     answer.accept("Read the settings of the module " + name + " again.");
                 } else {
                     this.plugin.getLogger().log(Level.WARNING, "Could not reload the module " + name + ".", problem);
-                    answer.accept("Could not read the settings of the module " + name
-                            + ", so the old ones stay. The server's log says why.");
+                    answer.accept(ModuleSettings.explain(name, problem));
                 }
             }, this.plugin.getServer().getScheduler().getMainThreadExecutor(this.plugin));
         }

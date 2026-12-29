@@ -1,0 +1,7 @@
+# A website with a page for each plot. Every plot on the map gets a link to its page.
+# {world} and {plot} stand for the names of the world and the plot. Leave it empty for no links.
+# listing: "https://plots.example.com/{world}/{plot}"
+listing: ""
+# Puts every other plot that Realty knows on the map as well, so that people can search for it. They get a layer of their
+# own, "Other plots", which stays off until somebody switches it on. It never says whose a plot is.
+other-plots: false
