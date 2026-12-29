@@ -53,8 +53,32 @@ Still open:
 
 - The picture on top of level 2 packs 11 % smaller with its colours sorted, those that come most often in one byte, and at
   level 1 hardly at all. That is 0.4 % of the map.
-- Each small file wastes part of a block of 4 kB on disk, about 6 MB for this city. Larger files would mean that pages load more
-  than they show.
+
+### Small files together in bundles
+
+Each file wastes part of a block of 4 kB on disk, half of one on average. Bundles hold the files of a piece of land one after the other, while pages
+still get each file by itself. A file that changes becomes a file of its own again, and what the bundle has of it is lost space until the
+bundle is written anew. Here that happens at once when a bundle takes more blocks than its files would by themselves. This was worked out
+with the real sizes of all files of two maps, and counted after each single write. It was not built in this form. Land of 1024 blocks for each bundle:
+
+| | A city | A planet |
+| --- | --- | --- |
+| Files of their own | 47.5 MB | 79.0 MB |
+| Files up to 8 kB in bundles | 44.2 MB | 78.2 MB |
+| All files in bundles | 41.4 MB | 72.4 MB |
+| Bytes written more than by the version before, 1,000 changes, up to 8 kB | 0.6 % | 0.0 % |
+| The same, all files | 465 % | 378 % |
+| 1,000 changes with quiet time after every 20, up to 8 kB | 41 % | 2 % less |
+| The same, all files | 2,108 % | 2,389 % |
+
+All files in bundles write far too much. With only the small ones the map never took more blocks than before, neither after any of 8,000
+changes nor while all was drawn anew, and with bundles that wait until writing them is at most 4 % of all writing, a city that changes all day still
+takes 3.9 to 6.5 % less than with files of their own.
+
+Why it was left out all the same: it saves 7 % of a city and 1 % of a planet, for about 470 lines that every reader and writer of a file has to go through.
+It also breaks what `docs/map-format.md` promises, that the files of the levels lie on disk and are up to date: a web server in front that gives them out by itself
+would miss 1,007 of the 2,279 in that city, so there would have to be a setting to do without bundles. Not tried: how long writing a
+bundle holds up a change on a slow disk, and kills in the middle of it. What would change this: maps of mostly small files, or a promise that nobody uses.
 
 ### A packer of our own that guesses each block
 
