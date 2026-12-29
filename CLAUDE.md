@@ -127,6 +127,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   never the flat ground of the camera. `onClick` there tells modules of clicks on the land. It listens to the
   document: markers and players listen to the canvas and come first, the panel listens to the window and comes last.
 - `layers.js` is the list of what can be switched on and off. `markers.js` puts the layers of markers there, and modules theirs.
+- `layers` in `page.yml` is followed in two places: `MarkerNews` does it for layers of markers, so that hidden ones never leave the server, and `layers.js` for
+  those that the page makes itself. `PageNews.OWN` has their ids: add new ones there.
 - `relief.js` lists the layers of heights, contour lines, the sea level and the grid of maps, and `relief-painter.js`, which loads with the first one of these that
   is on, paints them over the finished city from the depth on `film.js`, before markers and players. A layer in the list can have an element `beside` it.
   A copy of the depth holds one point of each pixel, not its middle: `depth-spot.js` finds out which. Rough cells have the sea up to a block higher or lower.
@@ -159,6 +161,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `poles.js` finds the colours of the patches that cover the poles of a planet. The last pass of the ball in `shaders.js` paints them, together with its shade.
 - `homeOf` in `index.html` says where a world opens, as the settings want it. `Camera.keepInside` keeps everybody over the world, and
   whoever moves the camera towards a place asks `camera.within` first, or it never gets there.
+- `PageNews` writes down what pages know of `page.yml` and of the look of each world, but only what is not as usual. The page has it in `settings.about`.
+  Whatever uses it has to follow `settings.onChange`. `docs/settings.md` lists all settings, and the file in the jar only the common ones.
+- `wear` in `index.html` puts the theme, the accent colour and `hide` on `<html>` before the first picture, and `map.css` does the rest. So styles ask
+  for `[data-theme=dark]`, never for `prefers-color-scheme`. `style.css` of the owner stands in `#own` and has to stay the last of all styles.
+- How near, far and steep the camera may go depends on settings: ask `camera.reachable` and `camera.steepest`. A goal beyond them is never reached, and the page
+  never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show.
 - `panel.js` opens and closes the one panel of the page, which also holds the field of the search: search, players, worlds, layers, or the marker that was clicked. A new
   part is a button and an element in `index.html`, or `panel.add` from a module, or `panel.join` for a button elsewhere on the page; nothing opens anywhere else. Whoever takes a click on the map calls
