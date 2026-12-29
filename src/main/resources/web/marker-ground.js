@@ -1,5 +1,6 @@
 // Lays a flat area on the ground: cuts it into small parts, and lifts each corner to the height there.
 import { BLOCK_BITS, BOTTOM, GROUND, ROOFS } from './heights.js';
+import { areaOf, oneRing, triangles } from './triangles.js';
 
 /** The page knows one height for so many blocks. */
 const SPOT = 8;
@@ -26,12 +27,15 @@ const FLAT = 4;
 const BESIDE = AROUND.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= 3 * SPOT);
 
 /**
- * @param parts corners, the order in which they make triangles, and pieces of line, as marker-shapes.js makes them
- * @param radius how far from the middle there is ground. Lines farther out stay whole, as they may be endless
+ * Cuts an area along the lines between the spots whose heights the page knows, as in between nothing goes up or down.
+ *
+ * @param parts the outline and its holes as `rings`, or none where nothing is filled, and pieces of line
+ * @param radius how far from the middle there is ground. What lies farther out stays whole, as it may be endless
+ * @param middle from where the parts are counted
  */
-export function cutForGround({ corners, order, lines }, radius) {
-	const cutter = new Cutter(corners);
-	for (let i = 0; i < order.length; i += 3) cutter.cut(order[i], order[i + 1], order[i + 2]);
+export function cutForGround({ rings: [outline, ...holes], lines }, radius, middle) {
+	const cutter = new Cutter(middle.map(at => mod(SPOT / 2 - at, SPOT)));
+	if (outline) cutter.cut(oneRing(outline, holes), radius);
 	return { corners: cutter.corners, order: cutter.order, lines: lines.flatMap(line => split(line, radius)) };
 }
 
@@ -161,36 +165,142 @@ export function blocksAround(ring) {
 const lengthOf = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const halfway = (a, b) => [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2];
 
-/** Halves the longest side of triangles until all are short. Those side by side share the corners between them. */
-class Cutter {
-	order = [];
-	/** The corner halfway between two others, by the numbers of both. */
-	#halves = new Map();
+const mod = (a, b) => (a % b + b) % b;
 
-	constructor(corners) {
-		this.corners = [...corners];
+/**
+ * What of some rings lies before a line across x (0) or z (1), and what behind it. Bays become rings of their own. Both sides get
+ * the very same corners on the line.
+ */
+function halve(rings, axis, line) {
+	const halves = [[], []], chains = [[], []], other = 1 - axis;
+	for (const ring of rings) {
+		if (ring.every(corner => corner[axis] <= line)) halves[0].push(ring);
+		else if (ring.every(corner => corner[axis] >= line)) halves[1].push(ring);
+		else cutToChains(ring, axis, line, chains);
 	}
-
-	cut(a, b, c) {
-		const [placeA, placeB, placeC] = [a, b, c].map(i => this.corners[i]);
-		const ab = lengthOf(placeA, placeB), bc = lengthOf(placeB, placeC), ca = lengthOf(placeC, placeA);
-		const longest = Math.max(ab, bc, ca);
-		if (longest <= SPOT) return void this.order.push(a, b, c);
-		// The first side comes first: with two longest sides the triangle would be turned round forever
-		if (longest !== ab) return longest === bc ? this.cut(b, c, a) : this.cut(c, a, b);
-		const middle = this.#half(a, b);
-		this.cut(a, middle, c);
-		this.cut(middle, b, c);
-	}
-
-	#half(a, b) {
-		const key = Math.min(a, b) * 2 ** 26 + Math.max(a, b);
-		let half = this.#halves.get(key);
-		if (half === undefined) {
-			half = this.corners.push(halfway(this.corners[a], this.corners[b])) - 1;
-			this.#halves.set(key, half);
+	chains.forEach((all, side) => {
+		// Along the line, land begins and ends in turns. So the first chain that ends there goes on with the first that starts, and so on
+		const along = (a, b) => a[other] - b[other], next = new Map();
+		const starts = [...all].sort((a, b) => along(a[0], b[0]));
+		[...all].sort((a, b) => along(a.at(-1), b.at(-1))).forEach((chain, i) => next.set(chain, starts[i]));
+		while (next.size) {
+			const ring = [], [first] = next.keys();
+			for (let chain = first; next.has(chain);) {
+				const after = next.get(chain);
+				next.delete(chain);
+				ring.push(...chain);
+				if (chain.at(-1)[other] === after[0][other]) ring.pop();
+				chain = after;
+			}
+			halves[side].push(ring);
 		}
-		return half;
+	});
+	return halves;
+}
+
+/** Cuts a ring that lies on both sides of a line wherever it meets that. Each chain starts and ends on the line. */
+function cutToChains(ring, axis, line, chains) {
+	const all = [], other = 1 - axis;
+	let last = ring.at(-1);
+	for (const corner of ring) {
+		const from = last[axis] - line, to = corner[axis] - line;
+		if (from * to < 0) {
+			const place = [0, 0];
+			place[axis] = line;
+			place[other] = last[other] + (corner[other] - last[other]) * from / (from - to);
+			all.push(place);
+		}
+		all.push(corner);
+		last = corner;
+	}
+	const start = all.findIndex(corner => corner[axis] === line);
+	let chain = [all[start]];
+	for (let i = 1; i <= all.length; i++) {
+		const corner = all[(start + i) % all.length];
+		chain.push(corner);
+		if (corner[axis] !== line) continue;
+		// What only runs along the line has nothing on either side
+		if (chain.length > 2) chains[chain[1][axis] < line ? 0 : 1].push(chain);
+		chain = [corner];
+	}
+}
+
+/**
+ * Halves an area until each part is a spot, or a rectangle of spots that lies in the area as a whole. So nearly all work is
+ * along its outline, however many corners that has. Parts side by side share the corners between them.
+ */
+class Cutter {
+	corners = [];
+	order = [];
+	#numbers = new Map();
+	#start;
+
+	/** @param start where the first line between spots lies behind the middle, to the east and to the south */
+	constructor(start) {
+		this.#start = start;
+	}
+
+	cut(ring, radius) {
+		let inside = [ring];
+		const from = [], to = [];
+		for (const axis of [0, 1]) {
+			let least = radius, most = -radius;
+			for (const corner of ring) {
+				least = Math.min(least, corner[axis]);
+				most = Math.max(most, corner[axis]);
+			}
+			from[axis] = Math.floor((Math.max(least, -radius) - this.#start[axis]) / SPOT);
+			to[axis] = Math.max(from[axis] + 1, Math.ceil((Math.min(most, radius) - this.#start[axis]) / SPOT));
+			const [before, rest] = halve(inside, axis, this.#line(axis, from[axis])), [within, behind] = halve(rest, axis, this.#line(axis, to[axis]));
+			this.#fill([...before, ...behind]);
+			inside = within;
+		}
+		this.#cut(inside, from, to);
+	}
+
+	#line(axis, number) {
+		return number * SPOT + this.#start[axis];
+	}
+
+	/** @param from the first lines of the rectangle that the rings lie in, and `to` the last ones */
+	#cut(rings, from, to) {
+		if (!rings.length) return;
+		const wide = to[0] - from[0], deep = to[1] - from[1], size = rings.reduce((sum, ring) => sum + areaOf(ring), 0);
+		if (Math.abs(size) >= wide * deep * SPOT * SPOT * (1 - 1e-9)) return this.#fillAll(from, to);
+		if (wide === 1 && deep === 1) return this.#fill(rings);
+		const axis = wide >= deep ? 0 : 1, half = from[axis] + to[axis] >> 1;
+		const [before, behind] = halve(rings, axis, this.#line(axis, half)), at = place => axis ? [place[0], half] : [half, place[1]];
+		this.#cut(before, from, at(to));
+		this.#cut(behind, at(from), to);
+	}
+
+	#fill(rings) {
+		for (const ring of rings) {
+			if (ring.length < 3) continue;
+			for (const [x, z] of triangles(ring)) this.order.push(this.#number(x, z));
+		}
+	}
+
+	#fillAll([west, north], [east, south]) {
+		const corner = (x, z) => this.#number(this.#line(0, x), this.#line(1, z));
+		for (let z = north; z < south; z++) {
+			let a = corner(west, z), b = corner(west, z + 1);
+			for (let x = west + 1; x <= east; x++) {
+				const c = corner(x, z), d = corner(x, z + 1);
+				this.order.push(a, c, b, b, c, d);
+				a = c;
+				b = d;
+			}
+		}
+	}
+
+	/** Notes every place once, however many triangles meet there. */
+	#number(x, z) {
+		let row = this.#numbers.get(z);
+		if (!row) this.#numbers.set(z, row = new Map());
+		let number = row.get(x);
+		if (number === undefined) row.set(x, number = this.corners.push([x, 0, z]) - 1);
+		return number;
 	}
 }
 

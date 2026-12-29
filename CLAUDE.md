@@ -176,6 +176,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `spring.js` moves whatever goes to a goal on its own: the zoom of the wheel, buttons and keys, 2D and 3D, `travel.js` and following. It
   keeps its speed when the goal changes, so never start it anew for each notch of the wheel. Fingers move the map at once, without it.
 - `marker-shapes.js` makes areas only once their layer is shown, as a layer can hold thousands.
+- `marker-ground.js` cuts an area that lies on the ground along the spots of 8 blocks whose heights the page knows, by halving it until a part is one spot or full.
+  Never cut it into ears first: the long thin triangles of that become four times as many, and 2,000 corners took six times as long.
 - `ReadAhead` reads the chunks of the next patches on `ReadThreads`, only for land that is new and only above 100 percent.
   Never read through the server's own region file objects: when a thread that does so is interrupted, Java shuts the file,
   and the server loses what it still had to save there.

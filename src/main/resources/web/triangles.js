@@ -15,9 +15,14 @@ export function areaOf(ring) {
 export function triangles(ring, holes = []) {
 	const isConvex = !holes.length && turnsOneWay(ring);
 	if (isConvex) return ring.slice(2).flatMap((corner, i) => [ring[0], ring[i + 1], corner]);
+	return cutEars(oneRing(ring, holes));
+}
+
+/** The outline and all holes as a single ring, with cuts between them that have no width. Its area is above 0. */
+export function oneRing(ring, holes) {
 	const inOrder = (corners, isHole) => areaOf(corners) > 0 === isHole ? [...corners].reverse() : corners;
-	return cutEars(holes.map(hole => inOrder(hole, true)).sort((a, b) => rightmost(b)[0] - rightmost(a)[0])
-		.reduce(joinHole, inOrder(ring, false)));
+	return holes.map(hole => inOrder(hole, true)).sort((a, b) => rightmost(b)[0] - rightmost(a)[0])
+		.reduce(joinHole, inOrder(ring, false));
 }
 
 /** Also rules out stars, which turn one way but go round more than once. */

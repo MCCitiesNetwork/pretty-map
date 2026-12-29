@@ -44,7 +44,13 @@ export function cutShape(marker, middle, radius) {
 	if (marker.line || marker.circle || marker.heights) {
 		return { blocks: [], build: () => writeShape(marker, marker.line ? lineParts(marker.line, middle) : areaParts(marker, middle)) };
 	}
-	const cut = () => cutForGround(areaParts({ ...marker, heights: [0, 0] }, middle), radius);
+	const cut = () => {
+		const rings = ringsOf(marker, middle), lines = rings.flatMap(ring => ring.map(([x, z], i) => {
+			const [nextX, nextZ] = ring[(i + 1) % ring.length];
+			return [[x, 0, z], [nextX, 0, nextZ]];
+		}));
+		return cutForGround({ rings: marker.opacity ? rings : [], lines }, radius, middle);
+	};
 	const lift = (parts, heightAt) => writeShape(marker, layOnGround(parts, (x, z) => heightAt(x + middle[0], z + middle[1])));
 	// Nearly all are small, and there can be thousands of them
 	const blocks = blocksAround(marker.area[0]);
@@ -85,10 +91,13 @@ function lineParts(numbers, [middleX, middleZ]) {
 	return { corners: [], order: [], lines: points.slice(1).map((point, i) => [points[i], point]) };
 }
 
+/** The outline, and then its holes. */
+const ringsOf = ({ area, circle }, [middleX, middleZ]) => (circle ? [ringOf(circle)] : area.map(pairs))
+	.map(ring => ring.map(([x, z]) => [x - middleX, z - middleZ]));
+
 /** What nobody could see is left out, so that a click goes through an area that is only an outline. */
-function areaParts({ area, circle, opacity, heights: [from, to] }, [middleX, middleZ]) {
-	const rings = circle ? [ringOf(circle)] : area.map(pairs);
-	const [outline, ...holes] = rings.map(ring => ring.map(([x, z]) => [x - middleX, z - middleZ]));
+function areaParts(marker, middle) {
+	const { circle, opacity, heights: [from, to] } = marker, [outline, ...holes] = ringsOf(marker, middle);
 	const at = height => ([x, z]) => [x, height, z], top = at(to), bottom = at(from);
 	const fills = opacity ? triangles(outline, holes).map(top) : [], lines = [];
 	for (const ring of [outline, ...holes]) {
