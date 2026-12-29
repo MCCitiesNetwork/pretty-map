@@ -16,6 +16,7 @@ export function pick(x, y, slack, { signs, shapes, camera, middle, canvas }) {
 		const far = Math.max(0, Math.hypot(...bent(camera, cx + at[0], cy + at[1], cz + at[2])) - r) * lens;
 		if (far < nearest || far > farthest) continue;
 		if (line || !corners.length) {
+			if (isFarFrom([cx + at[0], cy + at[1], cz + at[2]], r, slack + (marker.width ?? 0) / 2, camera, x, y, width, height)) continue;
 			const off = distanceToLine(parts, at, camera, x, y, width, height) - (marker.width ?? 0) / 2;
 			if (off <= slack) lines.push([marker, off]);
 		} else if (corners.length && ray && isHit(corners, order, camera.ball ? over : [camera.westOf(cx + middle[0], 0) - cx, at[1], at[2]], ray)) {
@@ -46,26 +47,61 @@ function rayThrough({ right, up, back, zoom }, a, b, shape) {
 	return [0, 1, 2].map(i => right[i] * a * shape / zoom + up[i] * b / zoom - back[i]);
 }
 
-function distanceToLine(parts, at, camera, x, y, width, height) {
-	const { matrix: m, ball } = camera;
-	const project = i => {
-		const place = bent(camera, parts[i] + at[0], parts[i + 1] + at[1], parts[i + 2] + at[2]);
-		if (ball && !ball.visibility(place)) return null;
-		return [0, 1, 3].map(axis => m[axis] * place[0] + m[axis + 4] * place[1] + m[axis + 8] * place[2] + m[axis + 12]);
+/** Whether nothing of a line can be close to a point of the screen, by the ball around it. False when that is not easy to tell. */
+function isFarFrom([cx, cy, cz], r, slack, camera, x, y, width, height) {
+	if (camera.ball) return false;
+	const m = camera.matrix, [a, b, c] = bent(camera, cx, cy, cz);
+	const along = axis => m[axis] * a + m[axis + 4] * b + m[axis + 8] * c + m[axis + 12];
+	const most = axis => Math.hypot(m[axis], m[axis + 4], m[axis + 8]) * r, depth = along(3), least = depth - most(3);
+	if (least < NEAR) return false;
+	const isBeyond = (axis, at, size) => {
+		const middle = along(axis) / depth;
+		return Math.abs(at / size * 2 - 1 - middle) > (most(axis) + Math.abs(middle) * most(3)) / least + slack * 2 / size;
 	};
-	let least = Infinity;
+	return isBeyond(0, x, width) || isBeyond(1, height - y, height);
+}
+
+/** It looks at every piece of a line, which can be thousands, so it makes no objects. */
+function distanceToLine(parts, [atX, atY, atZ], camera, x, y, width, height) {
+	const { matrix: m, ball, eye } = camera;
+	let least = Infinity, nextX = 0, nextY = 0, nextW = 0, isSeen = false;
+	const project = i => {
+		let px = camera.westOf(parts[i] + atX + eye[0], 0), py = parts[i + 1] + atY, pz = parts[i + 2] + atZ;
+		if (ball) {
+			const place = ball.bend(px, py, pz);
+			isSeen = Boolean(ball.visibility(place));
+			[px, py, pz] = place;
+		} else isSeen = true;
+		nextX = m[0] * px + m[4] * py + m[8] * pz + m[12];
+		nextY = m[1] * px + m[5] * py + m[9] * pz + m[13];
+		nextW = m[3] * px + m[7] * py + m[11] * pz + m[15];
+	};
 	for (let i = 0; i < parts.length; i += LINE) {
-		let a = project(i), b = project(i + 3);
-		if (!a || !b || a[2] < NEAR && b[2] < NEAR) continue;
-		const cut = (from, to) => from.map((value, k) => value + (to[k] - value) * (NEAR - from[2]) / (to[2] - from[2]));
-		if (a[2] < NEAR) a = cut(a, b);
-		if (b[2] < NEAR) b = cut(b, a);
-		const [ax, ay, bx, by] = [a, b].flatMap(([px, py, w]) => [(px / w + 1) / 2 * width, (1 - py / w) / 2 * height]);
-		const dx = bx - ax, dy = by - ay;
+		const goesOn = i && parts[i] === parts[i - LINE + 3] && parts[i + 1] === parts[i - LINE + 4] && parts[i + 2] === parts[i - LINE + 5];
+		if (!goesOn) project(i);
+		let ax = nextX, ay = nextY, aw = nextW;
+		const isStartSeen = isSeen;
+		project(i + 3);
+		let bx = nextX, by = nextY, bw = nextW;
+		if (!isStartSeen || !isSeen || aw < NEAR && bw < NEAR) continue;
+		if (aw < NEAR) {
+			const share = (NEAR - aw) / (bw - aw);
+			ax += (bx - ax) * share;
+			ay += (by - ay) * share;
+			aw = NEAR;
+		} else if (bw < NEAR) {
+			const share = (NEAR - bw) / (aw - bw);
+			bx += (ax - bx) * share;
+			by += (ay - by) * share;
+			bw = NEAR;
+		}
+		ax = (ax / aw + 1) / 2 * width;
+		ay = (1 - ay / aw) / 2 * height;
+		const dx = (bx / bw + 1) / 2 * width - ax, dy = (1 - by / bw) / 2 * height - ay;
 		const share = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-		least = Math.min(least, Math.hypot(x - ax - dx * share, y - ay - dy * share));
+		least = Math.min(least, (x - ax - dx * share) ** 2 + (y - ay - dy * share) ** 2);
 	}
-	return least;
+	return Math.sqrt(least);
 }
 
 /** Whether a ray from the eye goes through any of the triangles. */

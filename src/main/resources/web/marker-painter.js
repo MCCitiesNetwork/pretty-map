@@ -35,21 +35,26 @@ const PARTS = 50;
 /** Cuts lines into short parts where the world may be a ball. */
 function follow(lines) {
 	if (!mayCurve || !view.about.globe) return lines;
-	const longest = radiusOf(view.about) / PARTS, all = [];
+	const longest = radiusOf(view.about) / PARTS, partsOf = i => Math.ceil(Math.hypot(lines[i + 3] - lines[i], lines[i + 4] - lines[i + 1],
+		lines[i + 5] - lines[i + 2]) / longest) || 1;
+	let count = 0;
+	for (let i = 0; i < lines.length; i += LINE) count += partsOf(i);
+	// Nearly all lines are short enough
+	if (count === lines.length / LINE) return lines;
+	const all = new Float32Array(count * LINE);
+	let next = 0;
 	for (let i = 0; i < lines.length; i += LINE) {
-		const from = lines.subarray(i, i + 3), to = lines.subarray(i + 3, i + 6);
-		const parts = Math.ceil(Math.hypot(...to.map((v, k) => v - from[k])) / longest) || 1;
-		const at = share => from.map((v, k) => v + (to[k] - v) * share);
-		for (let part = 0; part < parts; part++) {
-			const one = lines.slice(i, i + LINE);
-			one.set(at(part / parts));
-			one.set(at((part + 1) / parts), 3);
-			all.push(one);
+		for (let part = 0, parts = partsOf(i); part < parts; part++, next += LINE) {
+			// Copies four bytes each, as they are: some are colours and no numbers
+			all.set(lines.subarray(i, i + LINE), next);
+			for (let k = 0; k < 3; k++) {
+				const from = lines[i + k], way = lines[i + 3 + k] - from;
+				all[next + k] = from + way * part / parts;
+				all[next + 3 + k] = from + way * (part + 1) / parts;
+			}
 		}
 	}
-	const joined = new Float32Array(all.length * LINE);
-	all.forEach((one, i) => joined.set(one, i * LINE));
-	return joined;
+	return all;
 }
 
 const sum = (shapes, name) => shapes.reduce((all, shape) => all + shape[name].length, 0);

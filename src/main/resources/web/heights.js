@@ -232,10 +232,13 @@ export class Heights {
 	when(blocks, use) {
 		const places = [...new Set(blocks.map(([x, z]) => this.#numberOf(x, z)))].map(number => this.#place(number));
 		for (const place of places) place.users++;
-		const finish = () => {
-			for (const place of places) place.users--;
-			use(this);
-			this.#letGo();
+		const finish = async () => {
+			try {
+				await use(this);
+			} finally {
+				for (const place of places) place.users--;
+				this.#letGo();
+			}
 		};
 		const missing = places.filter(({ bytes }) => !bytes);
 		if (missing.length) Promise.all(missing.map(({ promise }) => promise)).then(finish);

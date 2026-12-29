@@ -98,7 +98,7 @@ const onlyOf = (wanted, { to, goneLayers, layers }) => ({ to, goneLayers: goneLa
 	layers: layers.filter(({ id }) => id === wanted) });
 
 function loadDrawing() {
-	for (const name of [...PARTS, 'triangles', 'markers']) import(`./${name}.js`);
+	for (const name of [...PARTS, 'triangles', 'turns', 'markers']) import(`./${name}.js`);
 }
 
 /** What pages need of a world at first, or all of one layer. Null when it did not come. */

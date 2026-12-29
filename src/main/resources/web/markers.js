@@ -8,6 +8,7 @@ import { MarkerPainter } from './marker-painter.js';
 import { cutShape } from './marker-shapes.js';
 import { pick } from './marker-pick.js';
 import { Signs } from './marker-signs.js';
+import { inTurns } from './turns.js';
 import { touch } from './redraw.js';
 import { lead } from './lead.js';
 import { parts } from './parts.js';
@@ -71,21 +72,33 @@ function forget(id) {
 	making.delete(id);
 }
 
-/** Makes the lines and areas of a layer. Those on the ground have to wait until it is known how high that is there. */
-function make(layer) {
-	const shapes = [...layer.markers.values()].filter(({ point, shape }) => !point && !shape);
-	const cut = shapes.map(marker => [marker, cutShape(marker, middle(), view.about.half ? Math.hypot(...view.about.half) : view.about.radius)]), me = {};
-	making.set(layer.id, me);
-	view.whenHeights(cut.flatMap(([, { blocks }]) => blocks), heights => {
-		if (making.get(layer.id) !== me) return;
-		making.delete(layer.id);
-		const landAt = orSea(landOf(heights));
-		for (const [marker, { build }] of cut) marker.shape = build(landAt);
+/**
+ * Makes the lines and areas of a layer that are not made yet. Those on the ground have to wait until it is known how high that is
+ * there. There can be thousands, so other work gets its turn in between. What was made stays when the layer changes meanwhile.
+ */
+async function make(layer) {
+	const { id, markers } = layer, me = {}, cut = [];
+	making.set(id, me);
+	const isOver = () => making.get(id) !== me, finish = () => {
+		making.delete(id);
 		painter.take(layer);
 		touch();
 		if (!coming?.shape) return;
 		if (coming === guest) arrive(coming);
 		coming = null;
+	};
+	const shapes = [...markers.values()].filter(({ point, shape }) => !point && !shape);
+	if (!shapes.length) return finish();
+	const radius = view.about.half ? Math.hypot(...view.about.half) : view.about.radius;
+	await inTurns(shapes, marker => cut.push([marker, cutShape(marker, middle(), radius)]), isOver);
+	if (isOver()) return;
+	view.whenHeights(cut.flatMap(([, { blocks }]) => blocks), async heights => {
+		if (isOver()) return;
+		const landAt = orSea(landOf(heights));
+		await inTurns(cut, ([marker, { build }]) => {
+			marker.shape = build(landAt);
+		}, isOver);
+		if (!isOver()) finish();
 	});
 }
 
