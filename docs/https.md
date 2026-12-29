@@ -34,6 +34,17 @@ For servers whose website is on Cloudflare already, also when your host runs not
 
 What changes on the map still shows up at once: a new version of a file has a new address. Markers, and where players are, never come from a copy.
 
+### Who visits
+
+The [API](api.md#limits-and-errors) counts how often each visitor asks. To tell visitors apart behind Cloudflare, write all ranges from [cloudflare.com/ips](https://www.cloudflare.com/ips/) into `web.yml`:
+
+```yaml
+trusted-proxies:
+  - 173.245.48.0/20
+  - 2400:cb00::/32
+  # and all the others
+```
+
 ## Caddy
 
 For a computer on which you can run other programs. Caddy gets and renews the certificate by itself. This is the whole `Caddyfile`:
@@ -68,7 +79,7 @@ location /map/ {
 }
 ```
 
-The last line tells the map who asks, for the limits of its [API](api.md#limits-and-errors).
+The last line tells the map who asks, for the limits of its [API](api.md#limits-and-errors). With Cloudflare in front of nginx, write `$proxy_add_x_forwarded_for` instead of `$remote_addr`, and [name Cloudflare](#who-visits) in `web.yml`.
 
 nginx has to allow HTTP/2 for its visitors: `http2 on;` next to `listen 443 ssl;`.
 

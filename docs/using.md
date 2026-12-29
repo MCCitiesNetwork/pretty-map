@@ -8,7 +8,7 @@ In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the pl
 
 The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. Copy the address to show somebody the place. Older links with a `#` still work.
 
-Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
+Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms, or what `pause-above-mspt` in `server.yml` says. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
 
 For the pictures, set `link` in `web.yml` to the address of the map, which chats have to be able to open without logging in. With `link-previews: false` there are none.
 
@@ -76,7 +76,7 @@ Heights are not exact: the map knows one for each 8 x 8 blocks, in steps of 2 bl
 
 The end of the list of layers has what paints over the map.
 
-- **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `page.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
+- **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `page.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night, and with `night: false` in `server.yml` no world has one. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
 - **Height colours** go from violet for low land over green to yellow for what is high. The sea keeps its own colour.
 - **Contour lines** run at every 5 blocks of height, also around buildings, and at every 10, 20 or more the farther away you are.
 - **Grid of in-game maps** shows in yellow where the maps that players hold in the game begin and end, which helps with map art. Each square is 128 x 128 blocks, what a new map shows, and 0, 0 is in the middle of one. From far away only every second line is left, then every fourth: those are the borders of larger maps.
@@ -94,7 +94,7 @@ For this your server gets the skins of players on the map from `textures.minecra
 
 ## Finding the map
 
-Once the map has a link, `/map` gives it to everybody. It also stands in the game's pause menu, for players who join from then on.
+Once the map has a link, `/map` gives it to everybody. It also stands in the game's pause menu, for players who join from then on. `game-menu` in `server.yml` gives it another name there, or takes it out.
 
 A link in a chat such as Discord shows the `title` of `page.yml` and a picture of [the place](#links-to-a-place). Put a picture named `preview.png` into `plugins/PrettyMap/settings/`, and links to the whole map show that instead. The browser's tab has the `server-icon.png` of your server.
 
@@ -102,12 +102,15 @@ A link in a chat such as Discord shows the `title` of `page.yml` and a picture o
 
 | Command | What it does | Permission |
 | --- | --- | --- |
-| `/prettymap` | Gives a link to the map | Everybody |
-| `/prettymap here` | Gives a link to the place where you stand. Only you see it | Everybody |
+| `/prettymap` | Gives a link to the map | `prettymap.use` |
+| `/prettymap here` | Gives a link to the place where you stand. Only you see it | `prettymap.here` |
 | `/prettymap accept` | Agrees to the download of Minecraft's textures and starts the map; tries again when that went wrong | `prettymap.admin` |
 | `/prettymap link <address>` | Says where players can open the map | `prettymap.admin` |
-| `/prettymap status` | Says how much is left to draw, how many pages are open, and whether somebody from outside could open the map | `prettymap.admin` |
-| `/prettymap redraw` | Draws everything again; the old map stays on show | `prettymap.admin` |
+| `/prettymap status` | Says how much is left to draw, how many pages are open, and whether somebody from outside could open the map | `prettymap.moderate` |
+| `/prettymap redraw` | Draws everything again; the old map stays on show | `prettymap.moderate` |
+| `/prettymap pause` | Stops drawing, also after a restart. The map stays open | `prettymap.moderate` |
+| `/prettymap resume` | Goes on, and draws what was built meanwhile | `prettymap.moderate` |
+| `/prettymap layers` | Lists the ids and names of all layers | `prettymap.moderate` |
 | `/prettymap reload` | Reads all [settings](settings.md) again, also for pages that are open | `prettymap.admin` |
 | `/prettymap hide` | Takes you off the map, also after a restart. Needs the module players | `prettymap.hide` |
 | `/prettymap show` | Shows you on the map, also when you fly, glide or ride. This is how everybody begins. Needs the module players | `prettymap.hide` |
@@ -115,12 +118,10 @@ A link in a chat such as Discord shows the `title` of `page.yml` and a picture o
 
 `/map` does the same as `/prettymap`. `aliases` in `server.yml` changes that name or adds more.
 
-What you choose with `accept` and `link` is kept in `plugins/PrettyMap/settings/by-command.properties`. Your own files are never changed, and a link in `web.yml` counts more.
+What you choose with `accept`, `link` and `pause` is kept in `plugins/PrettyMap/settings/by-command.properties`. Your own files are never changed, and a link in `web.yml` counts more.
 
-Operators have `prettymap.admin`; without operators, give it with your permissions plugin, such as `/lp group admin permission set prettymap.admin true` in LuckPerms. The console may use every command except `here`, `hide` and `show`.
-
-Everybody has `prettymap.hide`.
+Everybody has `prettymap.use`, `prettymap.here` and `prettymap.hide`. Operators have `prettymap.moderate` and `prettymap.admin`, which includes `moderate`, `use` and `here`. Without operators, give it with your permissions plugin, such as `/lp group admin permission set prettymap.admin true` in LuckPerms. The console may use every command except `here`, `hide` and `show`.
 
 ## Your own resource packs
 
-`resource-packs` takes your own packs. For Nexo, take the [module](modules.md) `prettymap-nexo`, which follows its pack by itself. Check that you may show their textures on a website.
+`resource-packs` in `server.yml` takes your own packs, and `/prettymap reload` shows what is new in them. For Nexo, take the [module](modules.md) `prettymap-nexo`, which follows its pack by itself. Check that you may show their textures on a website.
