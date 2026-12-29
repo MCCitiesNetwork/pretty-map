@@ -63,7 +63,7 @@ public final class LightFiles {
     private boolean isListOld;
     private final NoteFile notes;
     /** Files that are not as small as they get. */
-    private final LooseFiles<Place> loose = new LooseFiles<>(new LooseFiles.Files<>() {
+    private final LooseFiles<Place> loose = new LooseFiles<>(new LooseFiles.Source<>() {
 
         @Override
         public @Nullable ByteBuffer open(@NotNull Place place) throws IOException {
@@ -72,8 +72,8 @@ public final class LightFiles {
         }
 
         @Override
-        public void replace(@NotNull Place place, byte @NotNull [] zipped) throws IOException {
-            Pack.write(file(place), zipped);
+        public @NotNull Path path(@NotNull Place place) {
+            return file(place);
         }
     });
 

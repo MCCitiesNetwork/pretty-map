@@ -152,11 +152,12 @@ class PieceStoreTest {
     @Test
     void filesArePackedAgainOnceNothingIsNewInThem() throws IOException {
         PieceStore store = new PieceStore(this.folder);
-        store.put(patch(0, 0, 1));
+        PieceStore.Key key = new PieceStore.Key(3, 0, 0);
+        store.put(large(1));
         store.save();
-        Path file = this.folder.resolve("0/0_0.gz");
+        Path file = this.folder.resolve("3/0_0.gz");
         byte[] quick = Files.readAllBytes(file);
-        int version = store.stateOf(NEAR).version();
+        int version = store.stateOf(key).version();
         Assertions.assertFalse(store.tidy(System.currentTimeMillis()), "too soon");
         // Those that nobody came to before the server stopped
         PieceStore again = new PieceStore(this.folder);
@@ -166,11 +167,11 @@ class PieceStoreTest {
         byte[] small = Files.readAllBytes(file);
         Assertions.assertFalse(Packer.isPacked(quick, Packer.SQUEEZED));
         Assertions.assertTrue(isSqueezed(file));
-        Assertions.assertTrue(isSqueezed(this.folder.resolve("2/0_0.gz")));
+        Assertions.assertTrue(small.length < quick.length);
         Assertions.assertArrayEquals(Pack.unzip(quick), Pack.unzip(small));
-        Assertions.assertEquals(version, again.stateOf(NEAR).version());
-        Assertions.assertTrue(again.put(patch(0, 0, 1)).isEmpty());
-        Assertions.assertFalse(store.put(patch(0, 0, 2)).isEmpty());
+        Assertions.assertEquals(version, again.stateOf(key).version());
+        Assertions.assertTrue(again.put(large(1)).isEmpty());
+        Assertions.assertFalse(store.put(large(2)).isEmpty());
         Assertions.assertFalse(isSqueezed(file));
     }
 

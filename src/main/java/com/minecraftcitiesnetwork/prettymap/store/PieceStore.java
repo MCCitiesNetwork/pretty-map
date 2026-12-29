@@ -92,7 +92,7 @@ public final class PieceStore {
     private final Packer packer = new Packer();
     private final Dense dense = new Dense();
     /** Files that are not as small as they get. */
-    private final LooseFiles<Key> loose = new LooseFiles<>(new LooseFiles.Files<>() {
+    private final LooseFiles<Key> loose = new LooseFiles<>(new LooseFiles.Source<>() {
 
         @Override
         public @Nullable ByteBuffer open(@NotNull Key key) throws IOException {
@@ -100,8 +100,8 @@ public final class PieceStore {
         }
 
         @Override
-        public void replace(@NotNull Key key, byte @NotNull [] zipped) throws IOException {
-            Pack.write(file(key), zipped);
+        public @NotNull Path path(@NotNull Key key) {
+            return file(key);
         }
     });
     /** The last file as it was, and as it is now. Kept, as such large arrays are work for the garbage collector. */

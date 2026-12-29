@@ -2,6 +2,8 @@ package com.minecraftcitiesnetwork.prettymap.store;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -25,17 +27,17 @@ final class LooseFiles<K> {
     /** A change need not wait for longer than this and one step of {@link Squeezer}. */
     private static final long AT_ONCE = TimeUnit.MILLISECONDS.toNanos(5);
 
-    /** How to read and write them. */
-    interface Files<K> {
+    /** What is in them, and where they lie. */
+    interface Source<K> {
 
         /** What is to be in the file, or null when there is nothing to do. Only good until the next file is read or written. */
         @Nullable ByteBuffer open(@NotNull K file) throws IOException;
 
-        /** Puts the same in fewer bytes in place of the file. */
-        void replace(@NotNull K file, byte @NotNull [] zipped) throws IOException;
+        /** Where it lies. */
+        @NotNull Path path(@NotNull K file);
     }
 
-    private final Files<K> files;
+    private final Source<K> source;
     /** When each was written. The latest stand last. */
     private final Map<K, Long> since = new LinkedHashMap<>();
     /** The one that is being packed. */
@@ -43,8 +45,8 @@ final class LooseFiles<K> {
     /** Large, so it is here only while there is something to pack. */
     private @Nullable Squeezer squeezer;
 
-    LooseFiles(@NotNull Files<K> files) {
-        this.files = files;
+    LooseFiles(@NotNull Source<K> source) {
+        this.source = source;
     }
 
     /** Has to follow whenever a file was written in a hurry. */
@@ -90,8 +92,13 @@ final class LooseFiles<K> {
         }
         if (hasMore) {
             this.current = file;
-        } else {
-            this.files.replace(file, this.squeezer.finish());
+            return true;
+        }
+        byte[] zipped = this.squeezer.finish();
+        Path path = this.source.path(file);
+        // Of very few bytes the usual gzip sometimes makes one or two less
+        if (zipped.length <= Files.size(path)) {
+            Pack.write(path, zipped);
         }
         return true;
     }
@@ -106,7 +113,7 @@ final class LooseFiles<K> {
         K file = next.getKey();
         // Before it is read, for the same reason
         oldest.remove();
-        ByteBuffer content = this.files.open(file);
+        ByteBuffer content = this.source.open(file);
         if (content != null) {
             this.squeezer = this.squeezer == null ? new Squeezer() : this.squeezer;
             this.squeezer.start(content.array(), content.limit());
