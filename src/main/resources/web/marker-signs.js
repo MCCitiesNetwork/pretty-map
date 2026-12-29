@@ -80,14 +80,13 @@ export class Signs {
 		else this.#grid = new Uint8Array(this.#columns * this.#rows);
 	}
 
-	/** Looks up the picture and the size of the label of a point, once. */
+	/** Looks up the picture of a point, once. */
 	#prepare(point) {
-		const { sign, label, size } = point, { sheet } = this;
+		const { sign } = point, { sheet } = this;
 		if (sign.text?.isGone) sign.text = null;
 		if (sign.version === sheet.version && !sign.entry?.isGone) return;
 		sign.entry = point.icon === 'none' ? null : sheet.picture(point);
-		sign.size = label ? sheet.sizeOf(label, size) : null;
-		sign.text = null;
+		sign.size = sign.text = null;
 		if (sign.entry || point.icon === 'none') sign.version = sheet.version;
 	}
 
@@ -99,7 +98,10 @@ export class Signs {
 		if (picture?.isDot) bottom += picture.height / 2;
 		sign.box = picture && boxOver(x, bottom, picture);
 		let hasRoom = !picture || this.#isFree(sign.box, AROUND, sign.picture > 0);
-		const labelBox = sign.size && this.#boxOfLabel(sign, bottom);
+		// Measuring text takes time, and of thousands of points only few have room
+		const needsLabel = point.label && (!picture || this.#areNamesShown || isWanted || sign.label > 0) && (hasRoom || sign.label > 0);
+		if (needsLabel) sign.size ??= this.sheet.sizeOf(point.label, point.size);
+		const labelBox = needsLabel ? this.#boxOfLabel(sign, bottom) : null;
 		let hasLabel = hasRoom && labelBox && (!picture || this.#areNamesShown) && this.#findLabel(sign, labelBox);
 		const isRaised = isWanted && hasRoom && labelBox && !hasLabel;
 		hasLabel ||= isRaised;
