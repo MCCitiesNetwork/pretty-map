@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -87,15 +86,11 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
 
     @NotNull ConfigurationNode bundledNode() throws IOException {
         String text = new String(readBundled(), StandardCharsets.UTF_8);
-        return load(() -> new BufferedReader(new StringReader(text)));
+        return YamlFile.read(() -> new BufferedReader(new StringReader(text)));
     }
 
     private @NotNull ConfigurationNode readLive() throws IOException {
-        try {
-            return load(() -> Files.newBufferedReader(this.live));
-        } catch (IOException ex) {
-            throw new IOException("There is a mistake in " + this.live + ": " + ex.getMessage(), ex);
-        }
+        return YamlFile.read(this.live);
     }
 
     /** Writes the first file, with these values instead of those that it came with. Does nothing when there is one. */
@@ -130,7 +125,7 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
     }
 
     static @NotNull ConfigurationNode load(@NotNull Path file) throws IOException {
-        return load(() -> Files.newBufferedReader(file));
+        return YamlFile.read(file);
     }
 
     /** Goes on without the file when the server may not write it: what came with this version is good enough to start with. */
@@ -142,9 +137,5 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
             this.logger.warning("The server may not write " + file + ". Make its folder belong to the user that the server "
                     + "runs as. (" + ex + ")");
         }
-    }
-
-    private static @NotNull ConfigurationNode load(@NotNull Callable<BufferedReader> source) throws IOException {
-        return YamlConfigurationLoader.builder().nodeStyle(NodeStyle.BLOCK).source(source).build().load();
     }
 }

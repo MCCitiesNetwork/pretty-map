@@ -87,6 +87,9 @@ class SettingsLoaderTest {
             String said = Assertions.assertThrows(IOException.class, loader::load).getMessage();
             Assertions.assertTrue(said.contains("page.yml"), said);
         }
+        Files.writeString(this.folder.resolve("settings/page.yml"), "title: Map\nhide: [clock\nonly-flat: true\n");
+        String said = Assertions.assertThrows(IOException.class, loader::load).getMessage();
+        Assertions.assertTrue(said.contains("page.yml: line 3 or just above it, "), said);
     }
 
     private @NotNull List<String> aliases(@NotNull String written) throws IOException {

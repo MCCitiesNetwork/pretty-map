@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.marker;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.settings.YamlFile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -17,7 +18,6 @@ import net.kyori.adventure.key.Key;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
-import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 /** The markers of an owner without a plugin, in markers.yml. Written once when there is none, and then only read. */
 public final class MarkerFile {
@@ -52,7 +52,7 @@ public final class MarkerFile {
                 Files.copy(bundled, this.file);
             }
         }
-        ConfigurationNode layers = YamlConfigurationLoader.builder().path(this.file).build().load().node("layers");
+        ConfigurationNode layers = YamlFile.read(this.file).node("layers");
         List<String> problems = new ArrayList<>();
         List<Layer> found = new ArrayList<>();
         for (ConfigurationNode layer : layers.childrenMap().values()) {
