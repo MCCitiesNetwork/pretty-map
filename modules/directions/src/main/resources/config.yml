@@ -1,0 +1,15 @@
+# For each kind of transport: a picture of the module (train, bus) or of your folder "icons", dot, none, or a colour.
+icons:
+  train: train
+  bus: bus
+  other: dot
+
+# How large they are, from 0.5 to 3, and from how near they show, in blocks.
+size:
+  other: 1
+farthest:
+  train: 8000
+  other: 2000
+
+# The files of Directions are read again after so many seconds, at least 10.
+read-again-after: 60

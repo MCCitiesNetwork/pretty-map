@@ -6,7 +6,6 @@ import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.protection.regions.RegionContainer;
 import io.github.md5sha256.realty.api.RealtyBackend;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -20,30 +19,62 @@ import org.jetbrains.annotations.NotNull;
 /** Realty's plots on the map, from {@link #start} until {@link #close}. Main thread only. */
 final class RealtyMap implements AutoCloseable {
 
-    /** Realty tells of nearly every change at once. This is for the few it does not tell of. */
-    private static final long TICKS_BETWEEN_ALL = 60 * 60 * 20;
+    private static final long SECOND = 20;
 
+    private final Plugin plugin;
+    private final PrettyMapApi map;
+    private final RealtyBackend realty;
+    private final RegionContainer regions;
     private final ExecutorService worker;
-    private final List<MarkerLayer> layers;
+    /** Main thread only, as the next one. */
+    private final Map<Offer.Kind, MarkerLayer> layers = new EnumMap<>(Offer.Kind.class);
+    private int secondsSinceAll;
+    private final Runnable round;
     private final Listener changes;
     private final BukkitTask rounds;
+    /** Another one for other settings. */
+    private volatile Plots plots;
 
     private RealtyMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull RealtyBackend realty,
                       @NotNull RegionContainer regions, @NotNull RealtySettings settings) {
+        this.plugin = plugin;
+        this.map = map;
+        this.realty = realty;
+        this.regions = regions;
         // One thread, so that an older answer of the database never overwrites a newer one
         this.worker = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().daemon().name("PrettyMap realty").factory());
-        Map<Offer.Kind, MarkerLayer> layers = new EnumMap<>(Offer.Kind.class);
-        layers.put(Offer.Kind.SALE, map.layer(plugin, "realty.for-sale", "Plots for sale"));
-        layers.put(Offer.Kind.RENT, map.layer(plugin, "realty.for-rent", "Plots for rent"));
-        if (settings.showsOthers()) {
-            layers.put(Offer.Kind.NONE, map.layer(plugin, "realty.others", "Other plots"));
+        this.round = new Round<>(plugin.getServer()::getWorlds, this.worker, worlds -> this.plots.showAll(worlds), plugin.getLogger());
+        use(settings);
+        this.changes = RealtyChanges.follow(plugin, this.worker, () -> this.plots);
+        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, SECOND);
+    }
+
+    /** What is on the map stays there until all plots are read again, which begins within a second. */
+    void use(@NotNull RealtySettings settings) {
+        for (Offer.Kind kind : Offer.Kind.values()) {
+            if (!settings.colours().containsKey(kind)) {
+                MarkerLayer old = this.layers.remove(kind);
+                if (old != null) {
+                    old.delete();
+                }
+            } else if (!this.layers.containsKey(kind)) {
+                MarkerLayer layer = this.map.layer(this.plugin, kind.layer(), kind.title());
+                // Thousands of plots would cover the city for everybody who is not looking for one
+                layer.setShownAtFirst(false);
+                this.layers.put(kind, layer);
+            }
         }
-        this.layers = List.copyOf(layers.values());
-        Plots plots = new Plots(realty, regions, layers, settings.listing(), plugin.getLogger());
-        this.changes = RealtyChanges.follow(plugin, this.worker, plots);
-        Runnable round = new Round<>(plugin.getServer()::getWorlds, this.worker, plots::showAll, plugin.getLogger());
-        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, round, 0, TICKS_BETWEEN_ALL);
+        this.plots = new Plots(this.realty, this.regions, Map.copyOf(this.layers), new PlotMarkers(settings), this.plugin.getLogger());
+        this.secondsSinceAll = settings.secondsBetweenAll();
+    }
+
+    /** Realty tells of nearly every change at once. This is for the few it does not tell of. */
+    private void lookAgain() {
+        if (++this.secondsSinceAll >= this.plots.secondsBetweenAll()) {
+            this.secondsSinceAll = 0;
+            this.round.run();
+        }
     }
 
     static @NotNull RealtyMap start(@NotNull Plugin plugin, @NotNull RealtySettings settings) {
@@ -61,6 +92,6 @@ final class RealtyMap implements AutoCloseable {
         this.rounds.cancel();
         HandlerList.unregisterAll(this.changes);
         this.worker.shutdownNow();
-        this.layers.forEach(MarkerLayer::delete);
+        this.layers.values().forEach(MarkerLayer::delete);
     }
 }

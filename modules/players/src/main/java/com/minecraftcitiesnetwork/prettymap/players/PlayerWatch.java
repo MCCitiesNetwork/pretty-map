@@ -2,16 +2,17 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.function.BooleanSupplier;
-import org.bukkit.GameMode;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.metadata.MetadataValue;
 import org.jetbrains.annotations.NotNull;
 
-/** Tells open pages and websites that ask where players are, once a second. Runs on the main thread, and only while somebody looks. */
+/** Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only while somebody looks. */
 final class PlayerWatch implements Runnable {
 
     /** Which places of the world are on the map. */
@@ -23,27 +24,35 @@ final class PlayerWatch implements Runnable {
     private final World world;
     private final Ground ground;
     private final LiveFeed feed;
-    private final MapChoices choices;
+    private final PlayerRules rules;
     private final PlayerFaces faces;
-    private final BooleanSupplier hasFaces;
+    private final Supplier<PlayerSettings> settings;
     private final PlayerNews news;
     private final PlayerAnswers answers = new PlayerAnswers();
+    /** What was seen at the last look, how long ago that was, and with which settings. */
+    private Map<UUID, Share> shown = Map.of();
+    private List<Spot> spots = List.of();
+    private int seconds;
+    private PlayerSettings used;
 
-    /** @param hasFaces whether names have a face beside them. May change at any time */
-    PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull MapChoices choices,
-                       @NotNull PlayerFaces faces, @NotNull BooleanSupplier hasFaces) {
+    /** @param settings may change at any time */
+    PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull PlayerRules rules,
+                @NotNull PlayerFaces faces, @NotNull Supplier<PlayerSettings> settings) {
         this.world = world;
         this.ground = ground;
         this.feed = feed;
-        this.choices = choices;
+        this.rules = rules;
         this.faces = faces;
-        this.hasFaces = hasFaces;
+        this.settings = settings;
         this.news = new PlayerNews(feed);
         feed.answer(PlayerNews.PART, this.answers::ask);
     }
 
     @Override
     public void run() {
+        this.seconds++;
+        PlayerSettings now = this.settings.get();
+        this.news.look(now.look());
         boolean isWatched = this.feed.isWatched();
         if (!isWatched) {
             this.news.forget();
@@ -51,22 +60,50 @@ final class PlayerWatch implements Runnable {
                 return;
             }
         }
-        List<Spot> spots = new ArrayList<>();
-        for (Player player : this.world.getPlayers()) {
-            if (isShown(player)) {
-                spots.add(spot(player));
-            }
+        if (this.seconds >= now.every() || now != this.used || isAnybodyShownTooMuch()) {
+            this.used = now;
+            this.seconds = 0;
+            look(now);
         }
         if (isWatched) {
-            this.news.tell(spots);
+            this.news.tell(this.spots);
         }
-        this.answers.tell(spots);
+        // Websites hear no more than pages do, so also the same places for a while
+        this.answers.tell(this.spots);
     }
 
-    private @NotNull Spot spot(@NotNull Player player) {
+    private void look(@NotNull PlayerSettings now) {
+        Map<UUID, Share> shown = new HashMap<>();
+        List<Spot> spots = new ArrayList<>();
+        for (Player player : this.world.getPlayers()) {
+            Share share = shareOf(player);
+            if (share != Share.HIDDEN) {
+                shown.put(player.getUniqueId(), share);
+                spots.add(spot(player, share, now));
+            }
+        }
+        this.shown = shown;
+        this.spots = spots;
+    }
+
+    /** Whoever hides or leaves does so at once, however long the next look is away. */
+    private boolean isAnybodyShownTooMuch() {
+        Map<UUID, Share> now = new HashMap<>();
+        this.world.getPlayers().forEach(player -> now.put(player.getUniqueId(), shareOf(player)));
+        return this.shown.entrySet().stream()
+                .anyMatch(each -> now.getOrDefault(each.getKey(), Share.HIDDEN).compareTo(each.getValue()) < 0);
+    }
+
+    private @NotNull Share shareOf(@NotNull Player player) {
+        // The page would not draw them, but whoever reads along would know where they are
+        return this.ground.holds(this.world, player.getLocation().getBlockX(), player.getLocation().getBlockZ())
+                ? this.rules.of(player) : Share.HIDDEN;
+    }
+
+    private @NotNull Spot spot(@NotNull Player player, @NotNull Share share, @NotNull PlayerSettings now) {
         Location at = player.getLocation();
-        String face = this.hasFaces.getAsBoolean() ? this.faces.of(player) : null;
-        if (this.choices.isPinOnly(player)) {
+        String face = now.hasFaces() ? this.faces.of(player) : null;
+        if (share == Share.PIN) {
             return Spot.pin(player.getUniqueId(), player.getName(), face, at.getX(), top(at), at.getZ());
         }
         return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(),
@@ -85,14 +122,5 @@ final class PlayerWatch implements Runnable {
             y--;
         }
         return y;
-    }
-
-    private boolean isShown(@NotNull Player player) {
-        // Vanish plugins mark their players this way
-        return player.getGameMode() != GameMode.SPECTATOR && !player.isInvisible()
-                && !this.choices.isHidden(player)
-                && player.getMetadata("vanished").stream().noneMatch(MetadataValue::asBoolean)
-                // The page would not draw them, but whoever reads along would know where they are
-                && this.ground.holds(this.world, player.getLocation().getBlockX(), player.getLocation().getBlockZ());
     }
 }

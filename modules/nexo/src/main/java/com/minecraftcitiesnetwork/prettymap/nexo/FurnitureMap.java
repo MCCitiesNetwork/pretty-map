@@ -40,6 +40,7 @@ import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The furniture of all worlds on the map, from {@link #start} until {@link #close}. Main thread only.
@@ -74,6 +75,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
     /** Worlds whose files were read, but which are not wholly ready for the map. */
     private final Set<World> almostReady = new HashSet<>();
     private final Deque<Spot> turns = new ArrayDeque<>();
+    private FurnitureSettings settings;
     private BukkitTask task;
     private int tick;
     private boolean isNexoReady;
@@ -89,14 +91,15 @@ final class FurnitureMap implements Listener, AutoCloseable {
         }
     }
 
-    private FurnitureMap(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
+    private FurnitureMap(@NotNull PrettyMapPlugin plugin, @NotNull Path folder, @NotNull FurnitureSettings settings) {
         this.plugin = plugin;
+        this.settings = settings;
         this.pack = new KeptPack(folder, plugin.getDataFolder().toPath().resolveSibling("Nexo/pack/pack.zip"));
         this.looks = new FurnitureLooks(plugin.getLogger());
     }
 
-    static @NotNull FurnitureMap start(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
-        FurnitureMap map = new FurnitureMap(plugin, folder);
+    static @NotNull FurnitureMap start(@NotNull PrettyMapPlugin plugin, @NotNull Path folder, @NotNull FurnitureSettings settings) {
+        FurnitureMap map = new FurnitureMap(plugin, folder, settings);
         try {
             Path kept = map.pack.open();
             if (kept != null) {
@@ -113,7 +116,31 @@ final class FurnitureMap implements Listener, AutoCloseable {
         return map;
     }
 
+    /** The furniture that stays keeps its place in memory, so only what changes is drawn again. */
+    void use(@NotNull FurnitureSettings settings) {
+        this.settings = settings;
+        for (World world : this.plugin.getServer().getWorlds()) {
+            WorldFurniture furniture = this.worlds.get(world);
+            if (furniture == null) {
+                add(world);
+            } else if (!settings.showsIn(names(world))) {
+                this.worlds.remove(world);
+                this.almostReady.remove(world);
+                this.plugin.showProps(world, null);
+            } else {
+                placeAll(world);
+            }
+        }
+    }
+
+    private static @NotNull List<String> names(@NotNull World world) {
+        return List.of(world.getName(), world.getKey().toString());
+    }
+
     private void add(@NotNull World world) {
+        if (!this.settings.showsIn(names(world))) {
+            return;
+        }
         WorldFurniture furniture = new WorldFurniture(() -> onMain(() -> readFiles(world)));
         this.worlds.put(world, furniture);
         this.plugin.showProps(world, furniture);
@@ -126,6 +153,11 @@ final class FurnitureMap implements Listener, AutoCloseable {
     }
 
     private void readFiles(@NotNull World world) {
+        WorldFurniture furniture = this.worlds.get(world);
+        if (furniture == null) {
+            return;
+        }
+        furniture.follow();
         Path folder = world.getWorldPath();
         this.plugin.getServer().getScheduler().runTaskAsynchronously(this.plugin, () -> {
             Map<ChunkPlace, List<Piece>> saved = SavedFurniture.read(folder, this.plugin.getLogger());
@@ -167,7 +199,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
                 if (!learn(furniture.pieces(next.chunk), next.world, end)) {
                     return;
                 }
-                furniture.place(next.chunk, values -> this.looks.of(values, next.world));
+                furniture.place(next.chunk, values -> look(values, next.world));
             }
             this.toPlace.remove();
         }
@@ -175,6 +207,12 @@ final class FurnitureMap implements Listener, AutoCloseable {
             this.almostReady.forEach(world -> this.worlds.get(world).setReady());
             this.almostReady.clear();
         }
+    }
+
+    /** Null for what is not to be shown, or not known to Nexo. */
+    private @Nullable Look look(@NotNull Piece.Values values, @NotNull World world) {
+        Look look = this.looks.of(values, world);
+        return look == null || !this.settings.showsKind(look.kind()) ? null : look;
     }
 
     private void lookAtWatched(long end) {
@@ -230,7 +268,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
     /** Looks at what stands in a chunk now. Returns whether that could be done: only the server's memory counts here. */
     private boolean look(@NotNull Spot spot) {
         WorldFurniture furniture = this.worlds.get(spot.world);
-        if (furniture == null || !spot.world.isChunkLoaded(spot.chunk.x(), spot.chunk.z())) {
+        if (furniture == null || !furniture.isFollowed() || !spot.world.isChunkLoaded(spot.chunk.x(), spot.chunk.z())) {
             return false;
         }
         Chunk chunk = spot.world.getChunkAt(spot.chunk.x(), spot.chunk.z());
@@ -278,7 +316,8 @@ final class FurnitureMap implements Listener, AutoCloseable {
     }
 
     private void watch(@NotNull Spot spot, int ticks) {
-        if (this.worlds.containsKey(spot.world)) {
+        WorldFurniture furniture = this.worlds.get(spot.world);
+        if (furniture != null && furniture.isFollowed()) {
             this.watched.merge(spot, new Watch(this.tick + 1, this.tick + ticks), Watch::and);
         }
     }

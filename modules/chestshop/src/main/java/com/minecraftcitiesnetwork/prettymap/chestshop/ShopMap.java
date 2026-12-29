@@ -20,62 +20,90 @@ import org.jetbrains.annotations.NotNull;
 /** The shops on the map, from {@link #start} until {@link #close}. */
 final class ShopMap implements AutoCloseable {
 
-    /** Every sale changes what is in stock, so all shops are read again rather than each of them many times. */
-    private static final long TICKS_BETWEEN = 1200;
+    private static final long SECOND = 20;
     /** The search looks for a part of an item's code, and has no other way to ask for all. In SQL this fits any text. */
     private static final String ANY = "%";
 
     private final Plugin plugin;
     private final MarkerLayer layer;
     private final ShopQueryApi shops;
-    private final ShopMarkers markers;
+    private final TreasuryApi money;
     private final BukkitTask rounds;
+    /** Main thread only. Every sale changes what is in stock, so all shops are read again rather than each of them many times. */
+    private int secondsSinceAll;
+    /** Changes on the main thread. */
+    private volatile ShopMarkers markers;
     private String lastProblem = "";
     /** Guarded by this. */
     private boolean isClosed;
 
     private ShopMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull ShopQueryApi shops,
-                    @NotNull TreasuryApi money) {
+                    @NotNull TreasuryApi money, @NotNull ShopSettings settings) {
         this.plugin = plugin;
         this.shops = shops;
-        this.markers = new ShopMarkers(money::formatAmount);
+        this.money = money;
         this.layer = map.layer(plugin, "chestshop.shops", "Shops");
         // Thousands of them would cover the city for everybody who is not looking for one. The search finds them anyway
         this.layer.setShownAtFirst(false);
-        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, TICKS_BETWEEN);
+        use(settings);
+        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, SECOND);
     }
 
-    static @NotNull ShopMap start(@NotNull Plugin plugin) {
+    static @NotNull ShopMap start(@NotNull Plugin plugin, @NotNull ShopSettings settings) {
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         ShopQueryApi shops = plugin.getServer().getServicesManager().load(ShopQueryApi.class);
         TreasuryApi money = plugin.getServer().getServicesManager().load(TreasuryApi.class);
         if (shops == null || money == null) {
             throw new IllegalStateException("Treasury runs, but does not let others ask for its shops");
         }
-        return new ShopMap(plugin, map, shops, money);
+        return new ShopMap(plugin, map, shops, money, settings);
+    }
+
+    /** What is on the map stays there until the shops are read again, which begins within a second. Main thread only. */
+    void use(@NotNull ShopSettings settings) {
+        this.markers = new ShopMarkers(settings, this.money::formatAmount);
+        this.secondsSinceAll = settings.secondsBetweenAll();
     }
 
     /** Bukkit lists the worlds only on the main thread. Asking the database is not for that thread. */
     private void lookAgain() {
+        ShopMarkers now = this.markers;
+        if (++this.secondsSinceAll < now.settings().secondsBetweenAll()) {
+            return;
+        }
+        this.secondsSinceAll = 0;
         List<World> worlds = List.copyOf(this.plugin.getServer().getWorlds());
-        this.plugin.getServer().getScheduler().runTaskAsynchronously(this.plugin, () -> show(worlds));
+        this.plugin.getServer().getScheduler().runTaskAsynchronously(this.plugin, () -> show(worlds, now));
     }
 
-    private void show(@NotNull List<World> worlds) {
+    private void show(@NotNull List<World> worlds, @NotNull ShopMarkers now) {
         Map<World, Map<String, Marker>> all = new HashMap<>();
+        List<World> open = worlds.stream().filter(world -> now.settings().filter().mayShow(names(world))).toList();
+        if (open.isEmpty()) {
+            put(worlds, all, now);
+            return;
+        }
         try {
             // Leaves out what is gone, and what its owner has hidden from /find
             for (ShopResult shop : this.shops.searchShops(ShopSearchQuery.builder().itemKey(ANY).fuzzy(true)
                     .allMatches(true).build())) {
-                worlds.stream().filter(world -> isIn(world, shop)).findFirst().ifPresent(world ->
+                open.stream().filter(world -> isIn(world, shop)).findFirst().ifPresent(world -> {
+                    Marker marker = now.of(names(world), shop);
+                    if (marker != null) {
                         all.computeIfAbsent(world, key -> new HashMap<>())
-                                .put(shop.signX() + "," + shop.signY() + "," + shop.signZ(), this.markers.of(shop)));
+                                .put(shop.signX() + "," + shop.signY() + "," + shop.signZ(), marker);
+                    }
+                });
             }
         } catch (RuntimeException | LinkageError ex) {
             say(ex);
             return;
         }
-        put(worlds, all);
+        put(worlds, all, now);
+    }
+
+    private static @NotNull List<String> names(@NotNull World world) {
+        return List.of(world.getName(), world.getKey().toString());
     }
 
     private static boolean isIn(@NotNull World world, @NotNull ShopResult shop) {
@@ -83,9 +111,11 @@ final class ShopMap implements AutoCloseable {
         return shop.worldUuid() == null ? world.getName().equals(shop.world()) : world.getUID().equals(shop.worldUuid());
     }
 
-    private synchronized void put(@NotNull List<World> worlds, @NotNull Map<World, Map<String, Marker>> all) {
+    private synchronized void put(@NotNull List<World> worlds, @NotNull Map<World, Map<String, Marker>> all,
+                                  @NotNull ShopMarkers made) {
         this.lastProblem = "";
-        if (!this.isClosed) {
+        // Those made with settings from before come too late
+        if (!this.isClosed && made == this.markers) {
             worlds.forEach(world -> this.layer.replaceAll(world, all.getOrDefault(world, Map.of())));
         }
     }

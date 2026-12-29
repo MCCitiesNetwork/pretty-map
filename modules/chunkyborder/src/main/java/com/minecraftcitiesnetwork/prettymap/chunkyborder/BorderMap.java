@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.chunkyborder;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,37 +31,37 @@ final class BorderMap implements Listener, AutoCloseable {
     private final PrettyMapPlugin plugin;
     private final ChunkyBorder borders;
     private final MarkerLayer layer;
-    private final BorderStyle style;
     /** ChunkyBorder tells of one border while it still works on others, so this waits for the next tick. */
     private final Consumer<BorderChangeEvent> changes = change -> lookSoon();
-    private boolean isBeyondShown;
+    private BorderStyle style;
+    private BorderSettings settings;
 
     private BorderMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull ChunkyBorder borders,
-                      boolean isBeyondShown) {
+                      @NotNull BorderSettings settings) {
         this.plugin = plugin;
-        this.isBeyondShown = isBeyondShown;
         this.borders = borders;
-        Config config = borders.getConfig();
-        this.style = BorderStyle.of(config.label(), config.color(), config.weight());
-        this.layer = map.layer(plugin, "chunkyborder.border", this.style.label());
-        this.layer.setShownAtFirst(!config.hideByDefault());
+        this.layer = map.layer(plugin, "chunkyborder.border", "World Border");
         borders.getApi().onBorderChange(this.changes);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        look();
+        use(settings);
     }
 
-    /** @param isBeyondShown whether the map goes on behind the border */
-    static @NotNull BorderMap start(@NotNull PrettyMapPlugin plugin, boolean isBeyondShown) {
+    static @NotNull BorderMap start(@NotNull PrettyMapPlugin plugin, @NotNull BorderSettings settings) {
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         ChunkyBorder borders = plugin.getServer().getServicesManager().load(ChunkyBorder.class);
         if (borders == null) {
             throw new IllegalStateException("ChunkyBorder runs, but does not let others ask for its borders");
         }
-        return new BorderMap(plugin, map, borders, isBeyondShown);
+        return new BorderMap(plugin, map, borders, settings);
     }
 
-    void showBeyond(boolean isShown) {
-        this.isBeyondShown = isShown;
+    /** Asks ChunkyBorder again as well how a border looks. */
+    void use(@NotNull BorderSettings settings) {
+        this.settings = settings;
+        Config config = this.borders.getConfig();
+        this.style = BorderStyle.of(config.label(), config.color(), config.weight());
+        this.layer.setName(this.style.label());
+        this.layer.setShownAtFirst(!config.hideByDefault());
         look();
     }
 
@@ -83,7 +84,7 @@ final class BorderMap implements Listener, AutoCloseable {
                     .or(() -> this.borders.getBorder(world.getName())).map(BorderData::getBorder);
             this.layer.replaceAll(world, border.flatMap(this.style::marker)
                     .map(marker -> Map.of(ID, marker)).orElse(Map.of()));
-            this.plugin.showLand(world, this.isBeyondShown ? null : border.map(BorderLand::new).orElse(null));
+            this.plugin.showLand(world, this.settings.showsBeyond(List.of(world.getName(), world.getKey().toString())) ? null : border.map(BorderLand::new).orElse(null));
         }
     }
 

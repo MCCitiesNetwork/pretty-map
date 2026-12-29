@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import me.ryanhamshire.GriefPrevention.Claim;
 import me.ryanhamshire.GriefPrevention.GriefPrevention;
 import org.bukkit.Location;
@@ -21,13 +23,16 @@ final class ClaimReader {
         this.settings = settings;
     }
 
-    /** Worlds without a claim are there as well, or the last claim of a world would stay on the map. */
+    /** Worlds without a claim that shows are there as well, or the last claim of a world would stay on the map. */
     @NotNull Map<World, List<Land>> read(@NotNull List<World> worlds) {
         Map<World, List<Land>> claims = new HashMap<>();
         worlds.forEach(world -> claims.put(world, new ArrayList<>()));
+        Set<World> hidden = worlds.stream().filter(world -> !this.settings.filter().mayShow(ClaimMap.names(world)))
+                .collect(Collectors.toSet());
         for (Claim claim : GriefPrevention.instance.dataStore.getClaims()) {
-            List<Land> ofWorld = claims.get(claim.getLesserBoundaryCorner().getWorld());
-            if (ofWorld == null) {
+            World world = claim.getLesserBoundaryCorner().getWorld();
+            List<Land> ofWorld = claims.get(world);
+            if (ofWorld == null || hidden.contains(world)) {
                 continue;
             }
             String key = String.valueOf(claim.getID());

@@ -24,12 +24,22 @@ final class WorldFurniture implements Props {
     private final Map<ChunkPlace, List<Placed>> placed = new ConcurrentHashMap<>();
     private final Set<ChunkPlace> changed = ConcurrentHashMap.newKeySet();
     private final Runnable whenWanted;
+    /** Main thread only. Whether the map wants this world. For all others nobody has to look at anything. */
+    private boolean isFollowed;
     private boolean isWanted;
     private volatile boolean isReady;
 
     /** @param whenWanted called once, by the thread of the map, when that is about to draw this world */
     WorldFurniture(@NotNull Runnable whenWanted) {
         this.whenWanted = whenWanted;
+    }
+
+    void follow() {
+        this.isFollowed = true;
+    }
+
+    boolean isFollowed() {
+        return this.isFollowed;
     }
 
     /** Takes what was read from the files of the world. */

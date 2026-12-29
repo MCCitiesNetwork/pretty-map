@@ -2,4 +2,4 @@ module-name: chestshop
 entry-class: com.minecraftcitiesnetwork.prettymap.chestshop.ChestShopModule
 author: MCCitiesNetwork
 expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
-reloadable: false
+reloadable: true

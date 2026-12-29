@@ -10,22 +10,32 @@ final class PlayerNews {
 
     /** The name of the module's part of the page. */
     static final String PART = "players";
-    private static final String NOBODY = "{\"all\":[]}";
 
     private final LiveFeed feed;
     private List<Spot> last = List.of();
+    /** What pages have to know of the settings, as JSON. Empty when all is as usual. */
+    private String look = "";
+    private boolean isLookNew;
 
     PlayerNews(@NotNull LiveFeed feed) {
         this.feed = feed;
         forget();
     }
 
+    /** Pages hear of it with the next {@link #tell}. */
+    void look(@NotNull String now) {
+        this.isLookNew |= !now.equals(this.look);
+        this.look = now;
+    }
+
     void tell(@NotNull List<Spot> now) {
+        String look = this.look;
         List<Spot> before = this.last;
         List<Spot> copy = List.copyOf(now);
         this.last = copy;
-        if (!isSameGroup(before, now)) {
-            String everybody = everybody(copy);
+        if (this.isLookNew || !isSameGroup(before, now)) {
+            this.isLookNew = false;
+            String everybody = everybody(copy, look);
             this.feed.send(PART, everybody, () -> everybody);
             return;
         }
@@ -38,7 +48,7 @@ final class PlayerNews {
             }
         }
         if (!moved.isEmpty()) {
-            this.feed.send(PART, "{\"moved\":" + moved + "}", () -> everybody(copy));
+            this.feed.send(PART, "{\"moved\":" + moved + "}", () -> everybody(copy, look));
         }
     }
 
@@ -46,7 +56,8 @@ final class PlayerNews {
     final void forget() {
         this.last = List.of();
         // Told all the same: a page that comes back may still show players from before
-        this.feed.greet(PART, () -> NOBODY);
+        String look = this.look;
+        this.feed.greet(PART, () -> everybody(List.of(), look));
     }
 
     private static boolean isSameGroup(@NotNull List<Spot> before, @NotNull List<Spot> now) {
@@ -61,7 +72,7 @@ final class PlayerNews {
         return true;
     }
 
-    private static @NotNull String everybody(@NotNull List<Spot> spots) {
+    private static @NotNull String everybody(@NotNull List<Spot> spots, @NotNull String look) {
         JsonArray all = new JsonArray();
         for (Spot spot : spots) {
             JsonArray one = new JsonArray();
@@ -73,7 +84,7 @@ final class PlayerNews {
             }
             all.add(one);
         }
-        return "{\"all\":" + all + "}";
+        return "{\"all\":" + all + (look.isEmpty() ? "" : ",\"look\":" + look) + "}";
     }
 
     private static void addPlace(@NotNull JsonArray to, @NotNull Spot spot) {

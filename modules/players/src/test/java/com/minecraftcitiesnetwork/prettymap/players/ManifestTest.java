@@ -24,6 +24,7 @@ class ManifestTest {
         Assertions.assertEquals("players", manifest.moduleName());
         Assertions.assertEquals(PlayersModule.class.getName(), manifest.entryClass());
         Assertions.assertEquals(PrettyMapPlugin.class.getName(), manifest.expectedPluginClass());
+        Assertions.assertTrue(manifest.reloadable(), "its settings follow /prettymap reload");
     }
 
     /** Reads everything that the page loads of this module. */

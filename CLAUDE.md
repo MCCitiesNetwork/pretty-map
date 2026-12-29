@@ -117,8 +117,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
-- `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of who chose `show pin` pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
-  `MapChoices` keeps how much a player lets the map show. Whatever else is told of players has to respect `isPlaceOnly`.
+- `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
+  `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
+  Showing less counts within a second, however seldom `every` tells places. The news carry `look` only when a setting of the page is not the usual one.
 - `figures.js` is how each little person stands and walks, and `figure-painter.js`, which loads once somebody is near, draws them. It
   also asks the graphics chip who is hidden; the answer comes with a later picture. `Skin` turns every skin into one kind.
 - What moves in front of the city goes into `view.moving` and calls `stir()`, not `touch()`: `film.js` then keeps the picture of the
@@ -181,7 +182,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only when blocks look different. `PackLayers` picks the files for this version of the game, `Sprites` makes the pictures
   that have no file of their own.
 - `CardText` and `SettingReader` are for modules whose texts, lists and colours the owner of the server can choose. A line of a
-  card is left out when something in it is missing, so what must not be shown is simply not given to it.
+  card is left out when something in it is missing, so what must not be shown is simply not given to it. `ShownFilter` is `only` and `hide` of every module: ask `mayShow`
+  before reading a world from another plugin. `Currency` writes prices. The names of settings and their order are the same in all modules (`docs/settings.md`).
+- `ModuleSettings` holds the settings of a module and reads them again. A reload hands them to `use` of the class that owns the markers, which changes what differs
+  and never closes a layer, so the map is never empty and layers keep their ids. The files that modules had in 0.1.4 are in their tests (`config-0.1.4.yml`), as old ones have to go on working.
 - The module `nexo` works at most about a millisecond in each tick (`FurnitureMap`). Nexo answers only questions about
   entities in a world, so `FurnitureLooks` asks with a stand-in, and `Notes` leaves out what changes without being seen.
 - Ask other plugins only for what is shown: Realty's lists look up the names of all owners.

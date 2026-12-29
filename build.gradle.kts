@@ -120,7 +120,7 @@ tasks {
         val hasNode = providers.environmentVariable("PATH").map { path -> path.split(File.pathSeparator).any { File(it, "node").canExecute() || File(it, "node.exe").canExecute() } }
         val isOnGitHub = providers.environmentVariable("CI").isPresent
         onlyIf("Node is there") { isOnGitHub || hasNode.get() }
-        val scripts = files("src/main/resources/web", "src/test/page").asFileTree.matching { include("**/*.js", "**/*.json") }
+        val scripts = files("src/main/resources/web", "src/test/page", "modules/players/src/main/resources/page").asFileTree.matching { include("**/*.js", "**/*.json") }
         val done = layout.buildDirectory.file("page-test/done")
         inputs.files(scripts).withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.file(done)

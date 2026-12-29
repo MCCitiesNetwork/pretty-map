@@ -3,14 +3,17 @@ package com.minecraftcitiesnetwork.prettymap.griefprevention;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.settings.CardText;
+import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Turns claims into markers. For one thread only. */
 final class ClaimMarkers {
@@ -18,6 +21,8 @@ final class ClaimMarkers {
     private static final int CORNERS_OF_BOX = 4;
     /** Of those who may do the same thing. A marker has room for only so much text. */
     private static final int MOST_NAMES = 20;
+    /** What the owner of the server calls it when a claim is nobody's. */
+    private static final String NOBODY = "administrator";
 
     private final ClaimSettings settings;
     private final Names names;
@@ -32,11 +37,17 @@ final class ClaimMarkers {
         Map<String, Marker> markers = new HashMap<>();
         for (Land claim : claims) {
             if ((claim.owner() != null || this.settings.showsAdminClaims())
-                    && this.settings.filter().shows(worlds, claim.owner(), this.names)) {
+                    && isShown(worlds, claim.owner())) {
                 markers.put(claim.key(), marker(worlds.getFirst(), claim));
             }
         }
         return markers;
+    }
+
+    private boolean isShown(@NotNull List<String> worlds, @Nullable UUID owner) {
+        ShownFilter filter = this.settings.filter();
+        return filter.showsAll() || filter.shows(worlds, owner == null ? List.of(NOBODY)
+                : List.of(owner.toString(), this.names.of(owner).orElse("")), List.of());
     }
 
     private @NotNull Marker marker(@NotNull String world, @NotNull Land claim) {

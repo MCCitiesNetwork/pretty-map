@@ -2,11 +2,11 @@ package com.minecraftcitiesnetwork.prettymap.chunkyborder;
 
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
 
@@ -16,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class ChunkyBorderModule extends SimplePluginModule<PrettyMapPlugin> {
 
+    private ModuleSettings<BorderSettings> settings;
     private BorderMap shown;
 
     public ChunkyBorderModule() {
@@ -24,7 +25,8 @@ public final class ChunkyBorderModule extends SimplePluginModule<PrettyMapPlugin
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        boolean isBeyondShown = isBeyondShown(plugin);
+        this.settings = new ModuleSettings<>(plugin.settingsOf("chunkyborder", ChunkyBorderModule.class),
+                (file, problems) -> BorderSettings.read(file));
         for (String needed : List.of("Chunky", "ChunkyBorder")) {
             if (!plugin.getServer().getPluginManager().isPluginEnabled(needed)) {
                 plugin.getLogger().warning(needed + " is not running, so the module chunkyborder has nothing to show.");
@@ -32,7 +34,7 @@ public final class ChunkyBorderModule extends SimplePluginModule<PrettyMapPlugin
             }
         }
         try {
-            this.shown = BorderMap.start(plugin, isBeyondShown);
+            this.shown = BorderMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
             throw new IllegalStateException("This version of ChunkyBorder does not fit the module", error);
         }
@@ -41,22 +43,13 @@ public final class ChunkyBorderModule extends SimplePluginModule<PrettyMapPlugin
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.supplyAsync(() -> isBeyondShown(plugin),
-                        work -> scheduler.runTaskAsynchronously(plugin, work))
-                .thenAcceptAsync(isShown -> {
-                    if (this.shown != null) {
-                        this.shown.showBeyond(isShown);
-                    }
-                }, scheduler.getMainThreadExecutor(plugin));
-    }
-
-    private static boolean isBeyondShown(@NotNull PrettyMapPlugin plugin) {
-        try {
-            return plugin.settingsOf("chunkyborder", ChunkyBorderModule.class)
-                    .read().node("show-beyond").getBoolean(false);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the settings of the module chunkyborder", ex);
-        }
+        Executor main = scheduler.getMainThreadExecutor(plugin);
+        // Also when nothing else stands in the file, as ChunkyBorder's own settings may have changed
+        return this.settings.readAgain(work -> scheduler.runTaskAsynchronously(plugin, work), main, now -> { }).thenRunAsync(() -> {
+            if (this.shown != null) {
+                this.shown.use(this.settings.now());
+            }
+        }, main);
     }
 
     @Override

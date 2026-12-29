@@ -5,9 +5,9 @@ import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.BooleanSupplier;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Supplier;
 import org.bukkit.World;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
@@ -21,19 +21,23 @@ final class PlayerMap implements AutoCloseable {
 
     private final PrettyMapPlugin plugin;
     private final FaceStore store;
-    private final BooleanSupplier hasFaces;
-    private final List<BukkitTask> watches = new ArrayList<>();
+    private final Supplier<PlayerSettings> settings;
+    private final Map<World, BukkitTask> watches = new HashMap<>();
 
-    PlayerMap(@NotNull PrettyMapPlugin plugin, @NotNull Path faces, @NotNull BooleanSupplier hasFaces) {
+    PlayerMap(@NotNull PrettyMapPlugin plugin, @NotNull Path faces, @NotNull Supplier<PlayerSettings> settings) {
         this.plugin = plugin;
         this.store = new FaceStore(faces, FaceStore.MOJANG, SKIN_WITHIN, plugin.getLogger());
-        this.hasFaces = hasFaces;
+        this.settings = settings;
     }
 
     /** This world is on the map, and its pages listen to the feed. Main thread only. */
     void open(@NotNull World world, @NotNull LiveFeed feed) {
-        this.watches.add(this.plugin.getServer().getScheduler().runTaskTimer(this.plugin, new PlayerWatch(world, this.plugin::isOnMap, feed,
-                new MapChoices(this.plugin), new PlayerFaces(this.store), this.hasFaces), SECOND, SECOND));
+        PlayerWatch watch = new PlayerWatch(world, this.plugin::isOnMap, feed, new PlayerRules(new MapChoices(this.plugin), this.settings),
+                new PlayerFaces(this.store), this.settings);
+        BukkitTask before = this.watches.put(world, this.plugin.getServer().getScheduler().runTaskTimer(this.plugin, watch, SECOND, SECOND));
+        if (before != null) {
+            before.cancel();
+        }
     }
 
     /** The PNG file of a face, or null when there is none with this key. From any thread. */
@@ -43,7 +47,7 @@ final class PlayerMap implements AutoCloseable {
 
     @Override
     public void close() {
-        this.watches.forEach(BukkitTask::cancel);
+        this.watches.values().forEach(BukkitTask::cancel);
         this.store.close();
     }
 }

@@ -21,33 +21,46 @@ import org.jetbrains.annotations.Nullable;
 /** The stops of Directions on the map, from {@link #start} until {@link #close}. */
 final class DirectionsMap implements AutoCloseable {
 
-    /** Directions does not tell when its files are read again, so they are looked at once a minute. */
-    private static final long TICKS_BETWEEN = 1200;
+    private static final long SECOND = 20;
 
     private final Plugin plugin;
     private final PrettyMapApi map;
     private final Stops stops;
     private final Path folder;
     private final BukkitTask rounds;
+    /** Main thread only. Directions does not tell when its files are read again, so they are looked at now and then. */
+    private int secondsSinceAll;
+    private volatile StopSettings settings;
     private String lastProblem = "";
     /** Guarded by this. */
     private boolean isClosed;
 
-    private DirectionsMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map) {
+    private DirectionsMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull StopSettings settings) {
         this.plugin = plugin;
         this.map = map;
         this.folder = plugin.getDataFolder().toPath().resolveSibling("Directions");
         this.stops = new Stops((id, name) -> map.layer(plugin, "directions." + id, name), this::icon);
-        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, TICKS_BETWEEN);
+        use(settings);
+        this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, SECOND);
     }
 
-    static @NotNull DirectionsMap start(@NotNull Plugin plugin) {
+    /** What is on the map stays there until the files are read again, which begins within a second. Main thread only. */
+    void use(@NotNull StopSettings settings) {
+        this.settings = settings;
+        this.secondsSinceAll = settings.secondsBetweenAll();
+    }
+
+    static @NotNull DirectionsMap start(@NotNull Plugin plugin, @NotNull StopSettings settings) {
         return new DirectionsMap(plugin,
-                Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class)));
+                Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class)), settings);
     }
 
     /** Bukkit lists the worlds only on the main thread. Reading files and looking up regions is not for that thread. */
     private void lookAgain() {
+        if (++this.secondsSinceAll < this.settings.secondsBetweenAll()) {
+            return;
+        }
+        this.secondsSinceAll = 0;
         List<World> worlds = List.copyOf(this.plugin.getServer().getWorlds());
         this.plugin.getServer().getScheduler().runTaskAsynchronously(this.plugin, () -> show(worlds));
     }
@@ -57,7 +70,7 @@ final class DirectionsMap implements AutoCloseable {
             return;
         }
         try {
-            this.stops.show(Network.read(this.folder), regionId -> place(worlds, regionId), worlds);
+            this.stops.show(Network.read(this.folder), this.settings, regionId -> place(worlds, regionId), worlds);
             this.lastProblem = "";
         } catch (IOException | InvalidConfigurationException ex) {
             // Said once, not every minute
@@ -82,16 +95,16 @@ final class DirectionsMap implements AutoCloseable {
         return null;
     }
 
-    /** The picture for a kind of transport, or a dot where there is none. */
-    private @NotNull String icon(@NotNull String kind) {
-        if (!List.of("bus", "train").contains(kind)) {
-            return "dot";
+    /** What an icon is called on the map: one that comes with the module, or the owner's own. */
+    private @NotNull String icon(@NotNull String name) {
+        if (!List.of("bus", "train").contains(name)) {
+            return name;
         }
         try (InputStream picture = Objects.requireNonNull(
-                DirectionsMap.class.getResourceAsStream("/" + kind + ".png"))) {
-            return this.map.addIcon(this.plugin, "directions-" + kind, picture.readAllBytes());
+                DirectionsMap.class.getResourceAsStream("/" + name + ".png"))) {
+            return this.map.addIcon(this.plugin, "directions-" + name, picture.readAllBytes());
         } catch (IOException ex) {
-            this.plugin.getLogger().log(Level.WARNING, "Could not read the picture " + kind + ".png", ex);
+            this.plugin.getLogger().log(Level.WARNING, "Could not read the picture " + name + ".png", ex);
             return "dot";
         }
     }

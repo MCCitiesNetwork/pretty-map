@@ -1,0 +1,56 @@
+# What the layer is called on the page, and whether people see it before they switch it on.
+name: Warps
+shown-at-first: true
+
+# Says whose each warp is. Everybody who opens the map can see it.
+owners: true
+# Shows the warps that belong to the server.
+server-warps: true
+# Shows warps that need a password or an invitation. The map says so, but never the password. Locked warps never show.
+restricted: false
+# Shows warps that PlayerWarps found unsafe to go to.
+unsafe: true
+
+# Which warps are on the map. Each entry is a player (Steve, or the UUID), server for warps of the server, warp:shop,
+# category:food, world:world_nether, or world_nether/Steve for those of one player there. With an empty list under "only",
+# all are shown.
+only: []
+hide: []
+
+# warp, server-warp and sponsored-warp come with the module. You can also take the name of a picture in PrettyMap's folder
+# "icons" without its ending, "dot", "none" for the name alone, or a colour such as "#2b8a3e" for a dot of that colour.
+icons:
+  warps: warp
+  server-warps: server-warp
+  sponsored: sponsored-warp
+  # Such as  food: "#2b8a3e"
+  of-categories: {}
+  # Such as  spawn: house
+  of-warps: {}
+# How large the pictures are, from 0.5 to 3. Warps are shown only from this near, in blocks.
+size: 1
+farthest: 10000
+
+# What a warp is called, and what a click shows below that. A line is left out when something in it is empty or not to be
+# shown: with "owners: false" no line with {owner} is there.
+# {name} {warp} {description} {owner} {category} {rating} {stars} {ratings} {visits} {favourites} {price} {created}
+# {sponsored} {needs} {id} {world}
+# {warp} is the name in commands. {needs} says that a password or an invitation is needed.
+# **bold**, *slanted* and [links](https://example.com) work in the details.
+texts:
+  title: "{name}"
+  details:
+    - "{description}"
+    - "**Owner:** {owner}"
+    - "**Category:** {category}"
+    - "**Rating:** {rating} {stars} ({ratings})"
+    - "**Visits:** {visits}"
+    - "**Favourite of:** {favourites}"
+    - "**Price:** {price}"
+    - "**Created:** {created}"
+    - "**Sponsored:** {sponsored}"
+    - "**Needs:** {needs}"
+    - "**Go there:** /pw {warp}"
+
+# Changes show at once when PlayerWarps tells of them. For all others, every warp is read again after so many seconds.
+read-again-after: 30

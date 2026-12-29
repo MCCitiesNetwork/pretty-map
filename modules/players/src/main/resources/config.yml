@@ -1,3 +1,16 @@
-# Whether players have their own skins and faces on the map. Your server gets the skins from Mojang and passes them on, so
-# visitors never ask Mojang themselves.
+# Skins and faces. Your server gets them from Mojang, so visitors never ask there themselves.
 faces: true
+
+# What the map shows of players who never chose, and the most it shows of anybody: full, pin or hidden.
+at-first: full
+at-most: full
+
+# Never shows players there or then: world:world_nether, sneaking, creative, adventure, survival, underground.
+hide: []
+
+# With people: false all are pins, also up close. Names of pins show under the mouse only (hover) or always.
+people: true
+names: hover
+
+# Tells where players are every so many seconds, from 1 to 10.
+every: 1

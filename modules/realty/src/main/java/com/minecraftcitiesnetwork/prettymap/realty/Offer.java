@@ -1,40 +1,67 @@
 package com.minecraftcitiesnetwork.prettymap.realty;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.Duration;
-import java.util.Locale;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** What somebody who wants a plot has to know. It never says whose the plot is. */
-record Offer(@NotNull Kind kind, @NotNull String text) {
+/**
+ * What somebody can do about a plot. It never says whose the plot is.
+ *
+ * @param price null when nobody has said one
+ * @param time for how long somebody rents it, in words, and otherwise empty
+ */
+record Offer(@NotNull Kind kind, boolean isAuction, @Nullable Double price, @NotNull String time) {
 
     /** Each has a layer of its own. */
-    enum Kind { SALE, RENT, NONE }
+    enum Kind {
+        SALE("for-sale", "Plots for sale", 0x2B8A3E), RENT("for-rent", "Plots for rent", 0x1971C2),
+        NONE("other-plots", "others", "Other plots", 0x868E96);
+
+        private final String setting;
+        private final String layer;
+        private final String title;
+        private final int usualColour;
+
+        Kind(@NotNull String name, @NotNull String title, int usualColour) {
+            this(name, name, title, usualColour);
+        }
+
+        Kind(@NotNull String setting, @NotNull String layer, @NotNull String title, int usualColour) {
+            this.setting = setting;
+            this.layer = layer;
+            this.title = title;
+            this.usualColour = usualColour;
+        }
+
+        /** What it is called in config.yml. */
+        @NotNull String setting() {
+            return this.setting;
+        }
+
+        /** Browsers remember by this which layers somebody has switched on, so it never changes. */
+        @NotNull String layer() {
+            return "realty." + this.layer;
+        }
+
+        @NotNull String title() {
+            return this.title;
+        }
+
+        int usualColour() {
+            return this.usualColour;
+        }
+    }
 
     /** For a plot that nobody can have right now. */
-    static final Offer NONE = new Offer(Kind.NONE, "Not on offer");
+    static final Offer NONE = new Offer(Kind.NONE, false, null, "");
 
     /** Null when the plot cannot be bought. */
     static @Nullable Offer sale(@Nullable Double price, boolean isAuction) {
-        if (isAuction) {
-            return new Offer(Kind.SALE, "**Up for auction**");
-        }
-        return price == null ? null : new Offer(Kind.SALE, "**For sale:** " + money(price));
+        return price == null && !isAuction ? null : new Offer(Kind.SALE, isAuction, price, "");
     }
 
     static @NotNull Offer rent(double price, long seconds) {
-        return new Offer(Kind.RENT, "**For rent:** " + money(price) + " for " + time(Duration.ofSeconds(seconds)));
-    }
-
-    private static @NotNull String money(double price) {
-        // To cents, as Realty rounds as well
-        BigDecimal rounded = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_EVEN);
-        String amount = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(rounded);
-        return "$" + (amount.endsWith(".00") ? amount.substring(0, amount.length() - 3) : amount);
+        return new Offer(Kind.RENT, false, price, time(Duration.ofSeconds(seconds)));
     }
 
     private static @NotNull String time(@NotNull Duration time) {

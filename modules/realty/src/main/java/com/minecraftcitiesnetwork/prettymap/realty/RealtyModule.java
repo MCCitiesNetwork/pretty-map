@@ -2,15 +2,12 @@ package com.minecraftcitiesnetwork.prettymap.realty;
 
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
-import org.spongepowered.configurate.ConfigurationNode;
 
 /**
  * Shows the plots that Realty has for sale and for rent. Names nothing of Realty or WorldGuard itself, as it is loaded
@@ -18,7 +15,7 @@ import org.spongepowered.configurate.ConfigurationNode;
  */
 public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
 
-    private final AtomicReference<RealtySettings> settings = new AtomicReference<>();
+    private ModuleSettings<RealtySettings> settings;
     private RealtyMap shown;
 
     public RealtyModule() {
@@ -27,7 +24,7 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        this.settings.set(read(plugin));
+        this.settings = new ModuleSettings<>(plugin.settingsOf("realty", RealtyModule.class), RealtySettings::read);
         // Realty stops itself when it has no database, and then its classes are gone as well
         for (String needed : List.of("WorldGuard", "Realty")) {
             if (!plugin.getServer().getPluginManager().isPluginEnabled(needed)) {
@@ -36,7 +33,7 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
             }
         }
         try {
-            this.shown = RealtyMap.start(plugin, this.settings.get());
+            this.shown = RealtyMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
             throw new IllegalStateException("This version of Realty or WorldGuard does not fit the module", error);
         }
@@ -46,25 +43,12 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.supplyAsync(() -> read(plugin),
-                        work -> scheduler.runTaskAsynchronously(plugin, work))
-                .thenAcceptAsync(now -> {
-                    boolean isOther = !now.equals(this.settings.getAndSet(now));
-                    if (isOther && this.shown != null) {
-                        this.shown.close();
-                        this.shown = RealtyMap.start(plugin, now);
+        return this.settings.readAgain(work -> scheduler.runTaskAsynchronously(plugin, work),
+                scheduler.getMainThreadExecutor(plugin), now -> {
+                    if (this.shown != null) {
+                        this.shown.use(now);
                     }
-                }, scheduler.getMainThreadExecutor(plugin));
-    }
-
-    private static @NotNull RealtySettings read(@NotNull PrettyMapPlugin plugin) {
-        try {
-            ConfigurationNode file = plugin.settingsOf("realty", RealtyModule.class).read();
-            return new RealtySettings(new Listing(file.node("listing").getString("")),
-                    file.node("other-plots").getBoolean(false));
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the settings of the module realty", ex);
-        }
+                });
     }
 
     @Override

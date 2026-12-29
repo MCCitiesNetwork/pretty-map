@@ -1,0 +1,170 @@
+package com.minecraftcitiesnetwork.prettymap.players;
+
+import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
+import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** What leaves the server, with stand-ins for the world and a player. */
+class PlayerWatchTest {
+
+    private static final UUID ANN = new UUID(0, 1);
+    /** What the player and the world answer, by the names of the methods. */
+    private final Map<String, Object> ann = new HashMap<>();
+    private final Set<Object> marks = new HashSet<>();
+    private final List<Player> here = new ArrayList<>();
+    private final LiveFeed feed = new LiveFeed();
+    private final FeedPage page = new FeedPage(this.feed);
+    private MapChoices choices;
+    private Player player;
+    private PlayerSettings settings;
+    private PlayerWatch watch;
+
+    private static <T> @NotNull T standIn(@NotNull Class<T> type, @NotNull Function<String, Function<Object[], Object>> answers) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, given) ->
+                switch (method.getName()) {
+                    case "hashCode" -> System.identityHashCode(self);
+                    case "equals" -> self == given[0];
+                    case "toString" -> type.getSimpleName();
+                    default -> answers.apply(method.getName()).apply(given);
+                }));
+    }
+
+    @BeforeEach
+    void start() {
+        World world = standIn(World.class, name -> given -> switch (name) {
+            case "getName" -> "world";
+            case "getKey" -> NamespacedKey.minecraft("overworld");
+            case "getPlayers" -> this.here;
+            case "hasCeiling" -> false;
+            case "getHighestBlockYAt" -> 70;
+            default -> throw new AssertionError(name);
+        });
+        PersistentDataContainer notes = standIn(PersistentDataContainer.class, name -> given -> switch (name) {
+            case "has" -> this.marks.contains(given[0]);
+            case "set" -> this.marks.add(given[0]) ? null : null;
+            case "remove" -> this.marks.remove(given[0]) ? null : null;
+            default -> throw new AssertionError(name);
+        });
+        this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
+                "isInvisible", false, "getMetadata", List.of(), "hasPermission", false, "isSneaking", false,
+                "getPersistentDataContainer", notes));
+        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true));
+        stand(world, 1);
+        this.player = standIn(Player.class, name -> given -> {
+            Assertions.assertTrue(this.ann.containsKey(name), name);
+            return this.ann.get(name);
+        });
+        this.here.add(this.player);
+        this.choices = new MapChoices(standIn(Plugin.class, name -> given -> name.equals("namespace") ? "prettymap" : "PrettyMap"));
+        use(Share.FULL, Share.FULL, Set.of(), 1);
+        this.watch = new PlayerWatch(world, (in, x, z) -> true, this.feed, new PlayerRules(this.choices, () -> this.settings),
+                new PlayerFaces(null), () -> this.settings);
+        this.page.heard();
+    }
+
+    private void stand(World world, double x) {
+        this.ann.put("getLocation", new Location(world, x, 90, 0));
+    }
+
+    private void use(Share atFirst, Share atMost, Set<String> hide, int every) {
+        this.settings = new PlayerSettings(false, atFirst, atMost, hide, true, false, every);
+    }
+
+    /** What pages hear after a second. */
+    private @NotNull String hear() {
+        this.watch.run();
+        return String.join("", this.page.heard());
+    }
+
+    private static final String FULL = "\"Ann\",10,900,0,0,1]";
+    private static final String PIN = "\"Ann\",10,710,0,0,4]";
+
+    @Test
+    void whoNeverChoseIsShownAsTheOwnerWants() {
+        Assertions.assertTrue(hear().contains(FULL));
+        use(Share.PIN, Share.FULL, Set.of(), 1);
+        Assertions.assertTrue(hear().contains("[0,10,710,0,0,4]"));
+        use(Share.HIDDEN, Share.FULL, Set.of(), 1);
+        Assertions.assertTrue(hear().contains("{\"all\":[]}"));
+        this.choices.choose(this.player, Share.FULL);
+        Assertions.assertTrue(hear().contains(FULL));
+    }
+
+    @Test
+    void nobodyGetsBeyondTheMost() {
+        use(Share.FULL, Share.PIN, Set.of(), 1);
+        this.choices.choose(this.player, Share.FULL);
+        Assertions.assertTrue(hear().contains(PIN));
+    }
+
+    @Test
+    void whoIsHiddenNeverLeavesTheServer() {
+        this.choices.choose(this.player, Share.FULL);
+        for (Map.Entry<String, Object> reason : Map.<String, Object>of("getGameMode", GameMode.SPECTATOR, "isInvisible", true,
+                "hasPermission", true).entrySet()) {
+            Object before = this.ann.put(reason.getKey(), reason.getValue());
+            Assertions.assertEquals("", hear(), reason.getKey());
+            this.ann.put(reason.getKey(), before);
+        }
+        use(Share.FULL, Share.FULL, Set.of("world:world"), 1);
+        Assertions.assertEquals("", hear());
+        use(Share.FULL, Share.FULL, Set.of("creative"), 1);
+        Assertions.assertTrue(hear().contains("Ann"));
+    }
+
+    @Test
+    void placesAreToldAsSeldomAsAskedFor() {
+        use(Share.FULL, Share.FULL, Set.of(), 3);
+        Assertions.assertTrue(hear().contains(FULL + "],\"look\":{\"every\":3}"));
+        stand((World) this.ann.get("getWorld"), 2);
+        Assertions.assertEquals("", hear());
+        Assertions.assertEquals("", hear());
+        Assertions.assertTrue(hear().contains("{\"moved\":[0,20,"));
+    }
+
+    @Test
+    void hidingNeverWaits() {
+        use(Share.FULL, Share.FULL, Set.of(), 10);
+        hear();
+        this.choices.choose(this.player, Share.PIN);
+        Assertions.assertTrue(hear().contains("[0,10,710,0,0,4]"));
+        this.choices.choose(this.player, Share.HIDDEN);
+        Assertions.assertTrue(hear().contains("{\"all\":[]"));
+        this.choices.choose(this.player, Share.FULL);
+        use(Share.FULL, Share.FULL, Set.of(), 9);
+        Assertions.assertTrue(hear().contains(FULL));
+        this.here.clear();
+        Assertions.assertTrue(hear().contains("{\"all\":[]"));
+    }
+
+    @Test
+    void aChangedLookIsToldToOpenPagesAndToThoseThatCome() {
+        hear();
+        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), false, true, 1);
+        String look = "\"look\":{\"people\":false,\"names\":\"always\"}";
+        Assertions.assertTrue(hear().contains(FULL + "]," + look));
+        Assertions.assertEquals("", hear());
+        Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains(look));
+        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), true, false, 1);
+        Assertions.assertTrue(hear().contains(FULL + "]}"));
+    }
+}

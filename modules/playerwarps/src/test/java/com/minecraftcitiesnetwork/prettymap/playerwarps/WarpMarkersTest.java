@@ -66,6 +66,11 @@ class WarpMarkersTest {
     }
 
     @Test
+    void pricesCanHaveACurrency() throws ConfigurateException {
+        Assertions.assertTrue(show("currency: '{amount} coins'").get("1").detail().contains("**Price:** 1,250 coins\n"));
+    }
+
+    @Test
     void ownersCanBeLeftOut() throws ConfigurateException {
         Assertions.assertFalse(show("owners: false").toString().contains("Steve"));
     }
@@ -118,6 +123,8 @@ class WarpMarkersTest {
     @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
         List<String> problems = new ArrayList<>();
+        ConfigurationNode old = YamlConfigurationLoader.builder().url(WarpMarkersTest.class.getResource("/config-0.1.4.yml")).build().load();
+        Assertions.assertEquals(settings(problems), WarpSettings.read(old, problems::add));
         Assertions.assertEquals(settings(problems), WarpSettings.read(BasicConfigurationNode.root(), problems::add));
         Assertions.assertEquals(List.of(), problems);
     }

@@ -45,13 +45,14 @@ final class WarpMap implements AutoCloseable {
     private final Logger logger;
     private final ExecutorService worker;
     private final MarkerLayer layer;
-    private final WarpMarkers markers;
-    private final int looksBetweenAll;
+    private final Map<String, String> icons;
+    private WarpSettings settings;
+    private WarpMarkers markers;
     private final Listener changes = new Listener() {
     };
     private final BukkitTask looks;
     /** PlayerWarps tells of some changes on other threads. */
-    private volatile int looksToTake = 1;
+    private volatile int looksToTake;
     private int looksSinceAll;
     private String lastProblem = "";
 
@@ -63,9 +64,8 @@ final class WarpMap implements AutoCloseable {
         this.worker = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().daemon().name("PrettyMap playerwarps").factory());
         this.layer = map.layer(plugin, "playerwarps.warps", settings.name());
-        this.layer.setShownAtFirst(settings.isShownAtFirst());
-        this.markers = new WarpMarkers(settings, icons, ZoneId.systemDefault());
-        this.looksBetweenAll = settings.secondsBetweenAll();
+        this.icons = icons;
+        use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
                     (ignored, event) -> this.looksToTake = LOOKS_AFTER_CHANGE, plugin);
@@ -91,9 +91,22 @@ final class WarpMap implements AutoCloseable {
         }
     }
 
+    /** What is on the map stays there until the next look, which is within a second. */
+    void use(@NotNull WarpSettings settings) {
+        this.layer.setName(settings.name());
+        this.layer.setShownAtFirst(settings.isShownAtFirst());
+        this.settings = settings;
+        this.markers = new WarpMarkers(settings, this.icons, ZoneId.systemDefault());
+        this.looksToTake = Math.max(1, this.looksToTake);
+    }
+
+    private static @NotNull List<String> names(@NotNull World world) {
+        return List.of(world.getName(), world.getKey().toString());
+    }
+
     /** Nothing is told when another server of the network changes a warp, or when a sponsored time ends. */
     private void look() {
-        if (this.looksToTake == 0 && ++this.looksSinceAll < this.looksBetweenAll) {
+        if (this.looksToTake == 0 && ++this.looksSinceAll < this.settings.secondsBetweenAll()) {
             return;
         }
         // Another one after each reload of PlayerWarps, and none while it is still starting
@@ -104,8 +117,10 @@ final class WarpMap implements AutoCloseable {
         this.looksToTake = Math.max(0, this.looksToTake - 1);
         this.looksSinceAll = 0;
         try {
-            Map<World, List<Place>> warps = WarpReader.read(api, this.server.getWorlds());
-            this.worker.execute(() -> show(warps));
+            Map<World, List<Place>> warps = WarpReader.read(api, this.server.getWorlds(),
+                    world -> this.settings.filter().mayShow(names(world)));
+            WarpMarkers now = this.markers;
+            this.worker.execute(() -> show(warps, now));
             this.lastProblem = "";
         } catch (RuntimeException | LinkageError ex) {
             // Said once, not at every look
@@ -116,10 +131,9 @@ final class WarpMap implements AutoCloseable {
         }
     }
 
-    private void show(@NotNull Map<World, List<Place>> warps) {
+    private void show(@NotNull Map<World, List<Place>> warps, @NotNull WarpMarkers now) {
         try {
-            warps.forEach((world, ofWorld) -> this.layer.replaceAll(world,
-                    this.markers.of(List.of(world.getName(), world.getKey().toString()), ofWorld)));
+            warps.forEach((world, ofWorld) -> this.layer.replaceAll(world, now.of(names(world), ofWorld)));
         } catch (RuntimeException ex) {
             this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
         }
