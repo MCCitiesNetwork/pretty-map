@@ -23,6 +23,7 @@ import io.github.md5sha256.realty.api.event.TenantSetEvent;
 import io.github.md5sha256.realty.api.event.TitleTransferredEvent;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import org.bukkit.World;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -45,7 +46,7 @@ final class RealtyChanges {
     }
 
     /** @return what to unregister in the end */
-    static @NotNull Listener follow(@NotNull Plugin plugin, @NotNull Executor worker, @NotNull Plots plots) {
+    static @NotNull Listener follow(@NotNull Plugin plugin, @NotNull Executor worker, @NotNull Supplier<Plots> plots) {
         Listener listener = new Listener() {
         };
         for (Class<? extends RealtyRegionEvent> kind : KINDS) {
@@ -55,9 +56,9 @@ final class RealtyChanges {
                 }
                 World world = change.getRegion().world();
                 String id = change.getRegionId();
-                worker.execute(() -> plots.show(world, id));
+                worker.execute(() -> plots.get().show(world, id));
                 if (event instanceof RegionRenamedEvent renamed) {
-                    worker.execute(() -> plots.show(world, renamed.getOldName()));
+                    worker.execute(() -> plots.get().show(world, renamed.getOldName()));
                 }
             }, plugin);
         }

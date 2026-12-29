@@ -23,5 +23,6 @@ class ManifestTest {
         Assertions.assertEquals("chunkyborder", manifest.moduleName());
         Assertions.assertEquals(ChunkyBorderModule.class.getName(), manifest.entryClass());
         Assertions.assertEquals(PrettyMapPlugin.class.getName(), manifest.expectedPluginClass());
+        Assertions.assertTrue(manifest.reloadable(), "its settings follow /prettymap reload");
     }
 }

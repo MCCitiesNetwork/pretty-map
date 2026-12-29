@@ -86,7 +86,7 @@ final class FurnitureLooks {
             Color own = NexoFurniture.furnitureDye(entity);
             Pose pose = new Pose(properties.getTranslation(), properties.getLeftRotation(), properties.getScale(),
                     properties.getRightRotation());
-            return new Look(lookOf(item, own, properties.getDisplayTransform().name()).toString(),
+            return new Look(mechanic.getItemID(), lookOf(item, own, properties.getDisplayTransform().name()).toString(),
                     FurnitureMechanic.Companion.placedLocalOffset(entity), pose);
         } catch (RuntimeException ex) {
             this.logger.log(Level.WARNING, "Left out a kind of furniture that Nexo could not describe.", ex);

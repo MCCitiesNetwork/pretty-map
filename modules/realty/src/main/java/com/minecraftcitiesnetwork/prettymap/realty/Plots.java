@@ -22,27 +22,23 @@ import org.jetbrains.annotations.Nullable;
 /** Puts plots on the map, each in the layer of what is offered. A kind without a layer is not shown. It asks the database, so it is not for the main thread. */
 final class Plots {
 
-    private static final int GREEN = 0x2B8A3E;
-    private static final int BLUE = 0x1971C2;
-    private static final int GREY = 0x868E96;
-    /** Most plots are rooms and houses. From farther away they would only cover the city. */
-    private static final double FARTHEST = 600;
-
     private final RealtyBackend realty;
     private final RegionContainer regions;
     private final Map<Offer.Kind, MarkerLayer> layers;
-    private final Listing listing;
+    private final PlotMarkers markers;
     private final Logger logger;
 
     Plots(@NotNull RealtyBackend realty, @NotNull RegionContainer regions, @NotNull Map<Offer.Kind, MarkerLayer> layers,
-          @NotNull Listing listing, @NotNull Logger logger) {
+          @NotNull PlotMarkers markers, @NotNull Logger logger) {
         this.realty = realty;
         this.regions = regions;
         this.layers = layers;
-        this.listing = listing;
+        this.markers = markers;
         this.logger = logger;
-        // Thousands of plots would cover the city for everybody who is not looking for one
-        layers.values().forEach(layer -> layer.setShownAtFirst(false));
+    }
+
+    int secondsBetweenAll() {
+        return this.markers.settings().secondsBetweenAll();
     }
 
     void showAll(@NotNull List<World> worlds) {
@@ -58,6 +54,11 @@ final class Plots {
     }
 
     private void showAll(@NotNull World world) {
+        List<String> names = names(world);
+        if (this.layers.isEmpty() || !this.markers.settings().filter().mayShow(names)) {
+            this.layers.values().forEach(layer -> layer.replaceAll(world, Map.of()));
+            return;
+        }
         RegionManager manager = this.regions.get(BukkitAdapter.adapt(world));
         if (manager == null) {
             return;
@@ -65,7 +66,7 @@ final class Plots {
         Map<Offer.Kind, Map<String, Marker>> found = new EnumMap<>(Offer.Kind.class);
         this.layers.keySet().forEach(kind -> found.put(kind, new HashMap<>()));
         for (ProtectedRegion region : List.copyOf(manager.getRegions().values())) {
-            Offer offer = offerOf(world, region.getId());
+            Offer offer = this.markers.mayShow(names, region.getId()) ? offerOf(world, region.getId()) : null;
             Marker marker = offer == null ? null : marker(world, region, offer);
             if (marker != null) {
                 found.get(offer.kind()).put(region.getId(), marker);
@@ -78,12 +79,16 @@ final class Plots {
         try {
             RegionManager manager = this.regions.get(BukkitAdapter.adapt(world));
             ProtectedRegion region = manager == null ? null : manager.getRegion(id);
-            Offer offer = region == null ? null : offerOf(world, id);
+            Offer offer = region == null || !this.markers.mayShow(names(world), id) ? null : offerOf(world, id);
             Marker marker = offer == null ? null : marker(world, region, offer);
             this.layers.forEach((kind, layer) -> put(layer, world, id, offer != null && offer.kind() == kind ? marker : null));
         } catch (RuntimeException ex) {
             this.logger.log(Level.WARNING, "Could not read the plot " + id + " from Realty.", ex);
         }
+    }
+
+    private static @NotNull List<String> names(@NotNull World world) {
+        return List.of(world.getName(), world.getKey().toString());
     }
 
     private static void put(@NotNull MarkerLayer layer, @NotNull World world, @NotNull String id, @Nullable Marker marker) {
@@ -95,8 +100,8 @@ final class Plots {
     }
 
     /**
-     * Null when the plot is nothing for the map. Asks for the contracts alone: Realty's own lists look up the names of all
-     * owners, which takes many times longer.
+     * Null when the plot is nothing for the map, or of a kind without a layer. Asks for the contracts alone: Realty's own
+     * lists look up the names of all owners, which takes many times longer.
      */
     private @Nullable Offer offerOf(@NotNull World world, @NotNull String id) {
         RegionInfo plot = this.realty.getRegionInfo(id, world.getUID());
@@ -112,17 +117,12 @@ final class Plots {
         } else if (lease.tenantId() == null && lease.acceptingTenants()) {
             offer = Offer.rent(lease.price(), lease.durationSeconds());
         }
-        return offer == null && this.layers.containsKey(Offer.Kind.NONE) ? Offer.NONE : offer;
+        Offer found = offer == null ? Offer.NONE : offer;
+        return this.layers.containsKey(found.kind()) ? found : null;
     }
 
     private @Nullable Marker marker(@NotNull World world, @NotNull ProtectedRegion region, @NotNull Offer offer) {
-        Marker.Builder marker = PlotShape.of(region);
-        return marker == null ? null : marker.label(region.getId())
-                .detail(offer.text() + this.listing.text(world.getName(), region.getId()))
-                .colour(switch (offer.kind()) {
-                    case SALE -> GREEN;
-                    case RENT -> BLUE;
-                    case NONE -> GREY;
-                }).distance(0, FARTHEST).build();
+        Marker.Builder shape = PlotShape.of(region, this.markers.settings().walls());
+        return shape == null ? null : this.markers.of(shape, world.getName(), region.getId(), offer);
     }
 }

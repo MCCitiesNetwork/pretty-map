@@ -12,11 +12,12 @@ import org.joml.Vector3fc;
 /**
  * How a piece of furniture looks, wherever it stands.
  *
+ * @param kind   its name in Nexo
  * @param item   its model, as the map names those
  * @param offset how far it was moved when it was placed, or null when nobody noted that
  * @param pose   what Nexo's settings say about it
  */
-record Look(@NotNull String item, @Nullable Vector3fc offset, @NotNull Pose pose) {
+record Look(@NotNull String kind, @NotNull String item, @Nullable Vector3fc offset, @NotNull Pose pose) {
 
     /** Works out where the model goes, in the same way as Nexo tells it to players and the game draws it for them. */
     @NotNull Props.Placed place(@NotNull Piece piece) {

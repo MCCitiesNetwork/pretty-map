@@ -11,10 +11,14 @@ import org.jetbrains.annotations.NotNull;
  */
 record Listing(@NotNull String address) {
 
-    /** What to put below the price: a link, or nothing. */
-    @NotNull String text(@NotNull String world, @NotNull String plot) {
-        return this.address.isBlank() ? "" : "\n[See the listing]("
-                + this.address.replace("{world}", encode(world)).replace("{plot}", encode(plot)) + ")";
+    /** The address of the page about a plot, or nothing. */
+    @NotNull String of(@NotNull String world, @NotNull String plot) {
+        return withoutMarks(this.address.strip().replace("{world}", encode(world)).replace("{plot}", encode(plot)));
+    }
+
+    /** Whatever else would mean something in the text of a marker. */
+    private static @NotNull String withoutMarks(@NotNull String address) {
+        return address.replace("*", "%2A").replace("[", "%5B").replace("]", "%5D").replace("\\", "%5C");
     }
 
     private static @NotNull String encode(@NotNull String name) {

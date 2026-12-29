@@ -1,0 +1,5 @@
+# Whether furniture is on the map. Without it blocks still look as in Nexo's resource pack.
+furniture: true
+
+# Leaves out kinds of furniture by their name in Nexo, or worlds, such as world:world_nether.
+hide: []

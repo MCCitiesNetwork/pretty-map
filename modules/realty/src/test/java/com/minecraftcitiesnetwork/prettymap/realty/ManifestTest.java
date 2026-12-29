@@ -23,5 +23,6 @@ class ManifestTest {
         Assertions.assertEquals("realty", manifest.moduleName());
         Assertions.assertEquals(RealtyModule.class.getName(), manifest.entryClass());
         Assertions.assertEquals(PrettyMapPlugin.class.getName(), manifest.expectedPluginClass());
+        Assertions.assertTrue(manifest.reloadable(), "its settings follow /prettymap reload");
     }
 }

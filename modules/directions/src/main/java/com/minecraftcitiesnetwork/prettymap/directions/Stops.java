@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.directions;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.directions.DirectionsMap.Place;
+import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,13 +23,12 @@ import org.jetbrains.annotations.Nullable;
 final class Stops {
 
     private static final String TRAIN = "train";
-    private static final double FARTHEST_STATION = 8000;
-    private static final double FARTHEST_STOP = 2000;
 
     /** Makes a layer from its id and its name. */
     private final BiFunction<String, String, MarkerLayer> layers;
     private final Function<String, String> icons;
-    private final Map<String, String> iconOf = new HashMap<>();
+    /** What the icons that owners write are called on the map. */
+    private final Map<String, String> ownIcons = new HashMap<>();
     private final Map<String, MarkerLayer> shown = new HashMap<>();
 
     Stops(@NotNull BiFunction<String, String, MarkerLayer> layers, @NotNull Function<String, String> icons) {
@@ -36,10 +36,11 @@ final class Stops {
         this.icons = icons;
     }
 
-    void show(@NotNull Network network, @NotNull Function<String, @Nullable Place> places, @NotNull List<World> worlds) {
+    void show(@NotNull Network network, @NotNull StopSettings settings,
+              @NotNull Function<String, @Nullable Place> places, @NotNull List<World> worlds) {
         Map<String, Map<World, Map<String, Marker>>> all = new HashMap<>();
         network.lines().stream().collect(Collectors.groupingBy(Network.Line::kind))
-                .forEach((kind, lines) -> all.put(kind, stops(kind, lines, places)));
+                .forEach((kind, lines) -> all.put(kind, stops(kind, lines, settings, places)));
         // What is no longer in the files goes
         this.shown.keySet().stream().filter(id -> !all.containsKey(id)).toList().forEach(id -> this.shown.remove(id).delete());
         all.forEach((id, markers) -> {
@@ -63,11 +64,13 @@ final class Stops {
     }
 
     private @NotNull Map<World, Map<String, Marker>> stops(@NotNull String kind, @NotNull List<Network.Line> lines,
+                                                           @NotNull StopSettings settings,
                                                            @NotNull Function<String, @Nullable Place> places) {
         Map<Network.Stop, List<String>> served = new LinkedHashMap<>();
         lines.forEach(line -> line.stops()
                 .forEach(stop -> served.computeIfAbsent(stop, key -> new ArrayList<>()).add(line.name())));
-        String icon = this.iconOf.computeIfAbsent(kind, this.icons);
+        String icon = settings.icon(kind);
+        this.ownIcons.computeIfAbsent(icon, this.icons);
         boolean isTrain = kind.equals(TRAIN);
         Map<World, Map<String, Marker>> all = new HashMap<>();
         served.forEach((stop, names) -> {
@@ -75,9 +78,9 @@ final class Stops {
             if (at == null) {
                 return;
             }
-            Marker marker = Marker.point(at.x(), at.y(), at.z()).label(stop.name()).icon(icon)
+            Marker marker = SettingReader.wear(Marker.point(at.x(), at.y(), at.z()), icon, this.ownIcons).label(stop.name())
                     .detail(names.stream().distinct().map(Marker::plain).collect(Collectors.joining("\n")))
-                    .importance(isTrain ? 2 : 1).distance(0, isTrain ? FARTHEST_STATION : FARTHEST_STOP).build();
+                    .importance(isTrain ? 2 : 1).size(settings.size(kind)).distance(0, settings.farthest(kind)).build();
             all.computeIfAbsent(at.world(), key -> new HashMap<>()).put(stop.regionId(), marker);
         });
         return all;

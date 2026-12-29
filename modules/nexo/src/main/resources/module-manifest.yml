@@ -2,4 +2,4 @@ module-name: nexo
 entry-class: com.minecraftcitiesnetwork.prettymap.nexo.NexoModule
 author: MCCitiesNetwork
 expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
-reloadable: false
+reloadable: true

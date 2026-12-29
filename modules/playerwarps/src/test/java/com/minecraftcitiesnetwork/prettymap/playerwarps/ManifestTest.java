@@ -23,5 +23,6 @@ class ManifestTest {
         Assertions.assertEquals("playerwarps", manifest.moduleName());
         Assertions.assertEquals(PlayerWarpsModule.class.getName(), manifest.entryClass());
         Assertions.assertEquals(PrettyMapPlugin.class.getName(), manifest.expectedPluginClass());
+        Assertions.assertTrue(manifest.reloadable(), "its settings follow /prettymap reload");
     }
 }

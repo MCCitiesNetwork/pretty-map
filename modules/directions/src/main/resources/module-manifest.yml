@@ -2,4 +2,4 @@ module-name: directions
 entry-class: com.minecraftcitiesnetwork.prettymap.directions.DirectionsModule
 author: MCCitiesNetwork
 expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
-reloadable: false
+reloadable: true

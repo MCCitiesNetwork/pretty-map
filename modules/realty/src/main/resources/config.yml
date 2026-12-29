@@ -1,7 +1,41 @@
-# A website with a page for each plot. Every plot on the map gets a link to its page.
-# {world} and {plot} stand for the names of the world and the plot. Leave it empty for no links.
-# listing: "https://plots.example.com/{world}/{plot}"
-listing: ""
-# Puts every other plot that Realty knows on the map as well, so that people can search for it. They get a layer of their
-# own, "Other plots", which stays off until somebody switches it on. It never says whose a plot is.
+# Which plots are on the map. Each kind has a layer of its own, off until somebody switches it on. None says whose a plot is.
+for-sale: true
+for-rent: true
 other-plots: false
+
+# Leaves out plots or worlds: plot:c-104 or world:world_nether. An empty "only" means all.
+only: []
+hide: []
+
+colours:
+  for-sale: "#2b8a3e"
+  for-rent: "#1971c2"
+  other-plots: "#868e96"
+
+# The outline in pixels, how much the colour covers from 0 to 1, and from how near plots show, in blocks.
+width: 2
+opacity: 0.25
+farthest: 600
+
+# Plots up to this many blocks high have walls, and higher ones lie flat on the ground. With false all are flat.
+walls: 100
+
+# The page about a plot on your website, such as "https://plots.example.com/{world}/{plot}". Empty for no links.
+listing: ""
+
+# What is written for each kind, and the lines below that. A line is left out when something in it is not known.
+# {plot} {world} {price} {time} {listing}
+texts:
+  title: "{plot}"
+  for-sale: "**For sale:** {price}"
+  auction: "**Up for auction**"
+  for-rent: "**For rent:** {price} for {time}"
+  other-plots: "Not on offer"
+  details:
+    - "[See the listing]({listing})"
+
+# How prices look, such as "{amount} coins".
+currency: "${amount}"
+
+# Changes show at once. In case one was missed, all plots are read again after so many seconds, at least 60.
+read-again-after: 3600

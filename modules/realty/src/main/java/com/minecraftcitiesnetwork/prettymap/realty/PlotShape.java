@@ -13,17 +13,14 @@ import org.jetbrains.annotations.Nullable;
 /** The form of a plot on the map. */
 final class PlotShape {
 
-    /** Plots taller than this are land from deep below to the sky. As a box they would hide the city. */
-    private static final int TALL = 100;
-
     private PlotShape() {
     }
 
-    /** Null for a region without a form of its own. */
-    static @Nullable Marker.Builder of(@NotNull ProtectedRegion region) {
+    /** Null for a region without a form of its own. @param walls plots higher than this lie flat on the ground */
+    static @Nullable Marker.Builder of(@NotNull ProtectedRegion region, int walls) {
         BlockVector3 low = region.getMinimumPoint();
         BlockVector3 high = region.getMaximumPoint();
-        boolean isLand = high.y() - low.y() > TALL;
+        boolean isLand = high.y() - low.y() > walls;
         if (region instanceof ProtectedPolygonalRegion) {
             // Corners are blocks that belong to the plot, so its edge runs through their middles
             List<Shape.Corner> corners = region.getPoints().stream()
