@@ -77,9 +77,11 @@ The end of the list of layers has what paints over the map.
 - **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `settings.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
 - **Height colours** go from violet for low land over green to yellow for what is high. The sea keeps its own colour.
 - **Contour lines** run at every 5 blocks of height, also around buildings, and at every 10, 20 or more the farther away you are.
+- **Grid of in-game maps** shows in yellow where the maps that players hold in the game begin and end, which helps with map art. Each square is 128 x 128 blocks, what a new map shows, and 0, 0 is in the middle of one. From far away only every second line is left, then every fourth: those are the borders of larger maps.
+- **Grid of chunks** has a thin white line at every 16 blocks. From far away it is gone.
 - **Sea level** has a slider that raises the sea by up to 100 blocks and shows what would be under water: the deeper, the darker. It says which land lies lower than that, also behind a dam, and not how water would flow there.
 
-Close up heights are exact to the block. From far away the map is drawn in cells of several blocks, which count as high as their top, and on the globe heights are rougher still. The Nether and the End have no sea to raise.
+Close up heights are exact to the block. From far away the map is drawn in cells of several blocks, which count as high as their top, and on the globe heights are rougher still. The Nether and the End have no sea to raise. Lines of the grids run over whatever is on top, also over roofs, trees and the sea.
 
 ## Players
 

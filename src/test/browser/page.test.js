@@ -157,6 +157,37 @@ test('it gets dark at night', async () => {
 	assert.ok(dark.light < light * .7, `${dark.light} is not much darker than ${light}`);
 });
 
+test('the grid lies on the borders of the maps in the game', async () => {
+	// Near a corner of four of them, west and north of 0
+	await open('-50,-80,90,0,0');
+	await rest();
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.getByRole('button', { name: 'Grid of in-game maps' }).click();
+	await page.waitForFunction(() => view.relief);
+	await isFine();
+	const { changed, away } = await page.evaluate(() => new Promise(done => {
+		const { gl, canvas, afterPicture, cam } = view;
+		const read = () => {
+			afterPicture.splice(afterPicture.indexOf(read), 1);
+			const { width, height } = canvas, pixels = new Uint8Array(width * height * 4), before = window.lastPicture;
+			gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+			const { left, top } = cam.toScreen(-64, cam.y + 64, -64, width, height);
+			let changed = 0, away = 0;
+			for (let i = 0; i < pixels.length; i += 4) {
+				if ([0, 1, 2].every(k => Math.abs(before[i + k] - pixels[i + k]) <= 8)) continue;
+				changed++;
+				const x = i / 4 % width + .5, y = height - Math.floor(i / 4 / width) - .5;
+				if (Math.min(Math.abs(x - left), Math.abs(y - top)) > 5) away++;
+			}
+			done({ changed, away });
+		};
+		afterPicture.push(read);
+		view.touch();
+	}));
+	assert.ok(changed > 1000, `only ${changed} pixels belong to lines`);
+	assert.ok(away < changed * .05, `${away} of ${changed} pixels lie elsewhere`);
+});
+
 /** Builds a tower beside the middle of the picture, and waits until its height is known and it is in the picture. */
 async function seeTower(x, z) {
 	const { height, before } = await page.evaluate(([x, z]) => ({ height: view.heightAt(x, z, 0), before: window.lastPicture }), [x + 6, z + 6]);

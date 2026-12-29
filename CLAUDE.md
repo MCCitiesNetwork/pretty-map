@@ -118,10 +118,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   never the flat ground of the camera. `onClick` there tells modules of clicks on the land. It listens to the
   document: markers and players listen to the canvas and come first, the panel listens to the window and comes last.
 - `layers.js` is the list of what can be switched on and off. `markers.js` puts the layers of markers there, and modules theirs.
-- `relief.js` lists the layers of heights, contour lines and the sea level, and `relief-painter.js`, which loads with the first one of these that
+- `relief.js` lists the layers of heights, contour lines, the sea level and the two grids, and `relief-painter.js`, which loads with the first one of these that
   is on, paints them over the finished city from the depth on `film.js`, before markers and players. A layer in the list can have an element `beside` it.
   A copy of the depth holds one point of each pixel, not its middle: `depth-spot.js` finds out which. Rough cells have the sea up to a block higher or lower.
   On the globe `city-depth.js` works out heights from the ball, as `BEND` in `shaders.js` does: change both together. It knows the open sea by its depth, which `BALL` and `SEA` there write.
+- `grids.js` says where the lines of the grids lie: maps in the game begin at multiples of 128 less 64, not at multiples of 128 (`MapItemSavedData.createFresh`),
+  and larger ones the same way, so every other line can fade from afar. Walls often stand right on a line, and must not become all line.
 - `relief.js` also has the night. `time-of-day.js` says how dark it is, from what was chosen or from the clock of the world, which `WorldClock` tells pages
   only when their own would be wrong. `night-painter.js` darkens the finished city and leaves it lighter where lamps shine, `lamps.js` brings
   where that is, `rooms.js` the same under roofs and behind windows up close, and `city-depth.js` tells both painters which place of the world a pixel shows. The depth is copied once for both,
