@@ -53,7 +53,8 @@ export class Signs {
 
 	/** @param chosen gets room before all others */
 	place(camera, middle, canvas, dt, chosen) {
-		this.sheet.setDensity(canvas.width / canvas.clientWidth);
+		const { iconSize, nameSize } = this.#about();
+		this.sheet.setSizes(canvas.width / canvas.clientWidth, iconSize, nameSize);
 		const { clientWidth, clientHeight } = canvas;
 		this.#clearGrid(clientWidth, clientHeight);
 		this.sheet.next();

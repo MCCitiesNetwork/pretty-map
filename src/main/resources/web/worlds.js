@@ -7,6 +7,16 @@ export const LOOKS = {
 	floating: { sky: [.063, .05, .098], light: [.9, .88, 1] },
 };
 
+/** The parts of a colour such as "#2b8a3e", from 0 to 1. */
+export const partsOf = colour => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255);
+
+/** How a world looks: as its kind does, but for what its owner has set. */
+export function lookOf({ kind, sky, brightness = 100 }) {
+	const usual = LOOKS[kind];
+	if (!sky && brightness === 100) return usual;
+	return { sky: sky ? partsOf(sky) : usual.sky, light: usual.light.map(part => part * brightness / 100) };
+}
+
 /**
  * What an address says: ?at=x,z,distance,pitch,turn on the first world, and ?at=world/x,z,... on any other. Servers do not hear
  * what comes after a #, so chats could not show the place. Older links have it there, and it counts more.

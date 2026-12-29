@@ -24,6 +24,9 @@ export class Sheet {
 	#bottom = 0;
 	#frame = 0;
 	density = 1;
+	/** How large icons and texts are, as a share of the usual. */
+	#iconSize = 1;
+	#textSize = 1;
 	/** Goes up when everything has to be asked for again. */
 	version = 1;
 
@@ -74,9 +77,12 @@ export class Sheet {
 		this.#gl.bindTexture(this.#gl.TEXTURE_2D, this.#texture);
 	}
 
-	setDensity(density) {
-		if (density === this.density) return;
+	/** The sizes are in percent of the usual. */
+	setSizes(density, iconSize = 100, nameSize = 100) {
+		if (density === this.density && iconSize / 100 === this.#iconSize && nameSize / 100 === this.#textSize) return;
 		this.density = density;
+		this.#iconSize = iconSize / 100;
+		this.#textSize = nameSize / 100;
 		this.#sizes.clear();
 		this.clear();
 	}
@@ -89,7 +95,8 @@ export class Sheet {
 	}
 
 	/** The picture of a point: its icon, or a dot until that is there. Null when the sheet is full. */
-	picture({ icon, colour, size = 1 }) {
+	picture({ icon, colour, size: own = 1 }) {
+		const size = own * this.#iconSize;
 		const image = icon && icon !== 'dot' && this.#icon(icon);
 		if (image) {
 			const height = ICON * size, width = Math.min(WIDEST_ICON * size, height * image.width / image.height);
@@ -127,7 +134,8 @@ export class Sheet {
 	}
 
 	/** How large a label is, in points of the screen. */
-	sizeOf(text, size = 1) {
+	sizeOf(text, own = 1) {
+		const size = own * this.#textSize;
 		const key = `${size} ${text}`;
 		let found = this.#sizes.get(key);
 		if (!found) {
@@ -142,8 +150,8 @@ export class Sheet {
 	}
 
 	/** Null when the sheet is full. */
-	label(text, size = 1) {
-		const { width, height } = this.sizeOf(text, size);
+	label(text, own = 1) {
+		const { width, height } = this.sizeOf(text, own), size = own * this.#textSize;
 		return this.#entry(`text ${size} ${text}`, width, height, (brush, w, h) => {
 			brush.font = FONT.replace('%', TEXT * size * this.density);
 			brush.textAlign = 'center';

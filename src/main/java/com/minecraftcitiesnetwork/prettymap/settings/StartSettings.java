@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
+import java.util.Arrays;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -11,21 +12,31 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  *
  * @param x      the place in the middle of the window. Null for the middle of the world
  * @param blocks how many blocks fit across the shorter side of the window. 0 for the whole world
+ * @param turn   which way is up in the window, in degrees: 90 for the east
  */
 @ConfigSerializable
 public record StartSettings(
         @Setting("x") @Nullable Integer x,
         @Setting("z") @Nullable Integer z,
         @Setting("blocks") int blocks,
-        @Setting("view") @Nullable String view
+        @Setting("view") @Nullable String view,
+        @Setting("turn") int turn
 ) {
 
     /** What stands there when nothing is said: all of the world, from straight above. */
-    public static final StartSettings WHOLE_WORLD = new StartSettings(null, null, 0, null);
+    public static final StartSettings WHOLE_WORLD = new StartSettings(null, null, 0, null, 0);
+
+    private static final int AROUND = 360;
 
     public StartSettings {
         blocks = Math.max(0, blocks);
         view = view == null ? "flat" : view.strip().toLowerCase(Locale.ROOT);
+        turn = Math.floorMod(turn, AROUND);
+    }
+
+    /** With north on top. */
+    public StartSettings(@Nullable Integer x, @Nullable Integer z, int blocks, @Nullable String view) {
+        this(x, z, blocks, view, 0);
     }
 
     /** How far the camera leans, in degrees. The same as with the buttons of the page. */
@@ -37,9 +48,10 @@ public record StartSettings(
         };
     }
 
-    /** x, z, blocks and pitch, as the page takes them. */
+    /** x, z, blocks and pitch, as the page takes them, and the turn when there is one. */
     public int @NotNull [] numbers(@NotNull WorldSettings world) {
-        return new int[] {this.x == null ? world.middleX() : this.x, this.z == null ? world.middleZ() : this.z,
-                this.blocks == 0 ? 2 * Math.max(world.radius(), world.radiusZ()) : this.blocks, pitch()};
+        int[] numbers = {this.x == null ? world.middleX() : this.x, this.z == null ? world.middleZ() : this.z,
+                this.blocks == 0 ? 2 * Math.max(world.radius(), world.radiusZ()) : this.blocks, pitch(), this.turn};
+        return this.turn == 0 ? Arrays.copyOf(numbers, numbers.length - 1) : numbers;
     }
 }

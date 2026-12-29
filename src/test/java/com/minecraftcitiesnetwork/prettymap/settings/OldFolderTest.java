@@ -149,7 +149,7 @@ class OldFolderTest {
         }
         PrettyMapSettings wanted = new PrettyMapSettings(Objects.requireNonNull(before.node("worlds").getList(WorldSettings.class)),
                 Objects.requireNonNull(before.get(PageSettings.class)), Objects.requireNonNull(before.get(WebSettings.class)),
-                Objects.requireNonNull(before.get(ServerSettings.class)));
+                Objects.requireNonNull(before.get(ServerSettings.class)), "");
         OldFolder.move(this.folder, LOGGER);
         Assertions.assertEquals(wanted, new SettingsLoader(this.folder, LOGGER).load());
     }
@@ -159,7 +159,7 @@ class OldFolderTest {
         put("settings.yml", resource("/settings-one-world.yml"));
         OldFolder.move(this.folder, LOGGER);
         PrettyMapSettings settings = new SettingsLoader(this.folder, LOGGER).load();
-        Assertions.assertEquals(List.of(new WorldSettings("world", null, 0, 0, 3000, 0, null, null, null, null, null)), settings.worlds());
+        Assertions.assertEquals(List.of(new WorldSettings("world", null, 0, 0, 3000, 0, null, null)), settings.worlds());
         Assertions.assertEquals(List.of("map"), settings.server().aliases());
     }
 

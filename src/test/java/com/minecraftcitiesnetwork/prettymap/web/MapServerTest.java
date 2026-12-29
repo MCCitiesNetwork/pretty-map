@@ -40,7 +40,7 @@ class MapServerTest {
     private final LiveFeed feed = new LiveFeed();
     private final HttpClient client = HttpClient.newHttpClient();
     private MapServer server;
-    private MapServer.Card card = new MapServer.Card("Map", "", false, false);
+    private MapServer.Card card = new MapServer.Card("Map", "", false, false, "", null);
     private String title = "Map";
     private String link = "";
     private WebRules rules = WebRules.USUAL;
@@ -59,6 +59,7 @@ class MapServerTest {
                         Map.of("data/list.gz", new byte[] {1, 2, 3}), this.card),
                 world -> world.isEmpty() || world.equals("the_end") ? this.feed : null, new SomeExtras(),
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},
+                        LinkPreviews.Colours.USUAL,
                         (level, x, z) -> null), () -> true, () -> false), () -> this.link,
                 new WebApi(() -> false, () -> this.rules, List::of, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));
@@ -154,7 +155,7 @@ class MapServerTest {
         Assertions.assertTrue(get("/").body().contains("<title>Map</title>"));
         Assertions.assertEquals(404, get("/server-icon.png").statusCode());
         Files.writeString(this.folder.resolve("map/server-icon.png"), "icon");
-        this.card = new MapServer.Card("Tom & \"Co\" <b>", "https://map.example.com/", true, true);
+        this.card = new MapServer.Card("Tom & \"Co\" <b>", "https://map.example.com/", true, true, "", null);
         String page = get("/").body();
         Assertions.assertTrue(page.contains("<title>Tom &amp; &quot;Co&quot; &lt;b></title>"));
         Assertions.assertTrue(page.contains("content=\"https://map.example.com/preview.png\""));
@@ -248,6 +249,21 @@ class MapServerTest {
         Assertions.assertEquals("any maskable", icon.get("purpose").getAsString());
         Assertions.assertEquals("image/png",
                 get("/" + icon.get("src").getAsString()).headers().firstValue("Content-Type").orElse(""));
+    }
+
+    @Test
+    void theOwnersStyleComesAfterAllOthersAndChangesThePage() throws IOException, InterruptedException {
+        this.server.show(List.of(sample()));
+        String before = get("/").body();
+        this.card = new MapServer.Card("Map", "", false, false, "#c { content: '\\2714 $1' }", "#102030");
+        String page = get("/").body();
+        Assertions.assertNotEquals(before, page);
+        int own = page.indexOf("<style id=\"own\">#c { content: '\\2714 $1' }</style>");
+        Assertions.assertTrue(own > page.lastIndexOf("rel=\"stylesheet\""), page);
+        JsonObject app = JsonParser.parseString(get("/app.webmanifest").body()).getAsJsonObject();
+        Assertions.assertEquals("#102030", app.get("background_color").getAsString());
+        this.card = new MapServer.Card("Map", "", false, false, "", null);
+        Assertions.assertEquals(before, get("/").body());
     }
 
     @Test

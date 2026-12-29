@@ -36,7 +36,7 @@ class SettingsLoaderTest {
     void theFirstFileHasTheWorldOfTheServer() throws IOException {
         SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
         loader.writeFirst("it's $1", -40, 200, 1500);
-        Assertions.assertEquals(List.of(new WorldSettings("it's $1", "Overworld", -40, 200, 1500, 0, null, null, null, null, null)), loader.load().worlds());
+        Assertions.assertEquals(List.of(new WorldSettings("it's $1", "Overworld", -40, 200, 1500, 0, null, null)), loader.load().worlds());
         Assertions.assertTrue(Files.readString(this.folder.resolve("settings/worlds.yml")).contains("minecraft:the_nether"));
         loader.writeFirst("other", 0, 0, 10);
         Assertions.assertEquals("it's $1", loader.load().worlds().getFirst().world(), "a file that is there stays");
@@ -158,14 +158,14 @@ class SettingsLoaderTest {
 
     @Test
     void onlyKnownGlobesCount() {
-        Assertions.assertEquals("whole", new WorldSettings("world", null, 0, 0, 2000, 1000, null, null, null, " Whole", null).globe());
-        Assertions.assertNull(new WorldSettings("world", null, 0, 0, 2000, -5, null, null, null, "false", null).globe());
-        Assertions.assertEquals(0, new WorldSettings("world", null, 0, 0, 2000, -5, null, null, null, null, null).radiusZ());
+        Assertions.assertEquals("whole", new WorldSettings("world", null, 0, 0, 2000, 1000, " Whole", null).globe());
+        Assertions.assertNull(new WorldSettings("world", null, 0, 0, 2000, -5, "false", null).globe());
+        Assertions.assertEquals(0, new WorldSettings("world", null, 0, 0, 2000, -5, null, null).radiusZ());
     }
 
     @Test
     void aWorldOpensWhereTheSettingsSay() {
-        WorldSettings world = new WorldSettings("world", null, 100, -50, 2000, 0, null, null, null, null, null);
+        WorldSettings world = new WorldSettings("world", null, 100, -50, 2000, 0, null, null);
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, world.start().numbers(world), "all of it from above");
         Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, new StartSettings(0, 7, 600, "3D").numbers(world));
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, new StartSettings(null, null, -1, "odd").numbers(world));

@@ -7,6 +7,7 @@
 import { isShown, listLayers } from '../layers.js';
 import { parts } from '../parts.js';
 import { stir } from '../redraw.js';
+import { settings } from '../settings.js';
 import '../view.js';
 import { showFace } from './faces.js';
 import { canDraw, drawFigures, Figure } from './figures.js';
@@ -16,11 +17,9 @@ import { roster } from './roster.js';
 
 /** A pin or a name floats this far above the highest part of somebody, as a share of how tall they are. */
 const ABOVE = .12;
-/** The size of a pin with its tip, and the height of a name, as in players.css. */
-const PIN = 28, PIN_HEIGHT = 34, TIP = 6, NAME = 18;
-/** Where a pin may go, in pixels from its place, the nearest first. */
-const ASIDE = [0, 1, 2].flatMap(row => [0, 1, -1, 2, -2].map(column => [column * (PIN + 2), -row * (PIN + 4)]))
-	.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+/** The size of a pin with its tip, and the height of a name, as in players.css, unless the owner wants them larger or smaller. */
+const USUAL = { pinWidth: 28, pinHeight: 34, tipHeight: 6, nameHeight: 18 };
+let { pinWidth, pinHeight, tipHeight, nameHeight } = USUAL, places = placesAside();
 /** What moves to a better place needs this much more room there, so that nothing flips back and forth. */
 const ROOM = 6;
 /** Who comes first is decided this often, in milliseconds. */
@@ -45,6 +44,8 @@ view.canvas.after(box);
 let signs = [], camera, rankedAt = -Infinity, waiting = 0, drawnAt = 0, placedAt = 0;
 /** What the little people in the picture look like. */
 let drawn = '';
+/** For which sizes of pins and names everything was made, in percent. */
+let sizes = '100 100';
 /** Who is under the mouse. */
 let pointed = null;
 
@@ -60,7 +61,7 @@ class Sign {
 	seen = 1;
 	#isPin = false;
 	isFading = false;
-	/** Which of ASIDE the pin has. */
+	/** Which of places the pin has. */
 	#aside = 0;
 	/** Where it takes clicks: left, top, right and bottom, or null when it is not in the picture. */
 	box = null;
@@ -111,7 +112,7 @@ class Sign {
 			this.box = [Math.min(left, x) - half, Math.min(y, bottom - half), Math.max(left, x) + half, Math.max(bottom, y + half)];
 		}
 		// Nobody sees that go
-		if (x < -PIN || y < 0 || x > innerWidth + PIN || y > innerHeight + PIN) return this.#show(false, false, 1);
+		if (x < -pinWidth || y < 0 || x > innerWidth + pinWidth || y > innerHeight + pinWidth) return this.#show(false, false, 1);
 		if (isPin) {
 			const aside = this.#findRoom(x, y, taken);
 			if (aside < 0 && !isChosen) {
@@ -123,10 +124,10 @@ class Sign {
 		}
 		const [middle, bottom] = this.#foot(isPin);
 		if (isPin) {
-			this.box = [middle - PIN / 2, bottom - PIN_HEIGHT, middle + PIN / 2, bottom];
+			this.box = [middle - pinWidth / 2, bottom - pinHeight, middle + pinWidth / 2, bottom];
 			taken.push(...this.box);
 		}
-		const foot = isPin ? bottom - PIN_HEIGHT : bottom, name = [middle - this.width / 2, foot - NAME, middle + this.width / 2, foot];
+		const foot = isPin ? bottom - pinHeight : bottom, name = [middle - this.width / 2, foot - nameHeight, middle + this.width / 2, foot];
 		const hasName = roster.look.names === 'always' || (isFigure || figure.isPinOnly) && figure.isClose;
 		const isNamed = isChosen || hasName && isFree(taken, ...name);
 		if (isNamed) taken.push(...name);
@@ -135,21 +136,21 @@ class Sign {
 
 	/** Where the pin or the name stands. */
 	#foot(isPin) {
-		const [x, y] = this.head, [dx, dy] = ASIDE[isPin ? this.#aside : 0];
+		const [x, y] = this.head, [dx, dy] = places[isPin ? this.#aside : 0];
 		return [x + dx, y + dy];
 	}
 
 	#findRoom(x, y, taken) {
-		return ASIDE.findIndex(([dx, dy], i) => {
-			const more = i === this.#aside ? 0 : ROOM, left = x + dx - PIN / 2, bottom = y + dy;
-			return isFree(taken, left - more, bottom - PIN_HEIGHT - more, left + PIN + more, bottom + more);
+		return places.findIndex(([dx, dy], i) => {
+			const more = i === this.#aside ? 0 : ROOM, left = x + dx - pinWidth / 2, bottom = y + dy;
+			return isFree(taken, left - more, bottom - pinHeight - more, left + pinWidth + more, bottom + more);
 		});
 	}
 
 	#goAside(aside) {
 		if (aside === this.#aside) return;
 		this.#aside = aside;
-		const [dx, dy] = ASIDE[aside], down = TIP - dy;
+		const [dx, dy] = places[aside], down = tipHeight - dy;
 		this.element.style.setProperty('--long', `${Math.hypot(dx, down)}px`);
 		this.element.style.setProperty('--turn', `${Math.atan2(dx, down)}rad`);
 	}
@@ -189,6 +190,12 @@ class Sign {
 		this.element.remove();
 		this.figure.leave();
 	}
+}
+
+/** Where a pin may go, in pixels from its place, the nearest first. */
+function placesAside() {
+	return [0, 1, 2].flatMap(row => [0, 1, -1, 2, -2].map(column => [column * (pinWidth + 2), -row * (pinWidth + 4)]))
+		.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 }
 
 const towards = (amount, isWanted, step) => isWanted ? Math.min(1, amount + step) : Math.max(0, amount - step);
@@ -329,7 +336,28 @@ follow.listeners.push(() => {
 	rankedAt = -Infinity;
 	wake();
 });
+/** Makes all pins and names as large as the owner wants them. */
+function resize() {
+	const { iconSize = 100, nameSize = 100 } = view.about, now = `${iconSize} ${nameSize}`;
+	if (now === sizes) return;
+	sizes = now;
+	const pins = iconSize / 100, names = nameSize / 100;
+	pinWidth = USUAL.pinWidth * pins;
+	pinHeight = USUAL.pinHeight * pins;
+	tipHeight = USUAL.tipHeight * pins;
+	nameHeight = USUAL.nameHeight * names;
+	places = placesAside();
+	box.style.setProperty('--pins', pins);
+	box.style.setProperty('--letters', names);
+	// They have measured themselves already
+	for (const sign of signs) sign.remove();
+	signs = [];
+	renew();
+}
+
+settings.onChange(resize);
 listenForClicks(view.canvas);
 listLayers('players', [LAYER], wake);
+resize();
 if (roster.players.length) renew();
 view.touch();

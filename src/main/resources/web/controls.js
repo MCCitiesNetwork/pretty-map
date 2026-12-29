@@ -1,12 +1,10 @@
 // Mouse, fingers, keys and buttons.
-import { NEAREST } from './camera.js';
 import { touch } from './redraw.js';
 import { settings } from './settings.js';
 import { shareOf, Spring } from './spring.js';
 import { leadOf, nextDistance } from './travel.js';
 import { TwoFingers } from './two-fingers.js';
 
-const STEEPEST = 86;
 const DEGREES_PER_PIXEL = .3;
 /** How many blocks a held key moves per millisecond, for each block of distance. */
 const KEY_SPEED = .0012, KEY_TURN = .08;
@@ -111,8 +109,8 @@ export class Controls {
 		canvas.addEventListener('wheel', event => {
 			event.preventDefault();
 			// Two fingers on a touchpad arrive as a wheel with the ctrl key held down, except in Safari
-			const factor = Math.exp(between(event.deltaY, -60, 60) * (event.ctrlKey ? .01 : .0035));
-			const isNotch = Math.abs(event.deltaY) >= NOTCH;
+			const isNotch = Math.abs(event.deltaY) >= NOTCH, speed = isNotch ? (settings.about.wheelSpeed ?? 100) / 100 : 1;
+			const factor = Math.exp(between(event.deltaY, -60, 60) * (event.ctrlKey ? .01 : .0035) * speed);
 			if (event.ctrlKey && !isNotch) this.zoom(factor, event.clientX, event.clientY);
 			else this.#zoomBy(factor, [event.clientX, event.clientY], isNotch ? WHEEL_PACE : TOUCHPAD_PACE);
 		}, { passive: false });
@@ -177,9 +175,9 @@ export class Controls {
 	}
 
 	#approach(dt) {
-		const camera = this.#camera, goal = { p: this.#goal.p, r: camera.turnWithin(this.#goal.r) }, turn = (goal.r - camera.r + 540) % 360 - 180;
+		const camera = this.#camera, goal = { p: Math.min(this.#goal.p, camera.steepest), r: camera.turnWithin(this.#goal.r) }, turn = (goal.r - camera.r + 540) % 360 - 180;
 		const lean = this.#leaning.move(goal.p - camera.p, dt, .05), rest = this.#turning.move(turn, dt, .05);
-		camera.p = between(goal.p - lean, 0, STEEPEST);
+		camera.p = between(goal.p - lean, 0, camera.steepest);
 		camera.r += turn - rest;
 		if (!lean && !rest) {
 			Object.assign(camera, goal);
@@ -197,7 +195,7 @@ export class Controls {
 		let distance = (isTooLate ? camera.d : goal) * factor;
 		// A flick on a touchpad asks for far more than anybody wants. It ends soon after the fingers do
 		if (at) distance = between(distance, camera.d * Math.exp(-leadOf(pace)), camera.d * Math.exp(leadOf(pace)));
-		this.#zoom = { distance: between(distance, NEAREST, camera.farthest), at };
+		this.#zoom = { distance: camera.reachable(distance), at };
 		this.#zooming.pace = pace;
 		touch();
 	}
@@ -205,7 +203,7 @@ export class Controls {
 	#comeCloser(dt) {
 		const camera = this.#camera, { distance, at } = this.#zoom;
 		this.#goAway(nextDistance(this.#zooming, camera, distance, dt), at);
-		if (camera.d !== Math.min(distance, camera.farthest)) return;
+		if (camera.d !== camera.reachable(distance)) return;
 		this.stopZoom();
 		this.#onRest();
 	}
@@ -244,7 +242,7 @@ export class Controls {
 	/** Zooms at once, for fingers: they are smooth by themselves. The place under the pointer stays under it. */
 	zoom(factor, clientX, clientY) {
 		this.stopZoom();
-		this.#goAway(between(this.#camera.d * factor, NEAREST, this.#camera.farthest), [clientX, clientY]);
+		this.#goAway(this.#camera.reachable(this.#camera.d * factor), [clientX, clientY]);
 	}
 
 	/** Changes the distance, while the place under a point of the window stays under it. */
@@ -306,7 +304,7 @@ export class Controls {
 	#swing(dx, dy) {
 		if (this.#camera.isOnlyFlat) return;
 		this.#camera.r += dx * DEGREES_PER_PIXEL;
-		this.#camera.p = between(this.#camera.p - dy * DEGREES_PER_PIXEL, 0, STEEPEST);
+		this.#camera.p = between(this.#camera.p - dy * DEGREES_PER_PIXEL, 0, this.#camera.steepest);
 		this.#stopLeaning();
 		touch();
 		this.showPitch();
@@ -354,7 +352,7 @@ export class Controls {
 		if (done.tilt !== undefined) return this.#camera.isOnlyFlat ? this.#slide(0, done.tilt) : this.#swing(0, done.tilt);
 		const { from, to, zoom, turn } = done;
 		const camera = this.#camera, change = () => {
-			camera.d = between(camera.d * zoom, NEAREST, camera.farthest);
+			camera.d = camera.reachable(camera.d * zoom);
 			if (!camera.isOnlyFlat) camera.r = camera.turnWithin(camera.r - turn);
 		};
 		this.stopZoom();

@@ -13,6 +13,7 @@ import com.minecraftcitiesnetwork.prettymap.build.PropFiles;
 import com.minecraftcitiesnetwork.prettymap.build.ShapeFiles;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.preview.LinkPreviews;
+import com.minecraftcitiesnetwork.prettymap.settings.PageNews;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.StartSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
@@ -102,6 +103,7 @@ public final class PrettyMap implements AutoCloseable {
     private static final String SETTINGS = ":settings";
 
     private final AtomicReference<PrettyMapSettings> settings;
+    private final MapServer.Extras extras;
     private final Path folder;
     private final Path own;
     private final MapFolders folders;
@@ -141,6 +143,7 @@ public final class PrettyMap implements AutoCloseable {
     public PrettyMap(@NotNull AtomicReference<PrettyMapSettings> settings, @NotNull Path folder, @NotNull Path own,
                    @NotNull Surroundings around, @NotNull MapServer.Extras extras, @NotNull Logger logger) throws IOException {
         this.settings = settings;
+        this.extras = extras;
         this.folder = folder;
         this.own = own;
         this.logger = logger;
@@ -153,6 +156,7 @@ public final class PrettyMap implements AutoCloseable {
         this.props = new PropFiles(folder);
         this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
+        extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
         this.server = new MapServer(this::read, () -> settings.get().page().title(), this::about, this::known, this::feedFor, extras,
                 this.previews, () -> settings.get().web().link(),
@@ -228,6 +232,7 @@ public final class PrettyMap implements AutoCloseable {
      * @param wishes what they say of each world, by its id. Those that are not there stay as they were
      */
     public void showSettings(@NotNull Map<String, Wish> wishes) {
+        this.extras.showLayers(this.settings.get().page().layers());
         wishes.forEach((id, wish) -> {
             Shown shown = this.worlds.get(id);
             if (shown != null) {
@@ -378,7 +383,8 @@ public final class PrettyMap implements AutoCloseable {
     private @NotNull MapServer.Card card() {
         PrettyMapSettings now = this.settings.get();
         return new MapServer.Card(now.page().title(), now.web().link(), Files.exists(Path.of(MapServer.ICON_OF_SERVER)),
-                Files.exists(this.own.resolve(MapServer.PREVIEW)));
+                Files.exists(this.own.resolve(MapServer.PREVIEW)), now.style(), inOrder().stream().findFirst()
+                        .map(shown -> shown.wish.get().settings.look().sky()).orElse(null));
     }
 
     /** Null when there is no such world. No name stands for the first one. */
@@ -394,6 +400,7 @@ public final class PrettyMap implements AutoCloseable {
             if (files != null && (worldId.isEmpty() || files.world.id().equals(worldId))) {
                 WorldSettings wanted = shown.wish.get().settings;
                 return new LinkPreviews.World(files.world.id(), wanted.title(), files.world.kind(), startOf(shown, wanted),
+                        new LinkPreviews.Colours(wanted.look().sky(), this.settings.get().page().look().accentColour()),
                         (level, x, z) -> files.store.read(new PieceStore.Key(level, x, z), -1, -1));
             }
         }
@@ -437,16 +444,18 @@ public final class PrettyMap implements AutoCloseable {
 
     /** What the page has to know before anything else. */
     private @NotNull String about() {
-        JsonObject json = new JsonObject();
+        return about(true);
+    }
+
+    private @NotNull String about(boolean hasStyle) {
         PrettyMapSettings now = this.settings.get();
-        json.addProperty("title", now.page().title());
-        json.addProperty("onlyFlat", now.page().onlyFlat());
-        json.addProperty("timeOfDay", now.page().timeOfDay());
-        json.addProperty("iconNames", now.page().iconNames());
-        json.addProperty("iconNamesSide", now.page().iconNamesSide());
-        json.addProperty("copyCoordinatesAs", now.page().copyCoordinatesAs());
+        JsonObject json = PageNews.of(now.page());
         if (!now.server().night()) {
             json.addProperty("hasNight", false);
+        }
+        // index.html has it in another place already
+        if (hasStyle && !now.style().isEmpty()) {
+            json.addProperty("style", now.style());
         }
         addVersions(json);
         JsonArray list = new JsonArray();
@@ -481,7 +490,7 @@ public final class PrettyMap implements AutoCloseable {
     /** What index.html brings along: the same, and for each folder the files of the coarsest level. */
     private @NotNull MapServer.Known known() {
         // Asked first: a world that comes in the meantime may lack in there, but not in the files
-        String about = about();
+        String about = about(false);
         JsonObject rough = new JsonObject();
         for (Shown shown : inOrder()) {
             Opened files = shown.files.get();
@@ -545,6 +554,7 @@ public final class PrettyMap implements AutoCloseable {
             json.addProperty("globe", wanted.globe());
         }
         json.add("start", new Gson().toJsonTree(startOf(shown, wanted)));
+        PageNews.add(json, wanted);
         return json;
     }
 

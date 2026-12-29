@@ -6,7 +6,9 @@ import { touch } from './redraw.js';
 
 /** Where the camera looks between islands, until it has been over one. */
 const ISLANDS = 64;
-export const NEAREST = 12;
+const NEAREST = 12;
+/** How far anybody can tilt it, in degrees, when the owner has said nothing else. */
+const STEEPEST = 86;
 /** Nobody comes farther away than this, and at least so far there is something to see. */
 const FARTHEST = 30000, HORIZON = 9000;
 /** All of a world fits into the window with this much room to spare. */
@@ -56,7 +58,19 @@ export class Camera {
 		const { about } = this.#city, narrow = Math.min(1, innerWidth / innerHeight);
 		if (isBall(about)) return radiusOf(about) * BALL_SPARE / Math.tan(LENS) / narrow;
 		const most = about.half ? Math.max(about.half[1], about.half[0] * innerHeight / innerWidth) : about.radius / narrow;
-		return Math.min(FARTHEST, most * SPARE / Math.tan(LENS));
+		const wanted = about.farthest ? Math.max(NEAREST, distanceFor(about.farthest)) : Infinity;
+		return Math.min(FARTHEST, most * SPARE / Math.tan(LENS), wanted);
+	}
+
+	/** The distance nearest to this one that the camera may have. */
+	reachable(distance) {
+		const { nearest } = this.#city.about;
+		return Math.min(this.farthest, Math.max(NEAREST, nearest ? distanceFor(nearest) : 0, distance));
+	}
+
+	/** How far it may lean, in degrees. */
+	get steepest() {
+		return this.#city.about.steepest ?? STEEPEST;
 	}
 
 	/** The nearest place of the open world to which the camera may go from its distance. */
@@ -86,7 +100,8 @@ export class Camera {
 	/** Nobody gets lost in the sea around the world, and nobody tilts a map that is only flat. */
 	keepInside() {
 		[this.x, this.z] = this.within(this.x, this.z);
-		this.d = Math.min(this.farthest, Math.max(NEAREST, this.d));
+		this.d = this.reachable(this.d);
+		this.p = Math.min(this.p, this.steepest);
 		this.r = this.turnWithin(this.r);
 		if (this.isOnlyFlat) this.p = this.r = 0;
 	}
@@ -144,11 +159,6 @@ export class Camera {
 			this.#city.heights.atLeast(this.#onMap(x + dx), z + dz, GROUND)));
 	}
 
-	/** From how far away the colour of the sky covers more and more. */
-	get fogFrom() {
-		return Math.max(2600, this.reach * 1.7);
-	}
-
 	/** Works out the matrix, and what lies in the picture. Heights in here are counted from the bottom of the world. */
 	aim(width, height) {
 		const degrees = (this.shownPitch ?? this.p) * leanAt(this, this.#city.about), pitch = radians(degrees), turn = radians(this.r);
@@ -156,6 +166,8 @@ export class Camera {
 		const angled = Math.min(1, degrees / FLAT_BELOW), away = Math.max(this.d * (12 - 9 * roundness(this, this.#city.about)), 900);
 		this.reach = away + (this.d - away) * angled * angled * (3 - 2 * angled);
 		this.zoom = this.reach / this.d / Math.tan(LENS);
+		/** From how far away the colour of the sky covers more and more. */
+		this.fogFrom = Math.max(2600, this.reach * 1.7) * (this.#city.about.haze ?? 100) / 100;
 		/** How many degrees it leans in the picture, and how many blocks lie in a pixel in the middle of the picture. */
 		this.lean = degrees;
 		this.blocksPerPixel = 2 * this.d * Math.tan(LENS) / height;

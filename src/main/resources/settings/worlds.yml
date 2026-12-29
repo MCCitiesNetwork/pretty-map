@@ -6,7 +6,7 @@ worlds:
     middle-z: 0
     radius: 3000
 
-# Another world goes below the first one. This one has everything that a world can have; only its name is needed.
+# Another world goes below the first one. This one has most of what a world can have; only its name is needed.
 #  - world: minecraft:the_nether
 #    title: Nether
 #    middle-x: 0
@@ -22,3 +22,8 @@ worlds:
 #      z: 0
 #      blocks: 1500
 #      view: flat       # flat, angled or 3d
+#      turn: 0          # degrees to the right, unless the map is only flat
+#    sky: '#a9cdea'     # around the city and far away
+#    brightness: 100    # in percent
+#    nearest: 20        # how close and how far away anybody can go, counted like blocks above
+#    farthest: 4000

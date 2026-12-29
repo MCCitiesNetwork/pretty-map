@@ -261,6 +261,45 @@ test('an open page follows the settings', async () => {
 	await isFine();
 });
 
+test('the very first picture looks as the owner wants it', async () => {
+	map.set({ theme: 'light', 'accent-colour': '#7a2cc0', hide: ['search', 'zoom'] });
+	const context = await browser.newContext({ ...LARGE, colorScheme: 'dark' });
+	page = await context.newPage();
+	// None of the scripts is there yet
+	await page.route('**/*.js', route => route.abort());
+	const read = () => page.evaluate(() => {
+		const look = getComputedStyle(document.documentElement), isSeen = part => document.querySelector(part).checkVisibility();
+		return { box: look.getPropertyValue('--box'), action: look.getPropertyValue('--action'), search: isSeen('#bar input'), zoom: isSeen('[data-zoom]') };
+	});
+	const until = Date.now() + PATIENCE;
+	do await page.goto(map.address);
+	while ((await read()).search && Date.now() < until);
+	assert.deepEqual(await read(), { box: '#fff', action: '#7a2cc0', search: false, zoom: false });
+	map.set({});
+});
+
+test('open pages follow the limits and layers of the owner', async () => {
+	await open('0,0,200,70,0');
+	map.set({ steepest: 40, layers: { ':sea': { show: 'never' }, ':lines': { name: 'Steps', order: -1 }, 'test:places': { name: 'Sights' } } });
+	await page.waitForFunction(() => view.cam.p === 40);
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.waitForFunction(() => [...document.querySelectorAll('#layers button[data-id]')].map(button => button.textContent).join()
+		=== 'Steps,Sights,Grid of in-game maps,Height colours');
+	await page.getByRole('button', { name: '2D' }).click();
+	await page.waitForFunction(() => view.cam.p === 0);
+	await page.getByRole('button', { name: '3D' }).click();
+	await page.waitForFunction(() => view.cam.p === 40);
+	// It has arrived, so nothing is drawn any more
+	await page.evaluate(() => {
+		window.lastDrawn = performance.now();
+		view.afterPicture.push(() => { window.lastDrawn = performance.now(); });
+	});
+	await page.waitForFunction(() => performance.now() - window.lastDrawn > 1000);
+	map.set({});
+	await page.locator('#layers', { hasText: 'Sea level' }).waitFor();
+	assert.deepEqual(errors, []);
+});
+
 test('what is built shows at once', async () => {
 	await open('30,60,150,50,0');
 	await rest();

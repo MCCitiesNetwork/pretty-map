@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
+import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
@@ -111,6 +112,59 @@ class MarkerNewsTest {
         change = changes().getFirst();
         Assertions.assertEquals(List.of("test:shops"), ids(change, "goneLayers"));
         Assertions.assertEquals(List.of("c"), ids(onlyLayer(change), "put"));
+    }
+
+    private static @NotNull String unpacked(byte @NotNull [] packed) throws IOException {
+        return new String(Pack.unzip(packed), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void theOwnerDecidesHowALayerLooks() throws IOException {
+        this.news.showLayers(Map.of("test:shops", new LayerSettings("Markets", 7, "on-click")));
+        JsonObject layer = onlyLayer(changes().getFirst());
+        Assertions.assertEquals("Markets", layer.get("name").getAsString());
+        Assertions.assertEquals(7, layer.get("order").getAsInt());
+        Assertions.assertFalse(layer.get("shown").getAsBoolean());
+        Assertions.assertEquals(List.of(), ids(layer, "put"), "the markers are the same");
+        this.shops.setName("Shops of today");
+        Assertions.assertEquals(List.of(), changes(), "the owner's name counts more");
+        this.news.showLayers(Map.of());
+        layer = onlyLayer(changes().getFirst());
+        Assertions.assertEquals("Shops of today", layer.get("name").getAsString());
+        Assertions.assertTrue(layer.get("shown").getAsBoolean());
+        this.news.showLayers(Map.of());
+        Assertions.assertEquals(List.of(), changes());
+    }
+
+    @Test
+    void aLayerThatNobodyMaySeeNeverLeavesTheServer() throws IOException {
+        this.news.showLayers(Map.of("test:shops", new LayerSettings(null, null, "never")));
+        // Also before pages hear of it
+        Assertions.assertFalse(unpacked(this.news.all("overworld")).contains("Shop"));
+        Assertions.assertFalse(unpacked(this.news.layer("overworld", "test:shops")).contains("Shop"));
+    }
+
+    @Test
+    void aHiddenLayerComesBackWithAllThatHappenedMeanwhile() throws IOException {
+        this.shops.put(NETHER, "n", marker(9));
+        changes();
+        this.news.showLayers(Map.of("test:shops", new LayerSettings(null, null, "never")));
+        JsonObject change = changes().getFirst();
+        Assertions.assertEquals(List.of("test:shops"), ids(change, "goneLayers"));
+        Assertions.assertTrue(change.getAsJsonArray("layers").isEmpty());
+        this.shops.put(CITY, "b", marker(2));
+        this.shops.remove(CITY, "a");
+        Assertions.assertEquals(List.of(), changes(), "pages must not hear of it at all");
+        this.news.showLayers(Map.of());
+        JsonObject back = changes().getFirst();
+        Assertions.assertEquals(change.get("to"), back.get("from"));
+        Assertions.assertEquals(List.of("b"), ids(onlyLayer(back), "put"));
+        Assertions.assertTrue(unpacked(this.news.all("overworld")).contains("\"b\""));
+        // Deleted while hidden, there is nothing to tell
+        this.news.showLayers(Map.of("test:shops", new LayerSettings(null, null, "never")));
+        changes();
+        this.book.deleteLayers(id -> true);
+        Assertions.assertEquals(List.of(), changes());
     }
 
     @Test

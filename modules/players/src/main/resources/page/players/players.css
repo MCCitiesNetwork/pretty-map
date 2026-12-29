@@ -39,53 +39,53 @@
 #names span {
 	padding: 0 3px;
 	color: #fff;
-	font-size: 13px;
-	line-height: 18px;
+	font-size: calc(13px * var(--letters, 1));
+	line-height: calc(18px * var(--letters, 1));
 	text-shadow: 0 0 2px #000, 0 1px 3px #000c, 0 0 6px #0008;
 	white-space: nowrap;
 }
 
 #names u {
 	--edge: #fff;
-	border: 2px solid var(--edge);
-	border-radius: 5px;
+	border: calc(2px * var(--pins, 1)) solid var(--edge);
+	border-radius: calc(5px * var(--pins, 1));
 	background: var(--edge);
 	box-shadow: 0 1px 3px #0009;
 }
 
 #names img {
 	display: block;
-	width: 24px;
-	height: 24px;
-	border-radius: 3px;
+	width: calc(24px * var(--pins, 1));
+	height: calc(24px * var(--pins, 1));
+	border-radius: calc(3px * var(--pins, 1));
 	image-rendering: pixelated;
 }
 
 /* The map shows no faces */
 #names u:empty {
-	width: 6px;
-	height: 6px;
-	margin-top: 18px;
-	border-width: 3px;
+	width: calc(6px * var(--pins, 1));
+	height: calc(6px * var(--pins, 1));
+	margin-top: calc(18px * var(--pins, 1));
+	border-width: calc(3px * var(--pins, 1));
 	border-radius: 50%;
 }
 
 #names .followed u {
-	--edge: #0063c0;
+	--edge: var(--chosen);
 }
 
 /* The tip of the pin, or a line where the pin had to move aside */
 #names i {
 	position: relative;
-	height: 6px;
-	border: 5px solid transparent;
-	border-top: 6px solid #fff;
+	height: calc(6px * var(--pins, 1));
+	border: calc(5px * var(--pins, 1)) solid transparent;
+	border-top: calc(6px * var(--pins, 1)) solid #fff;
 	border-bottom: 0;
 	box-sizing: border-box;
 }
 
 #names .followed i {
-	border-top-color: #0063c0;
+	border-top-color: var(--chosen);
 }
 
 #names .aside i {
@@ -96,7 +96,7 @@
 	content: '';
 	position: absolute;
 	left: -1px;
-	top: -6px;
+	top: calc(-6px * var(--pins, 1));
 	width: 2px;
 	height: var(--long);
 	background: #fff;

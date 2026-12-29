@@ -2,7 +2,8 @@
 import { forGood } from './keep.js';
 import { touch } from './redraw.js';
 
-const KEY = 'sharpness', KEY_PAINTED = 'sharpness-painted';
+/** Under these names the browser remembers steps: without and with something painted over the map. Those for low detail are others. */
+const KEYS = { usual: ['sharpness', 'sharpness-painted'], low: ['sharpness-low', 'sharpness-low-painted'] };
 /**
  * From the best to the least. `blocks` is how far real blocks reach, in pieces. `cells` is how far everything coarser
  * reaches, in widths of its own pieces. `density` is how many pixels the picture has per point of the page: fewer help
@@ -15,6 +16,8 @@ const STEPS = [step(10, 8, 2, 4), step(8, 8, 2, 4), step(6.25, 8, 2, 4), step(5,
 /** Pictures with more pixels than this begin with fewer points: old computers can have large screens. */
 const MANY_PIXELS = 6e6;
 const START = 4, MOST_ON_PHONES = { blocks: 2, cells: 6 };
+/** The most for whoever has set low detail, to save what goes over the line. */
+const MOST_WHEN_LOW = { blocks: 2, cells: 4 };
 /** Milliseconds between two looks, and the fewest frames that say anything. */
 const LOOK_EVERY = 500, FEWEST = 4;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
@@ -29,6 +32,7 @@ const CAPPED = .7;
 const ENOUGH = 60;
 
 export class Sharpness {
+	#kind;
 	#steps;
 	#at;
 	#best = 0;
@@ -50,16 +54,29 @@ export class Sharpness {
 	#other = null;
 	framesPerSecond = 0;
 
-	constructor() {
-		const { blocks: most, cells } = matchMedia('(pointer: coarse)').matches ? MOST_ON_PHONES : STEPS[0];
+	/** @param kind of detail that the owner of the server wants */
+	constructor(kind) {
+		this.begin(kind);
+	}
+
+	/** Starts anew when that is another one than now. */
+	begin(kind = 'usual') {
+		if (kind === this.#kind) return;
+		const isPainted = this.#isPainted;
+		this.#kind = kind;
+		this.#isPainted = false;
+		this.#other = null;
+		this.#best = 0;
+		const { blocks: most, cells } = kind === 'low' ? MOST_WHEN_LOW : matchMedia('(pointer: coarse)').matches ? MOST_ON_PHONES : STEPS[0];
 		const wanted = +(new URLSearchParams(location.search).get('sharp') ?? most);
 		this.#steps = stepsFor(Math.min(wanted, most), cells);
-		const kept = forGood.get(KEY), pixels = innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2;
+		const kept = forGood.get(KEYS[kind][0]), pixels = innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2;
 		const start = this.#steps.findIndex(({ blocks, points }) => blocks <= START && (pixels < MANY_PIXELS || points < 4));
 		this.#at = Math.min(this.#steps.length - 1, kept === null ? Math.max(0, start) : +kept);
 		// What was too much last time is tried again once, one step at a time
 		if (kept !== null) this.#best = Math.max(0, this.#at - 1);
 		this.#rested = [this.#at, this.#best];
+		this.paintOver(isPainted);
 	}
 
 	/** What to draw now: { blocks, cells, density }. */
@@ -70,7 +87,7 @@ export class Sharpness {
 	/** The night and heights take time as well, and come and go. They must not cost any detail of the picture without them. */
 	paintOver(isPainted) {
 		if (isPainted === this.#isPainted) return;
-		const now = [this.#at, this.#best], kept = forGood.get(KEY_PAINTED);
+		const now = [this.#at, this.#best], kept = forGood.get(KEYS[this.#kind][1]);
 		// What is painted over begins with what was enough the last time, or with as much detail as without it
 		this.#other ??= kept === null ? now : [Math.min(this.#steps.length - 1, +kept), Math.max(0, kept - 1)];
 		[this.#at, this.#best] = this.#other;
@@ -146,7 +163,7 @@ export class Sharpness {
 	}
 
 	#remember() {
-		forGood.set(this.#isPainted ? KEY_PAINTED : KEY, this.#at);
+		forGood.set(KEYS[this.#kind][+this.#isPainted], this.#at);
 	}
 }
 

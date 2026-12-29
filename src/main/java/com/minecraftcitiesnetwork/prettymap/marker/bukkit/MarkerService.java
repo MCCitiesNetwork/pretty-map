@@ -9,6 +9,7 @@ import com.minecraftcitiesnetwork.prettymap.marker.MarkerBook;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerFile;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerNews;
 import com.minecraftcitiesnetwork.prettymap.marker.Reading;
+import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.MapServer;
 import java.io.IOException;
@@ -168,6 +169,11 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
     @Override
     public byte @NotNull [] markers(@NotNull String worldId, @Nullable String layerId) throws IOException {
         return layerId == null ? this.news.all(worldId) : this.news.layer(worldId, layerId);
+    }
+
+    @Override
+    public void showLayers(@NotNull Map<String, LayerSettings> layers) {
+        this.news.showLayers(layers);
     }
 
     @Override

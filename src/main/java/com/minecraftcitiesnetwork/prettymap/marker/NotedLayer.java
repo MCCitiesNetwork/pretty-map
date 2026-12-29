@@ -49,7 +49,7 @@ final class NotedLayer implements MarkerLayer {
         this.head = new Head(id, shorten(name), 0, true);
     }
 
-    private static @NotNull String shorten(@NotNull String name) {
+    static @NotNull String shorten(@NotNull String name) {
         return name.length() > LONGEST_NAME ? name.substring(0, LONGEST_NAME) : name;
     }
 

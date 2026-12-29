@@ -1,6 +1,9 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -17,6 +20,10 @@ public final class SettingsLoader {
     static final String SERVER = "server";
     /** Each file has settings of other names, so that all could stand in one. */
     static final List<String> FILES = List.of(WORLDS, PAGE, WEB, SERVER);
+
+    /** The owner's own CSS lies beside them. It comes with every page, so it has to be short. */
+    private static final String STYLE = "style.css";
+    private static final int LARGEST_STYLE = 20 * 1024;
 
     private final PluginFolder folder;
     private final Logger logger;
@@ -56,7 +63,23 @@ public final class SettingsLoader {
             throw mistake(WORLDS, ex);
         }
         return new PrettyMapSettings(worlds, read(PAGE, PageSettings.class), read(WEB, WebSettings.class),
-                read(SERVER, ServerSettings.class));
+                read(SERVER, ServerSettings.class), readStyle());
+    }
+
+    private @NotNull String readStyle() throws IOException {
+        Path file = this.folder.settings().resolve(STYLE);
+        if (Files.notExists(file)) {
+            return "";
+        }
+        if (Files.size(file) > LARGEST_STYLE) {
+            throw new IOException(file + " is larger than " + LARGEST_STYLE / 1024 + " KB");
+        }
+        return harmless(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+    }
+
+    /** Nothing in there may end the style and go on as HTML, or hold up the page with files from elsewhere. */
+    static @NotNull String harmless(@NotNull String style) {
+        return style.replaceAll("(?i)</(?=style)", "<\\\\/").replaceAll("(?i)@import[^;]*;?", "").strip();
     }
 
     private <T> @NotNull T read(@NotNull String name, @NotNull Class<T> type) throws IOException {

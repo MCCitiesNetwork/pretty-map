@@ -5,6 +5,7 @@ import { makeProgramAside } from './graphics.js';
 import { wayAround } from './globe.js';
 import { firstLine, MAP, SCALES } from './grid.js';
 import { BOTTOM } from './heights.js';
+import { partsOf } from './worlds.js';
 
 /** The open sea of painter.js begins so far inside the edge of the world. */
 const SEA_INSIDE = 20;
@@ -12,6 +13,8 @@ const SEA_INSIDE = 20;
 const ISLANDS = 48;
 /** From low to high. They also get lighter, so that they can be told apart without seeing all colours. */
 const COLOURS = [[.33, .24, .56], [.23, .32, .55], [.13, .57, .55], [.44, .8, .35], [.99, .91, .15]];
+/** So many blocks lie between two contour lines, and so many until the last colour begins. */
+const STEP = 5, RANGE = 180;
 /** Lines of maps lie at least so many pixels apart, or every other one fades. */
 const LEAST_CELL = 24;
 /** Road markings and roofs are white, so the borders of maps are not. */
@@ -24,7 +27,9 @@ uniform float width;     // of a line, in pixels
 uniform float land, bottom;
 uniform vec2 half_;      // of a map with corners
 uniform float base;      // where the colours begin
+uniform float range;     // how far up they go
 uniform bool colours, lines;
+uniform float every;     // so many blocks lie between two lines
 uniform float level;     // of the water, or 0
 uniform bool maps;
 uniform vec2 firstLines; // of the grid, from the middle of the world
@@ -138,15 +143,15 @@ void main() {
 	result = vec4(0);
 
 	if (colours) {
-		float high = sqrt(clamp((height - base) / 180., 0., 1.)) * ${(COLOURS.length - 1).toFixed(1)};
+		float high = sqrt(clamp((height - base) / range, 0., 1.)) * ${(COLOURS.length - 1).toFixed(1)};
 		int one = min(int(high), ${COLOURS.length - 2});
 		float much = hasSea ? smoothstep(0., 1.5, max(height - sea - 1.1, sea - 2. - height)) : 1.;
 		lay(mix(ramp[one], ramp[one + 1], high - float(one)), .62 * much);
 	}
 	if (lines) {
 		// Farther away, and where the land is seen from the side, every other line fades until only twice the step is left
-		float finer = max(0., log2(pixel * far * 6. / max(.2, -ray.y / length(ray)) / 5.));
-		float steps = 5. * exp2(floor(finer));
+		float finer = max(0., log2(pixel * far * 6. / max(.2, -ray.y / length(ray)) / every));
+		float steps = every * exp2(floor(finer));
 		float much = max(linesOf(height, steps) * (1. - fract(finer)), linesOf(height, steps * 2.));
 		lay(vec3(.1, .06, .03), .75 * much);
 	}
@@ -189,13 +194,15 @@ class ReliefPainter {
 		// A planet has no end to the west and east
 		gl.uniform2f(at.half_, about.half ? camera.isPlanet ? 1e9 : about.half[0] - SEA_INSIDE : 0, about.half ? about.half[1] - SEA_INSIDE : 0);
 		gl.uniform1f(at.base, (about.kind === 'floating' ? ISLANDS : about.sea) - BOTTOM);
+		gl.uniform1f(at.range, about.heightRange ?? RANGE);
+		gl.uniform1f(at.every, about.contourStep ?? STEP);
 		gl.uniform1i(at.colours, colours);
 		gl.uniform1i(at.lines, lines);
 		gl.uniform1f(at.level, sea === null ? 0 : sea - BOTTOM);
 		gl.uniform1i(at.maps, maps);
 		gl.uniform2fv(at.firstLines, about.middle.map(firstLine));
 		gl.uniform1f(at.around, wayAround(about));
-		gl.uniform3fv(at['ramp[0]'], COLOURS.flat());
+		gl.uniform3fv(at['ramp[0]'], (about.heightColours?.map(partsOf) ?? COLOURS).flat());
 		paintOver(gl, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	}
 }

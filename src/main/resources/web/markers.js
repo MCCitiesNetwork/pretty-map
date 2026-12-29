@@ -145,7 +145,7 @@ export function showFound(layer, id) {
 export function showSpot(x, z) {
 	const { id } = view.about;
 	view.whenHeights([[x, z]], heights => {
-		if (id === view.about.id) goTo(SPOT, { id: SPOT, colour: 0x0063C0, point: [x + .5, orSea((...at) => heights.at(...at, GROUND))(x, z) + 1, z + .5] });
+		if (id === view.about.id) goTo(SPOT, { id: SPOT, colour: parseInt(view.about.accent?.slice(1) ?? '0063c0', 16), point: [x + .5, orSea((...at) => heights.at(...at, GROUND))(x, z) + 1, z + .5] });
 	});
 }
 

@@ -6,7 +6,7 @@ import { BIOMES_WIDE } from './piece.js';
 import { touch } from './redraw.js';
 import { BALL, BLOCKS as BLOCK_SHADERS, CELLS, COLUMNS, MIXED_BLOCKS, SEA } from './shaders.js';
 import { Waters } from './waters.js';
-import { LOOKS } from './worlds.js';
+import { lookOf } from './worlds.js';
 
 /** Rooms and small parts are left out beyond these distances, in blocks. */
 const ROOMS_UNTIL = 150, SMALL_UNTIL = 220;
@@ -51,6 +51,8 @@ export class Painter {
 	#usual;
 	/** Which of the two programs for blocks is in use, and the biome that the one for a single biome knows. */
 	#inUse;
+	/** The colour of the sky and the light, for this picture. */
+	#look;
 	#shown;
 	/** The pieces of blocks in the last picture, from far to near. */
 	#clear = [];
@@ -82,6 +84,7 @@ export class Painter {
 
 	draw(items, camera) {
 		const gl = this.#gl;
+		this.#look = lookOf(this.#city.about);
 		gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
 		gl.clearColor(...this.#look.sky, 1);
 		gl.disable(gl.BLEND);
@@ -119,10 +122,6 @@ export class Painter {
 			biomes.isMet = true;
 			for (let i = 6; i < biomes.colours.length; i += 9) this.#waters.meet([...biomes.colours.subarray(i, i + 3)]);
 		}
-	}
-
-	get #look() {
-		return LOOKS[this.#city.about.kind];
 	}
 
 	/** A loaded piece knows how high it really is: leaves it out when that box is outside the picture. */

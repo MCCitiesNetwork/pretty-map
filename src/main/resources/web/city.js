@@ -4,6 +4,7 @@ import { BYTES, Heights, namesFor } from './heights.js';
 import { forNow } from './keep.js';
 import { LAST_PICTURES } from './levels.js';
 import { touch } from './redraw.js';
+import { settings } from './settings.js';
 import { readAddress } from './worlds.js';
 
 const TRY_AGAIN = 2000;
@@ -138,6 +139,8 @@ export class City {
 		Object.assign(city, rest);
 		city.#same = rest.about;
 		city.show({ world, list, heights });
+		// Without a server that writes it into the page
+		if (!known) wear(city.about);
 		return city;
 	}
 
@@ -153,7 +156,7 @@ export class City {
 
 	show({ world, list, heights }) {
 		/** What the server says about the open world: where it lies, and what kind it is. */
-		this.about = { ...this.#same, shapes: this.about.shapes, props: this.about.props, ...world };
+		this.about = settings.about = { ...this.#same, shapes: this.about.shapes, props: this.about.props, ...world };
 		this.heights = heights;
 		this.#files = Array.from({ length: LAST_PICTURES + 1 }, () => new Map());
 		this.version = list.version ?? 0;

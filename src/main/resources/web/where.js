@@ -33,7 +33,7 @@ function heightOf(x, z) {
 /** Offers the coordinates of a place, right where it was clicked. */
 function offer(x, y) {
 	const place = placeAt(x, y)?.map(Math.floor);
-	if (!place) return;
+	if (!place || view.about.hide?.includes('coordinates')) return;
 	clear(spot);
 	tell(spot, place);
 	spot.onclick = async () => {

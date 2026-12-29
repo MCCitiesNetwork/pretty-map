@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Tells browsers how to install the map as an app. */
 final class AppManifest {
@@ -22,8 +23,9 @@ final class AppManifest {
      *
      * @param icon  a PNG file
      * @param isOwn whether the icon is the owner's. Ours may be cut to any form
+     * @param sky   the owner's colour for the sky, or null
      */
-    static @NotNull String of(@NotNull String title, byte @NotNull [] icon, boolean isOwn) {
+    static @NotNull String of(@NotNull String title, byte @NotNull [] icon, boolean isOwn, @Nullable String sky) {
         ByteBuffer file = ByteBuffer.wrap(icon);
         JsonObject picture = new JsonObject();
         // Installed apps look for a new icon only when it has another address
@@ -38,8 +40,8 @@ final class AppManifest {
         app.addProperty("start_url", "./");
         app.addProperty("scope", "./");
         app.addProperty("display", "standalone");
-        app.addProperty("background_color", SKY);
-        app.addProperty("theme_color", SKY);
+        app.addProperty("background_color", sky == null ? SKY : sky);
+        app.addProperty("theme_color", sky == null ? SKY : sky);
         app.add("icons", icons);
         return app.toString();
     }

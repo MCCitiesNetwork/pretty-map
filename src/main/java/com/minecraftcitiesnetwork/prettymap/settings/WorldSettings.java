@@ -16,6 +16,7 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param roof    where the roof of a roofed world is cut off
  * @param caves   how many blocks daylight goes into caves
  * @param globe   how the world lies on a ball when it is seen from far away: part or whole. Null while it stays flat
+ * @param look    colours and limits, which stand side by side with all else
  */
 @ConfigSerializable
 public record WorldSettings(
@@ -29,7 +30,8 @@ public record WorldSettings(
         @Setting("roof") @Nullable Integer roof,
         @Setting("caves-deep") @Nullable Integer caves,
         @Setting("globe") @Nullable String globe,
-        @Setting("start") @Nullable StartSettings start
+        @Setting("start") @Nullable StartSettings start,
+        @Setting(nodeFromParent = true) @Nullable WorldLook look
 ) {
 
     public static final int DEFAULT_RADIUS = 3000;
@@ -40,6 +42,7 @@ public record WorldSettings(
     public WorldSettings {
         title = title == null ? world : title;
         start = start == null ? StartSettings.WHOLE_WORLD : start;
+        look = look == null ? WorldLook.USUAL : look;
         // A number that is missing arrives as 0
         radius = radius <= 0 ? DEFAULT_RADIUS : Math.min(LARGEST_RADIUS, radius);
         radiusZ = Math.clamp(radiusZ, 0, LARGEST_RADIUS);
@@ -47,5 +50,11 @@ public record WorldSettings(
         kind = KINDS.contains(kind) ? kind : null;
         globe = globe == null ? "" : globe.strip().toLowerCase(Locale.ROOT);
         globe = GLOBES.contains(globe) ? globe : null;
+    }
+
+    /** A world that looks as usual. */
+    public WorldSettings(@NotNull String world, @Nullable String title, int middleX, int middleZ, int radius, int radiusZ,
+                         @Nullable String globe, @Nullable StartSettings start) {
+        this(world, title, middleX, middleZ, radius, radiusZ, null, null, null, globe, start, null);
     }
 }
