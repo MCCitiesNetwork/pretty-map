@@ -678,6 +678,12 @@ button,
 		grid-template-columns: repeat(5, auto);
 	}
 
+	/* Nothing stands below it */
+	:root[data-hide~=search]:not(:has(#bar > button:not([hidden],
+		:root[data-hide~=worlds] [aria-controls=worlds], :root[data-hide~=layers] [aria-controls=layers]))) #camera {
+		bottom: max(12px, env(safe-area-inset-bottom), var(--keyboard, 0px) + 12px);
+	}
+
 	#camera:has(#globe:not([hidden])) {
 		grid-template-columns: repeat(6, auto);
 	}

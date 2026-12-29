@@ -68,7 +68,7 @@ The file has the settings that most people want. The others can be added to it. 
 | `icon-names-side` | Where they stand | `above`, `below`, `left`, `right` |
 | `icon-size`, `name-size` | The size of icons and names, also of players | 75 to 150 percent |
 | `copy-coordinates-as` | What a right-click copies | Text with `{x}` and `{z}` |
-| `copy-heights-as` | The same where the height is known | Text with `{x}`, `{y}` and `{z}` |
+| `copy-heights-as` | The same for whatever is shown with its height, such as a player | Text with `{x}`, `{y}` and `{z}` |
 | `detail` | `low` draws less, which saves data and power | `usual`, `low` |
 
 ### Layers
