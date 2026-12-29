@@ -8,8 +8,10 @@ import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -62,12 +64,18 @@ class WorldsAtStartTest {
     @BeforeEach
     void start() throws IOException {
         SmallMap.writePack(this.folder.resolve("pack"));
-        PrettyMapSettings settings = new PrettyMapSettings(true, List.of(wanted("city"), wanted("nether")), "Map", "127.0.0.1", 0, null, null,
-                null, null, false, false, null, null, null, null, 100, List.of(), List.of());
-        this.map = new PrettyMap(new AtomicReference<>(settings), this.folder.resolve("map"),
+        PrettyMapSettings settings = TestSettings.with(List.of(wanted("city"), wanted("nether")),
+                Map.of("title", "Map", "address", "127.0.0.1", "port", freePort(), "core-percent", 100));
+        this.map = new PrettyMap(new AtomicReference<>(settings), this.folder.resolve("map"), this.folder,
                 new PrettyMap.Surroundings(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new Nothing(),
                 Logger.getLogger("test"));
         this.map.start(List.of());
+    }
+
+    private static int freePort() throws IOException {
+        try (ServerSocket any = new ServerSocket(0)) {
+            return any.getLocalPort();
+        }
     }
 
     @AfterEach

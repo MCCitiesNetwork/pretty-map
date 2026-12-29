@@ -1,6 +1,6 @@
 # The files of the map
 
-Everything the page loads lies in `plugins/PrettyMap/map/` as plain files packed with gzip. The files of the levels are
+Everything the page loads lies in `plugins/PrettyMap/generated/map/` as plain files packed with gzip. The files of the levels are
 always up to date there. `list.gz`, `shapes.json.gz`, `textures.gz` and `props.gz` are some minutes old, as the plugin
 answers for them from memory. `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.

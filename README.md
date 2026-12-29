@@ -35,14 +35,14 @@ You need Paper 26.2, 26.3 or 26.4.1, and Java 25.
 2. Type `prettymap accept` into the console, or click it in the chat when you join as an operator or with the permission `prettymap.admin`. The map needs Minecraft's textures. They belong to Mojang, so your server downloads its own copy.
 3. Type `/map`. It guesses the map's address: click it to try it. If the map opens, click the command below it to save the address, and `/map` gives players that link from then on. The map fills up from the middle outwards.
 
-**The address does not open?** The map is on port 8110, and a firewall or your host has to let that through. A rented server mostly needs a second port: ask for one in the panel of your host, write it at `port` in `plugins/PrettyMap/settings.yml`, and use `/prettymap reload`. `/prettymap status` says whether somebody from outside got in.
+**The address does not open?** The map is on port 8110, and a firewall or your host has to let that through. A rented server mostly needs a second port: ask for one in the panel of your host, write it at `port` in `plugins/PrettyMap/settings/web.yml`, and use `/prettymap reload`. `/prettymap status` says whether somebody from outside got in.
 
 Everybody who can reach that port sees the map.
 
 Then, as you like:
 
 - **Players on the map:** put `prettymap-players-<version>.jar` into `plugins/PrettyMap/modules/` and restart. There are [more modules](#modules) for other plugins.
-- **A larger map or more worlds:** change `worlds` in `settings.yml` and restart. It begins with your main world, up to its border or 3000 blocks around its spawn.
+- **A larger map or more worlds:** change `plugins/PrettyMap/settings/worlds.yml` and restart. It begins with your main world, up to its border or 3000 blocks around its spawn.
 - **An address of your own with https:** see [docs/https.md](docs/https.md). The map loads faster then, and Safari runs it several times slower without. `/prettymap link https://map.example.com` gives players that address.
 
 ## Compared with other maps
@@ -89,6 +89,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 ## More
 
 - [Using the map](docs/using.md): how it opens, links to a place, several worlds, search, measuring, night, players, commands and permissions
+- [Settings](docs/settings.md): which file has what, and what may be deleted
 - [Markers](docs/markers.md): your own points, lines and areas, from a file or a plugin
 - [API](docs/api.md): heights for plugins, and worlds, heights, markers and players for websites
 - [Https and reverse proxies](docs/https.md)

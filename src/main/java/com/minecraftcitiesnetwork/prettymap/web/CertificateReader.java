@@ -34,7 +34,7 @@ final class CertificateReader {
     /** @throws IOException when the files cannot be used, with a message for the owner of the server */
     static @NotNull KeyStore read(@NotNull WebAddress.Certificate files) throws IOException {
         if (files.chain().toString().isEmpty() || files.key().toString().isEmpty()) {
-            throw new IOException("https needs both certificate and certificate-key in settings.yml");
+            throw new IOException("https needs both certificate and certificate-key in web.yml");
         }
         byte[] chainBytes = bytes(files.chain());
         String keyText = new String(bytes(files.key()), StandardCharsets.US_ASCII);

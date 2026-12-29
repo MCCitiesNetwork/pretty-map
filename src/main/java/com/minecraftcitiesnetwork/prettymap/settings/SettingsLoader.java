@@ -1,61 +1,85 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.logging.Logger;
-import java.util.regex.Matcher;
 import org.jetbrains.annotations.NotNull;
+import org.spongepowered.configurate.BasicConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.serialize.SerializationException;
 
-/** Reads settings.yml. */
+/** Reads the files in the folder settings. */
 public final class SettingsLoader {
 
-    private static final String FILE = "settings.yml";
-    private static final String WORLDS = "worlds";
-    private static final String ALIASES = "aliases";
-    private static final List<String> DEFAULT_ALIASES = List.of("map");
-    /** Until version 0.1 there was one world, and these stood on their own. */
-    private static final List<String> SINGLE_WORLD = List.of("world", "middle-x", "middle-z", "radius");
+    static final String WORLDS = "worlds";
+    static final String PAGE = "page";
+    static final String WEB = "web";
+    static final String SERVER = "server";
+    /** Each file has settings of other names, so that all could stand in one. */
+    static final List<String> FILES = List.of(WORLDS, PAGE, WEB, SERVER);
 
-    /** The world that stands in the file of the plugin. */
-    private static final String FIRST_WORLD =
-            "  - world: world\n    title: Overworld\n    middle-x: 0\n    middle-z: 0\n    radius: 3000\n";
+    private final PluginFolder folder;
+    private final Logger logger;
 
-    private final SettingsFile file;
+    public SettingsLoader(@NotNull PluginFolder folder, @NotNull Logger logger) {
+        this.folder = folder;
+        this.logger = logger;
+    }
 
-    public SettingsLoader(@NotNull Path folder, @NotNull Logger logger) {
-        this.file = new SettingsFile(folder, FILE, () -> SettingsLoader.class.getResourceAsStream("/" + FILE), logger);
+    private @NotNull SettingsFile file(@NotNull String name) {
+        return SettingsFile.of(this.folder, name, this.logger);
     }
 
     /** Begins with this world when there is no file yet, so that a new map shows something without any change to it. */
     public void writeFirst(@NotNull String world, int middleX, int middleZ, int radius) throws IOException {
-        this.file.writeFirst(text -> text.replaceFirst(FIRST_WORLD, Matcher.quoteReplacement("  - world: '"
-                + world.replace("'", "''") + "'\n    title: Overworld\n    middle-x: " + middleX + "\n    middle-z: " + middleZ
-                + "\n    radius: " + radius + "\n")));
+        ConfigurationNode values = BasicConfigurationNode.root();
+        ConfigurationNode first = values.node(WORLDS).appendListNode();
+        first.node("world").set(world);
+        first.node("title").set("Overworld");
+        first.node("middle-x").set(middleX);
+        first.node("middle-z").set(middleZ);
+        first.node("radius").set(radius);
+        file(WORLDS).writeFirst(values);
     }
 
+    /** Reads all files. When there is a mistake in any of them it fails, and says in which one. */
     public @NotNull PrettyMapSettings load() throws IOException {
-        ConfigurationNode written = this.file.read(SettingsLoader::takeSingleWorld);
-        // A list that is missing would arrive as an empty one, which stands for no other name
-        if (written.node(ALIASES).virtual()) {
-            written.node(ALIASES).setList(String.class, DEFAULT_ALIASES);
+        ConfigurationNode written = file(WORLDS).read().node(WORLDS);
+        // Never the world that the file came with instead: whoever has a map of another one would lose it
+        if (written.virtual()) {
+            throw new IOException("There is no list of worlds in " + this.folder.settings(WORLDS));
         }
-        PrettyMapSettings settings = written.get(PrettyMapSettings.class);
+        List<WorldSettings> worlds;
+        try {
+            worlds = written.getList(WorldSettings.class, List.of());
+        } catch (SerializationException ex) {
+            throw mistake(WORLDS, ex);
+        }
+        return new PrettyMapSettings(worlds, read(PAGE, PageSettings.class), read(WEB, WebSettings.class),
+                read(SERVER, ServerSettings.class));
+    }
+
+    private <T> @NotNull T read(@NotNull String name, @NotNull Class<T> type) throws IOException {
+        ConfigurationNode written = file(name).read();
+        // A list that is missing would arrive as an empty one, which says something else
+        for (ConfigurationNode setting : file(name).bundledNode().childrenMap().values()) {
+            if (written.node(setting.key()).virtual()) {
+                written.node(setting.key()).from(setting);
+            }
+        }
+        T settings;
+        try {
+            settings = written.get(type);
+        } catch (SerializationException ex) {
+            throw mistake(name, ex);
+        }
         if (settings == null) {
-            throw new IOException(FILE + " is empty");
+            throw new IOException(this.folder.settings(name) + " is empty");
         }
         return settings;
     }
 
-    /** Turns the settings of an old file into a list with one world. */
-    private static void takeSingleWorld(@NotNull ConfigurationNode operator) throws IOException {
-        if (!operator.node(WORLDS).virtual() || operator.node("world").virtual()) {
-            return;
-        }
-        ConfigurationNode only = operator.node(WORLDS).appendListNode();
-        for (String key : SINGLE_WORLD) {
-            only.node(key).from(operator.node(key));
-        }
+    private @NotNull IOException mistake(@NotNull String name, @NotNull SerializationException why) {
+        return new IOException("There is a mistake in " + this.folder.settings(name) + ": " + why.getMessage(), why);
     }
 }

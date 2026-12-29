@@ -2,7 +2,6 @@ package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import com.minecraftcitiesnetwork.prettymap.settings.SettingsFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -26,7 +25,7 @@ public final class PlayerWarpsModule extends SimplePluginModule<PrettyMapPlugin>
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        this.settings = read(plugin, dataFolder);
+        this.settings = read(plugin);
         if (!plugin.getServer().getPluginManager().isPluginEnabled("PlayerWarps")) {
             plugin.getLogger().warning(
                     "PlayerWarps is not running, so the module playerwarps has nothing to show.");
@@ -41,9 +40,8 @@ public final class PlayerWarpsModule extends SimplePluginModule<PrettyMapPlugin>
 
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
-        Path folder = dataFolder();
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.supplyAsync(() -> read(plugin, folder),
+        return CompletableFuture.supplyAsync(() -> read(plugin),
                         work -> scheduler.runTaskAsynchronously(plugin, work))
                 .thenAcceptAsync(now -> {
                     boolean isOther = !now.equals(this.settings);
@@ -55,14 +53,13 @@ public final class PlayerWarpsModule extends SimplePluginModule<PrettyMapPlugin>
                 }, scheduler.getMainThreadExecutor(plugin));
     }
 
-    private static @NotNull WarpSettings read(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
+    private static @NotNull WarpSettings read(@NotNull PrettyMapPlugin plugin) {
         try {
-            ConfigurationNode file = new SettingsFile(folder, "config.yml",
-                    () -> PlayerWarpsModule.class.getResourceAsStream("/config.yml"), plugin.getLogger()).read();
+            ConfigurationNode file = plugin.settingsOf("playerwarps", PlayerWarpsModule.class).read();
             return WarpSettings.read(file, problem -> plugin.getLogger()
-                    .warning("In config.yml of the module playerwarps, " + problem + "."));
+                    .warning("In settings/modules/playerwarps.yml, " + problem + "."));
         } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the module's config.yml", ex);
+            throw new UncheckedIOException("Could not read the settings of the module playerwarps", ex);
         }
     }
 

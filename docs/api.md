@@ -19,7 +19,7 @@ map.heights(world, 120, -40).ifPresent(heights ->
 
 ## Web API
 
-It is off at first. Set `web-api: true` in `settings.yml` and run `/prettymap reload`. With `false` all of these addresses answer 404 and cost nothing.
+It is off at first. Set `web-api: true` in `web.yml` and run `/prettymap reload`. With `false` all of these addresses answer 404 and cost nothing.
 
 Anybody who can open the map can then use it, from any website. It tells nothing that the page does not tell as well, but it makes it easier to collect, such as where players are.
 

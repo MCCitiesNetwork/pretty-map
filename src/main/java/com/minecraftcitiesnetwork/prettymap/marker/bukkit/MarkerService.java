@@ -12,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.marker.Reading;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.MapServer;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -59,12 +60,13 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
             Thread.ofPlatform().name("PrettyMap markers").daemon().factory());
     private volatile boolean isClosed;
 
-    public MarkerService(@NotNull Plugin plugin, @NotNull Ground ground) {
+    /** @param folder where the owner's markers and icons lie */
+    public MarkerService(@NotNull Plugin plugin, @NotNull Path folder, @NotNull Ground ground) {
         this.plugin = plugin;
         this.ground = ground;
         this.news = new MarkerNews(this.book, plugin.getLogger());
-        this.icons = new Icons(plugin.getDataFolder().toPath());
-        this.file = new MarkerFile(plugin.getDataFolder().toPath(), this.book);
+        this.icons = new Icons(folder);
+        this.file = new MarkerFile(folder, this.book);
     }
 
     public void start() {

@@ -37,7 +37,7 @@ public final class Icons {
     private volatile byte @Nullable [] app;
     private final Map<String, byte[]> added = new ConcurrentHashMap<>();
 
-    /** @param folder the plugin's own, with the icons in a folder in there */
+    /** @param folder that of the owner's settings, with the icons in a folder in there */
     public Icons(@NotNull Path folder) {
         this.folder = folder.resolve("icons");
         this.appFile = folder.resolve(APP);

@@ -4,16 +4,16 @@ The map works over plain http, but give it https. Browsers then use HTTP/2, whic
 
 There are three ways. Pick the first one that you can use.
 
-After any change to `settings.yml`, `/prettymap reload` is enough. The map moves to its new address at once. If that does not work, it stays at the old one and says why.
+After any change to `web.yml`, `/prettymap reload` is enough. The map moves to its new address at once. If that does not work, it stays at the old one and says why.
 
-With any of them, set `link` in `settings.yml` to the address that visitors use. Without it, the [pictures that chats show](using.md#links-to-a-place) may not be found.
+With any of them, set `link` in `web.yml` to the address that visitors use. Without it, the [pictures that chats show](using.md#links-to-a-place) may not be found.
 
 ## Cloudflare
 
 For servers whose website is on Cloudflare already, also when your host runs nothing but Minecraft for you.
 
 1. In Cloudflare, under SSL/TLS, Origin Server, create a certificate for `map.example.com`. Save its two parts next to your server as `map-cert.pem` and `map-key.pem`.
-2. Name them in `settings.yml`:
+2. Name them in `web.yml`:
 
    ```yaml
    certificate: map-cert.pem
@@ -44,7 +44,7 @@ map.example.com {
 }
 ```
 
-Set `address: 127.0.0.1` in `settings.yml`, so that nobody gets past Caddy. If Caddy runs on another computer, protect the way between the two.
+Set `address: 127.0.0.1` in `web.yml`, so that nobody gets past Caddy. If Caddy runs on another computer, protect the way between the two.
 
 The map can also live in a folder of a website:
 
@@ -74,7 +74,7 @@ nginx has to allow HTTP/2 for its visitors: `http2 on;` next to `listen 443 ssl;
 
 ## A certificate of your own
 
-Without anything in front, name the files of your certificate in `settings.yml`, such as those that certbot makes:
+Without anything in front, name the files of your certificate in `web.yml`, such as those that certbot makes:
 
 ```yaml
 certificate: /etc/letsencrypt/live/map.example.com/fullchain.pem

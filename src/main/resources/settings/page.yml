@@ -1,0 +1,15 @@
+# The name of the map: in the browser's tab, in chats, in the game's pause menu, and as an app.
+title: Map
+
+# With true nobody can tilt or turn the map.
+only-flat: false
+
+# How light the map is at first: day, night, or world for the time in the game. Visitors can choose another one.
+time-of-day: day
+
+# Names of icons show under the mouse only (hover) or always, and stand above, below, left or right of them.
+icon-names: hover
+icon-names-side: above
+
+# How coordinates are copied after a right-click. ~ is the player's height in commands such as /tp.
+copy-coordinates-as: '{x} ~ {z}'

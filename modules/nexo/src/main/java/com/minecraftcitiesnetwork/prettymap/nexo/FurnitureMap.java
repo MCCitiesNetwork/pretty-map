@@ -91,7 +91,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
 
     private FurnitureMap(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
         this.plugin = plugin;
-        this.pack = new KeptPack(folder, folder.toAbsolutePath().getParent().getParent().getParent().resolve("Nexo/pack/pack.zip"));
+        this.pack = new KeptPack(folder, plugin.getDataFolder().toPath().resolveSibling("Nexo/pack/pack.zip"));
         this.looks = new FurnitureLooks(plugin.getLogger());
     }
 

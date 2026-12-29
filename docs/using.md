@@ -2,7 +2,7 @@
 
 ## How the map opens
 
-In `settings.yml` each world can have a `start`: the place in the middle, how many blocks the window shows, and whether the view is flat, angled or 3D, which looks along the streets. Without it the whole world is shown from above, or what is there of a new one. `icon-names` says whether the names of icons always show, or only under the mouse, and `icon-names-side` on which side of the icon.
+In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the place in the middle, how many blocks the window shows, and whether the view is flat, angled or 3D, which looks along the streets. Without it the whole world is shown from above, or what is there of a new one. `icon-names` in `page.yml` says whether the names of icons always show, or only under the mouse, and `icon-names-side` on which side of the icon.
 
 ## Links to a place
 
@@ -10,7 +10,7 @@ The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, t
 
 Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
 
-For the pictures, set `link` in `settings.yml` to the address of the map, which chats have to be able to open without logging in. With `link-previews: false` there are none.
+For the pictures, set `link` in `web.yml` to the address of the map, which chats have to be able to open without logging in. With `link-previews: false` there are none.
 
 ## Large worlds
 
@@ -20,11 +20,11 @@ Up to 40,000 blocks from the middle to each side. Such worlds need memory for th
 
 People can install the map as an app, with its own icon and window: on an iPhone with Share and "Add to Home Screen", in Chrome and Edge with "Install". Chrome and Edge offer that only over [https](https.md). The map still needs a connection.
 
-The app has the name in `title`. For your own icon, put a square PNG file, best 512 pixels wide, into `plugins/PrettyMap/app-icon.png` and run `/prettymap reload`. Use one without transparent parts, as an iPhone makes them black.
+The app has the name in `title` of `page.yml`. For your own icon, put a square PNG file, best 512 pixels wide, into `plugins/PrettyMap/settings/app-icon.png` and run `/prettymap reload`. Use one without transparent parts, as an iPhone makes them black.
 
 ## Several worlds
 
-`worlds` in `settings.yml` lists what is on the map. The page then has a switch between them, and opens with the first one. The Nether is drawn without its roof.
+`worlds.yml` lists what is on the map. The page then has a switch between them, and opens with the first one. The Nether is drawn without its roof.
 
 A file from before there was a list still works, and its map stays as it is. When you change to the list, put the world you already have first.
 
@@ -32,7 +32,7 @@ Give a world a smaller `radius` or another middle, and after a restart the map d
 
 ## As a globe
 
-A world can curve into a ball when somebody zooms far out, with everything on it: names, lines, areas and players. While all of the ball is in view it only spins, with north on top. Closer up one can move, tilt and turn it freely, and up close it is as flat as ever. It is off until you set `globe` for a world in `settings.yml`:
+A world can curve into a ball when somebody zooms far out, with everything on it: names, lines, areas and players. While all of the ball is in view it only spins, with north on top. Closer up one can move, tilt and turn it freely, and up close it is as flat as ever. It is off until you set `globe` for a world in `worlds.yml`:
 
 - `part` puts the land on one side of the ball, with sea all around. This suits any world.
 - `whole` wraps the map right around the ball, west to east and pole to pole. This is for maps of the whole Earth or another planet. Give those `radius` and `radius-z`, which make the map a rectangle, best twice as wide as long.
@@ -54,7 +54,7 @@ Visitors who prefer a flat map can switch the globe off with the button beside 2
 
 ## Only from above
 
-With `only-flat: true` in `settings.yml` nobody can tilt or turn the map, and its buttons for 2D and 3D are gone.
+With `only-flat: true` in `page.yml` nobody can tilt or turn the map, and its buttons for 2D and 3D are gone.
 
 ## Search
 
@@ -64,7 +64,7 @@ The clock beside the coordinates tells the time in the world: a day there lasts 
 
 The map shows the coordinates under the mouse and how high the ground is there, and on a phone those in the middle of the map. Type others into the fields and press Enter to go there. Both can also be pasted into one field, as `2814 ~ 4152`.
 
-A right-click on the map offers the coordinates of that place, and a click copies them, as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `settings.yml` it is the numbers alone. A click on a player or a marker shows theirs, to be copied as well.
+A right-click on the map offers the coordinates of that place, and a click copies them, as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `page.yml` it is the numbers alone. A click on a player or a marker shows theirs, to be copied as well.
 
 ## Measuring
 
@@ -76,7 +76,7 @@ Heights are not exact: the map knows one for each 8 x 8 blocks, in steps of 2 bl
 
 The end of the list of layers has what paints over the map.
 
-- **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `settings.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
+- **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `page.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
 - **Height colours** go from violet for low land over green to yellow for what is high. The sea keeps its own colour.
 - **Contour lines** run at every 5 blocks of height, also around buildings, and at every 10, 20 or more the farther away you are.
 - **Grid of in-game maps** shows in yellow where the maps that players hold in the game begin and end, which helps with map art. Each square is 128 x 128 blocks, what a new map shows, and 0, 0 is in the middle of one. From far away only every second line is left, then every fourth: those are the borders of larger maps.
@@ -90,13 +90,13 @@ With the module players, players are on the map of the world they are in. Near t
 
 People can switch the players off for themselves under Layers. A player they follow stays on the map.
 
-For this your server gets the skins of players on the map from `textures.minecraft.net`, once for each skin, and keeps them in `plugins/PrettyMap/modules/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's `config.yml` all look the same: plain grey people and white pins.
+For this your server gets the skins of players on the map from `textures.minecraft.net`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
 
 ## Finding the map
 
 Once the map has a link, `/map` gives it to everybody. It also stands in the game's pause menu, for players who join from then on.
 
-A link in a chat such as Discord shows the `title` of `settings.yml` and a picture of [the place](#links-to-a-place). Put a picture named `preview.png` into `plugins/PrettyMap/`, and links to the whole map show that instead. The browser's tab has the `server-icon.png` of your server.
+A link in a chat such as Discord shows the `title` of `page.yml` and a picture of [the place](#links-to-a-place). Put a picture named `preview.png` into `plugins/PrettyMap/settings/`, and links to the whole map show that instead. The browser's tab has the `server-icon.png` of your server.
 
 ## Commands
 
@@ -113,9 +113,9 @@ A link in a chat such as Discord shows the `title` of `settings.yml` and a pictu
 | `/prettymap show` | Shows you on the map, also when you fly, glide or ride. This is how everybody begins. Needs the module players | `prettymap.hide` |
 | `/prettymap show pin` | Shows you only as a pin with your face and name, not your height, which way you look or whether you fly, glide or ride. Needs the module players | `prettymap.hide` |
 
-`/map` does the same as `/prettymap`. `aliases` in `settings.yml` changes that name or adds more.
+`/map` does the same as `/prettymap`. `aliases` in `server.yml` changes that name or adds more.
 
-What you choose with `accept` and `link` is kept in `plugins/PrettyMap/by-command.properties`. `settings.yml` is never changed, and a link in there counts more.
+What you choose with `accept` and `link` is kept in `plugins/PrettyMap/settings/by-command.properties`. Your own files are never changed, and a link in `web.yml` counts more.
 
 Operators have `prettymap.admin`; without operators, give it with your permissions plugin, such as `/lp group admin permission set prettymap.admin true` in LuckPerms. The console may use every command except `here`, `hide` and `show`.
 

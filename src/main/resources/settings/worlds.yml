@@ -1,0 +1,21 @@
+# The worlds on the map, and the piece of each that is shown. The page opens with the first one.
+worlds:
+  - world: world
+    title: Overworld
+    middle-x: 0
+    middle-z: 0
+    radius: 3000
+
+# Another world goes below the first one. This one has everything that a world can have; only its name is needed.
+#  - world: minecraft:the_nether
+#    title: Nether
+#    middle-x: 0
+#    middle-z: 0
+#    radius: 500
+#    radius-z: 300      # gives the map corners: radius then goes west and east, and radius-z north and south
+#    globe: part        # curves into a ball from afar. whole is for the map of a whole planet
+#    start:             # how it looks when somebody opens it: the place in the middle, and how many blocks fit in
+#      x: 0
+#      z: 0
+#      blocks: 1500
+#      view: flat       # flat, angled or 3d

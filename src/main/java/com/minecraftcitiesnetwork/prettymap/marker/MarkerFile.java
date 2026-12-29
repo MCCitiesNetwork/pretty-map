@@ -45,7 +45,7 @@ public final class MarkerFile {
      */
     public @NotNull Reading read(@NotNull Function<String, Key> worlds) throws IOException {
         if (Files.notExists(this.file)) {
-            try (InputStream bundled = MarkerFile.class.getResourceAsStream("/" + FILE)) {
+            try (InputStream bundled = MarkerFile.class.getResourceAsStream("/settings/" + FILE)) {
                 if (bundled == null) {
                     throw new IOException("There is no " + FILE + " in the plugin");
                 }

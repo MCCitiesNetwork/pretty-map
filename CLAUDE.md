@@ -86,7 +86,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   of level 0 to 2 in fewer bytes, and `Cuts` finds where gzip should use other codes. What they show and the version stay.
   Everything else, such as `Difference`, knows only plain pieces, and `Dense.widen` and `widen` in `web/runs.js` must give back
   the very same bytes. Raise the number in `PieceStore.PACKING` when files should be packed in another way.
-- `Choices` keeps what the owner chose by command, as nobody but the owner writes to `settings.yml`. `PrettyMapSettings.with` puts both together.
+- `Choices` keeps what the owner chose by command, as nobody but the owner writes to the files in `settings/`. `PrettyMapSettings.with` puts both together.
+- `PluginFolder` says what lies where: `settings/` is the owner's, `generated/` can be made again. Never write anything into `settings/` but a file that is missing, or
+  put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.
 - The map starts with `PrettyMapPlugin.begin`, again after each failure. What may happen only once stands in `beginOnce`. Jars of modules are read
   before, or their commands would be missing.
 - A page asks only once which worlds there are. So `PrettyMap.expect` hears of all that are about to open, and until each is open or has failed, pages hear of none and wait.

@@ -2,7 +2,6 @@ package com.minecraftcitiesnetwork.prettymap.realty;
 
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import com.minecraftcitiesnetwork.prettymap.settings.SettingsFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -28,7 +27,7 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        this.settings.set(read(plugin, dataFolder));
+        this.settings.set(read(plugin));
         // Realty stops itself when it has no database, and then its classes are gone as well
         for (String needed : List.of("WorldGuard", "Realty")) {
             if (!plugin.getServer().getPluginManager().isPluginEnabled(needed)) {
@@ -46,9 +45,8 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
     /** Reads the file elsewhere, and all plots after that, as each one says what stands in it. */
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
-        Path folder = dataFolder();
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.supplyAsync(() -> read(plugin, folder),
+        return CompletableFuture.supplyAsync(() -> read(plugin),
                         work -> scheduler.runTaskAsynchronously(plugin, work))
                 .thenAcceptAsync(now -> {
                     boolean isOther = !now.equals(this.settings.getAndSet(now));
@@ -59,14 +57,13 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
                 }, scheduler.getMainThreadExecutor(plugin));
     }
 
-    private static @NotNull RealtySettings read(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
+    private static @NotNull RealtySettings read(@NotNull PrettyMapPlugin plugin) {
         try {
-            ConfigurationNode file = new SettingsFile(folder, "config.yml",
-                    () -> RealtyModule.class.getResourceAsStream("/config.yml"), plugin.getLogger()).read();
+            ConfigurationNode file = plugin.settingsOf("realty", RealtyModule.class).read();
             return new RealtySettings(new Listing(file.node("listing").getString("")),
                     file.node("other-plots").getBoolean(false));
         } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the module's config.yml", ex);
+            throw new UncheckedIOException("Could not read the settings of the module realty", ex);
         }
     }
 

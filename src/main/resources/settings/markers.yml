@@ -13,7 +13,7 @@
 #         point: [0.5, 70, 0.5]        # x, y, z
 #         label: Spawn
 #         detail: "**Welcome!** Read [the rules](https://example.com/rules) first."
-#         icon: house                  # the file icons/house.png in this folder; without it, a dot
+#         icon: house                  # the file icons/house.png beside this one; without it, a dot
 #         importance: 5                # goes first where there is no room for all
 #         size: 1.5
 #       harbour:

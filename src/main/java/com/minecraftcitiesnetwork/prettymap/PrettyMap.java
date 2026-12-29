@@ -89,6 +89,7 @@ public final class PrettyMap implements AutoCloseable {
 
     private final AtomicReference<PrettyMapSettings> settings;
     private final Path folder;
+    private final Path own;
     private final MapFolders folders;
     private final Packs packs;
     private final ShapeFiles shapes;
@@ -114,32 +115,38 @@ public final class PrettyMap implements AutoCloseable {
                                @NotNull Map<String, Climate> biomes, @NotNull BooleanSupplier isServerBusy) {
     }
 
-    /** Opens the pages. {@link #start} has to follow before anything is drawn, and {@link #add} brings worlds in. */
-    public PrettyMap(@NotNull AtomicReference<PrettyMapSettings> settings, @NotNull Path folder,
+    /**
+     * Opens the pages. {@link #start} has to follow before anything is drawn, and {@link #add} brings worlds in.
+     *
+     * @param folder where the map lies
+     * @param own    where pictures of the owner lie
+     */
+    public PrettyMap(@NotNull AtomicReference<PrettyMapSettings> settings, @NotNull Path folder, @NotNull Path own,
                    @NotNull Surroundings around, @NotNull MapServer.Extras extras, @NotNull Logger logger) throws IOException {
         this.settings = settings;
         this.folder = folder;
+        this.own = own;
         this.logger = logger;
         Files.createDirectories(folder);
         this.folders = new MapFolders(folder);
         this.packs = new Packs(around.packs(), around.defaults(), around.biomes(), logger);
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().corePercent(), this::tell, logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().server().corePercent(), this::tell, logger);
         PrettyMapSettings now = settings.get();
-        this.previews = new LinkPreviews(this::worldFor, () -> settings.get().linkPreviews(), around.isServerBusy());
-        this.server = new MapServer(this::read, () -> settings.get().title(), this::about, this::known, this::feedFor, extras,
-                this.previews, () -> settings.get().link(),
-                new WebApi(() -> settings.get().webApi(), this::openWorlds, extras), logger);
+        this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
+        this.server = new MapServer(this::read, () -> settings.get().page().title(), this::about, this::known, this::feedFor, extras,
+                this.previews, () -> settings.get().web().link(),
+                new WebApi(() -> settings.get().web().webApi(), this::openWorlds, extras), logger);
         try {
-            this.server.moveTo(now.webAddress());
+            this.server.moveTo(now.web().webAddress());
         } catch (IOException ex) {
             // It can draw all the same, and be opened as soon as the settings are right
             boolean isTaken = ex instanceof BindException || ex.getCause() instanceof BindException;
-            logger.log(Level.SEVERE, isTaken ? "Nobody can open the map: port " + now.webAddress().port() + " on "
-                    + now.webAddress().host() + " cannot be used. Mostly another program has it. Set another port in"
-                    + " settings.yml and use /prettymap reload."
-                    : "Nobody can open the map: " + ex.getMessage() + ". Change settings.yml and use /prettymap reload.",
+            logger.log(Level.SEVERE, isTaken ? "Nobody can open the map: port " + now.web().webAddress().port() + " on "
+                    + now.web().webAddress().host() + " cannot be used. Mostly another program has it. Set another port in"
+                    + " web.yml and use /prettymap reload."
+                    : "Nobody can open the map: " + ex.getMessage() + ". Change web.yml and use /prettymap reload.",
                     isTaken ? null : ex);
         }
         this.thread = Thread.ofPlatform().name("PrettyMap").priority(Thread.MIN_PRIORITY).daemon()
@@ -248,15 +255,15 @@ public final class PrettyMap implements AutoCloseable {
     private @Nullable Path ownPicture(@NotNull String name) {
         return switch (name) {
             case MapServer.ICON_OF_SERVER -> Path.of(name);
-            case MapServer.PREVIEW -> this.folder.resolveSibling(name);
+            case MapServer.PREVIEW -> this.own.resolve(name);
             default -> null;
         };
     }
 
     private @NotNull MapServer.Card card() {
         PrettyMapSettings now = this.settings.get();
-        return new MapServer.Card(now.title(), now.link(), Files.exists(Path.of(MapServer.ICON_OF_SERVER)),
-                Files.exists(this.folder.resolveSibling(MapServer.PREVIEW)));
+        return new MapServer.Card(now.page().title(), now.web().link(), Files.exists(Path.of(MapServer.ICON_OF_SERVER)),
+                Files.exists(this.own.resolve(MapServer.PREVIEW)));
     }
 
     /** Null when there is no such world. No name stands for the first one. */
@@ -323,12 +330,12 @@ public final class PrettyMap implements AutoCloseable {
     private @NotNull String about() {
         JsonObject json = new JsonObject();
         PrettyMapSettings now = this.settings.get();
-        json.addProperty("title", now.title());
-        json.addProperty("onlyFlat", now.onlyFlat());
-        json.addProperty("timeOfDay", now.timeOfDay());
-        json.addProperty("iconNames", now.iconNames());
-        json.addProperty("iconNamesSide", now.iconNamesSide());
-        json.addProperty("copyCoordinatesAs", now.copyCoordinatesAs());
+        json.addProperty("title", now.page().title());
+        json.addProperty("onlyFlat", now.page().onlyFlat());
+        json.addProperty("timeOfDay", now.page().timeOfDay());
+        json.addProperty("iconNames", now.page().iconNames());
+        json.addProperty("iconNamesSide", now.page().iconNamesSide());
+        json.addProperty("copyCoordinatesAs", now.page().copyCoordinatesAs());
         addVersions(json);
         JsonArray list = new JsonArray();
         this.worlds.forEach((place, shown) -> {
@@ -494,7 +501,7 @@ public final class PrettyMap implements AutoCloseable {
      * @return whether anything is different now
      */
     public boolean moveToSettings() throws IOException {
-        return this.server.moveTo(this.settings.get().webAddress());
+        return this.server.moveTo(this.settings.get().web().webAddress());
     }
 
     @Override

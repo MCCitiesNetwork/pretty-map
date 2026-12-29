@@ -84,7 +84,7 @@ public final class PrettyMapCommand {
     }
 
     private @NotNull Component open(@NotNull CommandSourceStack source) {
-        String link = this.owner.settings().link();
+        String link = this.owner.settings().web().link();
         if (!link.isEmpty()) {
             return Component.text("Map: ").append(toOpen(link));
         }
@@ -94,7 +94,7 @@ public final class PrettyMapCommand {
         if (this.owner.state() != MapOwner.State.RUNNING) {
             return status();
         }
-        String guess = source.getSender() instanceof Player player ? guess(player.getVirtualHost(), this.owner.settings().webAddress()) : null;
+        String guess = source.getSender() instanceof Player player ? guess(player.getVirtualHost(), this.owner.settings().web().webAddress()) : null;
         if (guess == null) {
             return Component.text("Say where people can open your map with " + LINK + "<address>. Then this command gives players"
                     + " a link to it.");
@@ -130,7 +130,7 @@ public final class PrettyMapCommand {
 
     private @NotNull Component here(@NotNull CommandSourceStack source) {
         PrettyMap map = this.owner.map();
-        String link = this.owner.settings().link();
+        String link = this.owner.settings().web().link();
         if (map == null || link.isEmpty() || !(source.getSender() instanceof Player player)) {
             return open(source);
         }
@@ -176,7 +176,7 @@ public final class PrettyMapCommand {
             return Component.text(status(map));
         }
         return switch (this.owner.state()) {
-            case NOT_ACCEPTED -> askToAccept(this.owner.settings().port());
+            case NOT_ACCEPTED -> askToAccept(this.owner.settings().web().port());
             case FAILED -> Component.text("The map could not start. The server's log says why. To try again, use ").append(toRun(ACCEPT));
             default -> Component.text("The map is starting.");
         };

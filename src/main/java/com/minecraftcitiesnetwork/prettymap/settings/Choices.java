@@ -5,10 +5,11 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Properties;
 import org.jetbrains.annotations.NotNull;
 
-/** What the owner chose with a command. It lies in a file of its own, as nobody but the owner writes to settings.yml. */
+/** What the owner chose with a command. It lies in a file of its own, as nobody but the owner writes to the others. */
 public final class Choices {
 
     private static final String FILE = "by-command.properties";
@@ -18,8 +19,8 @@ public final class Choices {
     private final Path file;
     private final Properties chosen = new Properties();
 
-    public Choices(@NotNull Path folder) throws IOException {
-        this.file = folder.resolve(FILE);
+    public Choices(@NotNull PluginFolder folder) throws IOException {
+        this.file = folder.settings().resolve(FILE);
         if (Files.exists(this.file)) {
             try (Reader in = Files.newBufferedReader(this.file)) {
                 this.chosen.load(in);
@@ -49,8 +50,11 @@ public final class Choices {
     private synchronized void keep(@NotNull String key, @NotNull String value) throws IOException {
         this.chosen.setProperty(key, value);
         Files.createDirectories(this.file.getParent());
-        try (Writer out = Files.newBufferedWriter(this.file)) {
-            this.chosen.store(out, "What /prettymap accept and /prettymap link chose. A link in settings.yml counts more.");
+        // In one step, or a crash could leave half of it
+        Path next = this.file.resolveSibling(FILE + ".new");
+        try (Writer out = Files.newBufferedWriter(next)) {
+            this.chosen.store(out, "What /prettymap accept and /prettymap link chose. A link in web.yml counts more.");
         }
+        Files.move(next, this.file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 }

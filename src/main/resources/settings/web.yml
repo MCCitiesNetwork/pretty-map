@@ -1,0 +1,16 @@
+# Where the map can be opened. With a web server in front of it on the same computer, use 127.0.0.1.
+address: 0.0.0.0
+port: 8110
+
+# The address that players type into their browser, such as https://map.example.com. /prettymap link sets it as well.
+link: ''
+
+# Whether chats such as Discord show a picture of the place below a link. They need the link above.
+link-previews: true
+
+# For https without a web server in front: the files of your certificate, from the server's folder. See docs/https.md.
+certificate: ''
+certificate-key: ''
+
+# Lets other websites and programs ask for worlds, heights, markers and players. See docs/api.md.
+web-api: false

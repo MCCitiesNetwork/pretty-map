@@ -9,9 +9,12 @@ import io.papermc.paper.command.brigadier.Commands;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
 /** The jars in plugins/PrettyMap/modules, which show things of other plugins. Main thread only. */
@@ -23,8 +26,17 @@ final class Modules {
 
     Modules(@NotNull PrettyMapPlugin plugin) {
         this.plugin = plugin;
-        this.folder = plugin.getDataFolder().toPath().resolve("modules");
-        this.manager = new ModuleLifecycleManager<>(plugin, new ModuleLoader(this.folder));
+        this.folder = plugin.folder().modules();
+        this.manager = new ModuleLifecycleManager<>(plugin, new ModuleLoader(this.folder) {
+
+            /** The library wants to give each module a folder beside the jars. What it makes there belongs to all else that is generated. */
+            @Override
+            public <T extends Plugin> @NotNull List<LoadedModule<T>> loadModulesFromDisk(@NotNull String pluginClass, @NotNull Logger logger)
+                    throws IOException {
+                return super.<T>loadModulesFromDisk(pluginClass, logger).stream().map(module -> new LoadedModule<>(module.manifest(),
+                        module.module(), plugin.folder().generatedBy(module.manifest().moduleName()), module.classLoader())).toList();
+            }
+        });
     }
 
     /** Reads the jars, so that their commands are there whenever the map starts. */

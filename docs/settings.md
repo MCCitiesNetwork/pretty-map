@@ -1,0 +1,22 @@
+# Settings
+
+All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file once and never changes it again.
+
+| File | What is in it |
+|---|---|
+| `worlds.yml` | The worlds on the map, and the piece of each that is shown |
+| `page.yml` | How the page looks and what it does |
+| `web.yml` | Address, link, certificate, and what other websites may ask |
+| `server.yml` | Drawing, resource packs, and the names of the command |
+| `markers.yml`, `icons/` | [Your own markers](markers.md) |
+| `modules/` | A file for each [module](modules.md) that has settings |
+
+`/prettymap reload` reads them again. When one has a mistake it says which, and all stays as it was.
+
+A setting that is missing works as in the file that came with the plugin. Those files are in `generated/defaults/`, so after an update you can look up there what is new.
+
+`plugins/PrettyMap/generated/` is what the plugin makes itself: the map, and what it downloads. You can delete it while the server is off, and the map is drawn again. `plugins/PrettyMap/modules/` has only the jars of modules.
+
+## From version 0.1.4 and older
+
+Those had everything in one `settings.yml` beside the map. The first start with a newer version moves it all to its new place, and nothing is drawn again. Your files from before are in `settings/old/`, also with whatever you had written beside the settings.

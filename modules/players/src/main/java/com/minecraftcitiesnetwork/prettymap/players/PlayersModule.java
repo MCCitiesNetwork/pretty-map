@@ -4,7 +4,6 @@ import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRegi
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRoot;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import com.minecraftcitiesnetwork.prettymap.settings.SettingsFile;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -38,7 +37,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        this.hasFaces = read(plugin, dataFolder);
+        this.hasFaces = read(plugin);
         PlayerMap map = new PlayerMap(plugin, dataFolder.resolve("faces"), () -> this.hasFaces);
         try {
             plugin.addPart(new PagePart(PlayerNews.PART, PlayersModule.class,
@@ -87,18 +86,16 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
 
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
-        Path folder = dataFolder();
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.runAsync(() -> this.hasFaces = read(plugin, folder),
+        return CompletableFuture.runAsync(() -> this.hasFaces = read(plugin),
                 work -> scheduler.runTaskAsynchronously(plugin, work));
     }
 
-    private static boolean read(@NotNull PrettyMapPlugin plugin, @NotNull Path folder) {
+    private static boolean read(@NotNull PrettyMapPlugin plugin) {
         try {
-            return new SettingsFile(folder, "config.yml", () -> PlayersModule.class.getResourceAsStream("/config.yml"),
-                    plugin.getLogger()).read().node("faces").getBoolean(true);
+            return plugin.settingsOf("players", PlayersModule.class).read().node("faces").getBoolean(true);
         } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the module's config.yml", ex);
+            throw new UncheckedIOException("Could not read the settings of the module players", ex);
         }
     }
 

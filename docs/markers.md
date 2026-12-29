@@ -6,10 +6,10 @@ shows the next one there.
 
 ## Without a plugin
 
-Edit `plugins/PrettyMap/markers.yml` and run `/prettymap reload`. The file has an example of every kind of marker. Open
+Edit `plugins/PrettyMap/settings/markers.yml` and run `/prettymap reload`. The file has an example of every kind of marker. Open
 pages change at once. A mistake leaves out only that marker, and the answer to the command says which one.
 
-Your own icons are PNG files in `plugins/PrettyMap/icons/`. `icons/house.png` is the icon `house`. The page draws them 36
+Your own icons are PNG files in `plugins/PrettyMap/settings/icons/`. `icons/house.png` is the icon `house`. The page draws them 36
 pixels high, so 108 stays sharp on every screen. Pictures up to 32 pixels high are taken for pixel art and keep their hard edges.
 
 ## From a plugin
@@ -100,7 +100,7 @@ forgets to clean a player's text would let that player run scripts in the browse
 you come from one of them, turn your HTML into the marks above. Pictures and tables inside the details are not
 possible.
 
-The name of an icon shows while the mouse is over it, or always, as `icon-names` in `settings.yml` says. Names without an
+The name of an icon shows while the mouse is over it, or always, as `icon-names` in `page.yml` says. Names without an
 icon always show.
 
 This is also missing: details that show while the mouse is over a marker, dashed lines, and one marker with several

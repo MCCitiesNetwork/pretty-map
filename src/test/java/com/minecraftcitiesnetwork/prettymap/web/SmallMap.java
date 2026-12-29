@@ -13,6 +13,7 @@ import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerBook;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerNews;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
@@ -129,12 +130,11 @@ public final class SmallMap {
         }
         writePack(folder.resolve("pack"));
         Logger logger = Logger.getLogger("map");
-        PrettyMapSettings settings = new PrettyMapSettings(true, List.of(new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null)),
-                "Small map", "127.0.0.1", Integer.parseInt(arguments[1]), null, null, null, null, false, false, null, null, null, null,
-                200, List.of(), List.of());
+        PrettyMapSettings settings = TestSettings.with(List.of(new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null)),
+                Map.of("title", "Small map", "address", "127.0.0.1", "port", Integer.parseInt(arguments[1]), "core-percent", 200));
         MarkerBook book = new MarkerBook();
         MarkerNews news = new MarkerNews(book, logger);
-        PrettyMap map = new PrettyMap(new AtomicReference<>(settings), folder.resolve("map"),
+        PrettyMap map = new PrettyMap(new AtomicReference<>(settings), folder.resolve("map"), folder,
                 new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new OnlyMarkers(news), logger);
         map.start(List.of());
         news.open("town", map.add(new MapWorld("town", "Town", folder.resolve("region"), new MapArea(0, 0, BLOCKS, -40), WorldKind.LAND),

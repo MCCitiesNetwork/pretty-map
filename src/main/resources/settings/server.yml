@@ -1,0 +1,14 @@
+# Agrees that the server downloads Minecraft's textures from Mojang, as they are not part of this plugin.
+# /prettymap accept does the same.
+accept-mojang-download: false
+
+# How much of one processor core drawing may use. Up to 800 percent uses several.
+core-percent: 50
+
+# Packs with your own textures, as folders or zips, from the server's folder. The first one wins.
+#  - packs/city.zip
+resource-packs: []
+
+# Other names for the command /prettymap. They change with a restart.
+aliases:
+  - map
