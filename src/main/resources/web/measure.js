@@ -39,7 +39,8 @@ const isReady = new Promise(done => {
 	styles.rel = 'stylesheet';
 	styles.href = new URL('measure.css', import.meta.url);
 	styles.onload = styles.onerror = done;
-	document.head.append(styles);
+	// Before the styles of the owner, which have the last word
+	document.querySelector('#own').before(styles);
 });
 
 let points = [], isClosed = false, world = view.about.id;

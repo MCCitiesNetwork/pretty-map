@@ -42,13 +42,14 @@ class LinkPreviewsTest {
     private boolean isOn = true;
     private volatile boolean isBusy;
     private volatile int files;
+    private volatile LinkPreviews.Colours colours = LinkPreviews.Colours.USUAL;
     private final List<Runnable> later = new ArrayList<>();
     private final LinkPreviews previews = new LinkPreviews(this::world, () -> this.isOn, () -> this.isBusy, () -> this.now,
             this.later::add, 0);
 
     private LinkPreviews.World world(@NotNull String id) {
         return id.isEmpty() || id.equals("the_end") ? new LinkPreviews.World(id.isEmpty() ? "overworld" : id, "A <World>",
-                WorldKind.LAND, new int[] {10, 20, 1500}, this::file) : null;
+                WorldKind.LAND, new int[] {10, 20, 1500}, this.colours, this::file) : null;
     }
 
     /** Red to the west of 0, and green to the east. */
@@ -108,6 +109,12 @@ class LinkPreviewsTest {
         }
         // The pin
         Assertions.assertTrue((picture.getRGB(600, 250) & 255) > 150);
+    }
+
+    @Test
+    void thePinHasTheColourOfTheOwner() throws IOException, LinkPreviews.BusyException {
+        this.colours = new LinkPreviews.Colours(null, "#ff0000");
+        Assertions.assertEquals(0xFF0000, draw("0,0,100").getRGB(600, 250) & 0xFFFFFF);
     }
 
     @Test
@@ -171,6 +178,7 @@ class LinkPreviewsTest {
         CountDownLatch gate = new CountDownLatch(1);
         AtomicInteger read = new AtomicInteger();
         LinkPreviews slow = new LinkPreviews(id -> new LinkPreviews.World("overworld", "World", WorldKind.LAND, new int[] {0, 0, 900},
+                LinkPreviews.Colours.USUAL,
                 (level, x, z) -> {
                     try {
                         gate.await();
@@ -232,6 +240,7 @@ class LinkPreviewsTest {
     void aThreadThatGivesWayDrawsAndEndsWithTheMap() throws IOException, LinkPreviews.BusyException {
         AtomicReference<Thread> painter = new AtomicReference<>();
         LinkPreviews others = new LinkPreviews(id -> new LinkPreviews.World("overworld", "World", WorldKind.LAND, new int[] {0, 0, 900},
+                LinkPreviews.Colours.USUAL,
                 (level, x, z) -> {
                     painter.set(Thread.currentThread());
                     return null;

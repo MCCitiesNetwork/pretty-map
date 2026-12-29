@@ -52,9 +52,17 @@ public final class LinkPreviews implements AutoCloseable {
     /**
      * A world as previews need it.
      *
-     * @param home x and z of what it shows at first, and how many blocks fit from top to bottom
+     * @param home    x and z of what it shows at first, and how many blocks fit from top to bottom
+     * @param colours what the owner has chosen
      */
-    public record World(@NotNull String id, @NotNull String title, @NotNull WorldKind kind, int @NotNull [] home, @NotNull Files files) {
+    public record World(@NotNull String id, @NotNull String title, @NotNull WorldKind kind, int @NotNull [] home, @NotNull Colours colours,
+                        @NotNull Files files) {
+    }
+
+    /** Colours as {@code #rrggbb}, or null for the usual ones: of the sky around the land, and of the pin. */
+    public record Colours(@Nullable String sky, @Nullable String pin) {
+
+        public static final Colours USUAL = new Colours(null, null);
     }
 
     /** Where the files of a world come from. */
@@ -217,7 +225,7 @@ public final class LinkPreviews implements AutoCloseable {
             throw new BusyException();
         }
         this.drawnAt[this.drawn++ % MOST_IN_A_MINUTE] = now;
-        char[] dots = PlacePicture.draw(world.files::read, world.kind, key.x, key.z, key.scale);
+        char[] dots = PlacePicture.draw(world.files::read, world.kind, world.colours, key.x, key.z, key.scale);
         Preview preview = key.scale.isOfSquares() ? new Preview(PictureFile.png(dots, PlacePicture.WIDTH), "png")
                 : new Preview(PictureFile.jpeg(dots, PlacePicture.WIDTH), "jpeg");
         keep(key, preview);

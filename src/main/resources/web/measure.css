@@ -15,7 +15,7 @@
 }
 
 #measured .area {
-	fill: #0063c0;
+	fill: var(--chosen);
 	fill-opacity: .25;
 }
 
@@ -25,12 +25,12 @@
 }
 
 #measured .line {
-	stroke: #0063c0;
+	stroke: var(--chosen);
 	stroke-width: 3px;
 }
 
 #measured .dots {
-	stroke: #0063c0;
+	stroke: var(--chosen);
 	stroke-width: 12px;
 	paint-order: stroke;
 }

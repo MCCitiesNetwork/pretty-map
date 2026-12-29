@@ -2,10 +2,13 @@
 // again when that jumps, and how fast it goes. In between a clock runs here, and the picture changes only while it gets dark or light. The strip with
 // the coordinates also shows the time.
 import { forGood } from './keep.js';
+import { isLeftOut } from './layers.js';
 import { parts } from './parts.js';
 import { settings } from './settings.js';
 
 const KEY = 'time-of-day', KINDS = { day: 'Day', night: 'Night', world: 'World time' };
+/** The row of these buttons in the list of layers. No layer of markers can have this id. */
+export const TIME = { id: ':time', name: 'World time', order: Infinity };
 const TICK_MS = 50, DAY = 24_000;
 /** However fast or slow time goes, the page looks at its clock no more and no less often than this. Browsers know no longer waits than weeks. */
 const SHORTEST = 1000, LONGEST = 3_600_000;
@@ -37,7 +40,9 @@ row.append(...buttons.map(([, button]) => button));
 let chosen = forGood.get(KEY), told = null, timer, clockTimer, onChange = () => { };
 if (!(chosen in KINDS)) chosen = null;
 
-const kindNow = () => chosen ?? view.about.timeOfDay ?? 'day';
+/** Without the buttons nobody could take back what they chose before. */
+const canChoose = () => !isLeftOut(TIME) && !['time-of-day', 'layers'].some(part => view.about.hide?.includes(part));
+const kindNow = () => (canChoose() ? chosen : null) ?? view.about.timeOfDay ?? 'day';
 /** One of the two clocks stops while a computer sleeps, and the other one goes back when somebody sets it. */
 const sinceTold = () => Math.max(performance.now() - told.at, Date.now() - told.date);
 const timeNow = () => (told.time + sinceTold() / TICK_MS * told.speed) % DAY;

@@ -3,8 +3,13 @@ import { copyDepth, paintOver, PLACE, setPlace, WHOLE } from './city-depth.js';
 import { wayAround } from './globe.js';
 import { makeProgramAside } from './graphics.js';
 import { ROOMS } from './rooms.js';
+import { partsOf } from './worlds.js';
 import { cellOf, KEPT_CELLS, Lamps, LEVELS } from './lamps.js';
 
+/** What the colours of the city are multiplied with at night: the land, and the sky. */
+const NIGHT = [.27, .33, .50], SKY = [.16, .20, .32];
+/** The light of lamps, and of windows. In a colour of the owner both are as strong. */
+const LAMP = [1.1, .88, .55], WINDOW = [1, .72, .34];
 /** Farther away than so many blocks in a pixel nobody sees into rooms. */
 const ROOMS_UNTIL = 1;
 const BEHIND_UNIT = 10;
@@ -22,11 +27,10 @@ uniform float around;               // so many blocks lead once around a planet,
 uniform float finest;               // the first level there is
 uniform highp sampler2D behind;      // the depths without glass
 uniform bool hasRooms, isGlow;
+uniform vec3 night, sky, lamp, window;
 uniform float dark;                 // from 0 for day to 1 for night
 ${ROOMS}
 out vec4 result;
-
-const vec3 NIGHT = vec3(.27, .33, .50), SKY = vec3(.16, .20, .32), LAMP = vec3(1.1, .88, .55);
 
 /** The light of the land beside a place, less one for each block that is higher or lower, as in the game. */
 float lightAt(ivec2 cell, int level, float height, float slack) {
@@ -55,7 +59,7 @@ void main() {
 	vec3 here = vec3(onMap.x, height, onMap.y), side = cross(dFdx(here), dFdy(here));
 	if (isSky) {
 		if (isGlow) discard;
-		result = vec4(mix(vec3(1), SKY, dark), 1);
+		result = vec4(mix(vec3(1), sky, dark), 1);
 		return;
 	}
 	if (around > 0.) onMap.x -= round(onMap.x / around) * around;
@@ -73,7 +77,7 @@ void main() {
 			roomLight(vec3(whole.x, height, whole.y) - way * 4.));
 	}
 	if (isGlow) {
-		result = vec4(vec3(1., .72, .34) * pow(inside / 15., 1.3) * .5 * dark, 1);
+		result = vec4(window * pow(inside / 15., 1.3) * .5 * dark, 1);
 		return;
 	}
 	onMap += way.xz * 1.5;
@@ -89,14 +93,21 @@ void main() {
 	if (fract(rough) > 0. && level < ${LEVELS - 1} && !isOpenSea(depth, place)) light = mix(light, lightOf(level + 1, onMap + world, height), fract(rough));
 	light = max(light, max(under, inside));
 	float fog = clamp((length(ray) * far - fogFrom) / fogFrom, 0., 1.);
-	vec3 night = min(vec3(1), mix(NIGHT, SKY, fog) + LAMP * pow(light / 15., 1.1) * (1. - .85 * fog));
-	result = vec4(mix(vec3(1), night, dark), 1);
+	vec3 shown = min(vec3(1), mix(night, sky, fog) + lamp * pow(light / 15., 1.1) * (1. - .85 * fog));
+	result = vec4(mix(vec3(1), shown, dark), 1);
 }`,
 };
 
 /** Takes a moment, in which the page goes on drawing. */
 export async function makeNightPainter(gl) {
 	return new NightPainter(gl, await makeProgramAside(gl, SHADERS));
+}
+
+/** @param own the colour that the owner has set, if any. Its strongest part becomes as strong as that of the usual one */
+function lampLight(own, usual) {
+	if (!own) return usual;
+	const strength = Math.max(...usual) / (Math.max(...own) || 1);
+	return own.map(part => part * strength);
 }
 
 class NightPainter {
@@ -127,6 +138,11 @@ class NightPainter {
 		gl.uniform1f(at.finest, this.#lamps.finest);
 		const { rooms } = this.#lamps, hasRooms = camera.blocksPerPixel < ROOMS_UNTIL && Boolean(depths.behind);
 		gl.uniform1f(at.dark, dark);
+		const bright = (about.nightBrightness ?? 100) / 100, lamp = about.lampColour && partsOf(about.lampColour);
+		gl.uniform3fv(at.night, NIGHT.map(part => part * bright));
+		gl.uniform3fv(at.sky, SKY.map(part => Math.min(1, part * bright)));
+		gl.uniform3fv(at.lamp, lampLight(lamp, LAMP));
+		gl.uniform3fv(at.window, lampLight(lamp, WINDOW));
 		gl.uniform1i(at.hasRooms, hasRooms);
 		gl.uniform1i(at.isGlow, false);
 		// Samplers of two kinds may never share a unit, also when nobody asks them

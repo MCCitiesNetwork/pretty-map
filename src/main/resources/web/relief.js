@@ -3,7 +3,7 @@
 // switches one on this is only the list. What paints them, night-painter.js and relief-painter.js, loads with the first one that needs it.
 import { isShown, listLayers } from './layers.js';
 import { touch, touchOnce } from './redraw.js';
-import { darkness, timeRow } from './time-of-day.js';
+import { darkness, TIME, timeRow } from './time-of-day.js';
 import './view.js';
 
 /** No layer of markers can have these ids. They come after all others in the list. */
@@ -25,7 +25,7 @@ const layersOf = ({ kind }) => (kind === 'land' ? [COLOURS, LINES, SEA, MAPS] : 
 /** The others have no sky that gets dark. */
 const hasNights = ({ kind }) => kind === 'land';
 
-let world, painted = '', copyDepth, time = null;
+let world, painted = '', copyDepth;
 
 /** Something that loads once it is wanted. `make` gives what paints it. */
 class Late {
@@ -91,9 +91,8 @@ function open() {
 	const { sea } = view.about;
 	Object.assign(slider, { min: sea, max: sea + RISE, value: sea });
 	told.textContent = sea;
-	time ??= layer(':time', 'World time');
-	time.row ??= timeRow(show);
-	listLayers('relief', [...layersOf(view.about), ...hasNights(view.about) ? [time] : []], show);
+	TIME.row ??= timeRow(show);
+	listLayers('relief', [...layersOf(view.about), ...hasNights(view.about) ? [TIME] : []], show);
 	show();
 }
 

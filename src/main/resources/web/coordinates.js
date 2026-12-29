@@ -32,10 +32,11 @@ export function tell(button, numbers) {
 	});
 }
 
-/** The server decides how x and z are written. With a height they are always x, y and z. */
+/** The server decides how they are written, with a height and without. */
 function written(numbers) {
-	if (numbers.length === 3) return numbers.join(' ');
-	return view.about.copyCoordinatesAs.replaceAll('{x}', numbers[0]).replaceAll('{z}', numbers[1]);
+	const [x, y, z] = numbers.length === 3 ? numbers : [numbers[0], null, numbers[1]];
+	const form = numbers.length === 3 ? view.about.copyHeightsAs ?? '{x} {y} {z}' : view.about.copyCoordinatesAs;
+	return form.replaceAll('{x}', x).replaceAll('{y}', y ?? '').replaceAll('{z}', z);
 }
 
 /**

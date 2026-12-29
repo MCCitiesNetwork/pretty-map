@@ -8,7 +8,7 @@ import { Film } from './film.js';
 import { GLOBE } from './globe.js';
 import { openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
 import { forNow } from './keep.js';
-import { isShown, toggle } from './layers.js';
+import { isLeftOut, isShown, toggle } from './layers.js';
 import { lead } from './lead.js';
 import { listen } from './news.js';
 import { Painter, startPainter } from './painter.js';
@@ -18,7 +18,7 @@ import { redraw, run, touch, wake } from './redraw.js';
 import { settings } from './settings.js';
 import { Sharpness } from './sharpness.js';
 import { travel } from './travel.js';
-import { addressOf, listWorlds, LOOKS, readAddress } from './worlds.js';
+import { addressOf, listWorlds, lookOf, readAddress } from './worlds.js';
 
 /** A page around the view may set this: it is told before and after each picture, and keeps its own address. */
 const app = window.embedded;
@@ -52,7 +52,7 @@ const film = new Film(gl);
 const pieces = new Pieces(gl, city, showTable);
 const chooser = new Chooser(pieces, camera, city);
 const fader = new Fader(camera);
-const sharpness = new Sharpness();
+const sharpness = new Sharpness(city.about.detail);
 
 /** Where each world was looked at last. */
 const places = new Map();
@@ -116,13 +116,18 @@ async function enter(id, place) {
 /** Shows which world is open, and hears its news from now on. */
 function open() {
 	markWorld(city.about.id);
-	document.body.style.background = `rgb(${LOOKS[city.about.kind].sky.map(value => Math.round(value * 255))})`;
-	globeButton.hidden = !city.about.globe;
+	showLook();
 	coverPoles();
 	stopListening = listen(city, renew, openNewPage);
 }
 
-globeButton.ariaPressed = isShown(GLOBE);
+/** What stands around the map: the colour of its sky, and whether it can become a globe. */
+function showLook() {
+	document.documentElement.style.setProperty('--sky', `rgb(${lookOf(city.about).sky.map(value => Math.round(value * 255))})`);
+	globeButton.hidden = !city.about.globe || isLeftOut(GLOBE);
+	globeButton.ariaPressed = isShown(GLOBE);
+}
+
 globeButton.onclick = () => {
 	// Whoever sees all of the world goes on seeing all of it
 	const isAllSeen = camera.d >= camera.farthest * .9;
@@ -163,7 +168,20 @@ parts.on(':settings', {
 	},
 	forget() { },
 });
-settings.onChange(showTitle);
+settings.onChange(() => {
+	showTitle();
+	showLook();
+	sharpness.begin(city.about.detail);
+});
+
+/** The link to the owner's website. Loaded once there is one. */
+let website = null;
+const showWebsite = async () => {
+	if (!website && !city.about.website && !city.about.logo) return;
+	website ??= import('./website.js');
+	(await website).showWebsite(city.about);
+};
+settings.onChange(() => showWebsite().catch(error => console.warn(error)));
 
 /** The scripts of this page are from before an update, and may not understand the files of today, or it has other worlds. */
 function openNewPage(version, key = 'page') {
@@ -384,7 +402,8 @@ window.view = {
 Promise.race([pieces.hasBegun, new Promise(done => setTimeout(done, 1000))]).then(() => {
 	mayLoadShapes = true;
 	touch();
-});
+	return showWebsite();
+}).catch(error => console.warn(error));
 open();
 if (!app) {
 	addEventListener('hashchange', () => {

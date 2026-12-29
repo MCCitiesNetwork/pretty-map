@@ -1,6 +1,7 @@
 // The one panel of the page: the field of the search and a row of buttons, and under them whatever is open. Only one thing is
 // open at a time, and the same button, Escape or a click on an empty place of the map closes it.
 import { lead } from './lead.js';
+import { settings } from './settings.js';
 
 /** A hand that moved further, or stayed longer, did not click. In pixels and milliseconds. */
 const STILL = 6, BRIEF = 500;
@@ -86,6 +87,12 @@ addEventListener('keydown', event => {
 	if (event.key !== 'Escape') return;
 	if (current) panel.close();
 	else lead.stop();
+});
+
+/** Its button may be hidden now, and then nobody could close it. */
+settings.onChange(() => {
+	const opener = openerOf(current);
+	if (opener && !opener.offsetParent) panel.close();
 });
 
 let hand = null;

@@ -92,7 +92,7 @@ class WebApiTest {
                         new GroundMap(new PieceStore(this.folder.resolve("end")), area.west(), area.north(), area.steps()), new LiveFeed()));
         this.api = new WebApi(() -> this.isOn, () -> worlds, new SomeExtras(), () -> this.now);
         this.server = new MapServer((path, wanted, has) -> null, () -> "Map", () -> "{}",
-                () -> new MapServer.Known("{}", Map.of(), new MapServer.Card("Map", "", false, false)),
+                () -> new MapServer.Known("{}", Map.of(), new MapServer.Card("Map", "", false, false, "", null)),
                 world -> this.feed, new SomeExtras(), new LinkPreviews(id -> null, () -> false, () -> false),
                 () -> "", this.api, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));

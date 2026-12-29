@@ -67,13 +67,14 @@ final class PlacePicture {
     }
 
     /** The colours of all dots, with five bits each of red, green and blue. One file after the other, so that little is in memory. */
-    static char @NotNull [] draw(@NotNull Files files, @NotNull WorldKind kind, int x, int z, @NotNull Scale scale) throws IOException {
+    static char @NotNull [] draw(@NotNull Files files, @NotNull WorldKind kind, @NotNull LinkPreviews.Colours colours, int x, int z,
+                                @NotNull Scale scale) throws IOException {
         char[] out = new char[WIDTH * HEIGHT];
-        Arrays.fill(out, (char) switch (kind) {
+        Arrays.fill(out, (char) colour(colours.sky(), switch (kind) {
             case LAND -> colour(169, 205, 234);
             case ROOFED -> colour(45, 14, 13);
             case FLOATING -> colour(16, 13, 25);
-        });
+        }));
         char[] tile = new char[MapTile.WIDE * MapTile.WIDE];
         int west = Math.floorDiv(x, scale.blocks) - WIDTH / scale.dots / 2;
         int north = Math.floorDiv(z, scale.blocks) - HEIGHT / scale.dots / 2;
@@ -88,7 +89,7 @@ final class PlacePicture {
                 }
             }
         }
-        addPin(out);
+        addPin(out, colour(colours.pin(), PIN_COLOUR));
         return out;
     }
 
@@ -113,7 +114,7 @@ final class PlacePicture {
     }
 
     /** By hand: Java's own drawing needs parts of the system that small servers often lack. */
-    private static void addPin(char @NotNull [] out) {
+    private static void addPin(char @NotNull [] out, int colour) {
         float middleX = WIDTH / 2f;
         float middleY = HEIGHT / 2f - PIN_HIGH;
         int reach = (int) (PIN_ROUND + PIN_EDGE) + 2;
@@ -124,7 +125,7 @@ final class PlacePicture {
                 float outside = outsideOfPin(right, down);
                 int at = y * WIDTH + x;
                 int dot = mix(out[at], WHITE, PIN_EDGE - outside);
-                dot = mix(dot, PIN_COLOUR, -outside);
+                dot = mix(dot, colour, -outside);
                 out[at] = (char) mix(dot, WHITE, PIN_HOLE - (float) Math.hypot(right, down));
             }
         }
@@ -154,6 +155,15 @@ final class PlacePicture {
 
     private static int colour(int red, int green, int blue) {
         return red >> 3 << 10 | green >> 3 << 5 | blue >> 3;
+    }
+
+    /** @param usual what counts without a colour of the owner */
+    private static int colour(@Nullable String own, int usual) {
+        if (own == null) {
+            return usual;
+        }
+        int colour = Integer.parseInt(own.substring(1), 16);
+        return colour(colour >> 16, colour >> 8 & 255, colour & 255);
     }
 
     /** @return the same with eight bits each */

@@ -44,22 +44,39 @@ addEventListener('error', ({ message, filename, lineno, error }) => message && m
 addEventListener('unhandledrejection', ({ reason }) => fail(String(reason?.message ?? reason), reason?.stack));
 // What map.json says, and the files of the coarsest level of each world. The server writes it here
 const known = null;
+// Light or dark as the device wants it, unless the owner has chosen
+const isDark = matchMedia('(prefers-color-scheme: dark)');
+let worn;
+/** Shows the colours of the owner, and only those parts of the page that they want. Here, so that the very first picture is right */
+const wear = about => {
+	const { dataset, style } = document.documentElement;
+	worn = about;
+	dataset.theme = about.theme ?? (isDark.matches ? 'dark' : 'light');
+	dataset.hide = about.hide?.join(' ') ?? '';
+	for (const [name, value] of [['--accent', about.accent], ['--accent-dark', about.accentDark]]) {
+		if (value) style.setProperty(name, value);
+		else style.removeProperty(name);
+	}
+};
+isDark.addEventListener('change', () => wear(worn));
+wear(known?.about ?? {});
 // No preload links for these: Safari would load them twice. city.js and pieces.js take them from here
 const early = {}, earlyPieces = {};
 let earlyTops;
 // So many blocks wide is a file of the coarsest level
 const STROKES = 8192;
 // ?at=x,z,distance,pitch,turn on the first world, and ?at=name/x,z,... on another. Older links have a # instead of ?at=
+/** From how far away so many blocks fit across the shorter side of the window. The lens takes in .42 radians to each side */
+const distanceFor = blocks => blocks / 2 / Math.tan(.42) / Math.min(1, innerWidth / innerHeight);
 /** How a world looks at first: x, z, distance, pitch, turn. camera.js takes it from here */
-const homeOf = ({ start: [x, z, blocks, pitch] }) => {
-	// So many blocks fit across the shorter side of the window. The lens takes in .42 radians to each side
-	const distance = blocks / 2 / Math.tan(.42) / Math.min(1, innerWidth / innerHeight);
-	return [x, z, distance, pitch, 0];
+const homeOf = ({ start: [x, z, blocks, pitch, turn = 0] }) => {
+	return [x, z, distanceFor(blocks), pitch, turn];
 };
 const address = location.hash.slice(1) || new URLSearchParams(location.search).get('at') || '', slash = address.indexOf('/');
 const worldName = slash >= 0 || !address.includes(',') ? address.split('/')[0] : '';
 const world = known?.about.worlds.find(({ id }) => id === worldName) ?? known?.about.worlds[0];
 const folder = `data/${world ? world.folder : worldName && `worlds/${worldName}/`}`;
+if (world?.sky) document.documentElement.style.setProperty('--sky', world.sky);
 if (world) {
 	const place = address.slice(slash + 1).split(',').map(Number), isPlace = place.length > 2 && place.every(Number.isFinite);
 	const [x, z, d, p = 0, r = 0] = isPlace ? place : homeOf(world);
@@ -154,6 +171,8 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 <!-- marker-book.js loads markers.js and its parts when there are markers -->
 <link rel="stylesheet" href="map.css">
 <!-- styles of modules -->
+<!-- and that of the owner -->
+<style id="own"></style>
 
 <canvas id="c"></canvas>
 <div id="chosen" hidden></div>

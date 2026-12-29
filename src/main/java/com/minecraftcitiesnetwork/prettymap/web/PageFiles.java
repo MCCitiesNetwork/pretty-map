@@ -57,6 +57,7 @@ final class PageFiles {
     /** Where index.html tells chats what to show of a link. */
     private static final String TAGS = "<!-- what chats show -->";
     /** Where index.html loads the styles and the scripts of modules. */
+    private static final String OWN_STYLE = "<style id=\"own\"></style>";
     private static final String STYLES = "<!-- styles of modules -->";
     private static final String SCRIPTS = "<!-- scripts of modules -->";
 
@@ -68,7 +69,7 @@ final class PageFiles {
 
     PageFiles() throws IOException {
         this.plain = new String(read(START), StandardCharsets.UTF_8);
-        for (String place : new String[] {KNOWN, FILES, TAGS, STYLES, SCRIPTS, TITLE, ICON}) {
+        for (String place : new String[] {KNOWN, FILES, TAGS, STYLES, OWN_STYLE, SCRIPTS, TITLE, ICON}) {
             if (!this.plain.contains(place)) {
                 throw new IOException("index.html has no place for " + place);
             }
@@ -132,7 +133,7 @@ final class PageFiles {
             head += "\n<meta property=\"og:image\" content=\"" + escape(card.link().replaceFirst("[?#].*", "").replaceFirst("/+$", "")) + "/" + MapServer.PREVIEW
                     + "\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">";
         }
-        return page.replace(TITLE, head).replace(TAGS + "\n", tags).replace(ICON, card.hasIcon()
+        return page.replace(TITLE, head).replace(TAGS + "\n", tags).replace(OWN_STYLE, OWN_STYLE.replace("><", ">" + card.style() + "<")).replace(ICON, card.hasIcon()
                 ? "<link rel=\"icon\" href=\"" + MapServer.ICON_OF_SERVER + "\">" : ICON);
     }
 

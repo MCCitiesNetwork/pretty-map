@@ -1,7 +1,9 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonParser;
+import com.google.gson.GsonBuilder;
+import com.google.gson.ToNumberPolicy;
+import com.google.gson.reflect.TypeToken;
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
@@ -12,8 +14,10 @@ import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
+import com.minecraftcitiesnetwork.prettymap.marker.Icons;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerBook;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerNews;
+import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
@@ -50,6 +54,9 @@ public final class SmallMap {
     private static final int TOWER = 100;
     private static final int TOWER_WIDE = 12;
 
+    /** Leaves whole numbers whole. */
+    private static final Gson READER = new GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
+
     private SmallMap() {
     }
 
@@ -76,7 +83,7 @@ public final class SmallMap {
         }
     }
 
-    private record OnlyMarkers(@NotNull MarkerNews news) implements MapServer.Extras {
+    private record OnlyMarkers(@NotNull MarkerNews news, @NotNull Icons icons) implements MapServer.Extras {
 
         @Override
         public byte @NotNull [] markers(@NotNull String worldId, @Nullable String layerId) throws IOException {
@@ -84,8 +91,13 @@ public final class SmallMap {
         }
 
         @Override
+        public void showLayers(@NotNull Map<String, LayerSettings> layers) {
+            this.news.showLayers(layers);
+        }
+
+        @Override
         public byte @Nullable [] icon(@NotNull String name) {
-            return null;
+            return this.icons.get(name);
         }
 
         @Override
@@ -121,29 +133,32 @@ public final class SmallMap {
 
     /**
      * Logs "open" once pages can load the city. Each line that comes in as {@code x z} then builds a tower there, and one
-     * such as <code>{"title": "Town"}</code> changes settings, as a reload does. It ends when
-     * nothing can come in any more.
+     * such as <code>{"title": "Town"}</code> changes settings, as a reload does: those of the world stand in "world", and the
+     * owner's own style in "style.css". It ends when nothing can come in any more.
      *
      * @param arguments the folder for all files, and the port
      */
     public static void main(@NotNull String[] arguments) throws IOException, InterruptedException {
         Path folder = Path.of(arguments[0]);
-        RandomWorld world = new RandomWorld(new Random(1), new ChunkPlace(-REACH, -REACH), new ChunkPlace(REACH - 1, REACH - 1));
+        RandomWorld blocks = new RandomWorld(new Random(1), new ChunkPlace(-REACH, -REACH), new ChunkPlace(REACH - 1, REACH - 1));
         if (Files.notExists(folder.resolve("region"))) {
-            TestWorld.write(folder.resolve("region"), 1, world.all(), chunk -> world.at(chunk.x(), chunk.z()));
+            TestWorld.write(folder.resolve("region"), 1, blocks.all(), chunk -> blocks.at(chunk.x(), chunk.z()));
         }
         writePack(folder.resolve("pack"));
         Logger logger = Logger.getLogger("map");
-        WorldSettings town = new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null);
+        Icons icons = new Icons(folder);
+        icons.read().show().run();
+        Map<String, Object> usualTown = Map.of("world", "world", "title", "Town", "radius", BLOCKS);
+        WorldSettings town = TestSettings.world(usualTown);
         Map<String, Object> usual = Map.of("title", "Small map", "address", "127.0.0.1", "port", Integer.parseInt(arguments[1]), "core-percent", 200);
         AtomicReference<PrettyMapSettings> settings = new AtomicReference<>(TestSettings.with(List.of(town), usual));
         MarkerBook book = new MarkerBook();
         MarkerNews news = new MarkerNews(book, logger);
         PrettyMap map = new PrettyMap(settings, folder.resolve("map"), folder,
-                new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new OnlyMarkers(news), logger);
+                new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new OnlyMarkers(news, icons), logger);
         map.start(List.of());
         news.open("town", map.add(new MapWorld("town", folder.resolve("region"), new MapArea(0, 0, BLOCKS, -40), WorldKind.LAND),
-                new PrettyMap.Wish(0, town), new Memory(world)));
+                new PrettyMap.Wish(0, town), new Memory(blocks)));
         book.layer("test:places", "Places").put(Key.key("town"), "hall",
                 Marker.point(0, 20, 0).label("Town Hall").detail("Open every day").build());
         ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
@@ -156,15 +171,20 @@ public final class SmallMap {
         for (String line = in.readLine(); line != null; line = in.readLine()) {
             if (line.startsWith("{")) {
                 Map<String, Object> others = new HashMap<>(usual);
-                JsonParser.parseString(line).getAsJsonObject().asMap().forEach((name, value) -> others.put(name, new Gson().fromJson(value, Object.class)));
-                settings.set(TestSettings.with(List.of(town), others));
-                map.showSettings(Map.of());
+                others.putAll(READER.fromJson(line, new TypeToken<Map<String, Object>>() { }));
+                Map<String, Object> world = new HashMap<>(usualTown);
+                if (others.remove("world") instanceof Map<?, ?> own) {
+                    own.forEach((name, value) -> world.put(String.valueOf(name), value));
+                }
+                WorldSettings wanted = TestSettings.world(world);
+                settings.set(TestSettings.with(List.of(wanted), others));
+                map.showSettings(Map.of("town", new PrettyMap.Wish(0, wanted)));
                 continue;
             }
             int x = Integer.parseInt(line.split(" ")[0]);
             int z = Integer.parseInt(line.split(" ")[1]);
-            synchronized (world) {
-                world.fill(x, 0, z, x + TOWER_WIDE, TOWER, z + TOWER_WIDE, BRICKS);
+            synchronized (blocks) {
+                blocks.fill(x, 0, z, x + TOWER_WIDE, TOWER, z + TOWER_WIDE, BRICKS);
             }
         }
         System.exit(0);

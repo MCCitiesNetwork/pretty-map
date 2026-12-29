@@ -57,7 +57,7 @@ const smooth = (from, to, value) => {
 };
 
 /** People who want no ball switch it off with the button beside 2D and 3D. It is remembered as layers are, but not in their list. */
-export const GLOBE = { id: 'page:globe', shown: true };
+export const GLOBE = { id: 'page:globe', setting: ':globe', part: 'globe', shown: true };
 /** Whether a world becomes a ball from afar. */
 export const isBall = about => Boolean(about.globe) && isShown(GLOBE);
 

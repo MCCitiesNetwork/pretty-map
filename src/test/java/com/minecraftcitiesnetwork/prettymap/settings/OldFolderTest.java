@@ -149,7 +149,7 @@ class OldFolderTest {
         }
         PrettyMapSettings wanted = new PrettyMapSettings(Objects.requireNonNull(before.node("worlds").getList(WorldSettings.class)),
                 Objects.requireNonNull(before.get(PageSettings.class)), Objects.requireNonNull(before.get(WebSettings.class)),
-                Objects.requireNonNull(before.get(ServerSettings.class)));
+                Objects.requireNonNull(before.get(ServerSettings.class)), "");
         OldFolder.move(this.folder, LOGGER);
         Assertions.assertEquals(wanted, new SettingsLoader(this.folder, LOGGER).load());
     }

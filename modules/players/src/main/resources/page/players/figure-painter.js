@@ -1,7 +1,7 @@
 // Draws players into the picture of the city, so that they stand behind walls and trees. figures.js loads this once
 // somebody is near enough.
 import { makeProgramAside } from '../graphics.js';
-import { LOOKS } from '../worlds.js';
+import { lookOf, partsOf } from '../worlds.js';
 import { CORNER, HEIGHT, makeModel, WING_CORNERS, WING_JOINT } from './figure-model.js';
 import { MIDDLE } from './poses.js';
 import { Skins } from './skins.js';
@@ -14,6 +14,7 @@ const SHADOW = 11;
  * Who lies in the air may have the whole body before the head. */
 const SPOT = 1.5, BEFORE = 9, BEFORE_LYING = 30;
 const NOBODY = [1, 1, 1], FOLLOWED = [.11, .49, .84];
+const followed = () => view.about.accent ? partsOf(view.about.accent) : FOLLOWED;
 const PARTS = [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 2, 9], [4, 1, 11]];
 
 // The city is only a picture when players move and it does not, so then its depth comes from a texture
@@ -198,7 +199,7 @@ class FigurePainter {
 		const gl = this.#gl;
 		gl.disable(gl.BLEND);
 		gl.uniform1i(at.skin, SKIN_UNIT);
-		gl.uniform3fv(at.daylight, LOOKS[view.about.kind].light);
+		gl.uniform3fv(at.daylight, lookOf(view.about).light);
 		figures.forEach((figure, i) => {
 			const { texture, isSlim } = this.#skins.of(figure.player.face), { layout, count } = this.#models[+isSlim];
 			gl.activeTexture(gl.TEXTURE0 + SKIN_UNIT);
@@ -226,7 +227,7 @@ class FigurePainter {
 			// Does not count as something that hides, or it would cover its own player
 			gl.depthMask(false);
 			gl.uniform1f(at.more, figure.edge * HEIGHT / figure.tall);
-			gl.uniform4f(at.edge, ...figure.isFollowed ? FOLLOWED : NOBODY, edge);
+			gl.uniform4f(at.edge, ...figure.isFollowed ? followed() : NOBODY, edge);
 			gl.drawArrays(gl.TRIANGLES, first, count);
 			gl.depthMask(true);
 		}

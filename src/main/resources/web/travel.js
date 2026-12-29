@@ -35,7 +35,7 @@ export class Flight {
 	/** Goes on towards a distance. Returns whether it is there. */
 	zoomTo(camera, wanted, dt) {
 		camera.d = nextDistance(this.#distance, camera, wanted, dt);
-		return camera.d === Math.min(wanted, camera.farthest);
+		return camera.d === camera.reachable(wanted);
 	}
 
 	stop() {
@@ -45,7 +45,7 @@ export class Flight {
 
 /** How far away the camera is after this frame. Each doubling takes as long as any other. */
 export function nextDistance(spring, camera, wanted, dt) {
-	const distance = Math.min(wanted, camera.farthest), rest = Math.log(distance / camera.d), most = leadOf(spring.pace);
+	const distance = camera.reachable(wanted), rest = Math.log(distance / camera.d), most = leadOf(spring.pace);
 	const near = Math.min(most, Math.max(-most, rest));
 	return distance * Math.exp(near - rest - spring.move(near, dt, NEAR_ENOUGH));
 }

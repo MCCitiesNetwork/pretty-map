@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
 import com.minecraftcitiesnetwork.prettymap.preview.LinkPreviews;
+import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
@@ -109,8 +110,11 @@ public final class MapServer implements AutoCloseable {
      * @param link       where the page can be opened, or an empty text
      * @param hasIcon    whether there is an icon of the server
      * @param hasPreview whether there is a picture for chats
+     * @param style      the owner's own CSS, or an empty text
+     * @param sky        the colour behind the map, or null for the usual one
      */
-    public record Card(@NotNull String title, @NotNull String link, boolean hasIcon, boolean hasPreview) {
+    public record Card(@NotNull String title, @NotNull String link, boolean hasIcon, boolean hasPreview, @NotNull String style,
+                       @Nullable String sky) {
     }
 
     /** What comes from the memory of the plugin and not from files. */
@@ -118,6 +122,10 @@ public final class MapServer implements AutoCloseable {
 
         /** The markers of a world that pages need at first, or all of one layer, as packed JSON. */
         byte @NotNull [] markers(@NotNull String worldId, @Nullable String layerId) throws IOException;
+
+        /** From now on layers of markers look as the owner wants them, by their ids. */
+        default void showLayers(@NotNull Map<String, LayerSettings> layers) {
+        }
 
         /** The PNG file with this name, or null. */
         byte @Nullable [] icon(@NotNull String name);
@@ -236,7 +244,7 @@ public final class MapServer implements AutoCloseable {
             }
         } else if (path.equals("/app.webmanifest")) {
             byte[] own = this.extras.appIcon();
-            send(exchange, AppManifest.of(this.title.get(), own == null ? this.appIcon : own, own != null)
+            send(exchange, AppManifest.of(this.title.get(), own == null ? this.appIcon : own, own != null, this.known.get().card().sky())
                     .getBytes(StandardCharsets.UTF_8), "webmanifest", ASK);
         } else if (path.equals(APP_ICON)) {
             byte[] own = this.extras.appIcon();

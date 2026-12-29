@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addressOf, readAddress } from '../../main/resources/web/worlds.js';
+import { addressOf, lookOf, LOOKS, readAddress } from '../../main/resources/web/worlds.js';
 
 const ADDRESSES = JSON.parse(readFileSync(new URL('addresses.json', import.meta.url), 'utf8'));
 const WORLDS = [{ id: 'overworld' }, { id: 'the_end' }];
@@ -30,4 +30,10 @@ test('the page reads what it writes, and keeps what others wrote', () => {
 		assert.deepEqual(read(address), [id, [12, -35, 500]]);
 	}
 	delete globalThis.location;
+});
+
+test('a world looks as its kind does, but for what its owner has set', () => {
+	assert.equal(lookOf({ kind: 'land' }), LOOKS.land);
+	assert.deepEqual(lookOf({ kind: 'floating', sky: '#ff0033' }), { sky: [1, 0, .2], light: LOOKS.floating.light });
+	assert.deepEqual(lookOf({ kind: 'land', brightness: 50 }), { sky: LOOKS.land.sky, light: [.5, .5, .5] });
 });

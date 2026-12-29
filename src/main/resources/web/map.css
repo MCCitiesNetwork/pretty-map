@@ -5,12 +5,15 @@
 	--text: #1f2328;
 	--quiet: #5c6470;
 	--fill: #eef0f3;
-	--action: #0063c0;
+	/* What lies on the map has the same colour by day and night */
+	--chosen: var(--accent, #0063c0);
+	--action: var(--chosen);
 	--line: #e3e6ea;
 	--edge: #00000014;
 	--shade: #0000003d;
 	--frame: #868e99;
 	--row: 36px;
+	--scheme: light;
 	--search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235c6470' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='5.25'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E");
 	--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.25 2.75 2.75L12 5.5'/%3E%3C/svg%3E");
 	/* These only give the form. The colour is that of the text */
@@ -23,20 +26,20 @@
 	--copied: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.5 3.25 3.25L13 4.75'/%3E%3C/svg%3E");
 }
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--box: #1c1d21;
-		--text: #e4e7eb;
-		--quiet: #9aa2ae;
-		--fill: #2e3036;
-		--action: #7db9fa;
-		--line: #303238;
-		--edge: #ffffff1f;
-		--shade: #0008;
-		--frame: #747b86;
-		--search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239aa2ae' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='5.25'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E");
-		--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231c1d21' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.25 2.75 2.75L12 5.5'/%3E%3C/svg%3E");
-	}
+/* index.html says which theme it is. No more weight than above, so that style.css can change both with :root */
+:root:where([data-theme=dark]) {
+	--scheme: dark;
+	--box: #1c1d21;
+	--text: #e4e7eb;
+	--quiet: #9aa2ae;
+	--fill: #2e3036;
+	--action: var(--accent-dark, #7db9fa);
+	--line: #303238;
+	--edge: #ffffff1f;
+	--shade: #0008;
+	--frame: #747b86;
+	--search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239aa2ae' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='5.25'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E");
+	--tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231c1d21' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.25 2.75 2.75L12 5.5'/%3E%3C/svg%3E");
 }
 
 html,
@@ -47,7 +50,7 @@ body {
 	overscroll-behavior: none;
 	-webkit-user-select: none;
 	user-select: none;
-	background: #a9cdea;
+	background: var(--sky, #a9cdea);
 	font: 500 14px Inter, system-ui, sans-serif;
 }
 
@@ -74,12 +77,39 @@ canvas:active {
 	display: none !important;
 }
 
+/* What the owner of the server leaves out, as `hide` in page.yml has it */
+:root[data-hide~=search] #bar input,
+:root[data-hide~=worlds] #bar [aria-controls=worlds],
+:root[data-hide~=layers] #bar [aria-controls=layers],
+:root[data-hide~=coordinates] :is(#where, #spot, #place),
+:root[data-hide~=clock] #clock,
+:root[data-hide~=ruler] #ruler,
+:root[data-hide~=globe] #globe,
+:root[data-hide~=zoom] [data-zoom],
+:root[data-hide~=time-of-day] #time {
+	display: none !important;
+}
+
+/* With nothing left in them there is no box either, only what opens */
+#camera:not(:has(> :not([hidden],
+	:root[data-hide~=coordinates] #where, :root[data-hide~=clock] #clock, :root[data-hide~=ruler] #ruler,
+	:root[data-hide~=globe] #globe, :root[data-hide~=zoom] [data-zoom]))),
+:root[data-hide~=search] #panel:not(.open, :has(#bar > button:not([hidden],
+	:root[data-hide~=worlds] [aria-controls=worlds], :root[data-hide~=layers] [aria-controls=layers]))) {
+	display: none;
+}
+
+/* Only buttons are no wider than they have to be */
+:root[data-hide~=search] #panel:not(.open) {
+	width: auto;
+}
+
 #chosen {
 	position: fixed;
 	left: 0;
 	top: 0;
 	box-sizing: border-box;
-	border: 2px solid #0063c0;
+	border: 2px solid var(--chosen);
 	border-radius: 6px;
 	outline: 2px solid #fff;
 	pointer-events: none;
@@ -98,6 +128,44 @@ canvas:active {
 	box-shadow: 0 0 0 1px var(--edge), 0 2px 8px var(--shade);
 	/* Two fingers on the controls do not enlarge the page */
 	touch-action: pan-y;
+}
+
+/* The one corner that is free at every width */
+#website {
+	position: fixed;
+	right: max(12px, env(safe-area-inset-right));
+	top: max(12px, env(safe-area-inset-top));
+	box-sizing: border-box;
+	max-width: 160px;
+	padding: 6px 12px;
+	overflow: hidden;
+	border-radius: 6px;
+	background: var(--box);
+	box-shadow: 0 0 0 1px var(--edge), 0 2px 8px var(--shade);
+	color: var(--action);
+	font-size: 13px;
+	line-height: 20px;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+#website:empty {
+	display: none;
+}
+
+/* It stands on the map without a box */
+#website.logo {
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+#website img {
+	display: block;
+	max-width: 100%;
+	max-height: 48px;
 }
 
 #camera {
@@ -300,7 +368,7 @@ button,
 	background: var(--fill);
 	font-family: inherit;
 	font-variant-numeric: inherit;
-	color-scheme: light dark;
+	color-scheme: var(--scheme);
 	-webkit-appearance: none;
 	appearance: none;
 }
@@ -380,7 +448,7 @@ button,
 	color: var(--text);
 	font: inherit;
 	font-weight: 400;
-	color-scheme: light dark;
+	color-scheme: var(--scheme);
 	outline: none;
 	-webkit-appearance: none;
 	appearance: none;
@@ -489,7 +557,7 @@ button,
 	height: 100%;
 	margin: 0;
 	accent-color: var(--action);
-	color-scheme: light dark;
+	color-scheme: var(--scheme);
 	cursor: pointer;
 }
 
