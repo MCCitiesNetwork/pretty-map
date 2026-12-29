@@ -79,6 +79,8 @@ For a border or an outline alone, use `Marker.ground` with `fill(colour, 0)`. A 
 
 `Marker.area` with one height is flat and does not follow hills, `Marker.ground` does. Lines behind a building shine through faintly, icons and names lie over everything.
 
+An area can have 10,000 corners, those of its holes included, and a line 10,000 points.
+
 ## Text
 
 Names are plain text. Details take a few marks:

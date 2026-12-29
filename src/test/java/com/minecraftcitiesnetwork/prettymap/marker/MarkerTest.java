@@ -6,6 +6,7 @@ import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,14 @@ class MarkerTest {
         Assertions.assertEquals(new Shape.Corner(3, 5), box.corners().get(0));
         Assertions.assertEquals(new Shape.Corner(6, 10), box.corners().get(2));
         Assertions.assertEquals(71, box.to());
+    }
+
+    @Test
+    void anAreaCanHaveManyCornersButNotEndlesslyMany() {
+        List<Shape.Corner> most = IntStream.range(0, Shape.MOST_CORNERS).mapToObj(i -> new Shape.Corner(i, i % 2)).toList();
+        Assertions.assertEquals(10_000, ((Shape.Ground) Marker.ground(most).build().shape()).corners().size());
+        Assertions.assertEquals(10_000, ((Shape.Area) Marker.area(most, 60).build().shape()).corners().size());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> Marker.area(most, 60).hole(SQUARE));
     }
 
     @Test

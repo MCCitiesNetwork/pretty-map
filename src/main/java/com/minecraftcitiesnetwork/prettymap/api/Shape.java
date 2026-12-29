@@ -9,7 +9,7 @@ public sealed interface Shape {
     /** The farthest place from the middle of a world that there can be. */
     int FARTHEST = 30_000_000;
     int MOST_POINTS = 10_000;
-    int MOST_CORNERS = 2_000;
+    int MOST_CORNERS = 10_000;
 
     /** A place. */
     record Point(double x, double y, double z) implements Shape {
