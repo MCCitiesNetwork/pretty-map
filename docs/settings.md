@@ -20,3 +20,23 @@ A setting that is missing works as in the file that came with the plugin. Those 
 ## From version 0.1.4 and older
 
 Those had everything in one `settings.yml` beside the map. The first start with a newer version moves it all to its new place, and nothing is drawn again. Your files from before are in `settings/old/`, also with whatever you had written beside the settings.
+
+## worlds.yml
+
+The file has an example of a world with everything it can have.
+
+## page.yml
+
+Each setting is explained in the file.
+
+## web.yml
+
+Each setting is explained in the file.
+
+## server.yml
+
+Each setting is explained in the file.
+
+## Modules
+
+What each module can do is in [docs/modules.md](modules.md).
