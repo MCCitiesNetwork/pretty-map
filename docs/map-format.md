@@ -231,7 +231,9 @@ the plugin remembers to find chunks that were saved again. No page gets it.
 
 ## Changes
 
-`live?world=<name>` tells open pages what happens, as events:
+`live?world=<name>` tells open pages what happens, as events. For browsers that take gzip, all events of a page are one packed
+stream, so each needs only a few bytes for what was in those before it. Beyond 256 open pages, the others get them plain.
+These are the events:
 
 - `version`: comes first, with the highest version so far. A page whose list is older loads the list again.
 - `change`: `files` are five numbers each: level, x, z, which pieces there are, version. `version` is the highest now,

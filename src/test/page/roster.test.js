@@ -15,7 +15,7 @@ const { roster } = await import(`../../../modules/players/src/main/resources${PL
 const { parts } = await import('../../main/resources/web/parts.js');
 
 const all = (x, look) => parts.tell(['players', { all: [['a', 'Ann', x * 10, 640, 0, 0, 0]], ...look && { look } }]);
-const move = x => parts.tell(['players', { moved: [0, x * 10, 640, 0, 0, 0] }]);
+const moveBy = x => parts.tell(['players', { movedBy: [0, x * 10, 0, 0, 0, 0] }]);
 const at = time => roster.players[0].at(time)[0];
 
 test('somebody glides for as long as it takes until the next message', () => {
@@ -23,7 +23,7 @@ test('somebody glides for as long as it takes until the next message', () => {
 		roster.replace([]);
 		now = 0;
 		all(0, look);
-		move(10);
+		moveBy(10);
 		assert.equal(at(0), 0);
 		assert.equal(at((seconds * 1000 + 100) / 2), 5);
 		assert.ok(roster.players[0].isGliding(seconds * 1000));
@@ -34,10 +34,10 @@ test('somebody glides for as long as it takes until the next message', () => {
 test('how far is a teleport depends on the time in between', () => {
 	roster.replace([]);
 	all(0);
-	move(81);
+	moveBy(81);
 	assert.equal(at(now), 81);
 	all(81, { every: 2 });
-	move(0);
+	moveBy(-81);
 	assert.equal(at(now), 81);
 });
 

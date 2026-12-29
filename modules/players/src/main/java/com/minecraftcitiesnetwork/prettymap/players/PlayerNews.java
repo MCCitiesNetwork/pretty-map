@@ -39,16 +39,24 @@ final class PlayerNews {
             this.feed.send(PART, everybody, () -> everybody);
             return;
         }
+        // Only how much is different, as small numbers that come again and again pack far better than places
         JsonArray moved = new JsonArray();
+        int last = 0;
         for (int i = 0; i < now.size(); i++) {
             Spot spot = now.get(i);
-            if (!spot.equals(before.get(i))) {
-                moved.add(i);
-                addPlace(moved, spot);
+            Spot was = before.get(i);
+            if (!spot.equals(was)) {
+                moved.add(i - last);
+                last = i;
+                moved.add(spot.x() - was.x());
+                moved.add(spot.y() - was.y());
+                moved.add(spot.z() - was.z());
+                moved.add(spot.turn() - was.turn());
+                moved.add(spot.doing().ordinal() - was.doing().ordinal());
             }
         }
         if (!moved.isEmpty()) {
-            this.feed.send(PART, "{\"moved\":" + moved + "}", () -> everybody(copy, look));
+            this.feed.send(PART, "{\"movedBy\":" + moved + "}", () -> everybody(copy, look));
         }
     }
 

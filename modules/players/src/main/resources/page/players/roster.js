@@ -17,6 +17,7 @@ class Player {
 	}
 
 	#stand(place) {
+		this.place = place;
 		this.from = this.to = blocks(place);
 		[, , , this.turn, this.doing] = place;
 		this.since = -Infinity;
@@ -25,7 +26,12 @@ class Player {
 	goTo(place, now) {
 		const from = this.at(now), to = blocks(place);
 		if (Math.hypot(...to.map((v, i) => v - from[i])) > TELEPORT * seconds()) return this.#stand(place);
-		Object.assign(this, { from, to, turn: place[3], doing: place[4], since: now });
+		Object.assign(this, { place, from, to, turn: place[3], doing: place[4], since: now });
+	}
+
+	/** `change` is how much each number of its place is different now. */
+	move(change, now) {
+		this.goTo(this.place.map((number, i) => number + change[i]), now);
 	}
 
 	at(now) {
@@ -71,18 +77,21 @@ export const roster = {
 		this.listeners.forEach(tell => tell(true));
 	},
 
-	/** Takes those who moved, one after the other: place in the list, x, y, z, turn, doing. */
+	/**
+	 * Takes those who moved, one after the other: how much further down the list than the one before, and how much
+	 * x, y, z, turn and doing are different now.
+	 */
 	move(numbers) {
 		const now = performance.now();
-		for (let i = 0; i < numbers.length; i += 6) this.players[numbers[i]]?.goTo(numbers.slice(i + 1, i + 6), now);
+		for (let i = 0, place = 0; i < numbers.length; i += 6) this.players[place += numbers[i]]?.move(numbers.slice(i + 1, i + 6), now);
 		this.listeners.forEach(tell => tell(false));
 	},
 };
 
 parts.on('players', {
-	hear({ all, moved, look }) {
+	hear({ all, movedBy, look }) {
 		if (all) roster.replace(all, look);
-		else roster.move(moved);
+		else roster.move(movedBy);
 		wake();
 	},
 	forget: () => roster.replace([]),

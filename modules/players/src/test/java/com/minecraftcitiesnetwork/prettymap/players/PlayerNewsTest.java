@@ -37,9 +37,19 @@ class PlayerNewsTest {
         this.news.tell(List.of(spot(A, 1), spot(B, 2)));
         Assertions.assertEquals(List.of(ALL + entry(A, 10) + "," + entry(B, 20) + "]}]"), this.page.heard());
         this.news.tell(List.of(spot(A, 1), spot(B, 2.5)));
-        Assertions.assertEquals(List.of("part [\"players\",{\"moved\":[1,25,640,-32,270,0]}]"), this.page.heard());
+        Assertions.assertEquals(List.of("part [\"players\",{\"movedBy\":[1,5,0,0,0,0]}]"), this.page.heard());
         this.news.tell(List.of(spot(A, 1), spot(B, 2.5)));
         Assertions.assertEquals(List.of(), this.page.heard());
+    }
+
+    @Test
+    void everybodyWhoMovedCountsFromTheOneBefore() {
+        UUID c = new UUID(0, 3);
+        UUID d = new UUID(0, 4);
+        this.news.tell(List.of(spot(A, 1), spot(B, 2), spot(c, 3), spot(d, 4)));
+        this.page.heard();
+        this.news.tell(List.of(spot(A, 1), spot(B, 1), spot(c, 3), spot(d, 4.5)));
+        Assertions.assertEquals(List.of("part [\"players\",{\"movedBy\":[1,-10,0,0,0,0,2,5,0,0,0,0]}]"), this.page.heard());
     }
 
     @Test
@@ -49,7 +59,7 @@ class PlayerNewsTest {
         this.news.tell(List.of(Spot.of(A, "Ann", "0a1b", 1, 64, 0, 0, Doing.ON_FOOT)));
         Assertions.assertEquals(List.of(ALL + "[\"" + A + "\",\"Ann\",10,640,0,0,0,\"0a1b\"]]}]"), this.page.heard());
         this.news.tell(List.of(Spot.of(A, "Ann", "0a1b", 2, 64, 0, 0, Doing.ON_FOOT)));
-        Assertions.assertEquals(List.of("part [\"players\",{\"moved\":[0,20,640,0,0,0]}]"), this.page.heard());
+        Assertions.assertEquals(List.of("part [\"players\",{\"movedBy\":[0,10,0,0,0,0]}]"), this.page.heard());
     }
 
     @Test
@@ -90,7 +100,7 @@ class PlayerNewsTest {
         this.news.tell(List.of(spot(A, 1)));
         this.page.heard();
         this.news.tell(List.of(Spot.of(A, "Ann", "", 1, 64, -3.25, -90, Doing.GLIDING)));
-        Assertions.assertEquals(List.of("part [\"players\",{\"moved\":[0,10,640,-32,270,2]}]"), this.page.heard());
+        Assertions.assertEquals(List.of("part [\"players\",{\"movedBy\":[0,0,0,0,0,2]}]"), this.page.heard());
     }
 
     @Test
