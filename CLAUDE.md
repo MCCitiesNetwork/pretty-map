@@ -31,6 +31,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   begin at 1: somebody may have deleted the one before.
 - Only `PrettyMapPlugin`, `Modules`, `Worlds`, `command`, `api`, `memory` and `marker.bukkit` may use Bukkit. Everything else runs and
   tests without a server.
+- `DrawingCostTest` fails when the map takes over 5 percent more space, or drawing over 10 percent more memory, than its numbers say, or as much less. When a change is
+  worth it, put the new numbers there. It says nothing about time.
 - `KnownCityTest` and `KnownShapesTest` compare with a map made by other means. They run only when `PRETTYMAP_KNOWN` and
   `PRETTYMAP_WORLD` name its folders.
 - Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. Raise `ChunkLedger.FORMAT` when

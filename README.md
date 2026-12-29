@@ -52,7 +52,7 @@ The same city, a circle 6 km across, drawn from nothing on the same computer (Ap
 | | PrettyMap | BlueMap 5.31 | squaremap 1.4.4 |
 | --- | --- | --- | --- |
 | View | 3D | 3D | Flat |
-| Time | **64 s** | 1 h 16 min | 15 s |
+| Time | **67 s** | 1 h 16 min | 15 s |
 | Processor time | **1.1 min** | 153 min | 0.8 min |
 | Space on disk | **58 MB** | 2.2 GB | 16 MB |
 

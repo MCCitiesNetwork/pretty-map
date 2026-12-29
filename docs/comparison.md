@@ -7,12 +7,12 @@ One world, a circle of 6 km across with a large city, drawn from nothing on the 
 | | PrettyMap | BlueMap 5.31 | squaremap 1.4.4 |
 | --- | --- | --- | --- |
 | View | 3D | 3D | Flat |
-| Time | 64 s | 1 h 16 min | 15 s |
+| Time | 67 s | 1 h 16 min | 15 s |
 | Processor time | 1.1 min | 153 min | 0.8 min |
 | Space on disk | 58 MB | 2.2 GB | 16 MB |
 
-- PrettyMap was allowed one whole processor core (`core-percent: 100`). Its default is half a core, which takes about twice as long. More cores make it faster: 200 took 34 s and 400 took 20 s.
-- Right after drawing, PrettyMap's map takes 89 MB. While there is nothing to draw it is packed to 58 MB and the lamps for the night are found, which took another 0.6 min of processor time.
+- PrettyMap was allowed one whole processor core (`core-percent: 100`). Its default is half a core, which takes about twice as long. More cores make it faster: 200 took 32 s and 400 took 18 s.
+- Right after drawing, PrettyMap's map takes 90 MB. While there is nothing to draw it is packed to 58 MB and the lamps for the night are found, which took another 0.6 min of processor time.
 - BlueMap used its default of one thread. We measured it once, while other work ran on the computer, so its time would be somewhat shorter on a quiet one. Processor time is the fairer figure. The other two are the mean of two runs each on a quiet computer.
 - squaremap used several cores, which is its default.
 - Pl3xMap ran out of memory with 3 GB, and we did not try it with more. We did not measure dynmap.
