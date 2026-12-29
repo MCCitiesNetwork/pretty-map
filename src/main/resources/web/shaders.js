@@ -1,4 +1,5 @@
 // What the graphics chip does with the faces from the mesh files. Each face is two numbers, taken apart here.
+import { FACES_IN_ROW } from './graphics.js';
 import { ALONG, SQUASH } from './waters.js';
 
 // The chip has to keep everything that a corner hands to the pixels (`out`), for millions of corners and several pictures
@@ -231,56 +232,111 @@ vec3 tintOf(int painted) {
 }
 `);
 
-/** Cells of 2 or 4 blocks, each in one colour. The highest ones wear a picture on top. */
+/**
+ * Cells of 2 or 4 blocks, each in one colour. The highest ones wear a picture on top. mesh-cells.js joins faces whose cells look
+ * different, and then each pixel finds the looks of its cells before the faces, in the same texture.
+ */
 export const CELLS = {
 	vertex: START + FACE + `
 uniform float cell;
-out vec2 inPiece;
-out float open;
-flat out uint kind;   // from the lowest bit: colour 15, side 3, light of the sky 3, whether it wears the picture 1
+out vec4 place;   // in cells: x and z in the piece, and where it is on the face
+flat out uvec2 face;
+
+/** Tops are a little larger than their cells, or the background would show where the corner of a face meets the edge of another. */
+const float OVERLAP = .002;
 
 void main() {
-	uvec2 face = readFace();
+	face = readFace();
 	int side = int(face.x >> 21 & 7u);
-	float s = float(gl_VertexID & 1), t = float(gl_VertexID >> 1 & 1);
-	float w = float(face.y >> 16 & 31u) + 1., h = float(face.y >> 21 & 31u) + 1.;
+	vec2 size = vec2(face.y >> 16 & 31u, face.y >> 21 & 31u) + 1., k = vec2(gl_VertexID & 1, gl_VertexID >> 1 & 1);
+	k = k * size + (side == 3 ? (k * 2. - 1.) * OVERLAP : vec2(0));
 	vec3 corner;
 	vec2 inward = vec2(0);   // half a cell back from the face, to know which cell it belongs to
-	if (side == 3) corner = vec3(s * w, 1, (1. - t) * h);
-	else if (side == 2) corner = vec3(s * w, 0, t * h);
-	else if (side == 5) { corner = vec3(s * w, t * h, 1); inward = vec2(0, .5); }
-	else if (side == 4) { corner = vec3((1. - s) * w, t * h, 0); inward = vec2(0, -.5); }
-	else if (side == 1) { corner = vec3(1, t * h, (1. - s) * w); inward = vec2(.5, 0); }
-	else { corner = vec3(0, t * h, s * w); inward = vec2(-.5, 0); }
+	if (side == 3) corner = vec3(k.x, 1, size.y - k.y);
+	else if (side == 2) corner = vec3(k.x, 0, k.y);
+	else if (side == 5) { corner = vec3(k, 1); inward = vec2(0, .5); }
+	else if (side == 4) { corner = vec3(size.x - k.x, k.y, 0); inward = vec2(0, -.5); }
+	else if (side == 1) { corner = vec3(1, k.y, size.x - k.x); inward = vec2(.5, 0); }
+	else { corner = vec3(0, k.y, k.x); inward = vec2(-.5, 0); }
 
 	uvec3 from = uvec3(face.x & 63u, face.x >> 12 & 511u, face.x >> 6 & 63u);
-	inPiece = vec2(from.xz) + corner.xz - inward;
+	place = vec4(vec2(from.xz) + corner.xz - inward, side < 2 ? corner.zy : side < 4 ? corner.xz : corner.xy);
 	gl_Position = matrix * vec4(bend((vec3(from) + corner) * cell + at), 1);
-	open = float(face.x >> uint(24 + 2 * (gl_VertexID & 3)) & 3u) / 3.;
-	kind = face.y & 32767u | uint(side) << 15 | (face.y >> 26 & 7u) << 18 | (face.y >> 15 & 1u) << 21;
 }`,
 	fragment: FRAGMENT_START + FADE + GONE + LIGHT + `
+uniform highp usampler2D faces;
 uniform sampler2D skin;
 uniform vec3 part;   // which part of the picture belongs to the piece: its size per cell, and where it begins
-in vec2 inPiece;
-in float open;
-flat in uint kind;
+in vec4 place;
+flat in uvec2 face;
+
+/** With six pixels or more to a cell one sees that its corners are darker. This is a quarter of the way across such a pixel, squared. */
+const float NEAR = 1. / 288.;
+
+/** The looks of a joined face at four places, as mesh-cells.js writes them. */
+uvec4 looksAt(vec4 x, vec4 y) {
+	float wide = float(face.y >> 16 & 31u) + 1.;
+	uvec4 i = (face.y & 32767u | face.x >> 24 << 15) + uvec4(floor(y) * wide + floor(x));
+	// Two of them share a point of the texture
+	ivec4 column = ivec4(i >> 1 & ${FACES_IN_ROW - 1}u), row = ivec4(i / ${2 * FACES_IN_ROW}u);
+	uvec2 a = texelFetch(faces, ivec2(column.x, row.x), 0).xy, b = texelFetch(faces, ivec2(column.y, row.y), 0).xy;
+	uvec2 c = texelFetch(faces, ivec2(column.z, row.z), 0).xy, d = texelFetch(faces, ivec2(column.w, row.w), 0).xy;
+	bvec4 isSecond = notEqual(i & 1u, uvec4(0));
+	return uvec4(isSecond.x ? a.y : a.x, isSecond.y ? b.y : b.x, isSecond.z ? c.y : c.x, isSecond.w ? d.y : d.x);
+}
+
+/** How open four places are, from 0 to 1. x and y say where in its cell each lies, also from 0 to 1. */
+vec4 openAt(uvec4 looks, vec4 x, vec4 y, int side) {
+	if (side == 1 || side == 4) x = 1. - x;
+	if (side == 3) y = 1. - y;
+	vec4 low = mix(vec4(looks >> 16 & 3u), vec4(looks >> 18 & 3u), x), high = mix(vec4(looks >> 20 & 3u), vec4(looks >> 22 & 3u), x);
+	return mix(low, high, y) / 3.;
+}
+
+/** What four places show together, or only their light. As lightOf for each of them, but at once: from afar most pixels need it. */
+vec3 shownBy(uvec4 looks, vec4 open, int side, bool isWorn) {
+	vec3 dark = lightFrom(1., 1., 0.), bright = lightFrom(1., 1., 1.);
+	float corner = lightFrom(1., 0., 1.).g / bright.g, direction = lightOf(side, 1., 1.).g / bright.g;
+	vec4 light = mix(vec4(corner), vec4(1), open) / 4., sky = vec4(looks >> 24 & 7u);
+	// Only tops wear the picture
+	if (!isWorn) light *= mix(vec4(direction), vec4(1), equal(sky, vec4(7)));
+	vec4 lit = light * min(sky / 6., 1.), unlit = light - lit;
+	if (isWorn) return dark * dot(unlit, vec4(1)) + bright * dot(lit, vec4(1));
+	mat3x4 own = mat3x4(vec4(looks >> 10 & 31u), vec4(looks >> 5 & 31u), vec4(looks & 31u));
+	return (dark * (unlit * own) + bright * (lit * own)) / 31.;
+}
 
 void main() {
-	float g = grain();
-	vec4 worn = texture(skin, inPiece * part.x + part.yz);
-	if (g >= amount || g < goneAt(inPiece)) discard;
-	vec3 own = vec3(kind >> 10 & 31u, kind >> 5 & 31u, kind & 31u) / 31.;
-	if ((kind >> 21 & 1u) == 1u) {
-		// A cell can reach over the edge of the map, where the picture has nothing
-		if (worn.a < .05) discard;
-		own = worn.rgb / worn.a;
+	int side = int(face.x >> 21 & 7u);
+	bool isWorn = (face.y >> 15 & 1u) == 1u, isJoined = (face.y >> 29 & 1u) == 1u;
+	vec4 worn = texture(skin, place.xy * part.x + part.yz);
+	vec2 right = dFdx(place.zw) / 4., up = dFdy(place.zw) / 4., one = right + up, other = right - up;
+	if (amount < 1. || hasGone) {
+		float g = grain();
+		if (g >= amount || g < goneAt(place.xy)) discard;
 	}
-	int side = int(kind >> 15 & 7u);
-	float sky = float(kind >> 18 & 7u) / 6.;
-	bool isLikeTop = (kind >> 18 & 7u) == 7u;
-	vec3 light = isLikeTop ? lightOf(3, 1., 1.) : lightOf(side, open, sky);
-	result = vec4(fog(own * light), 1);
+	// A cell can reach over the edge of the map, where the picture has nothing
+	if (isWorn && worn.a < .05) discard;
+
+	bool isNear = max(dot(one, one), dot(other, other)) < NEAR;
+	// At its edges the middle of a pixel can lie beside the face
+	vec2 most = vec2(face.y >> 16 & 31u, face.y >> 21 & 31u) + .999;
+	vec3 shown;
+	if (isJoined) {
+		// Several cells can share a pixel, so it shows four places of it
+		vec4 x = clamp(place.z + vec4(one.x, -one.x, other.x, -other.x), 0., most.x);
+		vec4 y = clamp(place.w + vec4(one.y, -one.y, other.y, -other.y), 0., most.y);
+		uvec4 looks = looksAt(x, y);
+		shown = shownBy(looks, isNear ? openAt(looks, fract(x), fract(y), side) : vec4(looks >> 27) / 12., side, isWorn);
+	} else {
+		vec2 k = isNear ? fract(clamp(place.zw, vec2(0), most)) : vec2(.5);
+		float open = openAt(uvec4(face.x >> 24 << 16), vec4(k.x), vec4(k.y), side).x;
+		uint sky = face.y >> 26 & 7u;
+		shown = sky == 7u ? lightOf(3, 1., 1.) : lightOf(side, open, float(sky) / 6.);
+		if (!isWorn) shown *= vec3(face.y >> 10 & 31u, face.y >> 5 & 31u, face.y & 31u) / 31.;
+	}
+	if (isWorn) shown *= worn.rgb / worn.a;
+	result = vec4(fog(shown), 1);
 }`,
 };
 

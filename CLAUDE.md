@@ -121,6 +121,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+- `mesh-cells.js` makes one face of cells that look different, as long as that takes no more room than a face for each. The looks of
+  such cells lie before the faces in the same texture, so `piece.first` says where the faces begin, and `CELLS` in `shaders.js` finds the looks for each
+  pixel. How a look is written stands in both files: change them together. A pixel takes the average of four places, or it flickers when the camera
+  moves. That part of the shader decides how long pictures with many pixels take: time them at 3200 pixels, also from straight above.
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.

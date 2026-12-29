@@ -8,7 +8,7 @@ import { PIXELS, QUADS_IN_ROW } from './quad-table.js';
 const TRIES = 3, MINUTE = 60_000;
 const TEXTURE = 16;
 /** Faces lie in textures this wide. */
-const FACES_IN_ROW = 512;
+export const FACES_IN_ROW = 512;
 /** More faces than this take several calls. */
 const FACES_AT_ONCE = 1 << 16;
 /** Texture 0 holds the shapes of blocks, texture 1 their pictures, and this one the faces that are drawn. */

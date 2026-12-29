@@ -373,7 +373,7 @@ export class Painter {
 		canBeSeen[6] = true;
 		gl.uniform3f(at.at, x, -eye[1], z);
 		gl.bindTexture(gl.TEXTURE_2D, piece.solid.texture);
-		let from = 0, faces = 0, next = 0;
+		let from = 0, faces = 0, next = piece.first;
 		const flush = () => {
 			if (faces) drawFaces(gl, at.first, from, faces);
 			this.faces += faces;

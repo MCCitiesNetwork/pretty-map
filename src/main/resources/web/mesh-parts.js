@@ -18,13 +18,17 @@ export class FaceList {
 		this.length = 0;
 	}
 
+	/** Makes room for so many more numbers. */
+	need(count) {
+		if (this.length + count <= this.numbers.length) return;
+		const bigger = new Uint32Array(Math.max(this.numbers.length * 2, this.length + count));
+		bigger.set(this.numbers);
+		free(this.numbers);
+		this.numbers = bigger;
+	}
+
 	add(first, second) {
-		if (this.length + 2 > this.numbers.length) {
-			const bigger = new Uint32Array(this.numbers.length * 2);
-			bigger.set(this.numbers);
-			free(this.numbers);
-			this.numbers = bigger;
-		}
+		if (this.length + 2 > this.numbers.length) this.need(2);
 		this.numbers[this.length++] = first;
 		this.numbers[this.length++] = second;
 	}
