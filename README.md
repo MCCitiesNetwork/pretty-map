@@ -42,7 +42,7 @@ Everybody who can reach that port sees the map.
 Then, as you like:
 
 - **Players on the map:** put `prettymap-players-<version>.jar` into `plugins/PrettyMap/modules/` and restart. There are [more modules](#modules) for other plugins.
-- **A larger map or more worlds:** change `plugins/PrettyMap/settings/worlds.yml` and restart. It begins with your main world, up to its border or 3000 blocks around its spawn.
+- **A larger map or more worlds:** change `plugins/PrettyMap/settings/worlds.yml` and run `/prettymap reload`. It begins with your main world, up to its border or 3000 blocks around its spawn.
 - **An address of your own with https:** see [docs/https.md](docs/https.md). The map loads faster then, and Safari runs it several times slower without. `/prettymap link https://map.example.com` gives players that address.
 
 ## Compared with other maps

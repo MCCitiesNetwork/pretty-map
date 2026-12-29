@@ -28,7 +28,7 @@ The app has the name in `title` of `page.yml`. For your own icon, put a square P
 
 A file from before there was a list still works, and its map stays as it is. When you change to the list, put the world you already have first.
 
-Give a world a smaller `radius` or another middle, and after a restart the map deletes what it had drawn of the land outside, a little at a time while there is nothing to draw. This never touches the world itself. If you make the map larger again, it draws that land anew.
+Give a world a smaller `radius` or another middle and run `/prettymap reload`. It says how much drawn land lies outside then, and with a second reload the map deletes that, a little at a time while there is nothing to draw. This never touches the world itself. If you make the map larger again, it draws that land anew.
 
 ## As a globe
 
