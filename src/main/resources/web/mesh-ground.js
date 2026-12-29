@@ -9,7 +9,9 @@ const SKIRT = 12;
 /** A top is darker for every neighbour that is higher than this, as slopes are from closer by. */
 const HIGHER = 3;
 
-const packed = (red, green, blue) => red >> 3 << 11 | green >> 2 << 5 | blue >> 3;
+/** Rounded, as those of the open sea come from here, and cells and pictures round theirs. */
+const packed = (red, green, blue) => part(red, 31) << 11 | part(green, 63) << 5 | part(blue, 31);
+const part = (colour, most) => (colour * most / 255 + .5) | 0;
 
 function addFloating(list, { cells, tops, bottoms, red, green, blue }) {
 	const at = new Map(Array.from(cells, (cell, i) => [cell, i]));

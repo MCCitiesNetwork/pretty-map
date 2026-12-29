@@ -24,6 +24,5 @@ export function mostOf(waters) {
 	const all = new Map();
 	for (const water of waters) for (const [colour, much] of water) all.set(colour, (all.get(colour) ?? 0) + much);
 	const [best] = [...all].sort((a, b) => b[1] - a[1]);
-	// Colours were rounded down to these bits: the middle of what each stands for
-	return best && [((best[0] >> 11) + .5) / 32, ((best[0] >> 5 & 63) + .5) / 64, ((best[0] & 31) + .5) / 32];
+	return best && [(best[0] >> 11) / 31, (best[0] >> 5 & 63) / 63, (best[0] & 31) / 31];
 }
