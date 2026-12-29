@@ -91,7 +91,7 @@ public final class SmallMap {
     }
 
     /** Every kind of block is a cube in a colour of its own, so that no file of the game is needed. */
-    private static void writePack(@NotNull Path pack) throws IOException {
+    static void writePack(@NotNull Path pack) throws IOException {
         Path assets = pack.resolve("assets/minecraft");
         for (String folder : new String[] {"blockstates", "models/block", "textures/block"}) {
             Files.createDirectories(assets.resolve(folder));

@@ -73,7 +73,8 @@ public final class MapWorker implements Runnable {
 
     /** @param folder where its map lies */
     private record Added(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-                         @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen) {
+                         @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen,
+                         @NotNull Runnable whenTried) {
     }
 
     private final Queue<Added> added = new ConcurrentLinkedQueue<>();
@@ -133,10 +134,12 @@ public final class MapWorker implements Runnable {
      * @param folder    where its map lies
      * @param isWatched whether any page is open that shows it. Otherwise changes are drawn at leisure
      * @param whenOpen  gets the files of the map, before anything is drawn
+     * @param whenTried runs after that, and also when the files cannot be opened
      */
     public void add(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-             @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen) {
-        this.added.add(new Added(world, folder, live, isWatched, whenOpen));
+             @NotNull BooleanSupplier isWatched, @NotNull BiConsumer<PieceStore, GroundMap> whenOpen,
+             @NotNull Runnable whenTried) {
+        this.added.add(new Added(world, folder, live, isWatched, whenOpen, whenTried));
     }
 
     /**
@@ -480,6 +483,8 @@ public final class MapWorker implements Runnable {
                 this.lastLook = 0;
             } catch (IOException | RuntimeException ex) {
                 this.logger.log(Level.SEVERE, "The map of " + next.world.id() + " cannot be read and stays as it is.", ex);
+            } finally {
+                next.whenTried.run();
             }
         }
     }

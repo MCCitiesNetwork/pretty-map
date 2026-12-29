@@ -112,7 +112,7 @@ class MapWorkerTest {
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
         MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), () -> false, () -> percent,
                 this::hear, this.log.logger());
-        worker.add(world, out, live, () -> true, (store, ground) -> { });
+        worker.add(world, out, live, () -> true, (store, ground) -> { }, () -> { });
         Thread thread = Thread.ofPlatform().start(worker);
         try {
             body.run(worker);
@@ -140,7 +140,7 @@ class MapWorkerTest {
         byte[] first = Files.readAllBytes(this.folder.resolve("map/list.gz"));
         run(worker -> {
             worker.add(world("two", "other"), this.folder.resolve("map/worlds/two"), LiveChunks.NONE, () -> true,
-                    (store, ground) -> { });
+                    (store, ground) -> { }, () -> { });
             MapWorker.Change change = this.changes.poll(20, TimeUnit.SECONDS);
             Assertions.assertNotNull(change);
             Assertions.assertEquals("two", change.world());
@@ -231,7 +231,7 @@ class MapWorkerTest {
         };
         Memory fine = new Memory();
         run(world("one", "region"), broken, 100, worker -> {
-            worker.add(world("two", "other"), this.folder.resolve("map/worlds/two"), fine, () -> true, (store, ground) -> { });
+            worker.add(world("two", "other"), this.folder.resolve("map/worlds/two"), fine, () -> true, (store, ground) -> { }, () -> { });
             // Both are drawn, also the one that cannot say what is new
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS));
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS));

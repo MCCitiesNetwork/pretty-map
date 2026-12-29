@@ -1,0 +1,126 @@
+package com.minecraftcitiesnetwork.prettymap.web;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.minecraftcitiesnetwork.prettymap.PrettyMap;
+import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
+import com.minecraftcitiesnetwork.prettymap.build.MapArea;
+import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
+import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
+import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
+import java.util.stream.StreamSupport;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+/** A page learns only once which worlds there are, so it must not hear of a few of them while the server starts. */
+@Timeout(30)
+class WorldsAtStartTest {
+
+    private static final int RADIUS = 16;
+
+    private static final class Nothing implements MapServer.Extras {
+
+        @Override
+        public byte @NotNull [] markers(@NotNull String worldId, @Nullable String layerId) {
+            return new byte[0];
+        }
+
+        @Override
+        public byte @Nullable [] icon(@NotNull String name) {
+            return null;
+        }
+
+        @Override
+        public byte @Nullable [] appIcon() {
+            return null;
+        }
+    }
+
+    @TempDir
+    private Path folder;
+    private PrettyMap map;
+
+    @BeforeEach
+    void start() throws IOException {
+        SmallMap.writePack(this.folder.resolve("pack"));
+        PrettyMapSettings settings = new PrettyMapSettings(true, List.of(wanted("city"), wanted("nether")), "Map", "127.0.0.1", 0, null, null,
+                null, null, false, false, null, null, null, null, 100, List.of(), List.of());
+        this.map = new PrettyMap(new AtomicReference<>(settings), this.folder.resolve("map"),
+                new PrettyMap.Surroundings(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new Nothing(),
+                Logger.getLogger("test"));
+        this.map.start(List.of());
+    }
+
+    @AfterEach
+    void stop() {
+        this.map.close();
+    }
+
+    private static @NotNull WorldSettings wanted(@NotNull String name) {
+        return new WorldSettings(name, name, 0, 0, RADIUS, 0, null, null);
+    }
+
+    private void add(@NotNull String name, int place) throws IOException {
+        this.map.add(new MapWorld(name, name, this.folder.resolve(name), new MapArea(0, 0, RADIUS, 63), WorldKind.LAND), place, LiveChunks.NONE);
+    }
+
+    private @NotNull List<String> worlds() throws IOException, InterruptedException {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String about = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.map.port() + "/map.json")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            return StreamSupport.stream(JsonParser.parseString(about).getAsJsonObject().getAsJsonArray("worlds").spliterator(), false)
+                    .map(JsonElement::getAsJsonObject).map(world -> world.get("id").getAsString()).toList();
+        }
+    }
+
+    private void waitFor(@NotNull List<String> wanted) throws IOException, InterruptedException {
+        while (!worlds().equals(wanted)) {
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+    }
+
+    private void waitUntilOpen(@NotNull String name) throws InterruptedException {
+        while (!this.map.isOpen(name)) {
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+    }
+
+    @Test
+    void pagesWaitForAllThatAreOnTheirWay() throws IOException, InterruptedException {
+        this.map.expect(List.of(0, 1));
+        add("nether", 1);
+        waitUntilOpen("nether");
+        Assertions.assertEquals(List.of(), worlds());
+        add("city", 0);
+        waitFor(List.of("city", "nether"));
+    }
+
+    @Test
+    void oneThatCannotBeReadHoldsUpNobody() throws IOException, InterruptedException {
+        // A folder where a file should be
+        Files.createDirectories(this.folder.resolve("map/chunks.gz/in-the-way"));
+        this.map.expect(List.of(0, 1));
+        add("city", 0);
+        add("nether", 1);
+        waitFor(List.of("nether"));
+    }
+}

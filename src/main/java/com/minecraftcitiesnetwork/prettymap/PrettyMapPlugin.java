@@ -436,6 +436,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         if (running == null) {
             return;
         }
+        Map<Integer, Runnable> found = new TreeMap<>();
         for (Integer place : List.copyOf(this.missing.keySet())) {
             WorldSettings wanted = this.missing.get(place);
             World world = Worlds.find(getServer(), wanted.world());
@@ -449,8 +450,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 continue;
             }
             LiveChunks live = WorldWatch.start(this, world, shown, this.defaults);
-            getServer().getScheduler().runTaskAsynchronously(this, () -> add(running, world, shown, place, live));
+            found.put(place, () -> add(running, world, shown, place, live));
         }
+        running.expect(found.keySet());
+        found.values().forEach(add -> getServer().getScheduler().runTaskAsynchronously(this, add));
     }
 
     private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld shown, int place,

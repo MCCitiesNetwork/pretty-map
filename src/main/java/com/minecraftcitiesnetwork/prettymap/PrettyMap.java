@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -97,6 +99,8 @@ public final class PrettyMap implements AutoCloseable {
     private final LinkPreviews previews;
     /** By their place in the settings, whenever they were added. */
     private final Map<Integer, Shown> worlds = new ConcurrentSkipListMap<>();
+    /** The places of those that are on their way. A page asks only once which worlds there are, so it must not hear of a few of them. */
+    private final Set<Integer> opening = ConcurrentHashMap.newKeySet();
     private final Logger logger;
 
     /**
@@ -168,6 +172,16 @@ public final class PrettyMap implements AutoCloseable {
         this.packs.add(packs);
     }
 
+    /** Says which worlds {@link #add} brings next, by their places in the settings. Until all are open, pages wait. */
+    public void expect(@NotNull Collection<Integer> places) {
+        this.opening.addAll(places);
+    }
+
+    /** Whether the files of a world are open. */
+    public boolean isOpen(@NotNull String worldId) {
+        return this.worlds.values().stream().anyMatch(shown -> shown.world.id().equals(worldId) && shown.files.get() != null);
+    }
+
     /**
      * Puts a world on the map.
      *
@@ -176,13 +190,19 @@ public final class PrettyMap implements AutoCloseable {
      * @return where its news go
      */
     public @NotNull LiveFeed add(@NotNull MapWorld world, int place, @NotNull LiveChunks live) throws IOException {
-        String path = this.folders.of(world.id(), place == 0);
+        String path;
+        try {
+            path = this.folders.of(world.id(), place == 0);
+        } catch (IOException | RuntimeException ex) {
+            this.opening.remove(place);
+            throw ex;
+        }
         Shown shown = new Shown(world, path, new LiveFeed(), new AtomicReference<>());
         this.worlds.put(place, shown);
         this.worker.add(world, this.folder.resolve(path), live, shown.feed::isWatched, (store, ground) -> {
             shown.feed.startAt(store.version());
             shown.files.set(new Opened(store, ground));
-        });
+        }, () -> this.opening.remove(place));
         return shown.feed;
     }
 
@@ -312,7 +332,7 @@ public final class PrettyMap implements AutoCloseable {
         addVersions(json);
         JsonArray list = new JsonArray();
         this.worlds.forEach((place, shown) -> {
-            if (shown.files.get() != null) {
+            if (shown.files.get() != null && this.opening.isEmpty()) {
                 JsonObject world = about(shown);
                 // Other worlds need a restart, so the list may be shorter than it was
                 if (place < now.worlds().size()) {
@@ -371,7 +391,7 @@ public final class PrettyMap implements AutoCloseable {
     private @NotNull Map<String, byte[]> brought() {
         PrettyMapSettings now = this.settings.get();
         Shown shown = this.worlds.values().stream().filter(world -> world.files.get() != null).findFirst().orElse(null);
-        if (shown == null) {
+        if (shown == null || !this.opening.isEmpty()) {
             return Map.of();
         }
         MapArea area = shown.world.area();
