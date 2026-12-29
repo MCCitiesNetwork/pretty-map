@@ -674,25 +674,25 @@ button,
 
 	/* The coordinates above the buttons, as all of them do not fit beside each other */
 	#camera {
-		--ruler: auto;
-		--lean: auto auto;
-		--globe: ;
-		--zoom: auto auto;
+		--for-ruler: auto;
+		--for-lean: auto auto;
+		--for-globe: ;
+		--for-zoom: auto auto;
 		display: grid;
 		/* A column for each button that is there, or a gap stays at the end */
-		grid-template-columns: var(--ruler) var(--lean) var(--globe) var(--zoom);
+		grid-template-columns: var(--for-ruler) var(--for-lean) var(--for-globe) var(--for-zoom);
 	}
 
 	:root[data-hide~=ruler] #camera {
-		--ruler: ;
+		--for-ruler: ;
 	}
 
 	:root[data-hide~=zoom] #camera {
-		--zoom: ;
+		--for-zoom: ;
 	}
 
 	#camera:has(#flat[hidden]) {
-		--lean: ;
+		--for-lean: ;
 	}
 
 	/* Nothing stands below it */
@@ -702,7 +702,7 @@ button,
 	}
 
 	:root:not([data-hide~=globe]) #camera:has(#globe:not([hidden])) {
-		--globe: auto;
+		--for-globe: auto;
 	}
 
 	#where {
