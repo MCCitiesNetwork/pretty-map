@@ -18,6 +18,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.SettingsFile;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingsLoader;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import com.minecraftcitiesnetwork.prettymap.shape.ClientJar;
+import com.minecraftcitiesnetwork.prettymap.shape.PackCopies;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.PagePart;
 import com.minecraftcitiesnetwork.prettymap.web.WorldClock;
@@ -60,15 +61,21 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** All its packages begin like this one, wherever the jar has put them. */
     private static final String JETTY = Jetty.class.getPackageName().replaceFirst("\\.util$", "");
     private static final long SECOND = 20;
-    /** Above this many milliseconds per tick the server has better things to do; 50 is all it has. */
-    private static final double BUSY = 45;
     /** So many markers that were left out are named in the chat. */
     private static final int MOST_PROBLEMS = 5;
+    /** The layers that the page itself has, by their ids there. */
+    private static final Map<String, String> PAGE_LAYERS = new TreeMap<>(Map.of(":colours", "Height colours", ":lines", "Contour lines",
+            ":sea", "Sea level", ":maps", "Grid of in-game maps", ":globe", "Globe"));
 
     private final AtomicReference<PrettyMapSettings> settings = new AtomicReference<>();
     private volatile PrettyMap map;
     private volatile boolean isBusy;
     private volatile boolean isStopped;
+    /** What the owner wants, also while there is no map. */
+    private volatile boolean isPaused;
+    private PackCopies packCopies;
+    /** The game itself, which lies below all resource packs. Null until the map starts. */
+    private volatile Path game;
     /** Main thread only. */
     private boolean hasBegun;
     private boolean isStarting;
@@ -103,6 +110,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             this.loader.writeFirst(first.getName(), area[0], area[1], area[2]);
             this.choices = new Choices(this.folder);
             this.settings.set(this.loader.load().with(this.choices));
+            this.isPaused = this.choices.isPaused();
+            this.packCopies = new PackCopies(this.folder.packs(), getLogger());
         } catch (IOException ex) {
             getLogger().log(Level.SEVERE, "Could not read the settings; disabling.", ex);
             getServer().getPluginManager().disablePlugin(this);
@@ -146,7 +155,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     private void beginOnce() {
         getServer().getScheduler().runTaskTimer(this, () -> {
-            this.isBusy = getServer().getAverageTickTime() > BUSY;
+            this.isBusy = getServer().getAverageTickTime() > this.settings.get().server().pauseAboveMspt();
             long now = System.nanoTime();
             this.feeds.forEach((world, feed) -> {
                 // It may have been unloaded and loaded again since, and is another object then
@@ -216,6 +225,42 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         });
     }
 
+    @Override
+    public void pause(boolean isPaused, @NotNull Consumer<String> answer) {
+        this.isPaused = isPaused;
+        PrettyMap running = this.map;
+        if (running != null) {
+            running.worker().pause(isPaused);
+        }
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            boolean isKept = keepPause();
+            onMainThread(() -> answer.accept((isPaused ? "Nothing is drawn until /prettymap resume. The map stays open, and what is built meanwhile"
+                    + " is drawn then." : "Drawing goes on.") + (isKept ? "" : " But the next restart will not know of it. The server's log says why.")));
+        });
+    }
+
+    /** Whoever comes last writes what was said last. Reads no settings, so that a mistake in them does not matter. */
+    private synchronized boolean keepPause() {
+        try {
+            this.choices.pause(this.isPaused);
+            return true;
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "Could not keep whether drawing is paused.", ex);
+            return false;
+        }
+    }
+
+    @Override
+    public @NotNull Map<String, String> layers() {
+        Map<String, String> layers = new LinkedHashMap<>();
+        if (this.parts.containsKey("players")) {
+            layers.put(":players", "Players");
+        }
+        layers.putAll(this.markers.layerNames());
+        layers.putAll(PAGE_LAYERS);
+        return layers;
+    }
+
     private static boolean isAddress(@NotNull String link) {
         try {
             URI address = new URI(link.matches("(?i)https?://.*") ? link : "https://" + link);
@@ -260,13 +305,15 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     @EventHandler
     public void onLinks(@NotNull PlayerLinksSendEvent event) {
         PrettyMapSettings now = this.settings.get();
-        if (this.map != null && !now.web().link().isEmpty() && isAddress(now.web().link())) {
-            event.getLinks().addLink(Component.text(now.page().title()), URI.create(now.web().link()));
+        String name = now.server().gameMenu() == null ? now.page().title() : now.server().gameMenu();
+        if (this.map != null && !name.isEmpty() && !now.web().link().isEmpty() && isAddress(now.web().link())) {
+            event.getLinks().addLink(Component.text(name), URI.create(now.web().link()));
         }
     }
 
     private void register(@NotNull Commands registrar, @NotNull LiteralArgumentBuilder<CommandSourceStack> root) {
         this.modules.addCommands(registrar, root);
+        PrettyMapCommand.hideFromOthers(root);
         registrar.register(root.build(), "Looks after the web map", this.settings.get().server().aliases());
     }
 
@@ -389,17 +436,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     private void start(@NotNull String minecraft, @NotNull Consumer<Boolean> done) {
         try {
-            List<Path> packs = new ArrayList<>();
-            for (String pack : this.settings.get().server().resourcePacks()) {
-                if (Files.exists(Path.of(pack))) {
-                    packs.add(Path.of(pack));
-                } else {
-                    getLogger().warning("There is no resource pack at " + pack + ". Drawing without it.");
-                }
-            }
-            packs.add(ClientJar.get(this.folder.cache(), minecraft));
-            PrettyMap started = new PrettyMap(this.settings, this.folder.map(), this.folder.settings(),
-                    new PrettyMap.Surroundings(packs, this.defaults, ServerBiomes.read(getLogger()), () -> this.isBusy),
+            this.game = ClientJar.get(this.folder.cache(), minecraft);
+            List<Path> packs = this.packCopies.open(this.settings.get().server().resourcePacks(),
+                    problem -> getLogger().warning(problem + " Drawing without it."));
+            PrettyMap started = new PrettyMap(this.settings, mapFolder(), this.folder.settings(),
+                    new PrettyMap.Surroundings(aboveGame(packs), this.defaults, ServerBiomes.read(getLogger()), () -> this.isBusy),
                     this.markers, getLogger());
             synchronized (this) {
                 if (this.isStopped) {
@@ -413,6 +454,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             }
             // The server runs this after all plugins have started, so the worlds they make are there by then
             getServer().getScheduler().runTask(this, () -> {
+                started.worker().pause(this.isPaused);
+                if (this.isPaused) {
+                    getLogger().info("Nothing is drawn until /prettymap resume.");
+                }
                 this.lands.forEach(started.worker()::showOnly);
                 this.props.forEach(started.worker()::showProps);
                 started.start(List.copyOf(this.packs.values()));
@@ -433,6 +478,26 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 done.accept(false);
             });
         }
+    }
+
+    private @NotNull List<Path> aboveGame(@NotNull List<Path> packs) {
+        List<Path> all = new ArrayList<>(packs);
+        all.add(this.game);
+        return all;
+    }
+
+    /** Nothing is ever moved there or deleted elsewhere, so the owner has to hear that a map lies where it is no longer used. */
+    private @NotNull Path mapFolder() {
+        Path usual = this.folder.map();
+        Path wanted = this.folder.map(this.settings.get().server().mapFolder()).toAbsolutePath();
+        if (!wanted.equals(usual.toAbsolutePath())) {
+            getLogger().info("The map lies in " + wanted + ".");
+            if (Files.isDirectory(usual) && !PrettyMap.isMap(wanted)) {
+                getLogger().warning("There is no map in it, so all is drawn anew. To keep the one you have, stop the server and move what is in "
+                        + usual + " there.");
+            }
+        }
+        return wanted;
     }
 
     /** Some plugins make their worlds late. */
@@ -546,6 +611,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             return true;
         }
         said.add("Read the settings again.");
+        readPacksAgain(running, said);
         try {
             if (running.moveToSettings()) {
                 said.add(this.settings.get().web().webAddress().toOpen());
@@ -556,6 +622,20 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                     + (running.port() < 0 ? "Nobody can open it now." : "It stays on port " + running.port() + "."));
         }
         return true;
+    }
+
+    private void readPacksAgain(@NotNull PrettyMap running, @NotNull List<String> said) {
+        List<Path> packs = null;
+        try {
+            packs = this.packCopies.renew(this.settings.get().server().resourcePacks());
+            if (packs != null) {
+                said.add("Read the resource packs again. If blocks look different, all is drawn anew.");
+            }
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "Could not read the resource packs; keeping the old ones.", ex);
+            said.add(ex.getMessage() + " So the old resource packs stay.");
+        }
+        running.showLooks(packs == null ? null : aboveGame(packs));
     }
 
     private static @NotNull String aboutMarkers(@Nullable List<String> problems) {

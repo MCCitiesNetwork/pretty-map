@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,6 +50,7 @@ class WebApiTest {
     private final AtomicInteger asked = new AtomicInteger();
     private byte[] markers;
     private boolean isOn = true;
+    private WebRules rules = WebRules.USUAL;
     private long now;
     private WebApi api;
     private MapServer server;
@@ -90,11 +92,11 @@ class WebApiTest {
         List<WebApi.Shown> worlds = List.of(new WebApi.Shown(world("overworld", area, WorldKind.LAND), "The overworld", ground, this.feed),
                 new WebApi.Shown(world("the_end", new MapArea(0, 0, 50, 100, 63), WorldKind.FLOATING), "The the_end",
                         new GroundMap(new PieceStore(this.folder.resolve("end")), area.west(), area.north(), area.steps()), new LiveFeed()));
-        this.api = new WebApi(() -> this.isOn, () -> worlds, new SomeExtras(), () -> this.now);
+        this.api = new WebApi(() -> this.isOn, () -> this.rules, () -> worlds, new SomeExtras(), () -> this.now);
         this.server = new MapServer((path, wanted, has) -> null, () -> "Map", () -> "{}",
                 () -> new MapServer.Known("{}", Map.of(), new MapServer.Card("Map", "", false, false)),
                 world -> this.feed, new SomeExtras(), new LinkPreviews(id -> null, () -> false, () -> false),
-                () -> "", this.api, Logger.getLogger("test"));
+                () -> "", this.api, () -> this.rules, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));
     }
 
@@ -139,6 +141,23 @@ class WebApiTest {
         Assertions.assertEquals(0, this.asked.get());
         // The settings can be read again at any time
         this.isOn = true;
+        get(200, "worlds");
+    }
+
+    @Test
+    void whatIsHiddenIsNotThereEither() throws IOException, InterruptedException {
+        this.feed.answer("players", () -> CompletableFuture.completedFuture(new JsonArray()));
+        this.rules = new WebRules(true, "", 1, 100, Set.of("heights", "players", "worlds"), Proxies.NONE);
+        for (String path : new String[] {"worlds", "height?x=1&z=1", "heights/line?from=0,0&to=1,1&points=2", "heights/area?west=0&north=0&size=8", "players"}) {
+            HttpResponse<byte[]> answer = send(path);
+            Assertions.assertEquals(404, answer.statusCode(), path);
+            Assertions.assertEquals(0, answer.body().length, path);
+            Assertions.assertTrue(answer.headers().firstValue("Access-Control-Allow-Origin").isEmpty(), path);
+        }
+        get(200, "markers");
+        Assertions.assertFalse(get(404, "markers?world=nowhere").contains("/worlds"));
+        this.rules = WebRules.USUAL;
+        get(200, "players");
         get(200, "worlds");
     }
 
@@ -270,7 +289,7 @@ class WebApiTest {
 
     @Test
     void whoAsksTooOftenHearsWhenToComeBack() throws IOException, InterruptedException {
-        for (int i = 0; i < VisitorLimit.ALLOWED; i++) {
+        for (int i = 0; i < WebRules.USUAL.questions(); i++) {
             Assertions.assertEquals(200, send("worlds", "X-Forwarded-For", "198.51.100.1").statusCode());
         }
         // A visitor can write a header of their own, but the web server's comes last

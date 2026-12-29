@@ -6,10 +6,14 @@ import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.tree.CommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -23,6 +27,9 @@ import org.jetbrains.annotations.Nullable;
 public final class PrettyMapCommand {
 
     public static final String PERMISSION = "prettymap.admin";
+    private static final String USE = "prettymap.use";
+    private static final String HERE = "prettymap.here";
+    private static final String MODERATE = "prettymap.moderate";
     private static final String ACCEPT = "/prettymap accept";
     private static final String LINK = "/prettymap link ";
     /** So many blocks from the ground the map opens at the place of a player, seen from above. */
@@ -36,8 +43,9 @@ public final class PrettyMapCommand {
 
     public @NotNull LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("prettymap")
-                .executes(context -> say(context.getSource(), open(context.getSource())))
-                .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player)
+                .executes(context -> say(context.getSource(), context.getSource().getSender().hasPermission(USE)
+                        ? open(context.getSource()) : Component.text("You may not do this.")))
+                .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player player && player.hasPermission(HERE))
                         .executes(context -> say(context.getSource(), here(context.getSource()))))
                 .then(Commands.literal("accept").requires(PrettyMapCommand::isAdmin)
                         .executes(context -> accept(context.getSource())))
@@ -48,15 +56,30 @@ public final class PrettyMapCommand {
                                             text -> say(context.getSource(), text));
                                     return 1;
                                 })))
-                .then(Commands.literal("status").requires(PrettyMapCommand::isAdmin)
+                .then(Commands.literal("status").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), status())))
-                .then(Commands.literal("redraw").requires(PrettyMapCommand::isAdmin)
+                .then(Commands.literal("redraw").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), redraw())))
+                .then(Commands.literal("pause").requires(PrettyMapCommand::isModerator)
+                        .executes(context -> pause(context.getSource(), true)))
+                .then(Commands.literal("resume").requires(PrettyMapCommand::isModerator)
+                        .executes(context -> pause(context.getSource(), false)))
+                .then(Commands.literal("layers").requires(PrettyMapCommand::isModerator)
+                        .executes(context -> say(context.getSource(), layers())))
                 .then(Commands.literal("reload").requires(PrettyMapCommand::isAdmin)
                         .executes(context -> {
                             this.owner.reload(text -> say(context.getSource(), text));
                             return 1;
                         }));
+    }
+
+    /**
+     * Who may use nothing of the command does not see it either. Not a permission of the command as a whole, as that would
+     * also take away what modules add to it. Comes after those.
+     */
+    public static void hideFromOthers(@NotNull LiteralArgumentBuilder<CommandSourceStack> root) {
+        List<CommandNode<CommandSourceStack>> all = List.copyOf(root.getArguments());
+        root.requires(source -> source.getSender().hasPermission(USE) || all.stream().anyMatch(command -> command.canUse(source)));
     }
 
     /** What an owner has to know before the map can start. */
@@ -152,6 +175,10 @@ public final class PrettyMapCommand {
         return source.getSender().hasPermission(PERMISSION);
     }
 
+    private static boolean isModerator(@NotNull CommandSourceStack source) {
+        return source.getSender().hasPermission(MODERATE);
+    }
+
     private static int say(@NotNull CommandSourceStack source, @NotNull Component text) {
         source.getSender().sendMessage(text);
         return 1;
@@ -168,6 +195,24 @@ public final class PrettyMapCommand {
         }
         map.worker().redrawAll();
         return Component.text("Drawing the whole map again. The old one stays on show until then.");
+    }
+
+    private int pause(@NotNull CommandSourceStack source, boolean isPaused) {
+        PrettyMap map = this.owner.map();
+        if (map == null || map.worker().hasEnded()) {
+            return say(source, status());
+        }
+        this.owner.pause(isPaused, text -> say(source, text));
+        return 1;
+    }
+
+    /** The ids are for the settings of the page, and a click copies one. */
+    private @NotNull Component layers() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.text("The layers of the map, by their ids:"));
+        this.owner.layers().forEach((id, name) -> lines.add(Component.text(id, NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.copyToClipboard(id)).append(Component.text("  " + name, NamedTextColor.WHITE))));
+        return Component.join(JoinConfiguration.newlines(), lines);
     }
 
     private @NotNull Component status() {
@@ -193,7 +238,8 @@ public final class PrettyMapCommand {
         if (worker.hasEnded()) {
             return "The map does not change any more until the server restarts. The server's log says why.";
         }
-        return (worker.left() == 0 ? "The map is up to date."
+        return (worker.isPaused() ? "Drawing is paused until /prettymap resume: " + worker.left() + " patches left, and what was built since."
+                : worker.left() == 0 ? "The map is up to date."
                 : (worker.isWaiting() ? "New land waits, as the server is busy: " : "Drawing: ") + worker.left() + " patches left.")
                 + (worker.isInTrouble() ? " Something keeps going wrong. The server's log says what." : "");
     }

@@ -15,6 +15,7 @@ public final class Choices {
     private static final String FILE = "by-command.properties";
     private static final String ACCEPTED = "accept-mojang-download";
     private static final String LINK = "link";
+    private static final String PAUSED = "paused";
 
     private final Path file;
     private final Properties chosen = new Properties();
@@ -47,13 +48,22 @@ public final class Choices {
         keep(LINK, link);
     }
 
+    /** Whether nothing is drawn for now. */
+    public synchronized boolean isPaused() {
+        return Boolean.parseBoolean(this.chosen.getProperty(PAUSED));
+    }
+
+    public void pause(boolean isPaused) throws IOException {
+        keep(PAUSED, String.valueOf(isPaused));
+    }
+
     private synchronized void keep(@NotNull String key, @NotNull String value) throws IOException {
         this.chosen.setProperty(key, value);
         Files.createDirectories(this.file.getParent());
         // In one step, or a crash could leave half of it
         Path next = this.file.resolveSibling(FILE + ".new");
         try (Writer out = Files.newBufferedWriter(next)) {
-            this.chosen.store(out, "What /prettymap accept and /prettymap link chose. A link in web.yml counts more.");
+            this.chosen.store(out, "What was chosen with /prettymap accept, link and pause. A link in web.yml counts more.");
         }
         Files.move(next, this.file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }

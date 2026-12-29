@@ -250,8 +250,13 @@ test('an open page follows the settings', async () => {
 	assert.equal(await page.locator('#solid').isHidden(), true);
 	await page.getByRole('button', { name: 'Layers' }).click();
 	await page.locator('#time [aria-pressed=true]', { hasText: 'Night' }).waitFor();
+	await page.waitForFunction(() => view.relief);
+	// Without lamps there is only the day, whatever else is set
+	map.set({ 'time-of-day': 'night', night: false });
+	await page.locator('#time').waitFor({ state: 'hidden' });
+	await page.waitForFunction(() => !view.relief);
 	map.set({});
-	await page.waitForFunction(() => document.title === 'Small map');
+	await page.waitForFunction(() => document.title === 'Small map' && !document.querySelector('#time').hidden);
 	assert.equal(await page.locator('#solid').isVisible(), true);
 	await isFine();
 });

@@ -14,10 +14,10 @@ public final class Visits {
      * Somebody opened the page.
      *
      * @param from      the other end of the connection
-     * @param forwarded who a web server in front says it was, or null
+     * @param forwarded what web servers in front say who it was, or null
      */
-    void add(@Nullable InetAddress from, @Nullable String forwarded) {
-        if (isOutside(from) || isOutside(first(forwarded))) {
+    void add(@Nullable InetAddress from, @Nullable String forwarded, @NotNull Proxies proxies) {
+        if (isOutside(proxies.visitor(from, forwarded))) {
             this.fromOutside = true;
         } else {
             this.fromInside = true;
@@ -31,18 +31,6 @@ public final class Visits {
         }
         return this.fromInside ? "So far only its own network has opened it."
                 : "Nobody has opened it since the start. On a rented server, your host may have to give you a port for it.";
-    }
-
-    private static @Nullable InetAddress first(@Nullable String forwarded) {
-        if (forwarded == null) {
-            return null;
-        }
-        try {
-            // Never a name, as looking that up would ask others
-            return InetAddress.ofLiteral(forwarded.split(",", 2)[0].strip());
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
     }
 
     /** Whether it is neither on this computer nor in its own network. */

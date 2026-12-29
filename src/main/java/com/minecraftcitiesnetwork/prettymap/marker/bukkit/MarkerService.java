@@ -126,6 +126,11 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
         this.news.open(worldId, feed);
     }
 
+    /** The names of all layers of markers, by their ids: those of plugins, of modules and of markers.yml. From any thread. */
+    public @NotNull Map<String, String> layerNames() {
+        return this.book.names();
+    }
+
     private static @NotNull String nameOf(@NotNull Plugin owner) {
         return owner.getName().toLowerCase(Locale.ROOT);
     }

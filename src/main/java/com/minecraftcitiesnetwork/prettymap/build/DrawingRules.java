@@ -1,0 +1,28 @@
+package com.minecraftcitiesnetwork.prettymap.build;
+
+import org.jetbrains.annotations.NotNull;
+
+/**
+ * What the owner of the server has set about drawing.
+ *
+ * @param share          how much of one core drawing may use, in percent
+ * @param shareWhileBusy how much of that changes may still use while the server is busy. New land gets none then
+ * @param rest           a place is drawn again after so many milliseconds at the earliest, however quickly somebody builds there
+ * @param leisure        so many milliseconds changes wait for others in the same place while no page is open
+ * @param hasNight       whether to find out where lamps shine
+ */
+public record DrawingRules(int share, int shareWhileBusy, long rest, long leisure, boolean hasNight) {
+
+    /** As it is when nothing is set. */
+    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true);
+
+    /** The same with another share. */
+    @NotNull DrawingRules withShare(int percent) {
+        return new DrawingRules(percent, this.shareWhileBusy, this.rest, this.leisure, this.hasNight);
+    }
+
+    /** How much of one core may be used now, and never nothing. */
+    int shareNow(boolean isBusy) {
+        return Math.max(1, isBusy ? Math.min(this.share, this.shareWhileBusy) : this.share);
+    }
+}

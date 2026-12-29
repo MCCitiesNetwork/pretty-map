@@ -15,6 +15,7 @@ public record PluginFolder(@NotNull Path root) {
     static final String GENERATED = "generated";
     static final String MAP = "map";
     static final String CACHE = "cache";
+    private static final String PACKS = "packs";
     static final String DEFAULTS = "defaults";
     private static final String ENDING = ".yml";
 
@@ -41,6 +42,20 @@ public record PluginFolder(@NotNull Path root) {
         Path map = generated().resolve(MAP);
         Path before = this.root.resolve(MAP);
         return Files.notExists(map) && Files.isDirectory(before) ? before : map;
+    }
+
+    /**
+     * Where the owner wants the map instead, or its usual place.
+     *
+     * @param wanted from the server's folder, or an empty text
+     */
+    public @NotNull Path map(@NotNull String wanted) {
+        return wanted.isEmpty() ? map() : Path.of(wanted);
+    }
+
+    /** Copies of the owner's resource packs, which the map reads. */
+    public @NotNull Path packs() {
+        return generated().resolve(PACKS);
     }
 
     /** What was downloaded. */

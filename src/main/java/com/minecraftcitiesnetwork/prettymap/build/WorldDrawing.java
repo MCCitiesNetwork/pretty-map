@@ -57,8 +57,6 @@ final class WorldDrawing {
     static final long NOTICE_EVERY = 200;
     /** The same while no page is open. The server keeps no chunk that is gone for longer than three times this. */
     private static final long NOTICE_AT_LEISURE = 5_000;
-    /** So long changes wait for others in the same place while no page is open. Most places are built at again and again. */
-    private static final long LEISURE = 30_000;
     /** Somebody may be watching a place that changed, so it is shown at once, but not more often than this. */
     private static final long SHOW_CHANGE_EVERY = 200;
     /** From far away a change is so small that it can wait for others. */
@@ -101,6 +99,7 @@ final class WorldDrawing {
     private final Set<ChunkPlace> noticed = new LinkedHashSet<>();
     private final Map<ChunkPlace, Long> lastTouched = new HashMap<>();
     private final ThreadMXBean clock = ManagementFactory.getThreadMXBean();
+    private DrawingRules rules = DrawingRules.USUAL;
     private final Waiting waiting = new Waiting();
     private final Restless restless = new Restless();
     private final Views views = new Views();
@@ -415,9 +414,18 @@ final class WorldDrawing {
         return built == null ? Long.MAX_VALUE : this.waiting.dueAt(built) + leisure();
     }
 
-    /** Not part of when they are due, so that all are when somebody opens the map. */
+    /** What the owner has set is another thing now. */
+    void follow(@NotNull DrawingRules rules, long now) {
+        this.rules = rules;
+        this.waiting.setRest(rules.rest(), now);
+    }
+
+    /**
+     * So long changes wait for others in the same place while no page is open, as most places are built at again and again.
+     * Not part of when they are due, so that all are when somebody opens the map.
+     */
     private long leisure() {
-        return this.isWatched.getAsBoolean() ? 0 : LEISURE;
+        return this.isWatched.getAsBoolean() ? 0 : this.rules.leisure();
     }
 
     /** Whether it is time for {@link #notice}. */
@@ -960,7 +968,7 @@ final class WorldDrawing {
 
     /** Looks for lamps for a moment. Returns whether there was still something to look at. */
     boolean light(long now) {
-        return this.light != null && this.light.goOn(now);
+        return this.light != null && this.rules.hasNight() && this.light.goOn(now);
     }
 
     /** Makes one of the files smaller that were written in a hurry. Returns whether there was one. */

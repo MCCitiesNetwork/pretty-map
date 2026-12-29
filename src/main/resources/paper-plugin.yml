@@ -50,6 +50,19 @@ dependencies:
 
 # Every permission is declared here with a description and a default.
 permissions:
-  prettymap.admin:
-    description: Allows looking after the web map with /prettymap
+  prettymap.use:
+    description: Gives a link to the web map with /prettymap
+    default: true
+  prettymap.here:
+    description: Gives a link to the own place on the web map with /prettymap here
+    default: true
+  prettymap.moderate:
+    description: Allows /prettymap status, redraw, pause, resume and layers
     default: op
+  prettymap.admin:
+    description: Allows everything with /prettymap, also accept, link and reload
+    default: op
+    children:
+      prettymap.use: true
+      prettymap.here: true
+      prettymap.moderate: true

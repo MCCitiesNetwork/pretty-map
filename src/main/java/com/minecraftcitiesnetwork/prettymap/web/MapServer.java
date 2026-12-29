@@ -25,6 +25,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
@@ -88,6 +89,7 @@ public final class MapServer implements AutoCloseable {
     /** The address of the map that its owner has set, or an empty text. */
     private final Supplier<String> link;
     private final WebApi api;
+    private final Supplier<WebRules> rules;
     private final PageFiles pageFiles = new PageFiles();
     private final Visits visits = new Visits();
     /** The icon of the map as an app, for owners without one of their own. */
@@ -136,12 +138,13 @@ public final class MapServer implements AutoCloseable {
      * @param previews what chats show of links to the map
      * @param link    the address of the map from outside, or an empty text when its owner did not say
      * @param api     what websites and programs may ask
+     * @param rules   what visitors may do
      * @param feeds   finds the news of a world by its name, which is empty when the page did not name one
      */
     public MapServer(@NotNull MapFiles files, @NotNull Supplier<String> title, @NotNull Supplier<String> about,
                      @NotNull Supplier<Known> known, @NotNull Function<String, LiveFeed> feeds, @NotNull Extras extras,
                      @NotNull LinkPreviews previews, @NotNull Supplier<String> link,
-                     @NotNull WebApi api, @NotNull Logger logger) throws IOException {
+                     @NotNull WebApi api, @NotNull Supplier<WebRules> rules, @NotNull Logger logger) throws IOException {
         this.files = files;
         this.title = title;
         this.about = about;
@@ -151,6 +154,7 @@ public final class MapServer implements AutoCloseable {
         this.previews = previews;
         this.link = link;
         this.api = api;
+        this.rules = rules;
         this.logger = logger;
         this.server = new WebServer(new Answers(), RENEWAL, logger);
     }
@@ -195,6 +199,18 @@ public final class MapServer implements AutoCloseable {
             return this.request.getHeaders().get(name);
         }
 
+        /** Who is at the other end of the connection, or null when nobody knows. */
+        @Nullable InetAddress from() {
+            return this.request.getConnectionMetaData().getRemoteSocketAddress() instanceof InetSocketAddress address
+                    ? address.getAddress() : null;
+        }
+
+        /** All that web servers in front say about who asks, the nearest one last, or null. */
+        @Nullable String forwarded() {
+            List<HttpField> all = this.request.getHeaders().getFields(HttpHeader.X_FORWARDED_FOR);
+            return all.isEmpty() ? null : all.stream().map(HttpField::getValue).filter(Objects::nonNull).collect(Collectors.joining(","));
+        }
+
         @NotNull String query() {
             String query = this.request.getHttpURI().getQuery();
             return query == null ? "" : query;
@@ -220,6 +236,9 @@ public final class MapServer implements AutoCloseable {
         String path = exchange.request.getHttpURI().getDecodedPath();
         String method = exchange.request.getMethod();
         exchange.response.getHeaders().put("X-Content-Type-Options", "nosniff");
+        if (!this.rules.get().isFindable()) {
+            exchange.response.getHeaders().put("X-Robots-Tag", "noindex");
+        }
         // Whoever checks whether the map is up may ask for the headers alone. The web server leaves out the rest then
         if (!HttpMethod.GET.is(method) && (!HttpMethod.HEAD.is(method) || path.equals("/live"))) {
             empty(exchange, HttpStatus.METHOD_NOT_ALLOWED_405);
@@ -250,7 +269,7 @@ public final class MapServer implements AutoCloseable {
             sendPicture(exchange, file == null ? null : file.packed());
         } else if (path.startsWith("/data/parts/")) {
             picture(exchange, PICTURE.matcher(path));
-        } else if (path.startsWith(WebApi.PATH) && this.api.isOn()) {
+        } else if (path.startsWith(WebApi.PATH) && this.api.isOn(path.substring(WebApi.PATH.length()))) {
             api(exchange, path.substring(WebApi.PATH.length()));
         } else {
             page(exchange, path.equals("/") ? PageFiles.START : path);
@@ -263,12 +282,18 @@ public final class MapServer implements AutoCloseable {
             empty(exchange, 404);
             return;
         }
-        if (file.name().equals(PageFiles.START)) {
-            this.visits.add(exchange.request.getConnectionMetaData().getRemoteSocketAddress() instanceof InetSocketAddress from
-                    ? from.getAddress() : null, exchange.asked(HttpHeader.X_FORWARDED_FOR));
-        }
         byte[] content = file.packed();
-        if (isKnown(exchange, tag(content))) {
+        String tag = tag(content);
+        if (file.name().equals(PageFiles.START)) {
+            WebRules now = this.rules.get();
+            this.visits.add(exchange.from(), exchange.forwarded(), now.proxies());
+            if (!now.framing().isEmpty()) {
+                exchange.response.getHeaders().put("Content-Security-Policy", now.framing());
+                // Browsers that have the page already would go on with the websites from before
+                tag = tag((tag + now.framing()).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        if (isKnown(exchange, tag)) {
             return;
         }
         content = packedOrNot(exchange, content);
@@ -333,11 +358,8 @@ public final class MapServer implements AutoCloseable {
     private void api(@NotNull Exchange exchange, @NotNull String path) throws IOException {
         // Every website may read the answers, also those that say what is wrong
         exchange.response.getHeaders().put(HttpHeader.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-        List<HttpField> named = exchange.request.getHeaders().getFields(HttpHeader.X_FORWARDED_FOR);
-        InetAddress from = exchange.request.getConnectionMetaData().getRemoteSocketAddress() instanceof InetSocketAddress address
-                ? address.getAddress() : null;
         // The answer may come from the thread of the game, which has better things to do than to send it
-        this.api.answer(path, exchange.query(), from, named.isEmpty() ? null : named.getLast().getValue())
+        this.api.answer(path, exchange.query(), exchange.from(), exchange.forwarded())
                 .whenCompleteAsync((reply, problem) -> {
                     try {
                         if (problem != null) {
@@ -448,7 +470,7 @@ public final class MapServer implements AutoCloseable {
             empty(exchange, 404);
             return;
         }
-        BlockingQueue<String> news = feed.open();
+        BlockingQueue<String> news = feed.open(this.rules.get().livePages());
         if (news == null) {
             empty(exchange, 503);
             return;

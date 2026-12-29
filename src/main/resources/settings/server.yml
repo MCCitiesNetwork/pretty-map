@@ -3,7 +3,12 @@
 accept-mojang-download: false
 
 # How much of one processor core drawing may use. Up to 800 percent uses several.
+# While a tick of the server takes longer than pause-above-mspt (10 to 50), new land and the pictures of links wait.
 core-percent: 50
+pause-above-mspt: 45
+
+# Names of blocks that are never drawn, such as cobweb. Without common ones such as stone one sees into the caves.
+hide-blocks: []
 
 # Packs with your own textures, as folders or zips, from the server's folder. The first one wins.
 #  - packs/city.zip

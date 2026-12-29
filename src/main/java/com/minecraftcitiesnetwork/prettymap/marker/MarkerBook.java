@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -34,6 +35,13 @@ public final class MarkerBook {
             layer.setName(name);
         }
         return layer;
+    }
+
+    /** The names of all layers there are, by their ids. */
+    public synchronized @NotNull Map<String, String> names() {
+        Map<String, String> names = new TreeMap<>();
+        this.layers.forEach((id, layer) -> names.put(id, layer.name()));
+        return names;
     }
 
     /** Removes all layers whose id fits. */

@@ -17,7 +17,6 @@ public final class LiveFeed {
 
     static final String END = "";
     private static final int WAITING = 64;
-    private static final int MOST_PAGES = 2000;
 
     private final Set<BlockingQueue<String>> pages = ConcurrentHashMap.newKeySet();
     /**
@@ -142,9 +141,13 @@ public final class LiveFeed {
         return this.pages.size();
     }
 
-    /** Null when there are too many pages already. */
-    synchronized @Nullable BlockingQueue<String> open() {
-        if (this.pages.size() >= MOST_PAGES) {
+    @Nullable BlockingQueue<String> open() {
+        return open(WebRules.USUAL.livePages());
+    }
+
+    /** Null when there are so many pages already. */
+    synchronized @Nullable BlockingQueue<String> open(int most) {
+        if (this.pages.size() >= most) {
             return null;
         }
         BlockingQueue<String> page = new ArrayBlockingQueue<>(WAITING);
