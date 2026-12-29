@@ -1,7 +1,7 @@
-// Where the lines of the grids lie. Without a browser: node --test src/test/page/
+// Where the lines of the grid lie. Without a browser: node --test src/test/page/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHUNK, firstLine, MAP, SCALES } from '../../main/resources/web/grids.js';
+import { firstLine, MAP, SCALES } from '../../main/resources/web/grid.js';
 
 /** Where a map begins that somebody opens at a place, worked out as MapItemSavedData.createFresh in the game does. */
 function beginOf(place, scale) {
@@ -21,10 +21,5 @@ for (const middle of [0, 3000, -2997, 64, -64]) {
 				assert.ok(!isLine(begin + wide / 2, middle, wide), `no line through the middle of a map of scale ${scale}`);
 			}
 		}
-	});
-
-	test(`chunks begin on a line, counted from ${middle}`, () => {
-		for (let chunk = -300; chunk < 300; chunk++) assert.ok(isLine(chunk * 16, middle, CHUNK), `chunk ${chunk}`);
-		assert.ok(!isLine(8, middle, CHUNK));
 	});
 }

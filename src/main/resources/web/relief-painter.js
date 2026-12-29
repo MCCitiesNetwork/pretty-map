@@ -1,9 +1,9 @@
-// Paints how high things are, and grids, over the finished picture of the city. Its depth says where each pixel lies, so the city
+// Paints how high things are, and the grid of maps, over the finished picture of the city. Its depth says where each pixel lies, so the city
 // itself knows nothing of this. relief.js loads it once somebody wants to see it.
 import { paintOver, PLACE, setPlace, WHOLE } from './city-depth.js';
 import { makeProgramAside } from './graphics.js';
 import { wayAround } from './globe.js';
-import { CHUNK, firstLine, MAP, SCALES } from './grids.js';
+import { firstLine, MAP, SCALES } from './grid.js';
 import { BOTTOM } from './heights.js';
 
 /** The open sea of painter.js begins so far inside the edge of the world. */
@@ -12,8 +12,8 @@ const SEA_INSIDE = 20;
 const ISLANDS = 48;
 /** From low to high. They also get lighter, so that they can be told apart without seeing all colours. */
 const COLOURS = [[.33, .24, .56], [.23, .32, .55], [.13, .57, .55], [.44, .8, .35], [.99, .91, .15]];
-/** Lines of maps lie at least so many pixels apart, or every other one fades. Those of chunks are gone when they come so close. */
-const LEAST_CELL = 24, LEAST_CHUNK = 9;
+/** Lines of maps lie at least so many pixels apart, or every other one fades. */
+const LEAST_CELL = 24;
 /** Road markings and roofs are white, so the borders of maps are not. */
 const YELLOW = '1., .86, .18';
 
@@ -26,8 +26,8 @@ uniform vec2 half_;      // of a map with corners
 uniform float base;      // where the colours begin
 uniform bool colours, lines;
 uniform float level;     // of the water, or 0
-uniform bool maps, chunks;
-uniform vec2 firstLines; // of the grids, from the middle of the world
+uniform bool maps;
+uniform vec2 firstLines; // of the grid, from the middle of the world
 uniform float around;    // a whole planet, or 0
 uniform vec3 ramp[${COLOURS.length}];
 out vec4 result;
@@ -89,13 +89,13 @@ vec2 toLines(vec2 place, float steps, vec2 blocksInPixel) {
 }
 
 /** Light lines with a dark edge, so that they show on any ground, by day and by night. */
-void layGrid(vec3 colour, float wide, vec2 away, vec2 isLevel, float much) {
+void layGrid(float wide, vec2 away, vec2 isLevel, float much) {
 	vec2 edges = clamp(wide / 2. + width + .5 - away, 0., 1.) * isLevel, lights = clamp(wide / 2. + .5 - away, 0., 1.) * isLevel;
 	lay(vec3(.04, .05, .08), .55 * much * max(edges.x, edges.y));
-	lay(colour, .95 * much * max(lights.x, lights.y));
+	lay(vec3(${YELLOW}), .95 * much * max(lights.x, lights.y));
 }
 
-void drawGrids(vec3 there, vec2 at) {
+void drawGrid(vec3 there, vec2 at) {
 	vec3 above = curve == 0. ? vec3(0, 1, 0) : normalize(there - centre);
 	vec2 onMap = unbend(there), place = eye.xz + onMap;
 	// Level ground tells how close together lines are. The land itself is too rough for that
@@ -109,8 +109,7 @@ void drawGrids(vec3 there, vec2 at) {
 	float finer = max(0., log2(widest * ${LEAST_CELL.toFixed(1)} / ${MAP.toFixed(1)}));
 	float steps = ${MAP.toFixed(1)} * exp2(min(floor(finer), ${SCALES.toFixed(1)}));
 	float fine = finer < ${SCALES.toFixed(1)} ? 1. - fract(finer) : max(0., ${(SCALES + 1).toFixed(1)} - finer);
-	float chunky = smoothstep(${LEAST_CHUNK.toFixed(1)}, ${(LEAST_CHUNK * 2).toFixed(1)}, ${CHUNK.toFixed(1)} / widest);
-	vec2 away = toLines(place, chunks && chunky > 0. ? ${CHUNK.toFixed(1)} : steps, blocksInPixel);
+	vec2 away = toLines(place, steps, blocksInPixel);
 	// Up close there is more to tell the lines from
 	float wide = width * mix(2., 1., smoothstep(.3, 2., widest));
 	if (min(away.x, away.y) > wide / 2. + width + .5) return;
@@ -120,11 +119,8 @@ void drawGrids(vec3 there, vec2 at) {
 	vec2 x = changeTo(ivec2(1, 0), there, onMap), y = changeTo(ivec2(0, 1), there, onMap);
 	vec2 share = vec2(length(vec2(x.x, y.x)), length(vec2(x.y, y.y))) / blocksInPixel, isLevel = smoothstep(.05, .15, share);
 	blocksInPixel *= clamp(share, .1, 1.);
-	if (chunks) layGrid(vec3(1), width, toLines(place, ${CHUNK.toFixed(1)}, blocksInPixel), isLevel, .6 * chunky);
-	if (maps) {
-		layGrid(vec3(${YELLOW}), wide, toLines(place, steps, blocksInPixel), isLevel, fine);
-		if (finer < ${SCALES.toFixed(1)}) layGrid(vec3(${YELLOW}), wide, toLines(place, steps * 2., blocksInPixel), isLevel, 1.);
-	}
+	layGrid(wide, toLines(place, steps, blocksInPixel), isLevel, fine);
+	if (finer < ${SCALES.toFixed(1)}) layGrid(wide, toLines(place, steps * 2., blocksInPixel), isLevel, 1.);
 }
 
 void main() {
@@ -162,7 +158,7 @@ void main() {
 		bool isSea = level < sea + 1.5 && height > sea - 1.5 && height < sea + (pixel * far > 2. ? .05 : -.05);
 		if (under > .05 && !isSea) lay(mix(vec3(.3, .72, .98), vec3(.02, .1, .42), deep), mix(.6, .88, deep));
 	}
-	if (maps || chunks) drawGrids(ray * far, place);
+	if (maps) drawGrid(ray * far, place);
 	result *= 1. - .85 * clamp((blocks - fogFrom) / fogFrom, 0., 1.);
 	if (result.a == 0.) discard;
 }`,
@@ -183,7 +179,7 @@ class ReliefPainter {
 	}
 
 	/** `sea` is the height that the sea rises to, or null. */
-	draw(camera, about, depths, { colours, lines, sea, maps, chunks }) {
+	draw(camera, about, depths, { colours, lines, sea, maps }) {
 		const gl = this.#gl, { program, at } = this.#program, density = gl.canvas.width / gl.canvas.clientWidth;
 		gl.useProgram(program);
 		setPlace(gl, at, camera, about, depths);
@@ -197,7 +193,6 @@ class ReliefPainter {
 		gl.uniform1i(at.lines, lines);
 		gl.uniform1f(at.level, sea === null ? 0 : sea - BOTTOM);
 		gl.uniform1i(at.maps, maps);
-		gl.uniform1i(at.chunks, chunks);
 		gl.uniform2fv(at.firstLines, about.middle.map(firstLine));
 		gl.uniform1f(at.around, wayAround(about));
 		gl.uniform3fv(at['ramp[0]'], COLOURS.flat());
