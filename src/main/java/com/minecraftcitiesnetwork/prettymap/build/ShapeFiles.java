@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ShapeFiles {
 
     /** Raise it when the same blocks are drawn in another way, such as in other colours from afar: then all is drawn anew. */
-    static final int STYLE = 5;
+    static final int STYLE = 6;
     /** The file that every map has: the kinds of block, in the order of their numbers. */
     public static final String NAMES = "blocks.txt";
 

@@ -4,12 +4,9 @@ import { test } from 'node:test';
 import { meshCells } from '../../main/resources/web/mesh-cells.js';
 import { COLUMNS, HIDDEN, WIDE } from '../../main/resources/web/runs.js';
 
-const SIZE = 64, LOWEST = 5, WHITE = 32767, WORN = 1 << 15, LIKE_TOP = 7;
+const SIZE = 64, LOWEST = 5, WHITE = 32767, WORN = 1 << 15, LIKE_TOP = 7, NO_COLOUR = 1;
 const [WEST, EAST, DOWN, UP, NORTH, SOUTH] = [0, 1, 2, 3, 4, 5];
 const STEPS = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
-/** For each side, which ways lead from the first corner of a face along it and up on it. */
-const ALONG = [[0, 0, 1], [0, 0, -1], [1, 0, 0], [1, 0, 0], [-1, 0, 0], [1, 0, 0]];
-const ABOVE = [[0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, 1, 0]];
 
 /** A piece as the server writes it. `kindAt` says what is in each cell: a colour and 1 more, 0 for air. */
 function write(height, kindAt) {
@@ -29,7 +26,7 @@ function write(height, kindAt) {
 		...split(lengths), ...split(kinds)]);
 }
 
-/** Every cell of every face: 'side x y z' and its look, from the lowest bit: colour 15, whether it wears the picture 1, corners 8, light 3. */
+/** Every cell of every face: 'side x y z' and its look, from the lowest bit: colour 15, whether it wears the picture 1, light 3. */
 function cellsOf({ solid, first, parts }) {
 	const looks = new Map();
 	let face = first;
@@ -41,10 +38,9 @@ function cellsOf({ solid, first, parts }) {
 				const [x, y, z] = side < 2 ? [0, j, i] : side < 4 ? [i, 0, j] : [i, j, 0];
 				const place = [side, (a & 63) + x, (a >>> 12 & 511) - LOWEST + y, (a >>> 6 & 63) + z].join(' ');
 				assert.ok(!looks.has(place), `${place} is there twice`);
-				const own = b >>> 29 & 1 ? solid[(b & 32767 | a >>> 24 << 15) + j * w + i] : (b & 65535 | a >>> 24 << 16 | (b >>> 26 & 7) << 24) >>> 0;
-				if (b >>> 29 & 1) assert.equal(own >>> 27, [16, 18, 20, 22].reduce((sum, bit) => sum + (own >>> bit & 3), 0), 'how open it is');
+				const own = b >>> 29 & 1 ? solid[(b & 32767 | a >>> 24 << 15) + j * w + i] : b & 65535 | (b >>> 26 & 7) << 16;
 				assert.equal(own >>> 15 & 1, b >>> 15 & 1, 'the whole face wears the picture or none of it');
-				looks.set(place, own & 0x7ffffff);
+				looks.set(place, own);
 			}
 		}
 	});
@@ -65,15 +61,11 @@ function expected(height, kindAt, isWorn) {
 		STEPS.forEach(([dx, dy, dz], side) => {
 			const [ax, ay, az] = [x + dx, y + dy, z + dz];
 			if (kind(ax, ay, az)) return;
-			const isFull = (along, up) => kind(...[ax, ay, az].map((at, i) => at + along * ALONG[side][i] + up * ABOVE[side][i])) ? 1 : 0;
-			let corners = 0;
-			[[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([along, up], i) => {
-				const beside = isFull(along, 0), over = isFull(0, up);
-				corners |= 3 - beside - over - (beside && over ? 1 : isFull(along, up)) << 2 * i;
-			});
-			const light = [[0, 0], [0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].filter(([i, j]) => topOf(ax + i, az + j) < ay).length;
-			const colour = isWorn && side === UP && y === topOf(x, z) ? WORN : own - 1;
-			looks.set([side, x, y, z].join(' '), colour | corners << 16 | light << 24);
+			let light = [[0, 0], [0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].filter(([i, j]) => topOf(ax + i, az + j) < ay).length;
+			const isBeside = [-1, 0, 1].some(i => [-1, 0, 1].some(j => kind(ax + i, ay, az + j)));
+			if (side === UP && light === 6 && isBeside) light = 5;
+			const colour = isWorn && y === topOf(x, z) && (side === UP || own === NO_COLOUR) ? WORN : own - 1;
+			looks.set([side, x, y, z].join(' '), colour | light << 16);
 		});
 	}
 	return looks;
@@ -143,7 +135,30 @@ test('faces that nothing can be joined to stay as they are', () => {
 test('water is lit like a top on all sides, and at the edge a wall goes down below it', () => {
 	const water = 1 << 15 | 1 + (4 << 10 | 9 << 5 | 20), kindAt = (x, y, z) => isInside(x, z) ? y < 4 ? HIDDEN : y === 4 ? water : 0 : 0;
 	const looks = cellsOf(meshCells(write(8, kindAt), true));
-	for (const [place, look] of looks) assert.equal(look >>> 24, LIKE_TOP, place);
+	for (const [place, look] of looks) assert.equal(look >>> 16, LIKE_TOP, place);
 	assert.equal(looks.get(`${UP} 30 4 30`) & WORN, WORN);
 	assert.ok(looks.has(`${WEST} 0 3 30`) && looks.has(`${EAST} 63 3 30`) && !looks.has(`${DOWN} 30 4 30`));
+});
+
+/** Flat land, with one place that is higher by a cell. */
+const hill = kind => meshCells(write(4, (x, y, z) => y === 0 ? HIDDEN : x === 5 && z === 5 ? [, 33, kind, 0][y] : y === 1 ? NO_COLOUR : 0), true);
+const looksOf = (mesh, x, y, z) => [WEST, EAST, UP, NORTH, SOUTH].map(side => cellsOf(mesh).get([side, x, y, z].join(' ')) & 65535);
+
+test('the highest cell without a colour wears the picture on its sides, and others have theirs', () => {
+	assert.deepEqual(looksOf(hill(NO_COLOUR), 5, 2, 5), [WORN, WORN, WORN, WORN, WORN]);
+	assert.deepEqual(looksOf(hill(33), 5, 2, 5), [32, 32, WORN, 32, 32]);
+});
+
+test('what closes the gap to the next piece looks like the land on it', () => {
+	const looks = cellsOf(hill(33));
+	assert.equal(looks.get(`${WEST} 0 1 0`) & 65535, WORN);
+	assert.equal(looks.get(`${EAST} ${SIZE - 1} 1 0`) & 65535, WORN);
+});
+
+test('the land beside a step is a little darker, and the step itself is not', () => {
+	const looks = cellsOf(hill(33)), lightOn = (x, y, z) => looks.get([UP, x, y, z].join(' ')) >>> 16;
+	assert.equal(lightOn(5, 2, 5), 6);
+	assert.equal(lightOn(8, 1, 5), 6);
+	assert.ok(lightOn(6, 1, 5) < 6);
+	assert.equal(lightOn(6, 1, 6), 5, 'across the corner');
 });

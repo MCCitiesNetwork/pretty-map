@@ -235,6 +235,9 @@ vec3 tintOf(int painted) {
 /**
  * Cells of 2 or 4 blocks, each in one colour. The highest ones wear a picture on top. mesh-cells.js joins faces whose cells look
  * different, and then each pixel finds the looks of its cells before the faces, in the same texture.
+ *
+ * Cells know nothing of the corners of the blocks in them, so they are as light as real blocks are on average, on tops and on
+ * sides, where as much of the sky is seen. All these numbers were measured in pictures of a city and of hills.
  */
 export const CELLS = {
 	vertex: START + FACE + `
@@ -267,14 +270,13 @@ void main() {
 uniform highp usampler2D faces;
 uniform sampler2D skin;
 uniform vec3 part;   // which part of the picture belongs to the piece: its size per cell, and where it begins
+uniform bool hasShade;   // whether the picture brings the shade of the tops along
 in vec4 place;
 flat in uvec2 face;
 
-/**
- * With six pixels or more to a cell one sees that its corners are darker, with five or fewer the whole cell is a little darker instead.
- * These are a quarter of the way across such a pixel, squared.
- */
-const float NEAR = 1. / 288., FAR = 1. / 200.;
+const vec3 DARK_TOP = vec3(.46, .51, .61), DARK_SIDE = vec3(.56, .62, .72);
+const float SOUTH = .84;   // the lightest side has more shade to lose than the others
+const uint LIKE_TOP = 7u << 16;
 
 /** The looks of a joined face at four places, as mesh-cells.js writes them. */
 uvec4 looksAt(vec4 x, vec4 y) {
@@ -288,25 +290,17 @@ uvec4 looksAt(vec4 x, vec4 y) {
 	return uvec4(isSecond.x ? a.y : a.x, isSecond.y ? b.y : b.x, isSecond.z ? c.y : c.x, isSecond.w ? d.y : d.x);
 }
 
-/** How open four places are, from 0 to 1. x and y say where in its cell each lies, also from 0 to 1. */
-vec4 openAt(uvec4 looks, vec4 x, vec4 y, int side) {
-	if (side == 1 || side == 4) x = 1. - x;
-	if (side == 3) y = 1. - y;
-	vec4 low = mix(vec4(looks >> 16 & 3u), vec4(looks >> 18 & 3u), x), high = mix(vec4(looks >> 20 & 3u), vec4(looks >> 22 & 3u), x);
-	return mix(low, high, y) / 3.;
-}
-
-/** What four places show together, or only their light. As lightOf for each of them, but at once: from afar most pixels need it. */
-vec3 shownBy(uvec4 looks, vec4 open, int side, bool isWorn) {
-	vec3 dark = lightFrom(1., 1., 0.), bright = lightFrom(1., 1., 1.);
-	float corner = lightFrom(1., 0., 1.).g / bright.g, direction = lightOf(side, 1., 1.).g / bright.g;
-	vec4 light = mix(vec4(corner), vec4(1), open) / 4., sky = vec4(looks >> 24 & 7u);
-	// Only tops wear the picture
-	if (!isWorn) light *= mix(vec4(direction), vec4(1), equal(sky, vec4(7)));
-	vec4 lit = light * min(sky / 6., 1.), unlit = light - lit;
-	if (isWorn) return dark * dot(unlit, vec4(1)) + bright * dot(lit, vec4(1));
+/** What four places show together, or only their light when they wear the picture. All at once: from afar most pixels need it. */
+vec3 shownBy(uvec4 looks, int side, bool isWorn) {
+	vec3 bright = lightOf(3, 1., 1.);
+	float direction = side == 5 ? SOUTH : lightOf(side, 1., 1.).g / bright.g;
+	uvec4 seen = looks >> 16 & 7u;
+	vec4 sky = min(vec4(seen) / 6., 1.), most = side == 3 ? mix(vec4(.91), vec4(1), equal(seen, uvec4(6))) : vec4(.94);
+	vec4 lit = mix(direction * most * sky, vec4(1), equal(seen, uvec4(7))) / 4., unlit = direction * (1. - sky) / 4.;
+	vec3 dark = side == 3 ? DARK_TOP : DARK_SIDE;
+	if (isWorn) return bright * (dark * dot(unlit, vec4(1)) + dot(lit, vec4(1)));
 	mat3x4 own = mat3x4(vec4(looks >> 10 & 31u), vec4(looks >> 5 & 31u), vec4(looks & 31u));
-	return (dark * (unlit * own) + bright * (lit * own)) / 31.;
+	return bright * (dark * (unlit * own) + lit * own) / 31.;
 }
 
 void main() {
@@ -321,25 +315,16 @@ void main() {
 	// A cell can reach over the edge of the map, where the picture has nothing
 	if (isWorn && worn.a < .05) discard;
 
-	float near = clamp((FAR - max(dot(one, one), dot(other, other))) / (FAR - NEAR), 0., 1.);
-	// At its edges the middle of a pixel can lie beside the face
-	vec2 most = vec2(face.y >> 16 & 31u, face.y >> 21 & 31u) + .999;
-	vec3 shown;
-	if (isJoined) {
-		// Several cells can share a pixel, so it shows four places of it
-		vec4 x = clamp(place.z + vec4(one.x, -one.x, other.x, -other.x), 0., most.x);
-		vec4 y = clamp(place.w + vec4(one.y, -one.y, other.y, -other.y), 0., most.y);
-		uvec4 looks = looksAt(x, y);
-		vec4 open = vec4(looks >> 27) / 12.;
-		if (near > 0.) open = mix(open, openAt(looks, fract(x), fract(y), side), near);
-		shown = shownBy(looks, open, side, isWorn);
-	} else {
-		vec2 k = mix(vec2(.5), fract(clamp(place.zw, vec2(0), most)), near);
-		float open = openAt(uvec4(face.x >> 24 << 16), vec4(k.x), vec4(k.y), side).x;
-		uint sky = face.y >> 26 & 7u;
-		shown = sky == 7u ? lightOf(3, 1., 1.) : lightOf(side, open, float(sky) / 6.);
-		if (!isWorn) shown *= vec3(face.y >> 10 & 31u, face.y >> 5 & 31u, face.y & 31u) / 31.;
+	uvec4 looks = uvec4(face.y & 65535u | (face.y >> 26 & 7u) << 16);
+	if (isWorn && side == 3 && hasShade) {
+		looks = uvec4(LIKE_TOP);
+	} else if (isJoined) {
+		// Several cells can share a pixel, so it shows four places of it. At its edges the middle of a pixel can lie beside the face
+		vec2 most = vec2(face.y >> 16 & 31u, face.y >> 21 & 31u) + .999;
+		looks = looksAt(clamp(place.z + vec4(one.x, -one.x, other.x, -other.x), 0., most.x),
+			clamp(place.w + vec4(one.y, -one.y, other.y, -other.y), 0., most.y));
 	}
+	vec3 shown = shownBy(looks, side, isWorn);
 	if (isWorn) shown *= worn.rgb / worn.a;
 	result = vec4(fog(shown), 1);
 }`,

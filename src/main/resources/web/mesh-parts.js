@@ -92,6 +92,13 @@ export class ShadeBox {
 			| 3 - (left + above + (left & above ? 1 : full[at - along + up])) << 4
 			| 3 - (right + above + (right & above ? 1 : full[at + along + up])) << 6;
 	}
+
+	/** Whether something stands beside a place, also across a corner. */
+	isBeside(at) {
+		const full = this.full, [east, , south] = this.steps;
+		for (let row = at - south; row <= at + south; row += south) if (full[row - east] | full[row] | full[row + east]) return true;
+		return false;
+	}
 }
 
 /** Whether the shade stays the same along a face, or up. Only that way may it be joined, or the shade would stretch. */

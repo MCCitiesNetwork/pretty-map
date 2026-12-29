@@ -4,53 +4,56 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The colour of the highest block of every column of a patch, and how high it is. Whatever is not made of real blocks wears
+ * The colour of the highest block of every column of a patch, and what shades it. Whatever is not made of real blocks wears
  * it on top, so that streets and roofs look as sharp from afar as if it were.
  */
 final class Skin {
 
-    /** Beside the patch so many more columns to the east and south, which tell how light it is at the edge. */
+    /** Beside the patch so many more columns on each side, as what stands there shades its edge. */
     private static final int MORE = 2;
-    private static final int ALL = Patch.SIZE + MORE;
-    /** How much lighter it is where the ground falls off to the south, and to the east. Darker where it rises. */
-    private static final float SOUTH = .2f;
-    private static final float EAST = .12f;
-    /** A step of so many blocks makes all of that difference. */
-    private static final float STEP = 3;
+    private static final int ALL = Patch.SIZE + 2 * MORE;
+    /** Added to the layer of a top that lies flat on its place, and of what is solid: only there are corners in the shade. */
+    static final int SHARP = 1 << 15;
+    /** How light a corner still is that is closed on both sides, and a top that sees none of the sky, as in shaders.js. */
+    private static final float DARKEST = .55f;
+    private static final float WITHOUT_SKY = .45f;
+    /** The page looks at the column itself, which counts twice, and at one on each side. */
+    private static final int LOOKS = 6;
 
     /** Column by column, west to east and then north to south, as in a {@link Picture}. */
     private final char[] colours = new char[Patch.SIZE * Patch.SIZE];
-    private final char[] heights = new char[ALL * ALL];
+    private final char[] tops = new char[ALL * ALL];
+    private final char[] shades = new char[ALL * ALL];
     private final char[] part = new char[Picture.SIZE];
     private Bounds changed = new Bounds();
 
     /**
      * @param x      and z count from the first column of the patch. Whatever lies too far outside is left out
-     * @param height one more than the layer of that block, or 0 when there is none
+     * @param colour of the highest block, or 0 when there is none
+     * @param top    the layer in which light falls on it, perhaps with SHARP, or 0 when nothing shades it, as with water
+     * @param shade  one more than the layer of the highest block that shades others, perhaps with SHARP, or 0 when there is none
      */
-    void put(int x, int z, int colour, int height) {
-        if (x < 0 || z < 0 || x >= ALL || z >= ALL) {
+    void put(int x, int z, int colour, int top, int shade) {
+        if (x < -MORE || z < -MORE || x >= Patch.SIZE + MORE || z >= Patch.SIZE + MORE) {
             return;
         }
-        if (this.heights[z * ALL + x] != height) {
-            this.heights[z * ALL + x] = (char) height;
-            for (int i = 0; i < 4; i++) {
-                change(x - (i & 1) * MORE, z - (i >> 1) * MORE);
-            }
+        int at = (z + MORE) * ALL + x + MORE;
+        if (this.tops[at] != top || this.shades[at] != shade) {
+            this.tops[at] = (char) top;
+            this.shades[at] = (char) shade;
+            // Also beside the patch, as its edge is lighter or darker then
+            this.changed.add(Math.clamp(x, 0, Patch.SIZE - 1), Math.clamp(z, 0, Patch.SIZE - 1));
         }
-        if (x < Patch.SIZE && z < Patch.SIZE && this.colours[z * Patch.SIZE + x] != colour) {
+        if (x >= 0 && z >= 0 && x < Patch.SIZE && z < Patch.SIZE && this.colours[z * Patch.SIZE + x] != colour) {
             this.colours[z * Patch.SIZE + x] = (char) colour;
-            change(x, z);
-        }
-    }
-
-    private void change(int x, int z) {
-        if (x >= 0 && z >= 0 && x < Patch.SIZE && z < Patch.SIZE) {
             this.changed.add(x, z);
         }
     }
 
-    /** The box around all columns that look different than when this was asked before. Null: there are none. */
+    /**
+     * The box around all columns that have another colour, or are shaded in another way, than when this was asked before. What
+     * changed beside the patch counts for the column at its edge. Null: nothing did, and the picture from afar stays the same.
+     */
     @Nullable Box takeChanged() {
         Bounds last = this.changed;
         this.changed = new Bounds();
@@ -70,40 +73,60 @@ final class Skin {
         return this.part;
     }
 
-    /** The whole patch from afar, with a colour for every 2 x 2 blocks, or null when it is empty. Only good until the next call. */
+    /**
+     * The whole patch from afar, with a colour for every 2 x 2 blocks, or null when it is empty. Unlike the colours of single
+     * blocks they are as dark as the shade there makes them. Only good until the next call.
+     */
     char @Nullable [] fromAfar() {
         int[] four = new int[4];
         boolean isEmpty = true;
         for (int i = 0; i < Picture.SIZE; i++) {
             int x = i % Picture.WIDE * 2;
             int z = i / Picture.WIDE * 2;
+            float light = 0;
             for (int k = 0; k < 4; k++) {
                 four[k] = this.colours[(z + (k >> 1)) * Patch.SIZE + x + (k & 1)];
+                light += light(x + (k & 1), z + (k >> 1)) / 4;
             }
-            this.part[i] = Picture.mix(four, light(x, z));
+            this.part[i] = Picture.mix(four, light);
             isEmpty &= this.part[i] == 0;
         }
         return isEmpty ? null : this.part;
     }
 
-    /** From afar nothing but this tells hills from plains, as there are no walls and no shade. */
+    /** How light a top is, as the page works it out for the faces of real blocks. */
     private float light(int x, int z) {
-        int height = height(x, z);
-        return 1 + SOUTH * slope(height, height(x, z + MORE)) + EAST * slope(height, height(x + MORE, z));
+        int at = (z + MORE) * ALL + x + MORE;
+        int top = this.tops[at] & SHARP - 1;
+        if (top == 0) {
+            return 1;
+        }
+        int sky = LOOKS - shadesSky(at - MORE, top) - shadesSky(at + MORE, top) - shadesSky(at - MORE * ALL, top)
+                - shadesSky(at + MORE * ALL, top);
+        float light = WITHOUT_SKY + (1 - WITHOUT_SKY) * sky / LOOKS;
+        if (this.tops[at] < SHARP) {
+            return light;
+        }
+        int west = shadesCorner(at - 1, top);
+        int east = shadesCorner(at + 1, top);
+        int north = shadesCorner(at - ALL, top);
+        int south = shadesCorner(at + ALL, top);
+        // Each of the four corners has three neighbours, and is as dark with both sides closed as with all of them
+        int closed = 2 * (west + east + north + south)
+                + Math.max(west & north, shadesCorner(at - ALL - 1, top)) + Math.max(east & north, shadesCorner(at - ALL + 1, top))
+                + Math.max(west & south, shadesCorner(at + ALL - 1, top)) + Math.max(east & south, shadesCorner(at + ALL + 1, top));
+        return light * (1 - (1 - DARKEST) * closed / 12);
     }
 
-    /** From -1 to 1. Where nothing is beside it, it counts as flat. */
-    private static float slope(int height, int beside) {
-        return beside == 0 ? 0 : Math.clamp((height - beside) / STEP, -1, 1);
+    private int shadesSky(int at, int top) {
+        return (this.shades[at] & SHARP - 1) > top ? 1 : 0;
     }
 
-    private int height(int x, int z) {
-        int at = z * ALL + x;
-        return Math.max(Math.max(this.heights[at], this.heights[at + 1]),
-                Math.max(this.heights[at + ALL], this.heights[at + ALL + 1]));
+    private int shadesCorner(int at, int top) {
+        return this.shades[at] - SHARP > top ? 1 : 0;
     }
 
     static int bytes() {
-        return (Patch.SIZE * Patch.SIZE + ALL * ALL + Picture.SIZE) * 2;
+        return (Patch.SIZE * Patch.SIZE + 2 * ALL * ALL + Picture.SIZE) * 2;
     }
 }

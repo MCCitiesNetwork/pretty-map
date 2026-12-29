@@ -150,17 +150,96 @@ class PatchBuilderTest {
                 .orElseThrow().content());
     }
 
-    /** Hills are darker on one side and lighter on the other, also where the next patch begins. */
+    /** Without it nothing would tell hills from plains there, as they have no walls. Also where the next patch begins. */
     @Test
-    void hillsAreSeenFromAfar() {
+    void aStepShadesWhatLiesBelowIt() {
         // The land falls off to the south in the middle of the patch, and rises again beyond its end
         Patch patch = new PatchBuilder(new TwoKinds()).build(new PatchView(0, 0, WorldKind.LAND),
                 (x, z) -> plane(z < 8 || z > 15 ? 47 : 40, "stone"));
         byte[] picture = PieceReader.bytes(content(patch, Picture.FIRST));
-        int flat = PieceReader.colour(picture, 0, 50, 20);
-        Assertions.assertTrue(PieceReader.colour(picture, 0, 50, 63) > flat, "above the step");
-        Assertions.assertEquals(flat, PieceReader.colour(picture, 0, 50, 64));
-        Assertions.assertTrue(PieceReader.colour(picture, 0, 50, 127) < flat, "below the next one");
+        Assertions.assertEquals(grey(12), PieceReader.colour(picture, 0, 50, 20));
+        Assertions.assertEquals(grey(12), PieceReader.colour(picture, 0, 50, 63), "above the step");
+        // The first of two blocks has two of its corners closed, and both see a sixth less of the sky
+        Assertions.assertEquals(grey(10), PieceReader.colour(picture, 0, 50, 64), "below it");
+        Assertions.assertEquals(grey(12), PieceReader.colour(picture, 0, 50, 65));
+        Assertions.assertEquals(grey(10), PieceReader.colour(picture, 0, 50, 127), "below the next one");
+        PieceReader blocks = reader(patch, 1);
+        Assertions.assertEquals(blocks.skin(50, 20), blocks.skin(50, 64), "single blocks have none, as the page shades them");
+    }
+
+    private static int grey(int part) {
+        return 1 + (part << 10 | part << 5 | part);
+    }
+
+    /** A place in the first patch, where blocks can be put one by one. */
+    private interface Blocks {
+        @NotNull String at(int x, int y, int z);
+    }
+
+    private static @NotNull Patch patch(@NotNull Looks looks, int sections, @NotNull Blocks blocks) {
+        return new PatchBuilder(looks).build(new PatchView(0, 0, WorldKind.LAND), (chunkX, chunkZ) -> {
+            List<ChunkSection> chunk = new ArrayList<>();
+            for (int section = 0; section < sections; section++) {
+                List<String> kinds = new ArrayList<>();
+                long[] data = new long[256];
+                for (int i = 0; i < 4096; i++) {
+                    String kind = blocks.at(chunkX * 16 + (i & 15), section * 16 + (i >> 8), chunkZ * 16 + (i >> 4 & 15));
+                    if (!kinds.contains(kind)) {
+                        kinds.add(kind);
+                    }
+                    data[i / 16] |= (long) kinds.indexOf(kind) << i % 16 * 4;
+                }
+                chunk.add(new ChunkSection(section - 4, kinds.toArray(String[]::new), data));
+            }
+            return chunk;
+        });
+    }
+
+    @Test
+    void whatIsOpenOnlyAboveHasNoColourBesideTheSkin() {
+        Patch flat = new PatchBuilder(new TwoKinds()).build(new PatchView(0, 0, WorldKind.LAND), PatchBuilderTest::chunk);
+        Assertions.assertEquals(1, reader(flat, 1).cell(8, HIGH / 2 - 1, 8));
+        Assertions.assertEquals(1, reader(flat, 2).cell(8, HIGH / 4 - 1, 8));
+        Assertions.assertEquals(grey(12), reader(flat, 1).skin(16, 16));
+    }
+
+    /** From near by nobody sees what stands behind a wall, and neither the roof on it. */
+    @Test
+    void wallsHaveTheColourOfTheirOutside() {
+        // A house of stone with a roof of bricks, shelves behind its walls and one window
+        Patch patch = patch(new RandomWorld.KnownLooks(), 3, (x, y, z) -> {
+            int inside = Math.min(Math.min(x - 16, 47 - x), Math.min(z - 16, 47 - z));
+            if (y < 16) {
+                return "minecraft:stone";
+            }
+            if (inside < 0 || y > 32) {
+                return "minecraft:air";
+            }
+            if (y == 32) {
+                return "minecraft:bricks";
+            }
+            boolean isWindow = x == 30 && y == 24;
+            return inside == 0 ? isWindow ? "minecraft:glass" : "minecraft:stone"
+                    : inside == 1 && !isWindow ? "minecraft:bricks" : "minecraft:air";
+        });
+        Assertions.assertEquals(Looks.ROOM, reader(patch, 0).cell(18, 20, 20), "seen through the window");
+        PieceReader cells = reader(patch, 1);
+        Assertions.assertEquals(grey(16), cells.cell(8, 10, 10), "a wall with shelves behind it");
+        Assertions.assertEquals(grey(16), reader(patch, 2).cell(4, 5, 5));
+    }
+
+    /** The page lights all water as it lights land, but from near by the depths of the sea and the sky in it have no light. */
+    @Test
+    void deepWaterIsNotLighterFromAfar() {
+        Patch patch = patch(new TwoKinds(), 2, (x, y, z) -> "water");
+        int colour = patch.ground().getFirst().colours()[5];
+        double[] day = {1.04, 1.02, .98};
+        double[] sky = {169, 205, 234};
+        for (int i = 0; i < 3; i++) {
+            double seen = .97 * (.65 * 255 + .03 * sky[i]);
+            // The ground below shows a little, and has its light
+            Assertions.assertEquals(seen + .03 * 100 * day[i], (colour >> 16 - 8 * i & 255) * day[i], 1.5);
+        }
     }
 
     @Test
@@ -186,8 +265,8 @@ class PatchBuilderTest {
         List<ChunkSection> ground = List.of(new ChunkSection(-4, new String[] {"stone"}, null),
                 new ChunkSection(-3, new String[] {"air", "stone", "red"}, data));
         Patch patch = new PatchBuilder(new TwoKinds()).build(new PatchView(0, 0, WorldKind.LAND), (x, z) -> ground);
-        PieceReader piece = new PieceReader(PieceReader.bytes(patch.pieces().stream().filter(one -> one.level() == 1).findFirst()
-                .orElseThrow().content()));
+        PieceReader piece = reader(patch, 1);
+        Assertions.assertEquals(1 + (31 << 10), piece.skin(16, 16), "red");
         int colour = piece.cell(8, 8, 8) - 1;
         Assertions.assertTrue((colour >> 10) > 25, "red");
         Assertions.assertTrue((colour & 31) < 8, "hardly any grey");

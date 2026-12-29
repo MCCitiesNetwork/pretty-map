@@ -2,28 +2,27 @@
 // 2 x 2 blocks), and everywhere else each has one colour. Faces side by side become one, also different ones where that pays.
 import { free } from './free.js';
 import { fillGaps, HIDDEN, readCells, readSkin, SIZE, WIDE } from './piece.js';
-import { FaceList, isEvenAlong, isEvenUp, join, LONGEST, ShadeBox, SIDE_X, SIDE_Y, SIDE_Z, Skyline, UP } from './mesh-parts.js';
+import { FaceList, join, LONGEST, ShadeBox, SIDE_X, SIDE_Y, SIDE_Z, Skyline, UP } from './mesh-parts.js';
 
 const X = 0, Y = 1, Z = 2;
-/** For each side: along which way the face runs, which way is up on it, and whether it runs backwards. */
-const LIES = [[Z, Y, 1], [Z, Y, -1], [X, Z, 1], [X, Z, 1], [X, Y, -1], [X, Y, 1]];
+/** For each side: along which way the face runs, and which way is up on it. */
+const LIES = [[Z, Y], [Z, Y], [X, Z], [X, Z], [X, Y], [X, Y]];
 const IS_CELL = new Uint8Array(65536).fill(1, 1);
-const OPEN_CORNERS = 255, FULL_LIGHT = 6;
+const FULL_LIGHT = 6;
 /** Instead of the light of the sky: the face is lit like a top. shaders.js knows this number too. */
 const LIKE_TOP = 7;
 /** Instead of a colour: the face wears the picture. Colours have 15 bits. */
 const WEARS_SKIN = 1 << 15;
+/** Instead of the colour of the highest cell of a column, when nobody sees more of it than its top. Rough cells can show a side of
+it after all, and that wears the picture too. CoarseCells knows this number too. */
+const NO_COLOUR = 1;
 /**
- * The look of a cell on one side is one number. From the lowest bit: colour 15, whether it wears the picture 1, how open its
- * corners are 8, light of the sky 3. While faces are joined, one of these says as well that there is a face, and of which kind.
+ * The look of a cell on one side is one number. From the lowest bit: colour 15, whether it wears the picture 1, light of the sky 3.
+ * While faces are joined, one of these says as well that there is a face, and of which kind.
  */
-const HAS_COLOUR = 1 << 30, HAS_SKIN = 1 << 29, LOOK = HAS_SKIN - 1;
+const LIGHT = 16, HAS_COLOUR = 1 << 30, HAS_SKIN = 1 << 29, LOOK = (1 << LIGHT + 3) - 1;
 /** In the second number of a face: its cells look different, and their looks are in the list. */
 const IS_JOINED = 1 << 29;
-/** For each way the four corners can be: 1 when a face may go on along, and 2 when it may go on up. */
-const EVEN = Uint8Array.from({ length: 256 }, (_, corners) => isEvenAlong(corners) | isEvenUp(corners) << 1);
-/** And how open they are together, from 0 to 12. The looks in the list have this on top, as the graphics chip needs it most. */
-const OPEN = Uint32Array.from({ length: 256 }, (_, corners) => ((corners & 3) + (corners >> 2 & 3) + (corners >> 4 & 3) + (corners >> 6)) << 27);
 
 /** Cells of water have this on top of their colour. */
 const IS_WATER = 1 << 15;
@@ -59,19 +58,18 @@ function findVisible({ height, filled }) {
 	return runs;
 }
 
-/** Returns the open faces of one side, slice by slice: where each lies in its slice, and its colour, corners and light. */
+/** Returns the open faces of one side, slice by slice: where each lies in its slice, and how it looks. */
 function findFaces(side, { height }, visible, skyline, shade, hasSkin) {
-	const [u, v, way] = LIES[side], across = side >> 1, size = [SIZE, height, SIZE], wide = size[u];
+	const [u] = LIES[side], across = side >> 1, size = [SIZE, height, SIZE], wide = size[u];
 	const slices = Array.from({ length: size[across] }, () => null);
 	const front = shade.steps[across] * (side & 1 ? 1 : -1);
-	const along = shade.steps[u] * way, up = shade.steps[v] * (side === UP ? -1 : 1);
 	// Where faces look out over the edge of the piece
 	const isWest = across === X, edge = across === Y ? -1 : side & 1 ? SIZE : 1;
 
 	for (const { x, z, colour, isWater, from, to } of visible) {
 		const onEdge = (isWest ? x : z) === edge, bottom = shade.at(x, 0, z) + front;
 		// Only the highest cell of a column: what lies below a bridge is not in the picture
-		const worn = side === UP && hasSkin ? skyline.top(x, z) : -1;
+		const highest = hasSkin ? skyline.top(x, z) : -1;
 		for (let y = from; y < to; y++) {
 			const before = bottom + y;
 			let look;
@@ -80,12 +78,13 @@ function findFaces(side, { height }, visible, skyline, shade, hasSkin) {
 				const above = before - front + 1;
 				if (!onEdge || shade.full[above] && shade.full[above + 1]) continue;
 				// Rough water stands a little higher than fine water, and the side of that step would be a dark line
-				look = colour - 1 | OPEN_CORNERS << 16 | (isWater ? LIKE_TOP : FULL_LIGHT) << 24 | HAS_COLOUR;
+				look = (y === highest ? WEARS_SKIN | HAS_SKIN : colour - 1 | HAS_COLOUR) | (isWater ? LIKE_TOP : FULL_LIGHT) << LIGHT;
 			} else {
-				const light = isWater ? LIKE_TOP : skyline.light(x + SIDE_X[side], y + SIDE_Y[side], z + SIDE_Z[side], 1);
 				// From near by deep water shows no shade of what floats above it, so from afar it has none either
-				const shown = isWater ? OPEN_CORNERS << 16 | LIKE_TOP << 24 : shade.corners(before, along, up) << 16 | light << 24;
-				look = (y === worn ? WEARS_SKIN | HAS_SKIN : colour - 1 | HAS_COLOUR) | shown;
+				let light = isWater ? LIKE_TOP : skyline.light(x + SIDE_X[side], y + SIDE_Y[side], z + SIDE_Z[side], 1);
+				// Real blocks have shade in the corner of a step
+				if (side === UP && light === FULL_LIGHT && shade.isBeside(before)) light--;
+				look = (y === highest && (side === UP || colour === NO_COLOUR) ? WEARS_SKIN | HAS_SKIN : colour - 1 | HAS_COLOUR) | light << LIGHT;
 			}
 			if (across === Y) (slices[y] ??= new FaceList(256)).add((z - 1) * wide + x - 1, look);
 			else (slices[isWest ? x - 1 : z - 1] ??= new FaceList(256)).add(y * wide + (isWest ? z : x) - 1, look);
@@ -113,7 +112,7 @@ function addBanks(lists, visible, lowest) {
 			const y = lowest + (bottom / kinds | 0), high = Math.min(BANK, y);
 			if (bottom < 0 || high < 1) continue;
 			const x = side < 2 ? edge - 1 : start - 1, z = side < 2 ? start - 1 : edge - 1;
-			lists[side].add((x | z << 6 | y - high << 12 | side << 21 | OPEN_CORNERS << 24) >>> 0,
+			lists[side].add((x | z << 6 | y - high << 12 | side << 21) >>> 0,
 				(BANK_COLOURS[bottom % kinds] | i - start - 1 << 16 | high - 1 << 21 | LIKE_TOP << 26) >>> 0);
 		}
 	}
@@ -143,10 +142,10 @@ class Looks {
 		let at = start, faces = 0;
 		for (let row = 0; row < h; row++) {
 			for (let first = from + row * wide, k = first; k < first + w; k++) {
-				const look = mask[k], corners = look >>> 16 & 255, even = EVEN[corners];
-				numbers[at++] = look & LOOK | OPEN[corners];
+				const look = mask[k];
+				numbers[at++] = look & LOOK;
 				// One that goes on neither from the west nor from below would begin a face of its own, so there would be this many or more
-				if (!(k > first && even & 1 && mask[k - 1] === look) && !(row && even & 2 && mask[k - wide] === look)) faces++;
+				if (!(k > first && mask[k - 1] === look) && !(row && mask[k - wide] === look)) faces++;
 			}
 		}
 		// Each face takes two numbers
@@ -208,10 +207,9 @@ function joinFaces(side, slices, { height, lowest }, looks) {
 					settled.fill(j + h, i, i + w);
 					w = h = 1;
 				}
-				const corners = look >>> 16 & 255, even = EVEN[corners];
-				if (even & 1) while (w < LONGEST && i + w < wide && mask[k + w] === look) w++;
-				if (even & 2) while (h < LONGEST && j + h < high && isRow(mask, k + h * wide, w, look)) h++;
-				list.add((place | corners << 24) >>> 0, look & 65535 | w - 1 << 16 | h - 1 << 21 | (look >>> 24 & 7) << 26);
+				while (w < LONGEST && i + w < wide && mask[k + w] === look) w++;
+				while (h < LONGEST && j + h < high && isRow(mask, k + h * wide, w, look)) h++;
+				list.add(place, look & 65535 | w - 1 << 16 | h - 1 << 21 | (look >>> LIGHT & 7) << 26);
 				wipe(mask, k, w, h, wide);
 			}
 		}
