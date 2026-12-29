@@ -24,7 +24,7 @@ A fast 3D web map of your Minecraft world, for Paper
 - **One jar:** no database and no other program.
 - **Players, search and markers:** follow a player, find a place, or put your own things on the map.
 - **Day and night:** at night the city's own lamps light it, and the map can follow the time in the world.
-- **Tools:** measure lines and areas, show contour lines and height colours, or raise the sea.
+- **Tools:** measure lines and areas, show contour lines, height colours or a grid for map art, or raise the sea.
 - **Links with a picture:** Discord and other chats show the place that a link leads to.
 
 ## Install

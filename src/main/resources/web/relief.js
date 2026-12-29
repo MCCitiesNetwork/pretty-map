@@ -1,6 +1,6 @@
-// What is painted over the finished city: the night, and three layers that tell how high things are: colours, lines at even
-// heights, and what a higher sea would flood. Until it gets dark or somebody switches one on this is only the list. What paints them,
-// night-painter.js and relief-painter.js, loads with the first one that needs it.
+// What is painted over the finished city: the night, three layers that tell how high things are: colours, lines at even
+// heights, and what a higher sea would flood, and the grids of chunks and of the maps in the game. Until it gets dark or somebody
+// switches one on this is only the list. What paints them, night-painter.js and relief-painter.js, loads with the first one that needs it.
 import { isShown, listLayers } from './layers.js';
 import { touch, touchOnce } from './redraw.js';
 import { darkness, timeRow } from './time-of-day.js';
@@ -19,8 +19,9 @@ slider.setAttribute('aria-label', 'Height of the sea');
 level.append(slider, told);
 
 const COLOURS = layer(':colours', 'Height colours'), LINES = layer(':lines', 'Contour lines'), SEA = layer(':sea', 'Sea level', level);
+const MAPS = layer(':maps', 'Grid of in-game maps'), CHUNKS = layer(':chunks', 'Grid of chunks');
 /** Only this kind of world has a sea of water that could rise. */
-const layersOf = ({ kind }) => (kind === 'land' ? [COLOURS, LINES, SEA] : [COLOURS, LINES]);
+const layersOf = ({ kind }) => (kind === 'land' ? [COLOURS, LINES, SEA, MAPS, CHUNKS] : [COLOURS, LINES, MAPS, CHUNKS]);
 /** The others have no sky that gets dark. */
 const hasNights = ({ kind }) => kind === 'land';
 
@@ -58,26 +59,27 @@ const relief = {
 	draw(camera, film, city) {
 		const now = wanted(), { gl, about } = view, depths = copyDepth(gl, camera, film, city, now.dark > 0 && camera.blocksPerPixel < (night.painter?.roomsUntil ?? 0));
 		if (now.dark) night.painter?.draw(camera, about, depths, now.dark);
-		if (now.isHeights) heights.painter?.draw(camera, about, depths, now);
+		if (now.needsRelief) heights.painter?.draw(camera, about, depths, now);
 	},
 };
 
 function wanted() {
-	const [colours, lines, sea] = [COLOURS, LINES, SEA].map(each => layersOf(view.about).includes(each) && isShown(each));
-	return { dark: hasNights(view.about) ? darkness() : 0, isHeights: colours || lines || sea, colours, lines, sea: sea ? slider.valueAsNumber : null };
+	const [colours, lines, sea, maps, chunks] = [COLOURS, LINES, SEA, MAPS, CHUNKS].map(each => layersOf(view.about).includes(each) && isShown(each));
+	const needsRelief = colours || lines || sea || maps || chunks;
+	return { dark: hasNights(view.about) ? darkness() : 0, needsRelief, colours, lines, sea: sea ? slider.valueAsNumber : null, maps, chunks };
 }
 
 /** @param isByClock whether only time went on, so that nobody is doing anything */
 function show(isByClock) {
-	const { dark, isHeights, colours, lines, sea } = wanted();
+	const { dark, needsRelief, colours, lines, sea, maps, chunks } = wanted();
 	level.hidden = sea === null;
-	if (isHeights) heights.load();
+	if (needsRelief) heights.load();
 	if (dark) night.load();
 	else night.painter?.rest();
-	const isDark = Boolean(dark && night.painter), isHigh = Boolean(isHeights && heights.painter);
+	const isDark = Boolean(dark && night.painter), isHigh = Boolean(needsRelief && heights.painter);
 	view.relief = isDark || isHigh ? relief : null;
 	// The clock also comes here when nothing looks different
-	const now = `${isDark && dark} ${isHigh && [colours, lines, sea]}`;
+	const now = `${isDark && dark} ${isHigh && [colours, lines, sea, maps, chunks]}`;
 	view.isPainted = isDark || isHigh;
 	if (now !== painted) (isByClock === true ? touchOnce : touch)();
 	painted = now;
