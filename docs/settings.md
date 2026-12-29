@@ -39,7 +39,7 @@ Each setting is explained in the file.
 
 ## Modules
 
-What each module can do is in [docs/modules.md](modules.md). Its settings are in `plugins/PrettyMap/settings/modules/<name>.yml`. A reload changes what is on the map without emptying it. When a file has a mistake, that module goes on with its settings from before, and the others take theirs.
+What each module can do is in [docs/modules.md](modules.md). Its settings are in `plugins/PrettyMap/settings/modules/<name>.yml`. A reload changes what is on the map without emptying it. When a file has a mistake, that module goes on with its settings from before, and the others take theirs. When it has one while the server starts, the module stays off until the next restart.
 
 These work the same wherever a module has them:
 
@@ -154,7 +154,7 @@ The name, colour and width of the border and whether it is on at first are in `m
 |---|---|---|
 | `faces` | Skins and faces, which your server gets from Mojang | `true` |
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
-| `at-most` | The most it shows of anybody, whatever they chose | `full`, `pin` or `hidden` |
+| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
 | `people` | Little people close up. With `false` all are pins | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |

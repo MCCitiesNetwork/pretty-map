@@ -8,8 +8,7 @@ server-warps: true
 restricted: false
 unsafe: true
 
-# Which warps are on the map: Steve, server, warp:shop, category:food, world:world_nether or world_nether/Steve. An empty
-# "only" means all.
+# Which warps are on the map: Steve, server, warp:shop, category:food or world:world_nether. An empty "only" means all.
 only: []
 hide: []
 

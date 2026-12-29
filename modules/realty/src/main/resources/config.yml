@@ -23,8 +23,7 @@ walls: 100
 # The page about a plot on your website, such as "https://plots.example.com/{world}/{plot}". Empty for no links.
 listing: ""
 
-# What is written for each kind, and the lines below that. A line is left out when something in it is not known.
-# {plot} {world} {price} {time} {listing}
+# A line is left out when something in it is not known: {plot} {world} {price} {time} {listing}
 texts:
   title: "{plot}"
   for-sale: "**For sale:** {price}"

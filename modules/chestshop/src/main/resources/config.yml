@@ -16,8 +16,7 @@ icons:
 size: 1
 farthest: 250
 
-# A line is left out when something in it is not known. The title has to begin with {item}, as the search sorts by it, and
-# {price} next to it lists the cheapest first. docs/settings.md lists all words in braces.
+# The title has to begin with {item}, as the search sorts by it. docs/settings.md lists all words in braces.
 texts:
   title: "{item} {price}"
   details:

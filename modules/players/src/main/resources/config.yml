@@ -1,13 +1,11 @@
 # Skins and faces. Your server gets them from Mojang, so visitors never ask there themselves.
 faces: true
 
-# What the map shows of somebody who never chose: full, pin or hidden. Players change it with /prettymap show and hide.
-# at-most: pin lets nobody be more than a pin, which tells no height, direction or doing.
+# What the map shows of players who never chose, and the most it shows of anybody: full, pin or hidden.
 at-first: full
 at-most: full
 
-# Never shows players in these worlds or states: world:world_nether, sneaking, creative, adventure, survival, underground.
-# Spectators, invisible and vanished players never show, and neither does anybody with the permission prettymap.unseen.
+# Never shows players there or then: world:world_nether, sneaking, creative, adventure, survival, underground.
 hide: []
 
 # With people: false all are pins, also up close. Names of pins show under the mouse only (hover) or always.

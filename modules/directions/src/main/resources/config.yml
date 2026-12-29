@@ -1,5 +1,4 @@
-# For each kind of transport in Directions, such as ferry. Kinds that are not here are as other.
-# An icon is a picture of the module (train, bus) or of your folder "icons", dot, none, or a colour for a dot.
+# For each kind of transport: a picture of the module (train, bus) or of your folder "icons", dot, none, or a colour.
 icons:
   train: train
   bus: bus
