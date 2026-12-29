@@ -480,8 +480,7 @@ public final class PrettyMap implements AutoCloseable {
     /** Whether this place of a world is on the map. */
     public boolean shows(@NotNull String worldId, int x, int z) {
         return this.worlds.values().stream().filter(shown -> shown.world.id().equals(worldId) && shown.files.get() != null)
-                .map(shown -> shown.world.area())
-                .anyMatch(area -> Math.hypot(x - area.middleX(), z - area.middleZ()) <= area.radius());
+                .anyMatch(shown -> shown.world.area().holdsBlock(x, z));
     }
 
     /** The port that is open, or -1. */

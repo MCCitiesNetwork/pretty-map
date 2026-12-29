@@ -315,6 +315,14 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         }
     }
 
+    /** Whether land is drawn there, for a module that must not tell of what lies outside the map. Main thread only. */
+    public boolean isOnMap(@NotNull World world, int x, int z) {
+        PrettyMap running = this.map;
+        String id = Worlds.idOf(world);
+        Land land = this.lands.get(id);
+        return running != null && running.shows(id, x, z) && (land == null || land.holds(x, z));
+    }
+
     /**
      * Shows what stands in a world without being a block, for a module that knows of it. Nothing of that world is drawn
      * until {@link Props#isReady}. Main thread only.

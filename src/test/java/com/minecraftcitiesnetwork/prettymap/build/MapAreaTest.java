@@ -35,6 +35,8 @@ class MapAreaTest {
         Assertions.assertTrue(area.holds(2047 / Patch.SIZE, 1023 / Patch.SIZE), "the corner");
         Assertions.assertFalse(area.holds(0, 1024 / Patch.SIZE), "beyond its south");
         Assertions.assertFalse(area.holds(2048 / Patch.SIZE, 0), "beyond its east");
+        Assertions.assertTrue(area.holdsBlock(-2048, 1023), "a block in the corner");
+        Assertions.assertFalse(area.holdsBlock(0, 1024 + Patch.SIZE));
         Assertions.assertTrue(area.mayShow(2040 / 16, 1016 / 16));
         Assertions.assertTrue(area.north() <= -1024 && area.north() > -1024 - GroundMap.STEP);
         Assertions.assertTrue(area.size() * Patch.Ground.SPOT >= 4096);

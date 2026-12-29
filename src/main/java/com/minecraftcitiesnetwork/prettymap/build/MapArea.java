@@ -56,6 +56,11 @@ public record MapArea(int middleX, int middleZ, int radius, int radiusZ, int sea
                 : away(patchX * Patch.SIZE, this.middleX) < this.radius && away(patchZ * Patch.SIZE, this.middleZ) < this.radiusZ;
     }
 
+    /** Whether the land around the block is drawn, which goes a little beyond the edge. */
+    public boolean holdsBlock(int x, int z) {
+        return holds(Math.floorDiv(x, Patch.SIZE), Math.floorDiv(z, Patch.SIZE));
+    }
+
     /** Whether any patch in it looks at the chunk. */
     public boolean mayShow(int chunkX, int chunkZ) {
         double more = 2.0 * Patch.SIZE;

@@ -14,7 +14,14 @@ import org.jetbrains.annotations.NotNull;
 /** Tells open pages and websites that ask where players are, once a second. Runs on the main thread, and only while somebody looks. */
 final class PlayerWatch implements Runnable {
 
+    /** Which places of the world are on the map. */
+    @FunctionalInterface
+    interface Ground {
+        boolean holds(@NotNull World world, int x, int z);
+    }
+
     private final World world;
+    private final Ground ground;
     private final LiveFeed feed;
     private final MapChoices choices;
     private final PlayerFaces faces;
@@ -23,9 +30,10 @@ final class PlayerWatch implements Runnable {
     private final PlayerAnswers answers = new PlayerAnswers();
 
     /** @param hasFaces whether names have a face beside them. May change at any time */
-    PlayerWatch(@NotNull World world, @NotNull LiveFeed feed, @NotNull MapChoices choices,
+    PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull MapChoices choices,
                        @NotNull PlayerFaces faces, @NotNull BooleanSupplier hasFaces) {
         this.world = world;
+        this.ground = ground;
         this.feed = feed;
         this.choices = choices;
         this.faces = faces;
@@ -83,6 +91,8 @@ final class PlayerWatch implements Runnable {
         // Vanish plugins mark their players this way
         return player.getGameMode() != GameMode.SPECTATOR && !player.isInvisible()
                 && !this.choices.isHidden(player)
-                && player.getMetadata("vanished").stream().noneMatch(MetadataValue::asBoolean);
+                && player.getMetadata("vanished").stream().noneMatch(MetadataValue::asBoolean)
+                // The page would not draw them, but whoever reads along would know where they are
+                && this.ground.holds(this.world, player.getLocation().getBlockX(), player.getLocation().getBlockZ());
     }
 }
