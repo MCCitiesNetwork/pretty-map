@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -465,5 +466,41 @@ class MapServerTest {
         Assertions.assertEquals("", WebRules.framing(List.of()));
         Assertions.assertEquals("frame-ancestors 'self'", WebRules.framing(List.of("not a website")));
         Assertions.assertEquals("frame-ancestors 'self' *", WebRules.framing(List.of("*")));
+    }
+
+    /** All news are one packed stream, and each has to arrive at once. */
+    @Test
+    void newsArePackedForThoseWhoTakeIt() throws IOException, InterruptedException {
+        HttpResponse<InputStream> live = this.client.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + this.server.port() + "/live")).header("Accept-Encoding", "gzip, br").build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        Assertions.assertEquals("gzip", live.headers().firstValue("Content-Encoding").orElse(""));
+        try (InputStream news = new GZIPInputStream(live.body())) {
+            for (int i = 1; i <= 3; i++) {
+                String change = "{\"a\":" + i + "}";
+                this.feed.sendChange(() -> change, i);
+                StringBuilder heard = new StringBuilder();
+                while (!heard.toString().endsWith("event: change\ndata: " + change + "\n\n")) {
+                    int next = news.read();
+                    Assertions.assertTrue(next >= 0, "ended after " + heard);
+                    heard.append((char) next);
+                }
+            }
+            this.feed.closeAll();
+            // Fails when the end is not a whole one
+            Assertions.assertEquals(0, news.readAllBytes().length);
+        }
+    }
+
+    @Test
+    void whatIsTheSameIsNotSentAgain() throws IOException, InterruptedException {
+        for (String path : new String[] {"/markers.json?world=a", "/map.json", "/app.webmanifest"}) {
+            String tag = get(path).headers().firstValue("ETag").orElseThrow();
+            Assertions.assertEquals(304, get(path, "If-None-Match", tag).statusCode());
+            Assertions.assertEquals(304, get(path, "If-None-Match", "W/" + tag).statusCode());
+        }
+        // Both have the same hash code
+        String other = get("/markers.json?world=ak").headers().firstValue("ETag").orElseThrow();
+        Assertions.assertEquals("c-", get("/markers.json?world=c-", "If-None-Match", other).body());
     }
 }

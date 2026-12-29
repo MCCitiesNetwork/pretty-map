@@ -102,7 +102,7 @@ class PlayerWatchTest {
     void whoNeverChoseIsShownAsTheOwnerWants() {
         Assertions.assertTrue(hear().contains(FULL));
         use(Share.PIN, Share.FULL, Set.of(), 1);
-        Assertions.assertTrue(hear().contains("[0,10,710,0,0,4]"));
+        Assertions.assertTrue(hear().contains("{\"movedBy\":[0,0,-190,0,0,3]}"));
         use(Share.HIDDEN, Share.FULL, Set.of(), 1);
         Assertions.assertTrue(hear().contains("{\"all\":[]}"));
         this.choices.choose(this.player, Share.FULL);
@@ -138,7 +138,7 @@ class PlayerWatchTest {
         stand((World) this.ann.get("getWorld"), 2);
         Assertions.assertEquals("", hear());
         Assertions.assertEquals("", hear());
-        Assertions.assertTrue(hear().contains("{\"moved\":[0,20,"));
+        Assertions.assertTrue(hear().contains("{\"movedBy\":[0,10,"));
     }
 
     @Test
@@ -146,7 +146,7 @@ class PlayerWatchTest {
         use(Share.FULL, Share.FULL, Set.of(), 10);
         hear();
         this.choices.choose(this.player, Share.PIN);
-        Assertions.assertTrue(hear().contains("[0,10,710,0,0,4]"));
+        Assertions.assertTrue(hear().contains("{\"movedBy\":[0,0,-190,0,0,3]}"));
         this.choices.choose(this.player, Share.HIDDEN);
         Assertions.assertTrue(hear().contains("{\"all\":[]"));
         this.choices.choose(this.player, Share.FULL);
