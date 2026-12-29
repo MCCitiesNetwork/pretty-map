@@ -55,9 +55,6 @@ Still open:
   level 1 hardly at all. That is 0.4 % of the map.
 - Each small file wastes part of a block of 4 kB on disk, about 6 MB for this city. Larger files would mean that pages load more
   than they show.
-- Gzip that searches longer. Zopfli with 5 rounds made the files of level 0 and 1 6 % smaller, those of level 2 and 3 3 to 4 %,
-  about 2 MB of 43 for this city. Browsers read them as before. It took 0.2 to 0.4 seconds for each file in C, and the plugin
-  would need a packer of its own in Java. More rounds bring nearly nothing: 15 save 6.1 % at level 0 instead of 5.7 %.
 
 ### A packer of our own that guesses each block
 

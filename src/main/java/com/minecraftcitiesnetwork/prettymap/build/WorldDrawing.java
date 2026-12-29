@@ -993,7 +993,7 @@ final class WorldDrawing {
         return this.light != null && this.rules.hasNight() && this.light.goOn(now);
     }
 
-    /** Makes one of the files smaller that were written in a hurry. Returns whether there was one. */
+    /** Goes on for a moment to make files smaller that were written in a hurry. Returns whether there was one. */
     boolean tidy(long now) {
         try {
             return this.store.tidy(now);
