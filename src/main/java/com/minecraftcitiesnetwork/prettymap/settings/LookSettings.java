@@ -27,6 +27,7 @@ public record LookSettings(
 ) {
 
     static final String DEVICE = "device";
+    private static final String USUAL_ACCENT = "#0063c0";
     private static final List<String> THEMES = List.of(DEVICE, "light", "dark");
     /** map.css knows these words. */
     private static final List<String> PARTS = List.of("search", "worlds", "layers", "coordinates", "clock", "ruler", "globe", "zoom",
@@ -36,6 +37,8 @@ public record LookSettings(
     public LookSettings {
         theme = Written.oneOf(THEMES, theme);
         accentColour = Written.colour(accentColour);
+        // The blue has a dark shade of its own in map.css
+        accentColour = USUAL_ACCENT.equals(accentColour) ? null : accentColour;
         accentColourDark = Written.colour(accentColourDark);
         if (accentColourDark == null && accentColour != null) {
             accentColourDark = Written.readableInTheDark(accentColour);
