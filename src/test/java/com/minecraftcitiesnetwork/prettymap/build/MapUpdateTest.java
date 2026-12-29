@@ -109,7 +109,7 @@ class MapUpdateTest {
         if (this.models == null) {
             this.models = new PropFiles(this.folder);
         }
-        WorldDrawing map = new WorldDrawing(new MapWorld("test", "", this.folder.resolve("region"), this.area,
+        WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
                 WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.threads, () -> this.stopAfter <= 0, Logger.getLogger("test"));
         map.showOnly(this.land);
         map.showLooks(new RandomWorld.KnownLooks());

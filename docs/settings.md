@@ -11,7 +11,7 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 | `markers.yml`, `icons/` | [Your own markers](markers.md) |
 | `modules/` | A file for each [module](modules.md) that has settings |
 
-`/prettymap reload` reads them again. When one has a mistake it says which, and all stays as it was.
+`/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. The area of a world, `resource-packs`, `aliases` and new jars of modules need a restart.
 
 A setting that is missing works as in the file that came with the plugin. Those files are in `generated/defaults/`, so after an update you can look up there what is new.
 

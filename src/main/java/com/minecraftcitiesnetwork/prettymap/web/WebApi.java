@@ -58,8 +58,12 @@ public final class WebApi {
     private final Map<String, Kept> kept = new LinkedHashMap<>();
     private final Map<String, Markers> markers = new ConcurrentHashMap<>();
 
-    /** A world that can be asked about. */
-    public record Shown(@NotNull MapWorld world, @NotNull GroundMap ground, @NotNull LiveFeed feed) {
+    /**
+     * A world that can be asked about.
+     *
+     * @param title its name on the page
+     */
+    public record Shown(@NotNull MapWorld world, @NotNull String title, @NotNull GroundMap ground, @NotNull LiveFeed feed) {
     }
 
     /**
@@ -225,7 +229,7 @@ public final class WebApi {
                 MapWorld world = shown.world;
                 JsonObject one = new JsonObject();
                 one.addProperty("id", world.id());
-                one.addProperty("name", world.title());
+                one.addProperty("name", shown.title());
                 one.addProperty("kind", world.kind().name().toLowerCase(Locale.ROOT));
                 one.add("middle", list(world.area().middleX(), world.area().middleZ()));
                 one.addProperty("radius", world.area().reach());

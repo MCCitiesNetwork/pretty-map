@@ -123,7 +123,7 @@ class MapWorkerTest {
     }
 
     private @NotNull MapWorld world(@NotNull String id, @NotNull String regions) {
-        return new MapWorld(id, id, this.folder.resolve(regions), new MapArea(128, 128, 60, 63), WorldKind.LAND);
+        return new MapWorld(id, this.folder.resolve(regions), new MapArea(128, 128, 60, 63), WorldKind.LAND);
     }
 
     @FunctionalInterface
@@ -303,7 +303,7 @@ class MapWorkerTest {
     }
 
     private @NotNull MapWorld large(int radius) {
-        return new MapWorld("one", "one", this.folder.resolve("region"), new MapArea(128, 128, radius, 63),
+        return new MapWorld("one", this.folder.resolve("region"), new MapArea(128, 128, radius, 63),
                 WorldKind.LAND);
     }
 
@@ -393,7 +393,7 @@ class MapWorkerTest {
                 return super.changed();
             }
         };
-        MapWorld large = new MapWorld("one", "one", this.folder.resolve("region"), new MapArea(128, 128, 1000, 63),
+        MapWorld large = new MapWorld("one", this.folder.resolve("region"), new MapArea(128, 128, 1000, 63),
                 WorldKind.LAND);
         run(large, live, 1, worker -> {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");

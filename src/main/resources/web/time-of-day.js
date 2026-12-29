@@ -3,6 +3,7 @@
 // the coordinates also shows the time.
 import { forGood } from './keep.js';
 import { parts } from './parts.js';
+import { settings } from './settings.js';
 
 const KEY = 'time-of-day', KINDS = { day: 'Day', night: 'Night', world: 'World time' };
 const TICK_MS = 50, DAY = 24_000;
@@ -103,6 +104,7 @@ export function timeRow(change) {
 		showClock();
 		renew(true);
 	});
+	settings.onChange(() => renew());
 	renew();
 	return row;
 }

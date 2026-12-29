@@ -78,8 +78,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private BlockDefaults defaults;
     private MarkerService markers;
     private Modules modules;
-    /** The worlds of the settings that are not on the map, by their place in the list. Main thread only. */
-    private final Map<Integer, WorldSettings> missing = new TreeMap<>();
+    /** The ids of the worlds that are on the map or on their way. Main thread only. */
     private final Set<String> shown = new HashSet<>();
     /** What modules want drawn, by the ids of worlds. Main thread only. */
     private final Map<String, Land> lands = new HashMap<>();
@@ -136,11 +135,6 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
      */
     private void begin(@NotNull Consumer<Boolean> done) {
         this.isStarting = true;
-        PrettyMapSettings now = this.settings.get();
-        this.missing.clear();
-        for (int i = 0; i < now.worlds().size(); i++) {
-            this.missing.put(i, now.worlds().get(i));
-        }
         String minecraft = getServer().getMinecraftVersion();
         if (!this.hasBegun) {
             this.hasBegun = true;
@@ -427,10 +421,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 } catch (IOException ex) {
                     getLogger().log(Level.SEVERE, "The page lacks what modules add to it.", ex);
                 }
-                addWorlds();
+                addWorlds().forEach(name -> getLogger().severe(notThere(name)));
                 this.markers.readFiles(problems -> { });
-                this.missing.forEach((place, wanted) -> getLogger().severe("There is no world named " + wanted.world()
-                        + " yet. If that stays so, change it in worlds.yml."));
                 this.isStarting = false;
                 done.accept(true);
             });
@@ -453,36 +445,50 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         this.markers.readFiles(problems -> { });
     }
 
-    /** Puts the worlds of the settings on the map that are there now and are not on it yet. */
-    private void addWorlds() {
-        PrettyMap running = this.map;
-        if (running == null) {
-            return;
-        }
-        Map<Integer, Runnable> found = new TreeMap<>();
-        for (Integer place : List.copyOf(this.missing.keySet())) {
-            WorldSettings wanted = this.missing.get(place);
-            World world = Worlds.find(getServer(), wanted.world());
-            if (world == null) {
-                continue;
-            }
-            this.missing.remove(place);
-            MapWorld shown = Worlds.describe(world, wanted);
-            if (!this.shown.add(shown.id())) {
-                getLogger().warning(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
-                continue;
-            }
-            LiveChunks live = WorldWatch.start(this, world, shown, this.defaults);
-            found.put(place, () -> add(running, world, shown, place, live));
-        }
-        running.expect(found.keySet());
-        found.values().forEach(add -> getServer().getScheduler().runTaskAsynchronously(this, add));
+    private static @NotNull String notThere(@NotNull String name) {
+        return "There is no world named " + name + " yet. If that stays so, change it in worlds.yml.";
     }
 
-    private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld shown, int place,
+    /**
+     * Shows the settings as they are now, and puts the worlds on the map that are there now and are not on it yet. Main thread only.
+     *
+     * @return the names of those that are not there
+     */
+    private @NotNull List<String> addWorlds() {
+        PrettyMap running = this.map;
+        if (running == null) {
+            return List.of();
+        }
+        List<WorldSettings> all = this.settings.get().worlds();
+        List<String> missing = new ArrayList<>();
+        Map<String, PrettyMap.Wish> wishes = new HashMap<>();
+        Map<String, Runnable> found = new LinkedHashMap<>();
+        for (int i = 0; i < all.size(); i++) {
+            WorldSettings wanted = all.get(i);
+            World world = Worlds.find(getServer(), wanted.world());
+            if (world == null) {
+                missing.add(wanted.world());
+                continue;
+            }
+            MapWorld shown = Worlds.describe(world, wanted);
+            PrettyMap.Wish wish = new PrettyMap.Wish(i, wanted);
+            if (wishes.putIfAbsent(shown.id(), wish) != null) {
+                getLogger().warning(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
+            } else if (this.shown.add(shown.id())) {
+                LiveChunks live = WorldWatch.start(this, world, shown, this.defaults);
+                found.put(shown.id(), () -> add(running, world, shown, wish, live));
+            }
+        }
+        running.expect(found.keySet());
+        running.showSettings(wishes);
+        found.values().forEach(add -> getServer().getScheduler().runTaskAsynchronously(this, add));
+        return missing;
+    }
+
+    private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld shown, @NotNull PrettyMap.Wish wish,
                      @NotNull LiveChunks live) {
         try {
-            LiveFeed feed = running.add(shown, place, live);
+            LiveFeed feed = running.add(shown, wish, live);
             this.markers.open(shown.id(), feed);
             if (isEnabled()) {
                 getServer().getScheduler().runTask(this, () -> {
@@ -517,6 +523,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                     return;
                 }
                 if (isRead) {
+                    addWorlds().forEach(name -> answer.accept(notThere(name)));
                     this.markers.readFiles(problems -> answer.accept(aboutMarkers(problems)));
                     this.modules.reload(answer);
                 }
@@ -538,7 +545,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             said.add("Read the settings again.");
             return true;
         }
-        said.add("Read the settings again. Worlds, packs and aliases change with the next restart.");
+        said.add("Read the settings again.");
         try {
             if (running.moveToSettings()) {
                 said.add(this.settings.get().web().webAddress().toOpen());

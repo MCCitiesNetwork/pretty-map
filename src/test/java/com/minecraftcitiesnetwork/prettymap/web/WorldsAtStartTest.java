@@ -8,6 +8,7 @@ import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import com.minecraftcitiesnetwork.prettymap.settings.StartSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import java.io.IOException;
@@ -88,7 +89,8 @@ class WorldsAtStartTest {
     }
 
     private void add(@NotNull String name, int place) throws IOException {
-        this.map.add(new MapWorld(name, name, this.folder.resolve(name), new MapArea(0, 0, RADIUS, 63), WorldKind.LAND), place, LiveChunks.NONE);
+        this.map.add(new MapWorld(name, this.folder.resolve(name), new MapArea(0, 0, RADIUS, 63), WorldKind.LAND),
+                new PrettyMap.Wish(place, wanted(name)), LiveChunks.NONE);
     }
 
     private @NotNull List<String> worlds() throws IOException, InterruptedException {
@@ -114,7 +116,7 @@ class WorldsAtStartTest {
 
     @Test
     void pagesWaitForAllThatAreOnTheirWay() throws IOException, InterruptedException {
-        this.map.expect(List.of(0, 1));
+        this.map.expect(List.of("city", "nether"));
         add("nether", 1);
         waitUntilOpen("nether");
         Assertions.assertEquals(List.of(), worlds());
@@ -122,11 +124,34 @@ class WorldsAtStartTest {
         waitFor(List.of("city", "nether"));
     }
 
+    /** What a page would hear: the names of all worlds, and how each opens. */
+    private @NotNull String names() throws IOException, InterruptedException {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            JsonElement about = JsonParser.parseString(client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.map.port()
+                    + "/map.json")).build(), HttpResponse.BodyHandlers.ofString()).body());
+            return StreamSupport.stream(about.getAsJsonObject().getAsJsonArray("worlds").spliterator(), false).map(JsonElement::getAsJsonObject)
+                    .map(world -> world.get("id").getAsString() + " " + world.get("name").getAsString() + " " + world.get("start").getAsJsonArray().get(0)
+                            + " " + world.get("globe")).toList().toString();
+        }
+    }
+
+    @Test
+    void settingsFindTheirWorldWhereverItStandsInTheList() throws IOException, InterruptedException {
+        this.map.expect(List.of("city", "nether"));
+        add("city", 0);
+        add("nether", 1);
+        waitFor(List.of("city", "nether"));
+        StartSettings start = new StartSettings(7, 0, 10, null);
+        this.map.showSettings(Map.of("nether", new PrettyMap.Wish(0, new WorldSettings("nether", "Below", 0, 0, RADIUS, 0, "whole", start)),
+                "city", new PrettyMap.Wish(1, wanted("city")), "gone", new PrettyMap.Wish(2, wanted("gone"))));
+        Assertions.assertEquals("[nether Below 7 \"whole\", city city 0 null]", names());
+    }
+
     @Test
     void oneThatCannotBeReadHoldsUpNobody() throws IOException, InterruptedException {
         // A folder where a file should be
         Files.createDirectories(this.folder.resolve("map/chunks.gz/in-the-way"));
-        this.map.expect(List.of(0, 1));
+        this.map.expect(List.of("city", "nether"));
         add("city", 0);
         add("nether", 1);
         waitFor(List.of("nether"));

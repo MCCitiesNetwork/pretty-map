@@ -87,6 +87,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Everything else, such as `Difference`, knows only plain pieces, and `Dense.widen` and `widen` in `web/runs.js` must give back
   the very same bytes. Raise the number in `PieceStore.PACKING` when files should be packed in another way.
 - `Choices` keeps what the owner chose by command, as nobody but the owner writes to the files in `settings/`. `PrettyMapSettings.with` puts both together.
+- What pages know of the settings is `PrettyMap.about()`. After a reload open pages get it as the part `:settings`, `City.follow` puts it into `view.about`, and
+  `settings.onChange` tells whoever has to do something then. So read `view.about` each time instead of keeping a value. What only a new page can show stands in `FIXED` in `city.js`.
+  Never put a setting into the version of the scripts, or everybody loads all of them again.
+- Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.
 - `PluginFolder` says what lies where: `settings/` is the owner's, `generated/` can be made again. Never write anything into `settings/` but a file that is missing, or
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.
 - The map starts with `PrettyMapPlugin.begin`, again after each failure. What may happen only once stands in `beginOnce`. Jars of modules are read

@@ -1,5 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
@@ -23,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -117,7 +120,8 @@ public final class SmallMap {
     }
 
     /**
-     * Logs "open" once pages can load the city. Each line that comes in as {@code x z} then builds a tower there. It ends when
+     * Logs "open" once pages can load the city. Each line that comes in as {@code x z} then builds a tower there, and one
+     * such as <code>{"title": "Town"}</code> changes settings, as a reload does. It ends when
      * nothing can come in any more.
      *
      * @param arguments the folder for all files, and the port
@@ -130,15 +134,16 @@ public final class SmallMap {
         }
         writePack(folder.resolve("pack"));
         Logger logger = Logger.getLogger("map");
-        PrettyMapSettings settings = TestSettings.with(List.of(new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null)),
-                Map.of("title", "Small map", "address", "127.0.0.1", "port", Integer.parseInt(arguments[1]), "core-percent", 200));
+        WorldSettings town = new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null);
+        Map<String, Object> usual = Map.of("title", "Small map", "address", "127.0.0.1", "port", Integer.parseInt(arguments[1]), "core-percent", 200);
+        AtomicReference<PrettyMapSettings> settings = new AtomicReference<>(TestSettings.with(List.of(town), usual));
         MarkerBook book = new MarkerBook();
         MarkerNews news = new MarkerNews(book, logger);
-        PrettyMap map = new PrettyMap(new AtomicReference<>(settings), folder.resolve("map"), folder,
+        PrettyMap map = new PrettyMap(settings, folder.resolve("map"), folder,
                 new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new OnlyMarkers(news), logger);
         map.start(List.of());
-        news.open("town", map.add(new MapWorld("town", "Town", folder.resolve("region"), new MapArea(0, 0, BLOCKS, -40), WorldKind.LAND),
-                0, new Memory(world)));
+        news.open("town", map.add(new MapWorld("town", folder.resolve("region"), new MapArea(0, 0, BLOCKS, -40), WorldKind.LAND),
+                new PrettyMap.Wish(0, town), new Memory(world)));
         book.layer("test:places", "Places").put(Key.key("town"), "hall",
                 Marker.point(0, 20, 0).label("Town Hall").detail("Open every day").build());
         ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
@@ -149,6 +154,13 @@ public final class SmallMap {
         logger.info("open");
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         for (String line = in.readLine(); line != null; line = in.readLine()) {
+            if (line.startsWith("{")) {
+                Map<String, Object> others = new HashMap<>(usual);
+                JsonParser.parseString(line).getAsJsonObject().asMap().forEach((name, value) -> others.put(name, new Gson().fromJson(value, Object.class)));
+                settings.set(TestSettings.with(List.of(town), others));
+                map.showSettings(Map.of());
+                continue;
+            }
             int x = Integer.parseInt(line.split(" ")[0]);
             int z = Integer.parseInt(line.split(" ")[1]);
             synchronized (world) {

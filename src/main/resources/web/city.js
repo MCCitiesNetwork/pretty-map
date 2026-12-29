@@ -87,6 +87,16 @@ function readList({ files = {} }, take) {
 	}
 }
 
+/** What of a world stands in many places of the page. When any of it changes, only a new page shows that. */
+const FIXED = ['id', 'name', 'kind', 'folder', 'middle', 'radius', 'half', 'sea', 'west', 'north', 'size', 'globe'];
+const fixedOf = worlds => JSON.stringify(worlds.map(world => FIXED.map(name => world[name] ?? null)));
+
+/** Makes an object like another one. Whoever has it sees that too. */
+function become(object, other) {
+	for (const name in object) if (!(name in other)) delete object[name];
+	Object.assign(object, other);
+}
+
 /** Small whole numbers are what a Map finds fastest. Files that share one would lie four million blocks apart. */
 const placeOf = (x, z) => (x & 0x7fff) << 15 | z & 0x7fff;
 
@@ -120,10 +130,13 @@ export class City {
 	version;
 	/** How high everything is in the open world. */
 	heights;
+	/** What the server says that is the same for all worlds. */
+	#same;
 
 	static async load() {
 		const city = new City(), { world, list, heights, ...rest } = await start;
 		Object.assign(city, rest);
+		city.#same = rest.about;
 		city.show({ world, list, heights });
 		return city;
 	}
@@ -140,11 +153,24 @@ export class City {
 
 	show({ world, list, heights }) {
 		/** What the server says about the open world: where it lies, and what kind it is. */
-		this.about = { ...this.about, half: undefined, globe: undefined, ...world };
+		this.about = { ...this.#same, shapes: this.about.shapes, props: this.about.props, ...world };
 		this.heights = heights;
 		this.#files = Array.from({ length: LAST_PICTURES + 1 }, () => new Map());
 		this.version = list.version ?? 0;
 		readList(list, (...file) => this.note(file));
+	}
+
+	/** Takes over what the owner of the server has changed. Returns false when that needs a new page. */
+	follow({ worlds, ...same }) {
+		// While the server starts it does not know them yet
+		if (!worlds.length) return true;
+		if (fixedOf(worlds) !== fixedOf(this.worlds)) return false;
+		worlds.forEach((world, i) => become(this.worlds[i], world));
+		this.#same = same;
+		const { shapes, props, id } = this.about;
+		// These come with the files that need them
+		become(this.about, { ...same, shapes, props, ...worlds.find(world => world.id === id) });
+		return true;
 	}
 
 	note([level, x, z, pieces, version]) {

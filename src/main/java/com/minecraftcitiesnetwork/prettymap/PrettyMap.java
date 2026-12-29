@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.IntSummaryStatistics;
 import java.util.List;
@@ -41,7 +42,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -79,13 +79,25 @@ public final class PrettyMap implements AutoCloseable {
      * @param path   where its map lies in the folder
      * @param feed   where its news go
      * @param files  its files, once the thread that draws has opened them
+     * @param wish   what the settings say of it by now
      */
     private record Shown(@NotNull MapWorld world, @NotNull String path, @NotNull LiveFeed feed,
-                         @NotNull AtomicReference<Opened> files) {
+                         @NotNull AtomicReference<Opened> files, @NotNull AtomicReference<Wish> wish) {
+    }
+
+    /**
+     * What the settings say of a world.
+     *
+     * @param place its place in the list, from 0
+     */
+    public record Wish(int place, @NotNull WorldSettings settings) {
     }
 
     private record Opened(@NotNull PieceStore store, @NotNull GroundMap ground) {
     }
+
+    /** What pages hear of settings under. No module can have this name for its part. */
+    private static final String SETTINGS = ":settings";
 
     private final AtomicReference<PrettyMapSettings> settings;
     private final Path folder;
@@ -98,10 +110,9 @@ public final class PrettyMap implements AutoCloseable {
     private final Thread thread;
     private final MapServer server;
     private final LinkPreviews previews;
-    /** By their place in the settings, whenever they were added. */
-    private final Map<Integer, Shown> worlds = new ConcurrentSkipListMap<>();
-    /** The places of those that are on their way. A page asks only once which worlds there are, so it must not hear of a few of them. */
-    private final Set<Integer> opening = ConcurrentHashMap.newKeySet();
+    private final Map<String, Shown> worlds = new ConcurrentHashMap<>();
+    /** Those that are on their way. A page asks only once which worlds there are, so it must not hear of a few of them. */
+    private final Set<String> opening = ConcurrentHashMap.newKeySet();
     private final Logger logger;
 
     /**
@@ -179,37 +190,69 @@ public final class PrettyMap implements AutoCloseable {
         this.packs.add(packs);
     }
 
-    /** Says which worlds {@link #add} brings next, by their places in the settings. Until all are open, pages wait. */
-    public void expect(@NotNull Collection<Integer> places) {
-        this.opening.addAll(places);
+    /** Says which worlds {@link #add} brings next. Until all are open, pages wait. */
+    public void expect(@NotNull Collection<String> worldIds) {
+        this.opening.addAll(worldIds);
+    }
+
+    /** In the order of the settings, whenever they were added. */
+    private @NotNull List<Shown> inOrder() {
+        return this.worlds.values().stream().sorted(Comparator.comparingInt(shown -> shown.wish.get().place)).toList();
+    }
+
+    /**
+     * Shows the settings as they are now on all pages, also on those that are open.
+     *
+     * @param wishes what they say of each world, by its id. Those that are not there stay as they were
+     */
+    public void showSettings(@NotNull Map<String, Wish> wishes) {
+        wishes.forEach((id, wish) -> {
+            Shown shown = this.worlds.get(id);
+            if (shown != null) {
+                shown.wish.set(wish);
+            }
+        });
+        tellSettings();
+    }
+
+    private void tellSettings() {
+        if (this.opening.isEmpty()) {
+            String about = about();
+            this.worlds.values().forEach(shown -> shown.feed.send(SETTINGS, about, this::about));
+        }
     }
 
     /** Whether the files of a world are open. */
     public boolean isOpen(@NotNull String worldId) {
-        return this.worlds.values().stream().anyMatch(shown -> shown.world.id().equals(worldId) && shown.files.get() != null);
+        Shown shown = this.worlds.get(worldId);
+        return shown != null && shown.files.get() != null;
     }
 
     /**
      * Puts a world on the map.
      *
-     * @param place its place in the settings, from 0
-     * @param live  what the server has of it in memory
+     * @param wish what the settings say of it
+     * @param live what the server has of it in memory
      * @return where its news go
      */
-    public @NotNull LiveFeed add(@NotNull MapWorld world, int place, @NotNull LiveChunks live) throws IOException {
+    public @NotNull LiveFeed add(@NotNull MapWorld world, @NotNull Wish wish, @NotNull LiveChunks live) throws IOException {
         String path;
         try {
-            path = this.folders.of(world.id(), place == 0);
+            path = this.folders.of(world.id(), wish.place == 0);
         } catch (IOException | RuntimeException ex) {
-            this.opening.remove(place);
+            this.opening.remove(world.id());
             throw ex;
         }
-        Shown shown = new Shown(world, path, new LiveFeed(), new AtomicReference<>());
-        this.worlds.put(place, shown);
+        Shown shown = new Shown(world, path, new LiveFeed(), new AtomicReference<>(), new AtomicReference<>(wish));
+        this.worlds.put(world.id(), shown);
         this.worker.add(world, this.folder.resolve(path), live, shown.feed::isWatched, (store, ground) -> {
             shown.feed.startAt(store.version());
             shown.files.set(new Opened(store, ground));
-        }, () -> this.opening.remove(place));
+        }, () -> {
+            this.opening.remove(world.id());
+            // Pages that are open may know of fewer worlds
+            tellSettings();
+        });
         return shown.feed;
     }
 
@@ -268,19 +311,17 @@ public final class PrettyMap implements AutoCloseable {
 
     /** Null when there is no such world. No name stands for the first one. */
     private @Nullable LiveFeed feedFor(@NotNull String worldId) {
-        return this.worlds.values().stream().filter(shown -> worldId.isEmpty() || shown.world.id().equals(worldId))
-                .map(Shown::feed).findFirst().orElse(null);
+        Shown shown = worldId.isEmpty() ? inOrder().stream().findFirst().orElse(null) : this.worlds.get(worldId);
+        return shown == null ? null : shown.feed;
     }
 
     /** What previews need of a world. No name stands for the first one, and null for one that is not here. */
     private @Nullable LinkPreviews.World worldFor(@NotNull String worldId) {
-        List<WorldSettings> wanted = this.settings.get().worlds();
-        for (Map.Entry<Integer, Shown> entry : this.worlds.entrySet()) {
-            Shown shown = entry.getValue();
+        for (Shown shown : inOrder()) {
             Opened files = shown.files.get();
-            if (files != null && entry.getKey() < wanted.size() && (worldId.isEmpty() || shown.world.id().equals(worldId))) {
-                return new LinkPreviews.World(shown.world.id(), shown.world.title(), shown.world.kind(),
-                        startOf(shown, wanted.get(entry.getKey())),
+            if (files != null && (worldId.isEmpty() || shown.world.id().equals(worldId))) {
+                WorldSettings wanted = shown.wish.get().settings;
+                return new LinkPreviews.World(shown.world.id(), wanted.title(), shown.world.kind(), startOf(shown, wanted),
                         (level, x, z) -> files.store.read(new PieceStore.Key(level, x, z), -1, -1));
             }
         }
@@ -290,10 +331,10 @@ public final class PrettyMap implements AutoCloseable {
     /** What {@link WebApi} can tell of: worlds whose files are open. */
     private @NotNull List<WebApi.Shown> openWorlds() {
         List<WebApi.Shown> open = new ArrayList<>();
-        for (Shown shown : this.worlds.values()) {
+        for (Shown shown : inOrder()) {
             Opened files = shown.files.get();
             if (files != null) {
-                open.add(new WebApi.Shown(shown.world, files.ground, shown.feed));
+                open.add(new WebApi.Shown(shown.world, shown.wish.get().settings.title(), files.ground, shown.feed));
             }
         }
         return open;
@@ -301,13 +342,9 @@ public final class PrettyMap implements AutoCloseable {
 
     /** How high a place is, or null where nothing is drawn. From any thread, and without a look at the disk. */
     public @Nullable Heights heightsAt(@NotNull String worldId, int x, int z) {
-        for (Shown shown : this.worlds.values()) {
-            if (shown.world.id().equals(worldId)) {
-                Opened files = shown.files.get();
-                return files == null ? null : files.ground.heightsAt(x, z);
-            }
-        }
-        return null;
+        Shown shown = this.worlds.get(worldId);
+        Opened files = shown == null ? null : shown.files.get();
+        return files == null ? null : files.ground.heightsAt(x, z);
     }
 
     private void tell(@NotNull MapWorker.Change change) {
@@ -338,20 +375,11 @@ public final class PrettyMap implements AutoCloseable {
         json.addProperty("copyCoordinatesAs", now.page().copyCoordinatesAs());
         addVersions(json);
         JsonArray list = new JsonArray();
-        this.worlds.forEach((place, shown) -> {
-            if (shown.files.get() != null && this.opening.isEmpty()) {
-                JsonObject world = about(shown);
-                // Other worlds need a restart, so the list may be shorter than it was
-                if (place < now.worlds().size()) {
-                    WorldSettings wanted = now.worlds().get(place);
-                    if (wanted.globe() != null) {
-                        world.addProperty("globe", wanted.globe());
-                    }
-                    world.add("start", new Gson().toJsonTree(startOf(shown, wanted)));
-                }
-                list.add(world);
+        for (Shown shown : this.opening.isEmpty() ? inOrder() : List.<Shown>of()) {
+            if (shown.files.get() != null) {
+                list.add(about(shown));
             }
-        });
+        }
         json.add("worlds", list);
         return json.toString();
     }
@@ -379,7 +407,7 @@ public final class PrettyMap implements AutoCloseable {
         // Asked first: a world that comes in the meantime may lack in there, but not in the files
         String about = about();
         JsonObject rough = new JsonObject();
-        for (Shown shown : this.worlds.values()) {
+        for (Shown shown : inOrder()) {
             Opened files = shown.files.get();
             if (files == null) {
                 continue;
@@ -396,14 +424,12 @@ public final class PrettyMap implements AutoCloseable {
 
     /** The files that the first picture of the first world needs, by their addresses. None when they are large. */
     private @NotNull Map<String, byte[]> brought() {
-        PrettyMapSettings now = this.settings.get();
-        Shown shown = this.worlds.values().stream().filter(world -> world.files.get() != null).findFirst().orElse(null);
+        Shown shown = inOrder().stream().filter(world -> world.files.get() != null).findFirst().orElse(null);
         if (shown == null || !this.opening.isEmpty()) {
             return Map.of();
         }
         MapArea area = shown.world.area();
-        WorldSettings wanted = now.worlds().isEmpty() ? null : now.worlds().getFirst();
-        int[] start = wanted == null ? new int[] {area.middleX(), area.middleZ()} : startOf(shown, wanted);
+        int[] start = startOf(shown, shown.wish.get().settings);
         int x = Math.clamp(start[0], area.west(), area.west() + area.size() * Patch.Ground.SPOT - 1) >> PLACE_BITS;
         int z = Math.clamp(start[1], area.north(), area.north() + area.size() * Patch.Ground.SPOT - 1) >> PLACE_BITS;
         // The list first: heights that are newer than it do no harm, older ones would stay
@@ -424,10 +450,11 @@ public final class PrettyMap implements AutoCloseable {
 
     private static @NotNull JsonObject about(@NotNull Shown shown) {
         MapWorld world = shown.world;
+        WorldSettings wanted = shown.wish.get().settings;
         MapArea area = world.area();
         JsonObject json = new JsonObject();
         json.addProperty("id", world.id());
-        json.addProperty("name", world.title());
+        json.addProperty("name", wanted.title());
         json.addProperty("kind", world.kind().name().toLowerCase(Locale.ROOT));
         json.addProperty("folder", shown.path);
         json.add("middle", new Gson().toJsonTree(new int[] {area.middleX(), area.middleZ()}));
@@ -439,6 +466,10 @@ public final class PrettyMap implements AutoCloseable {
         json.addProperty("west", area.west());
         json.addProperty("north", area.north());
         json.addProperty("size", area.size());
+        if (wanted.globe() != null) {
+            json.addProperty("globe", wanted.globe());
+        }
+        json.add("start", new Gson().toJsonTree(startOf(shown, wanted)));
         return json;
     }
 
@@ -465,8 +496,8 @@ public final class PrettyMap implements AutoCloseable {
     }
 
     private @NotNull List<GroundMap.Place> placesOf(@NotNull MapWorker.Change change) {
-        Opened files = this.worlds.values().stream().filter(shown -> shown.world.id().equals(change.world()))
-                .map(shown -> shown.files.get()).filter(Objects::nonNull).findFirst().orElse(null);
+        Shown shown = this.worlds.get(change.world());
+        Opened files = shown == null ? null : shown.files.get();
         return files == null ? List.of() : files.ground.placesOf(change.tops());
     }
 
@@ -486,8 +517,7 @@ public final class PrettyMap implements AutoCloseable {
 
     /** Whether this place of a world is on the map. */
     public boolean shows(@NotNull String worldId, int x, int z) {
-        return this.worlds.values().stream().filter(shown -> shown.world.id().equals(worldId) && shown.files.get() != null)
-                .anyMatch(shown -> shown.world.area().holdsBlock(x, z));
+        return isOpen(worldId) && this.worlds.get(worldId).world.area().holdsBlock(x, z);
     }
 
     /** The port that is open, or -1. */

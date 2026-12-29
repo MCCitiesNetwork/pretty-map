@@ -9,10 +9,9 @@ import org.jetbrains.annotations.NotNull;
  * A world that is on the map.
  *
  * @param id      its name in addresses and folders
- * @param title   its name on the page
  * @param regions the folder with its region files
  */
-public record MapWorld(@NotNull String id, @NotNull String title, @NotNull Path regions, @NotNull MapArea area,
+public record MapWorld(@NotNull String id, @NotNull Path regions, @NotNull MapArea area,
                        @NotNull WorldKind kind) {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_][a-z0-9_.-]*");

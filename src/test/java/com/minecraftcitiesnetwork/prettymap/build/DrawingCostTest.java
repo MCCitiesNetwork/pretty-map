@@ -105,7 +105,7 @@ class DrawingCostTest {
 
     /** Gives what drawing one map took from Java. */
     private long draw(@NotNull String name, @NotNull PatchBuilder builder, @NotNull ReadThreads threads) throws IOException {
-        WorldDrawing map = new WorldDrawing(new MapWorld("test", "", this.folder.resolve("region"), new MapArea(0, 0, BLOCKS, 63),
+        WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(0, 0, BLOCKS, 63),
                 WorldKind.LAND), this.folder.resolve(name), LiveChunks.NONE, () -> false, new PropFiles(this.folder), threads,
                 () -> false, Logger.getLogger("test"));
         map.showLooks(new RandomWorld.KnownLooks());

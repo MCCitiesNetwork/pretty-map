@@ -25,7 +25,7 @@ const NEAR = 250, AROUND = 3, LEAST = 120;
 const GUEST = 'found', SPOT = 'spot';
 
 const { canvas, gl } = view;
-const painter = new MarkerPainter(gl), signs = new Signs(gl, view.about);
+const painter = new MarkerPainter(gl), signs = new Signs(gl, () => view.about);
 /** Something found leaves the map with its card. */
 const card = new Card(() => {
 	touch();

@@ -242,6 +242,20 @@ async function seeTower(x, z) {
 	await isFine();
 }
 
+test('an open page follows the settings', async () => {
+	await open('0,0,200,50,0');
+	map.set({ title: 'Another name', 'only-flat': true, 'time-of-day': 'night' });
+	await page.waitForFunction(() => document.title === 'Another name');
+	await page.waitForFunction(() => view.cam.p === 0);
+	assert.equal(await page.locator('#solid').isHidden(), true);
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.locator('#time [aria-pressed=true]', { hasText: 'Night' }).waitFor();
+	map.set({});
+	await page.waitForFunction(() => document.title === 'Small map');
+	assert.equal(await page.locator('#solid').isVisible(), true);
+	await isFine();
+});
+
 test('what is built shows at once', async () => {
 	await open('30,60,150,50,0');
 	await rest();

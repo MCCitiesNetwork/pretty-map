@@ -16,8 +16,7 @@ export class Signs {
 	#points = [];
 	/** Names that lie over everything else, with their points. */
 	#raised = [];
-	#side;
-	#areNamesShown;
+	#about;
 	/** The point under the mouse. Its name shows, also where there is no room for it. */
 	hovered = null;
 	#grid = new Uint8Array(0);
@@ -29,11 +28,14 @@ export class Signs {
 	numbers = new Float32Array(SIGN * 256);
 	count = 0;
 
-	/** @param about what the settings say of the names of icons */
-	constructor(gl, { iconNames, iconNamesSide }) {
-		this.#areNamesShown = iconNames === 'always';
-		this.#side = iconNamesSide;
+	/** @param about gives what the settings say of the names of icons */
+	constructor(gl, about) {
+		this.#about = about;
 		this.sheet = new Sheet(gl, touch);
+	}
+
+	get #areNamesShown() {
+		return this.#about().iconNames === 'always';
 	}
 
 	/** Takes all points that may be shown. Those with a higher importance choose first. */
@@ -125,7 +127,7 @@ export class Signs {
 	#boxOfLabel({ x, size, box }, bottom) {
 		if (!box) return boxOver(x, bottom, size);
 		const [left, top, right] = box, middle = (top + bottom + size.height) / 2;
-		switch (this.#side) {
+		switch (this.#about().iconNamesSide) {
 			case 'below': return boxOver(x, bottom + size.height, size);
 			case 'left': return boxOver(left - GAP - size.width / 2, middle, size);
 			case 'right': return boxOver(right + GAP + size.width / 2, middle, size);

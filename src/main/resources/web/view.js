@@ -12,8 +12,10 @@ import { isShown, toggle } from './layers.js';
 import { lead } from './lead.js';
 import { listen } from './news.js';
 import { Painter, startPainter } from './painter.js';
+import { parts } from './parts.js';
 import { Pieces } from './pieces.js';
 import { redraw, run, touch, wake } from './redraw.js';
+import { settings } from './settings.js';
 import { Sharpness } from './sharpness.js';
 import { travel } from './travel.js';
 import { addressOf, listWorlds, LOOKS, readAddress } from './worlds.js';
@@ -29,6 +31,8 @@ const measuring = { density: 2 };
 const LOOK_AHEAD_EVERY = 8;
 /** How long the first frame after a rest counts. The rest itself would make everything begin with a jump. */
 const FIRST_MS = 16;
+/** Over so many milliseconds open pages load anew when there are other worlds. */
+const SPREAD = 10_000;
 
 let hasDrawn = false;
 const rememberPlace = () => {
@@ -39,7 +43,10 @@ reopenWhenLost(canvas, rememberPlace);
 const programs = startPainter(gl);
 const city = await City.load();
 const camera = new Camera(city);
-if (!app && city.about.title) document.title = city.about.title;
+const showTitle = () => {
+	if (!app && city.about.title) document.title = city.about.title;
+};
+showTitle();
 const painter = new Painter(gl, city, programs);
 const film = new Film(gl);
 const pieces = new Pieces(gl, city, showTable);
@@ -142,13 +149,29 @@ async function coverPoles() {
 	}
 }
 
-/** The scripts of this page are from before an update, and may not understand the files of today. */
-function openNewPage(version) {
+/** The owner of the server has changed settings. Before this page came, they were the same. */
+parts.on(':settings', {
+	hear(news) {
+		if (city.follow(news)) {
+			settings.changed();
+			touch();
+		} else {
+			const worlds = JSON.stringify(news.worlds.map(({ start, ...world }) => world));
+			// Not all pages at the same moment
+			setTimeout(() => openNewPage(worlds, 'worlds'), Math.random() * SPREAD);
+		}
+	},
+	forget() { },
+});
+settings.onChange(showTitle);
+
+/** The scripts of this page are from before an update, and may not understand the files of today, or it has other worlds. */
+function openNewPage(version, key = 'page') {
 	// Only once, in case something in between still hands out the old page
-	if (forNow.get('page') === version) return;
+	if (forNow.get(key) === version) return;
 	whenSeen(() => {
 		// Without a memory it might open again and again
-		if (!forNow.set('page', version)) return;
+		if (!forNow.set(key, version)) return;
 		rememberPlace();
 		location.reload();
 	});

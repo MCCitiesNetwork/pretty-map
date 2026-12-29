@@ -28,8 +28,7 @@ final class Worlds {
     static @NotNull MapWorld describe(@NotNull World world, @NotNull WorldSettings settings) {
         MapArea area = new MapArea(settings.middleX(), settings.middleZ(), settings.radius(), settings.radiusZ(),
                 world.getSeaLevel());
-        return new MapWorld(idOf(world), settings.title(),
-                world.getWorldPath().resolve("region"), area, kind(world));
+        return new MapWorld(idOf(world), world.getWorldPath().resolve("region"), area, kind(world));
     }
 
     /** The middle and the radius that a new map of a world begins with: its border when it has one, or else its spawn. */

@@ -1,6 +1,7 @@
 // Mouse, fingers, keys and buttons.
 import { NEAREST } from './camera.js';
 import { touch } from './redraw.js';
+import { settings } from './settings.js';
 import { shareOf, Spring } from './spring.js';
 import { leadOf, nextDistance } from './travel.js';
 import { TwoFingers } from './two-fingers.js';
@@ -129,8 +130,13 @@ export class Controls {
 		});
 		addEventListener('keyup', event => this.#keys.delete(event.key.toLowerCase()));
 		addEventListener('blur', () => this.#keys.clear());
-		this.#flat.hidden = this.#solid.hidden = camera.isOnlyFlat;
-		this.showPitch();
+		const showButtons = () => {
+			this.#flat.hidden = this.#solid.hidden = camera.isOnlyFlat;
+			if (camera.isOnlyFlat) this.#stopLeaning();
+			this.showPitch();
+		};
+		settings.onChange(showButtons);
+		showButtons();
 	}
 
 	/** Marks the button that fits the camera. */

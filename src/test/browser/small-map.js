@@ -45,6 +45,11 @@ exports.SmallMap = class {
 		this.#program.stdin.write(`${x} ${z}\n`);
 	}
 
+	/** Changes settings, by their names, as a reload does. All others are as at first. */
+	set(others) {
+		this.#program.stdin.write(`${JSON.stringify(others)}\n`);
+	}
+
 	/** Without a chance to write anything down, as when a server crashes. */
 	async kill() {
 		if (!this.#program || this.#program.exitCode !== null || this.#program.signalCode) return;

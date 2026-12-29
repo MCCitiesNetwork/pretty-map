@@ -87,8 +87,8 @@ class WebApiTest {
         heights[8 * Patch.Ground.SPOTS + 8] = 151;
         ground.put(0, 0, new Patch.Ground(0, 0, Patch.Ground.SPOTS, heights, new int[heights.length], new long[heights.length]));
         ground.draw();
-        List<WebApi.Shown> worlds = List.of(new WebApi.Shown(world("overworld", area, WorldKind.LAND), ground, this.feed),
-                new WebApi.Shown(world("the_end", new MapArea(0, 0, 50, 100, 63), WorldKind.FLOATING),
+        List<WebApi.Shown> worlds = List.of(new WebApi.Shown(world("overworld", area, WorldKind.LAND), "The overworld", ground, this.feed),
+                new WebApi.Shown(world("the_end", new MapArea(0, 0, 50, 100, 63), WorldKind.FLOATING), "The the_end",
                         new GroundMap(new PieceStore(this.folder.resolve("end")), area.west(), area.north(), area.steps()), new LiveFeed()));
         this.api = new WebApi(() -> this.isOn, () -> worlds, new SomeExtras(), () -> this.now);
         this.server = new MapServer((path, wanted, has) -> null, () -> "Map", () -> "{}",
@@ -99,7 +99,7 @@ class WebApiTest {
     }
 
     private @NotNull MapWorld world(@NotNull String id, @NotNull MapArea area, @NotNull WorldKind kind) {
-        return new MapWorld(id, "The " + id, this.folder, area, kind);
+        return new MapWorld(id, this.folder, area, kind);
     }
 
     @AfterEach
