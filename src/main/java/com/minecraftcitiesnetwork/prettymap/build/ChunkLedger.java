@@ -21,7 +21,9 @@ import org.jetbrains.annotations.NotNull;
 final class ChunkLedger {
 
     /** Changes when the format of the drawn pieces changes, which makes everything be drawn anew. */
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
+    /** The same pieces, but in this file both numbers of a chunk stand together. In columns they pack to three quarters. */
+    private static final int ROWS = 2;
     /** Changes when the same chunks get another fingerprint than before. Nothing is drawn anew because of that. */
     private static final int FINGERPRINTS = 2;
     /** From a version that made them in another way, so it cannot be compared. */
@@ -52,7 +54,8 @@ final class ChunkLedger {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(
                 Pack.unzip(Files.readAllBytes(this.file))))) {
-            if (in.readInt() != FORMAT) {
+            int format = in.readInt();
+            if (format != FORMAT && format != ROWS) {
                 return false;
             }
             for (int left = in.readInt(); left > 0; left--) {
@@ -60,9 +63,14 @@ final class ChunkLedger {
             }
             for (int left = in.readInt(); left > 0; left--) {
                 Region region = region(new Place(in.readInt(), in.readInt()));
-                for (int i = 0; i < RegionFolder.CHUNKS; i++) {
-                    region.savedAt[i] = in.readInt();
-                    region.fingerprints[i] = in.readInt();
+                if (format == ROWS) {
+                    for (int i = 0; i < RegionFolder.CHUNKS; i++) {
+                        region.savedAt[i] = in.readInt();
+                        region.fingerprints[i] = in.readInt();
+                    }
+                } else {
+                    read(in, region.savedAt);
+                    read(in, region.fingerprints);
                 }
             }
             // Older files end before one of these, and had nothing of the kind
@@ -73,6 +81,18 @@ final class ChunkLedger {
             }
         }
         return true;
+    }
+
+    private static void read(@NotNull DataInputStream in, int @NotNull [] into) throws IOException {
+        for (int i = 0; i < into.length; i++) {
+            into[i] = in.readInt();
+        }
+    }
+
+    private static void write(@NotNull DataOutputStream out, int @NotNull [] numbers) throws IOException {
+        for (int number : numbers) {
+            out.writeInt(number);
+        }
     }
 
     private static void read(@NotNull DataInputStream in, @NotNull Map<Place, Integer> into) throws IOException {
@@ -105,10 +125,8 @@ final class ChunkLedger {
             for (Map.Entry<Place, Region> region : this.regions.entrySet()) {
                 out.writeInt(region.getKey().x);
                 out.writeInt(region.getKey().z);
-                for (int i = 0; i < RegionFolder.CHUNKS; i++) {
-                    out.writeInt(region.getValue().savedAt[i]);
-                    out.writeInt(region.getValue().fingerprints[i]);
-                }
+                write(out, region.getValue().savedAt);
+                write(out, region.getValue().fingerprints);
             }
             write(out, this.cuts);
             write(out, this.props);

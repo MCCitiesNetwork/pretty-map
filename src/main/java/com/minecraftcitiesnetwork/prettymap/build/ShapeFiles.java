@@ -27,8 +27,8 @@ public final class ShapeFiles {
     public static final String NAMES = "blocks.txt";
 
     private final Path folder;
-    private final GrowingFile shapesFile;
-    private final GrowingFile texturesFile;
+    private final GrowingFile shapesFile = new GrowingFile();
+    private final GrowingFile texturesFile = new GrowingFile();
     /** How many kinds the names on disk know. Only the thread that draws uses it. */
     private int noted;
     /** Null until the start. */
@@ -40,8 +40,6 @@ public final class ShapeFiles {
 
     public ShapeFiles(@NotNull Path folder) {
         this.folder = folder;
-        this.shapesFile = new GrowingFile(folder.resolve("shapes.json.gz"));
-        this.texturesFile = new GrowingFile(folder.resolve("textures.gz"));
     }
 
     /** The kinds of block met before, in the order of their numbers. */
@@ -58,8 +56,11 @@ public final class ShapeFiles {
         return this.folder.resolve("looks.txt");
     }
 
-    /** Writes the shapes after a start, or when the resource packs are others. Returns whether blocks look so different that all has to be drawn anew. */
+    /** Shows the shapes after a start, or when the resource packs are others. Returns whether blocks look so different that all has to be drawn anew. */
     boolean start(@NotNull BlockShapes shapes) throws IOException {
+        // Older versions also wrote what pages get from memory, and nobody ever read it there
+        Files.deleteIfExists(this.folder.resolve("shapes.json.gz"));
+        Files.deleteIfExists(this.folder.resolve("textures.gz"));
         List<String> was = Files.exists(looks()) ? Files.readAllLines(looks()) : List.of();
         Pack.write(names(this.folder), (String.join("\n", shapes.names()) + "\n").getBytes(StandardCharsets.UTF_8));
         this.noted = shapes.count();
@@ -107,12 +108,10 @@ public final class ShapeFiles {
         this.isSaved = false;
     }
 
-    /** Writes everything to disk that is not there yet. */
+    /** Has the files for the page ready, and writes how blocks look when there are new kinds of them. */
     synchronized void save(@NotNull BlockShapes shapes) throws IOException {
         showIfGrown();
         if (!this.isSaved) {
-            this.shapesFile.save();
-            this.texturesFile.save();
             saveLooks(shapes);
             this.isSaved = true;
         }

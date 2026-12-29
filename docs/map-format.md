@@ -1,8 +1,8 @@
 # The files of the map
 
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip. The files of the levels are
-always up to date there. `list.gz`, `shapes.json.gz`, `textures.gz` and `props.gz` are some minutes old, as the plugin
-answers for them from memory. `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
+always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
+`props.gz`, `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -226,8 +226,11 @@ are a brick, so a chunk has 12 of them on top of each other. First come 1536 byt
 the first chunk from bottom to top, and then the next chunk to the east. For each bit that is set come 256 bytes: four bits of light for each box,
 from west to east, then north to south, then upwards. The box with the highest block of a place stays dark, or its light would shine onto the roof.
 
-Light comes from what the server saved with each chunk, so a new lamp shows some minutes after it was placed. `light/saved/` is what
-the plugin remembers to find chunks that were saved again. No page gets it.
+Light comes from what the server saved with each chunk, so a new lamp shows some minutes after it was placed. `light/saved.log` is what
+the plugin remembers to find chunks that were saved again. No page gets it. It is a list of notes, one for each region file and with big endian numbers: x, z,
+the length of what follows, the CRC32 of those three and what follows, and then, packed with gzip, a number for the way the light was worked out and when each of the
+1024 chunks was saved. New notes are added at the end. The last one about a place counts, and one of length 0 says that there is none any more. What
+does not fit its checksum was cut off by a kill, as is all after it.
 
 ## Changes
 
@@ -271,7 +274,8 @@ eighth bit says that more follow.
 
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
-- `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn.
+- `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
+  its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
 - `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
   nothing to draw. Without the line `packing 3` it is from an older version, and all files are packed again. The ninth byte of a file

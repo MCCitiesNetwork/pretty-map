@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -41,6 +42,34 @@ class ChunkLedgerTest {
         Assertions.assertFalse(ledger.look(1, 1, SAVED + 1, FINGERPRINT));
         Assertions.assertTrue(ledger.look(1, 1, SAVED + 1, FINGERPRINT + 1));
         Assertions.assertTrue(ledger.look(3, 1, SAVED, FINGERPRINT), "never seen before");
+    }
+
+    /** Up to version 0.1.5. Whoever cannot read it draws the whole map again. */
+    @Test
+    void readsFilesFromBeforeTheyHadColumns() throws IOException {
+        ByteBuffer now = ByteBuffer.wrap(Pack.unzip(Files.readAllBytes(this.file)));
+        ByteBuffer older = ByteBuffer.allocate(now.capacity()).put(now.array());
+        older.putInt(0, 2);
+        // No patches, and one region: its place, and then the numbers of its chunks
+        int start = 5 * Integer.BYTES;
+        for (int i = 0; i < 1024; i++) {
+            older.putInt(start + i * 2 * Integer.BYTES, now.getInt(start + i * Integer.BYTES));
+            older.putInt(start + (i * 2 + 1) * Integer.BYTES, now.getInt(start + (1024 + i) * Integer.BYTES));
+        }
+        Pack.write(this.file, Pack.zip(older.array()));
+        ChunkLedger ledger = load();
+        Assertions.assertEquals(SAVED, ledger.savedAt(2, 1));
+        Assertions.assertEquals(FINGERPRINT, ledger.fingerprint(2, 1));
+        Assertions.assertEquals(0, ledger.savedAt(1, 2));
+        ledger.save(Set.of());
+        Assertions.assertArrayEquals(now.array(), Pack.unzip(Files.readAllBytes(this.file)));
+    }
+
+    @Test
+    void aMapOfAnotherFormatHasToGo() throws IOException {
+        ByteBuffer other = ByteBuffer.wrap(Pack.unzip(Files.readAllBytes(this.file)));
+        Pack.write(this.file, Pack.zip(other.putInt(0, 1).array()));
+        Assertions.assertFalse(new ChunkLedger(this.file).load());
     }
 
     @Test

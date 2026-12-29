@@ -161,6 +161,20 @@ class MapWorkerTest {
     }
 
     @Test
+    void whatOnlyOlderVersionsWroteGoes() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        Files.createDirectories(this.folder.resolve("map"));
+        List<String> old = List.of("shapes.json.gz", "textures.gz", "tops.gz", "ground.gz");
+        for (String name : old) {
+            Files.writeString(this.folder.resolve("map").resolve(name), "old");
+        }
+        run(worker -> Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS)));
+        for (String name : old) {
+            Assertions.assertTrue(Files.notExists(this.folder.resolve("map").resolve(name)), name);
+        }
+    }
+
+    @Test
     void onlyLandWithOtherBlocksIsDrawnAgain() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         run(worker -> {

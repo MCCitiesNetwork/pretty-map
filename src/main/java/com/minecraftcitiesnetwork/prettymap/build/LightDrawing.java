@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Finds out where lamps shine at night, in a world under an open sky. It reads chunks only from the files that the server has
- * saved, and only while there is nothing to draw: one region file after the other, a few chunks at a time.
+ * saved, and only while there is nothing to draw: one region file after the other, a few chunks at a time. Then it packs its files smaller.
  */
 final class LightDrawing {
 
@@ -151,7 +151,7 @@ final class LightDrawing {
             return true;
         }
         if (isIdle) {
-            return false;
+            return tidy(now);
         }
         ChunkPlace region = this.work == null ? this.open.poll() : this.work.region;
         try {
@@ -171,6 +171,15 @@ final class LightDrawing {
         return true;
     }
 
+    private boolean tidy(long now) {
+        try {
+            return this.files.tidy(now);
+        } catch (IOException ex) {
+            this.logger.log(Level.FINE, "Could not pack a file of the lamps again. It stays as it is.", ex);
+            return true;
+        }
+    }
+
     /** Finds regions that were saved since they were read. New lamps come before land that nobody has seen lit yet. */
     private void look() {
         this.open.clear();
@@ -186,9 +195,7 @@ final class LightDrawing {
     private void save() {
         try {
             this.files.saveList();
-            for (Map.Entry<ChunkPlace, int[]> note : this.unsaved.entrySet()) {
-                this.files.saveNote(note.getKey().x(), note.getKey().z(), note.getValue());
-            }
+            this.files.saveNotes(this.unsaved);
             this.unsaved.clear();
             this.hasSaveFailed = false;
         } catch (IOException ex) {

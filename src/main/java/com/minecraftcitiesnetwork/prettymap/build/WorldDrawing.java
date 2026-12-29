@@ -174,8 +174,9 @@ final class WorldDrawing {
         String sight = DrawnArea.sightOf(folder);
         boolean isOther = sight != null && !sight.equals(world.sight().toString());
         this.ground = new GroundMap(this.store, this.area.west(), this.area.north(), this.area.steps());
-        // From older versions, which did not find the land again in a map of another size
+        // From older versions, which did not find the land again in a map of another size, and wrote down all heights
         Files.deleteIfExists(folder.resolve("ground.gz"));
+        Files.deleteIfExists(folder.resolve("tops.gz"));
         // After a kill the finest pictures may be new, and those made of them not. Drawn again, the finest come out the same
         this.pictures.note(this.store.unsure());
         drawLostLand();

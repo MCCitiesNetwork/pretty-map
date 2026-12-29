@@ -152,6 +152,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   and up close once more without glass: where the two differ there is a window.
 - `LightDrawing` finds the lamps, in chunks as the server saved them and only while there is nothing to draw, a few at a time. `LampLight` picks
   the light above the highest ground, and in boxes what lies under cover and can be seen from outside, and `LightFiles` writes both. It has nothing to do with pieces: light alone never draws the map anew.
+  Its notes are in one file (`NoteFile`), which only grows until a third of it counts no more: as files of their own each would take a block of the disk.
   `LightFiles.put` writes the roughest level first, and notes of what was read follow only after `saveList`: so whatever fails or is damaged is found again. Raise `LightDrawing.STYLE`
   when the same chunks are lit in another way.
 - `wishes.js` fetches the files of lamps and rooms: what is in the picture first, then what lies beside it, and several show in one picture.
