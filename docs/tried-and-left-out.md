@@ -149,6 +149,25 @@ appear later still.
 
 What would change this: WebGPU, where the chip can decide by itself what it draws.
 
+## Other ways to join the faces of cells (December 2026)
+
+From some way off, faces of cells become one also where the cells look different, and each pixel finds the look of its cell. In two
+maps that leaves 52 to 64 % of the faces, which take 89 to 95 % of the memory on the graphics chip. Measured on the way there, on
+an M4 with the city, at 3200 x 1800 pixels unless it says otherwise:
+
+| Idea | Outcome |
+| --- | --- |
+| Join all faces that lie side by side, whatever it takes | 5 to 17 % fewer faces still, but 1 to 3 % more memory than without joining |
+| Two bytes for the look of a cell, with a list of looks for each piece | 1 to 7 % less memory in theory, for another look into a texture at each of the four places. Not built |
+| One place for each pixel instead of four | 1.7 ms less from 900 blocks away, but 4 % more flicker |
+| Two places | 0.7 ms less, and still more flicker than with four |
+| Reading only one cell when all four places lie in the same | Nothing, or slower: the question costs what it saves |
+| The dark corners of cells at every distance | 0.5 to 1.1 ms more. Below six pixels for a cell nobody sees them |
+| The four places in a loop | 0.2 to 0.6 ms more than all at once |
+| Lower precision for colours (`mediump`) | Nothing in Chrome |
+| Not joining tops that wear a picture | Up to 0.4 ms more at 1600 x 900, no quicker at 3200 x 1800 |
+| Walls larger than their cells by a little, as tops are | Hardly any more gaps closed, and a little slower |
+
 ## Letting the canvas smooth edges
 
 A canvas made with `antialias` smooths edges by itself, so `film.js` would not be needed. On an M4 with 3200 x 1800 pixels that
