@@ -109,12 +109,19 @@ export class Controls {
 		};
 		canvas.addEventListener('wheel', event => {
 			event.preventDefault();
-			// Two fingers on a touchpad arrive as a wheel with the ctrl key held down
+			// Two fingers on a touchpad arrive as a wheel with the ctrl key held down, except in Safari
 			const factor = Math.exp(between(event.deltaY, -60, 60) * (event.ctrlKey ? .01 : .0035));
 			const isNotch = Math.abs(event.deltaY) >= NOTCH;
 			if (event.ctrlKey && !isNotch) this.zoom(factor, event.clientX, event.clientY);
 			else this.#zoomBy(factor, [event.clientX, event.clientY], isNotch ? WHEEL_PACE : TOUCHPAD_PACE);
 		}, { passive: false });
+		// Safari tells of two fingers on a touchpad in its own way. Fingers on a screen come as pointers as well
+		let scale = 1;
+		canvas.addEventListener('gesturestart', () => scale = 1);
+		canvas.addEventListener('gesturechange', event => {
+			if (!this.hands.size && event.scale > 0) this.zoom(scale / event.scale, event.clientX, event.clientY);
+			scale = event.scale;
+		});
 		addEventListener('keydown', event => {
 			if (event.metaKey || event.ctrlKey || /INPUT|TEXTAREA/.test(event.target.tagName)) return;
 			if (ZOOM_KEYS[event.key]) this.#zoomBy(ZOOM_KEYS[event.key] ** (event.repeat ? HELD : 1));

@@ -124,6 +124,22 @@ test('the mouse moves the map', async () => {
 	await isFine();
 });
 
+test('a pinch on the touchpad of a Mac zooms in Safari as well', async () => {
+	await open('0,0,300,0,0');
+	const first = await camera();
+	const pinch = (kind, scale) => page.evaluate(([kind, scale]) => document.querySelector('canvas').dispatchEvent(
+		Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { scale, clientX: 500, clientY: 350 })), [kind, scale]);
+	await pinch('gesturestart', 1);
+	for (const scale of [1.2, 1.5, 2]) await pinch('gesturechange', scale);
+	assert.ok(Math.abs((await camera()).distance - first.distance / 2) < 1);
+	// A second one goes on from there
+	await pinch('gestureend', 2);
+	await pinch('gesturestart', 1);
+	await pinch('gesturechange', .5);
+	assert.ok(Math.abs((await camera()).distance - first.distance) < 1);
+	assert.deepEqual(errors, []);
+});
+
 test('a search finds a marker and shows what it is', async () => {
 	await open();
 	await page.locator('#bar input').fill('town');
