@@ -105,10 +105,10 @@ The `id` of a layer begins with the plugin that made it, and with nothing for th
 - `turn` is which way they look in degrees, as in the game: 0 is south and 90 is west.
 - `doing` is `on-foot`, `flying`, `gliding` or `riding`.
 - `face` is a picture, at this path below the address of the map. It is missing while there is none.
-- Who used `/prettymap show pin` has no `turn` and no `doing`, and `y` is the height of the ground there.
-- Who used `/prettymap hide`, spectators, and invisible or vanished players are not in the list.
+- Whoever the map shows only as a pin, by their own choice or by [the settings](settings.md#players), has no `turn` and no `doing`, and `y` is the height of the ground there.
+- Whoever the map does not show is not in the list: who used `/prettymap hide`, spectators, invisible or vanished players, and those whom the settings hide.
 
-The server looks for players once a second and only while somebody asks, so an answer can take a second.
+The server looks for players only while somebody asks, once a second or as often as [`every`](settings.md#players) says, so an answer can take a second.
 
 ### Limits and errors
 
