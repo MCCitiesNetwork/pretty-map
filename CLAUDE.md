@@ -71,11 +71,16 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `CoarseCells` makes what is seen from afar, and `Floating` keeps what has much air below it apart from the land: as part of it
   a plane would be a tower. What is thin or lies flat, such as snow and crops, only gives its colour (`Looks.cover`).
 - `Skin` is one true colour for each block that is seen from above. Cells of 2 and 4 blocks wear it on their highest face
-  (`WEARS_SKIN` in `web/mesh-cells.js`), so streets stay sharp from afar without more faces.
+  (`WEARS_SKIN` in `web/mesh-cells.js`), so streets stay sharp from afar without more faces. The pictures of level 8 and up also have the shade in the
+  corners of blocks (`Skin.light`, as `LIGHT` in `web/shaders.js`), so the page gives them none (`hasShade`). Those of level 1 have none: it would cost 4.5 percent of the map.
+- The colour of a cell is that of its walls: `CoarseCells.addUp` counts each side of a block by how open it is (`Looks.side`), so rooms and roofs do not change it. The highest
+  cell of a column has none when only its top is open (`NO_COLOUR`). Glass has the colour of closed windows (`PANE` in `BlockShapes` and `web/shaders.js`): change both together.
+- Before changing colours from afar, compare them with the same picture made of real blocks everywhere, and look at both: a smaller difference in numbers can look worse.
 - `BiomeMap` has the colours of the biomes for each 4 x 4 blocks, taken where the highest ground is, for water at the highest water, and `BiomePaints` works them out as
   the game does. Pieces of level 0 carry them, and `CoarseCells` paints with them what is seen from afar. No face knows its
   biome: the shader looks the colour up by place, only for what is painted and only in pieces with more than one biome.
-- Water has the same share of its biome's colour in `CoarseCells`, `web/shaders.js` and `web/waters.js`. Change them together.
+- Water has the same share of its biome's colour in `CoarseCells`, `web/shaders.js` and `web/waters.js`. Change them together. In `CoarseCells` the deep and the sky in it are
+  divided by the light of the day, as the page does not light them from near by, but lights everything far away.
 - The page behind the canvas shines through wherever the canvas is not opaque, so `painter.js` never writes alpha.
 - What the first picture needs comes before all else on the line: `index.html` sends for the coarsest pieces and a few
   heights. Small files come at the end of `index.html` itself (`PrettyMap.brought`), so that nobody waits for a second answer.

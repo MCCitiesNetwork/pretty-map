@@ -60,7 +60,9 @@ A list holds two bytes per number: first the low bytes of all numbers, then the 
 than pairs.
 
 At level 0 a kind is a line of `blocks.txt`, counted from 0, and `shapes.json.gz` says how it looks. At level 1 and 2
-it is a colour plus 1, with five bits each for red, green and blue, and 32768 more when it is water. Three numbers mean the same everywhere:
+it is a colour plus 1, with five bits each for red, green and blue, and 32768 more when it is water. It is the colour of the
+sides that can be seen, as tops wear a picture. The highest cell of a column is 1 when only its top can be seen: should a side of
+it show after all, that wears the picture too. Three numbers mean the same everywhere:
 
 - 0: air
 - 65534: air in a room, seen only through glass
@@ -121,8 +123,8 @@ has 256 x 256 colours. One piece of level 3 wears a file of level 8, level 4 one
 of level 2 share the file of level 8 at the same place, so nothing has to be loaded when the page goes from one to the other.
 
 A colour is halfway between the mean of the four that it stands for and the first of them. The mean alone would blur streets and
-trees. In level 8 it is lighter where the ground falls off to the south and east and darker where it rises, as simple columns
-from afar have no shade that would tell hills from plains.
+trees. In these pictures tops are as dark as what stands beside them makes real blocks, which also tells hills from plains. The
+pictures in pieces of level 1 have no shade, and the page shades their cells.
 
 The page loads them after the pieces, which have plain colours until then. Pieces of level 2 wait for theirs, and rougher ones stand
 in.

@@ -216,6 +216,20 @@ A prototype wrote about 98 % fewer files and needed 21 to 35 % less of the proce
 memory it needs grows with the number of places where people build, a limit for that makes it more complicated still, and after
 a kill more would have to be drawn again. Since the map draws at leisure while nobody has it open, there is also less to gain.
 
+## More true colours from afar (December 2026)
+
+The map from afar was compared with the same picture made of real blocks everywhere, 1200 x 675 pixels, in a large city. The
+numbers are the mean difference of red, green and blue (root of the mean square), 900, 1800 and 2600 blocks away. What went in took
+it from 26.6, 20.6 and 16.6 to 24.5, 17.7 and 13.6. Snowy mountains 700 to 900 blocks away are still too light, by about 5 of 255. These
+did not go in:
+
+| Idea | What it would bring | Why it was left out |
+| --- | --- | --- |
+| The shade in the corners of blocks also in the pictures of level 1 | 23.9 at 900, 17.6 at 1800, nothing at 2600 | The map would take 4.5 % more, level 1 alone 22 % |
+| Light from the south and east in the pictures of level 8 and up, so that hills stand out. It was there before | Half of it: the same at 900 and 1800, 0.1 worse at 2600 | With the shade of real blocks hills stand out as well |
+| How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one | It is no longer in the faces, so there are up to a seventh fewer |
+| Other colours for fields | Only looked at, not measured | From above one sees the soil between the crops, and at an angle only the crops. One colour for each block cannot be right for both, so from above fields are too yellow |
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.
