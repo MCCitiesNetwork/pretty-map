@@ -105,6 +105,14 @@ class PatchBuilderTest {
         Assertions.assertEquals(16, open.ground().getFirst().heights()[0], "the floor of the hall");
     }
 
+    @Test
+    void theRoofIsCutWhereTheOwnerWants() {
+        PatchBuilder.Chunks rock = (x, z) -> hall(x, z).stream()
+                .map(section -> new ChunkSection(section.y(), new String[] {"stone"}, null)).toList();
+        Patch patch = new PatchBuilder(new TwoKinds()).build(new PatchView(0, 0, new Sight(WorldKind.ROOFED, 60, 30), null), rock);
+        Assertions.assertEquals(124, patch.ground().getFirst().heights()[0]);
+    }
+
     /** 32 layers of floor, and something thin in the air above it. */
     private static @NotNull List<ChunkSection> plane(int layer, @NotNull String kind) {
         long[] data = new long[256];

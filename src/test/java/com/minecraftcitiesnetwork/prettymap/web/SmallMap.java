@@ -134,7 +134,7 @@ public final class SmallMap {
         }
         writePack(folder.resolve("pack"));
         Logger logger = Logger.getLogger("map");
-        WorldSettings town = new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null);
+        WorldSettings town = new WorldSettings("world", "Town", 0, 0, BLOCKS, 0, null, null, null, null, null);
         Map<String, Object> usual = Map.of("title", "Small map", "address", "127.0.0.1", "port", Integer.parseInt(arguments[1]), "core-percent", 200);
         AtomicReference<PrettyMapSettings> settings = new AtomicReference<>(TestSettings.with(List.of(town), usual));
         MarkerBook book = new MarkerBook();

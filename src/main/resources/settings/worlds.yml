@@ -13,6 +13,9 @@ worlds:
 #    middle-z: 0
 #    radius: 500
 #    radius-z: 300      # gives the map corners: radius then goes west and east, and radius-z north and south
+#    kind: roofed       # land, roofed as the Nether, or floating as the End. Without it the map finds out itself
+#    roof: 100          # a roofed world is cut open at this height
+#    caves-deep: 30     # how many blocks you can look into caves, 1 to 30
 #    globe: part        # curves into a ball from afar. whole is for the map of a whole planet
 #    start:             # how it looks when somebody opens it: the place in the middle, and how many blocks fit in
 #      x: 0

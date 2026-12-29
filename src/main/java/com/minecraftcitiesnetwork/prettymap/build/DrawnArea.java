@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Which area the map of a world was drawn for. What lies outside of it is deleted, so whoever wants another one can find out
+ * Which area the map of a world was drawn for, and how. What lies outside of it is deleted, so whoever wants another one can find out
  * first how much that would be. All of it goes by the files alone, so any thread may ask.
  */
 public final class DrawnArea {
@@ -25,7 +25,7 @@ public final class DrawnArea {
         if (Files.notExists(file)) {
             return null;
         }
-        String[] numbers = Files.readString(file).strip().split(" ");
+        String[] numbers = Files.readString(file).lines().findFirst().orElse("").split(" ");
         try {
             return new MapArea(Integer.parseInt(numbers[0]), Integer.parseInt(numbers[1]), Integer.parseInt(numbers[2]),
                     Integer.parseInt(numbers[3]), seaLevel);
@@ -35,9 +35,16 @@ public final class DrawnArea {
         }
     }
 
-    static void write(@NotNull Path folder, @NotNull MapArea area) throws IOException {
-        byte[] text = (area.middleX() + " " + area.middleZ() + " " + area.radius() + " " + area.radiusZ()).getBytes(StandardCharsets.UTF_8);
-        Pack.write(folder.resolve(FILE), text);
+    /** What {@link com.minecraftcitiesnetwork.prettymap.city.Sight} said then, or null when nobody knows. */
+    static @Nullable String sightOf(@NotNull Path folder) throws IOException {
+        Path file = folder.resolve(FILE);
+        return Files.notExists(file) ? null : Files.readString(file).lines().skip(1).findFirst().orElse(null);
+    }
+
+    static void write(@NotNull Path folder, @NotNull MapWorld world) throws IOException {
+        MapArea area = world.area();
+        String text = area.middleX() + " " + area.middleZ() + " " + area.radius() + " " + area.radiusZ() + "\n" + world.sight() + "\n";
+        Pack.write(folder.resolve(FILE), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** How many patches are drawn that would not be on the map with this area. */

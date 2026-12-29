@@ -33,18 +33,11 @@ public final class PatchBuilder {
     /** Heights are counted from here. */
     public static final int BOTTOM = -64;
 
-    /** Above this height nothing under a roof is drawn: about here the Nether's halls end and its solid roof begins. */
-    static final int ROOF = 100 - BOTTOM;
     /** So much air below the roof makes a hall. A smaller gap in the rock does not. */
     private static final int HALL = 4;
 
-    /**
-     * How many blocks daylight goes in under a roof. What it never reaches is left out. More than 31 needs a wider
-     * {@link #MARGIN}, which costs a third more time for each patch.
-     */
-    private static final int DAYLIGHT = 30;
     /** So many blocks away a block can make a difference: daylight, and what stands next to it. */
-    static final int REACH = DAYLIGHT + 1;
+    static final int REACH = Sight.DEEPEST + 1;
     /** So many chunks away daylight can come from. */
     private static final int CHUNKS_OF_LIGHT = Math.ceilDiv(REACH, 16);
     /** Closes the way into caves, where daylight ends. */
@@ -134,10 +127,10 @@ public final class PatchBuilder {
         for (Box place : places) {
             this.box = place.grow(2 * REACH).in(ALL);
             Map<Box, List<ChunkSection>> sections = fill(view, chunks);
-            if (view.kind == WorldKind.ROOFED) {
-                liftRoof();
+            if (view.sight.kind() == WorldKind.ROOFED) {
+                liftRoof(view.sight.roof() - BOTTOM);
             }
-            leaveOutTheUnseen(view.kind);
+            leaveOutTheUnseen(view.sight);
             sections.keySet().removeIf(chunk -> !chunk.meets(place));
             sections.forEach((chunk, blocks) -> readBiomes(view, chunk, blocks));
             if (view.leftOut != null) {
@@ -196,7 +189,7 @@ public final class PatchBuilder {
             }
             GroundSums sums = new GroundSums(place.in(INSIDE).columns() == 0 ? new Box(0, 0, 0, 0)
                     : place.in(INSIDE).movedBy(-MARGIN));
-            CoarseCells.Result cells = this.coarse.build(cells(), bottom, high, view.kind, sums, view.skin,
+            CoarseCells.Result cells = this.coarse.build(cells(), bottom, high, view.sight.kind(), sums, view.skin,
                     view.biomes);
             Box part = place.grow(CoarseCells.REACH).in(ALL);
             Box different2 = view.cells2.take(cells.cells2(), part.dividedBy(2), this.cutter);
@@ -280,7 +273,7 @@ public final class PatchBuilder {
         reserve(length);
         Arrays.fill(this.blocks, 0, length, (char) 0);
         Arrays.fill(this.marks, 0, length, (byte) 0);
-        if (view.kind == WorldKind.LAND) {
+        if (view.sight.kind() == WorldKind.LAND) {
             placeWhatLightReaches(all);
         } else {
             all.forEach((chunk, sections) -> sections.forEach(section -> place(section, chunk)));
@@ -480,13 +473,13 @@ public final class PatchBuilder {
     }
 
     /** Takes away what hangs from the roof, down to the hall below it. Where there is no hall, the rock is cut flat. */
-    private void liftRoof() {
-        if (this.height <= ROOF) {
+    private void liftRoof(int roof) {
+        if (this.height <= roof) {
             return;
         }
         for (int bottom = 0; bottom < this.box.columns() * this.height; bottom += this.height) {
-            int hall = ROOF;
-            for (int y = ROOF, air = 0; y >= 0 && air < HALL; y--) {
+            int hall = roof;
+            for (int y = roof, air = 0; y >= 0 && air < HALL; y--) {
                 air = this.blocks[bottom + y] == Looks.AIR ? air + 1 : 0;
                 hall = air == HALL ? y : hall;
             }
@@ -495,7 +488,7 @@ public final class PatchBuilder {
         }
     }
 
-    private void leaveOutTheUnseen(@NotNull WorldKind kind) {
+    private void leaveOutTheUnseen(@NotNull Sight sight) {
         int columns = this.box.columns();
         for (int column = 0; column < columns; column++) {
             int bottom = column * this.height;
@@ -511,13 +504,13 @@ public final class PatchBuilder {
             }
             this.litFrom[column] = y;
             int below = 0;
-            while (kind == WorldKind.FLOATING && below < y && (this.marks[bottom + below] & SHUT) == 0) {
+            while (sight.kind() == WorldKind.FLOATING && below < y && (this.marks[bottom + below] & SHUT) == 0) {
                 this.marks[bottom + below++] |= LIT | OUTSIDE;
             }
             this.skyBelow[column] = below;
         }
-        this.spread.run(this.marks, this.box, this.height, this.litFrom, this.skyBelow, LIT, SOLID, DAYLIGHT);
-        this.spread.run(this.marks, this.box, this.height, this.outsideFrom, this.skyBelow, OUTSIDE, SHUT, DAYLIGHT);
+        this.spread.run(this.marks, this.box, this.height, this.litFrom, this.skyBelow, LIT, SOLID, sight.caves());
+        this.spread.run(this.marks, this.box, this.height, this.outsideFrom, this.skyBelow, OUTSIDE, SHUT, sight.caves());
         for (int column = 0; column < columns; column++) {
             this.lowestLit[column] = lowestLit(column * this.height);
         }

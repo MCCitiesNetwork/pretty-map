@@ -270,6 +270,7 @@ eighth bit says that more follow.
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn.
+- `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
   nothing to draw. Without the line `packing 2` it is from an older version, and all files are packed again.
 - `list.log` and `chunks.log`: what changed since `list.gz` and `chunks.gz` were written. After the server was killed,

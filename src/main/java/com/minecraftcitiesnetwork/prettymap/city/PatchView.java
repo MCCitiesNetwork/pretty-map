@@ -12,7 +12,7 @@ public final class PatchView {
 
     final int patchX;
     final int patchZ;
-    final WorldKind kind;
+    final Sight sight;
     /** Every block, with those that are never seen marked as hidden. */
     final Columns blocks = new Columns(PatchBuilder.WIDE);
     /** The same in cells of 2 and of 4 blocks. */
@@ -27,15 +27,15 @@ public final class PatchView {
     final @Nullable BitSet leftOut;
 
     public PatchView(int patchX, int patchZ, @NotNull WorldKind kind) {
-        this(patchX, patchZ, kind, null);
+        this(patchX, patchZ, Sight.of(kind), null);
     }
 
     /** @param leftOut the columns of the patch and its surroundings that are not drawn, row by row. Null: none */
-    public PatchView(int patchX, int patchZ, @NotNull WorldKind kind, @Nullable BitSet leftOut) {
+    public PatchView(int patchX, int patchZ, @NotNull Sight sight, @Nullable BitSet leftOut) {
         this.leftOut = leftOut;
         this.patchX = patchX;
         this.patchZ = patchZ;
-        this.kind = kind;
+        this.sight = sight;
     }
 
     /** About how much memory it takes. */

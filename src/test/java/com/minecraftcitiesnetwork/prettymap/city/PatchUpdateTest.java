@@ -31,7 +31,13 @@ class PatchUpdateTest {
     @ParameterizedTest
     @EnumSource(WorldKind.class)
     void aChangeGivesTheSameAsDrawingAllAgain(WorldKind kind) {
-        change(kind, null);
+        change(Sight.of(kind), null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(WorldKind.class)
+    void aChangeDoesSoWithAnotherRoofAndLessDaylight(WorldKind kind) {
+        change(new Sight(kind, 60, 7), null);
     }
 
     /** Where the land ends in a slant across the patch, and has a hole. */
@@ -44,18 +50,18 @@ class PatchUpdateTest {
             int z = i / PatchBuilder.WIDE;
             leftOut.set(i, x + z / 2 > 230 || Math.hypot(x - 90, z - 110) < 21);
         }
-        change(kind, leftOut);
+        change(Sight.of(kind), leftOut);
     }
 
-    private void change(@NotNull WorldKind kind, @Nullable BitSet leftOut) {
+    private void change(@NotNull Sight sight, @Nullable BitSet leftOut) {
         RandomWorld world = new RandomWorld(this.random, new ChunkPlace(X * CHUNKS - MARGIN, Z * CHUNKS - MARGIN),
                 new ChunkPlace((X + 1) * CHUNKS + MARGIN - 1, (Z + 1) * CHUNKS + MARGIN - 1));
-        if (kind == WorldKind.ROOFED) {
+        if (sight.kind() == WorldKind.ROOFED) {
             world.fill(X * Patch.SIZE - 32, 150, Z * Patch.SIZE - 32, X * Patch.SIZE + 287, 180, Z * Patch.SIZE + 287, 1);
         }
         world.built();
         PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
-        PatchView view = new PatchView(X, Z, kind, leftOut);
+        PatchView view = new PatchView(X, Z, sight, leftOut);
         Map<String, String> drawn = new TreeMap<>();
         note(drawn, builder.build(view, world));
         for (int i = 0; i < CHANGES; i++) {
@@ -68,7 +74,7 @@ class PatchUpdateTest {
             }
             note(drawn, builder.update(view, world.built(), world));
             Map<String, String> whole = new TreeMap<>();
-            note(whole, builder.build(new PatchView(X, Z, kind, leftOut), world));
+            note(whole, builder.build(new PatchView(X, Z, sight, leftOut), world));
             for (Map.Entry<String, String> piece : whole.entrySet()) {
                 Assertions.assertEquals(piece.getValue(), drawn.get(piece.getKey()),
                         () -> piece.getKey() + " after a change at " + changes);

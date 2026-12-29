@@ -560,7 +560,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                         getLogger().log(Level.SEVERE, "Could not change the map of " + next.id() + ".", ex);
                     }
                 });
-                answer.accept("The map of " + wish.settings().title() + " has its new area now.");
+                answer.accept("The map of " + wish.settings().title() + " follows its new settings now.");
             });
         } catch (IOException ex) {
             getLogger().log(Level.SEVERE, "Could not find out what is drawn of " + next.id() + ". Its area stays as it was.", ex);

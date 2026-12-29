@@ -277,7 +277,7 @@ public final class PrettyMap implements AutoCloseable {
         }
         this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. The one in worlds.yml leaves out "
                 + inWords(lost) + " of it, which would be deleted. If you want that, use /prettymap reload.");
-        return new MapWorld(world.id(), world.regions(), before, world.kind());
+        return new MapWorld(world.id(), world.regions(), before, world.sight());
     }
 
     /** So much land, for people. */

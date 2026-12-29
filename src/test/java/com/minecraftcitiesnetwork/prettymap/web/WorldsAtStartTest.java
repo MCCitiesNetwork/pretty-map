@@ -85,7 +85,7 @@ class WorldsAtStartTest {
     }
 
     private static @NotNull WorldSettings wanted(@NotNull String name) {
-        return new WorldSettings(name, name, 0, 0, RADIUS, 0, null, null);
+        return new WorldSettings(name, name, 0, 0, RADIUS, 0, null, null, null, null, null);
     }
 
     private void add(@NotNull String name, int place) throws IOException {
@@ -173,7 +173,7 @@ class WorldsAtStartTest {
         add("nether", 1);
         waitFor(List.of("city", "nether"));
         StartSettings start = new StartSettings(7, 0, 10, null);
-        this.map.showSettings(Map.of("nether", new PrettyMap.Wish(0, new WorldSettings("nether", "Below", 0, 0, RADIUS, 0, "whole", start)),
+        this.map.showSettings(Map.of("nether", new PrettyMap.Wish(0, new WorldSettings("nether", "Below", 0, 0, RADIUS, 0, null, null, null, "whole", start)),
                 "city", new PrettyMap.Wish(1, wanted("city")), "gone", new PrettyMap.Wish(2, wanted("gone"))));
         Assertions.assertEquals("[nether Below 7 \"whole\", city city 0 null]", names());
     }

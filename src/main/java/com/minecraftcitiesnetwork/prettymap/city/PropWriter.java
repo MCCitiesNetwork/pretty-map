@@ -75,7 +75,7 @@ public final class PropWriter {
     /** Null when nobody can see it. Its middle may lie in the floor or in a wall, so what is around counts as well. */
     private @Nullable Seen look(@NotNull PatchView view, @NotNull Prop prop, int x, int y, int z) {
         if (view.leftOut != null && isInView(x, y, z) && view.leftOut.get(z * PatchBuilder.WIDE + x)
-                || view.kind == WorldKind.ROOFED && y >= PatchBuilder.ROOF) {
+                || view.sight.kind() == WorldKind.ROOFED && y >= view.sight.roof() - PatchBuilder.BOTTOM) {
             return null;
         }
         Seen otherwise = null;

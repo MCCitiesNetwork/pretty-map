@@ -172,7 +172,8 @@ final class WorldDrawing {
             // Before any of its files go: if the map is larger again after a kill, all of that has to be drawn
             this.ledger.save(Set.of());
         }
-        DrawnArea.write(folder, this.area);
+        String sight = DrawnArea.sightOf(folder);
+        boolean isOther = sight != null && !sight.equals(world.sight().toString());
         this.ground = new GroundMap(this.store, this.area.west(), this.area.north(), this.area.steps());
         // From older versions, which did not find the land again in a map of another size
         Files.deleteIfExists(folder.resolve("ground.gz"));
@@ -180,6 +181,12 @@ final class WorldDrawing {
         this.pictures.note(this.store.unsure());
         drawLostLand();
         startAfterKill();
+        if (isOther) {
+            redraw();
+            // Before it says so below, or a kill in between would leave some of it as it was
+            this.ledger.save(Set.of());
+        }
+        DrawnArea.write(folder, world);
     }
 
     private void drawLostLand() {
@@ -677,7 +684,7 @@ final class WorldDrawing {
         if (isTriedAgain(place, reader)) {
             return null;
         }
-        Flight flight = new Flight(this, place, new PatchView(place.x(), place.z(), this.world.kind(),
+        Flight flight = new Flight(this, place, new PatchView(place.x(), place.z(), this.world.sight(),
                 this.ledger.cut(place) == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())), built, chunks);
         this.flights.put(place, flight);
         return flight;
@@ -726,7 +733,7 @@ final class WorldDrawing {
         // Taken away, so that a view that is only half up to date is never used again
         PatchView known = isChange ? this.views.take(place) : null;
         int cut = this.ledger.cut(place);
-        PatchView view = known == null ? new PatchView(place.x(), place.z(), this.world.kind(),
+        PatchView view = known == null ? new PatchView(place.x(), place.z(), this.world.sight(),
                 cut == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())) : known;
         PatchBuilder.Chunks source = (x, z) -> {
             goOn();

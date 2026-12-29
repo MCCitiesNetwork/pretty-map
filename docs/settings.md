@@ -11,7 +11,7 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 | `markers.yml`, `icons/` | [Your own markers](markers.md) |
 | `modules/` | A file for each [module](modules.md) that has settings |
 
-`/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. The area of a world, `resource-packs`, `aliases` and new jars of modules need a restart.
+`/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. `resource-packs`, `aliases` and new jars of modules need a restart.
 
 A setting that is missing works as in the file that came with the plugin. Those files are in `generated/defaults/`, so after an update you can look up there what is new.
 
@@ -24,6 +24,8 @@ Those had everything in one `settings.yml` beside the map. The first start with 
 ## worlds.yml
 
 The file has an example of a world with everything it can have.
+
+You can add, remove and change worlds while the server runs. What was drawn of a world that you take out stays on the disk for when it comes back. When a new area leaves out land that is drawn, `/prettymap reload` says how much that is, and only a second reload within five minutes deletes it. Another `kind`, `roof` or `caves-deep` draws that world anew.
 
 ## page.yml
 

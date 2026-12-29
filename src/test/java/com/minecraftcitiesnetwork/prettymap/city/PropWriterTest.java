@@ -18,7 +18,7 @@ class PropWriterTest {
 
     private @Nullable ByteBuffer first(@NotNull Prop... props) {
         RandomWorld.KnownLooks looks = new RandomWorld.KnownLooks();
-        PatchView view = new PatchView(0, 0, WorldKind.LAND, null);
+        PatchView view = new PatchView(0, 0, Sight.of(WorldKind.LAND), null);
         new PatchBuilder(looks).build(view, this.world);
         List<Piece> pieces = new PropWriter(looks).write(view, List.of(props));
         Assertions.assertEquals(16, pieces.size());

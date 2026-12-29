@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
+import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -403,6 +404,25 @@ class MapWorkerTest {
             Assertions.assertEquals(0, outside(out, small));
         });
         Assertions.assertEquals(0, this.log.count("Could not"));
+    }
+
+    @Test
+    void anotherSightDrawsTheWorldAnewOnce() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        MapWorld usual = world("one", "region");
+        MapWorld dark = new MapWorld("one", usual.regions(), usual.area(), new Sight(WorldKind.LAND, Sight.ROOF, 5));
+        run(usual, LiveChunks.NONE, 100, worker -> waitFor(() -> worker.done() == 1));
+        run(dark, LiveChunks.NONE, 100, worker -> waitFor(() -> worker.done() == 1));
+        for (MapWorld same : List.of(dark, new MapWorld("one", usual.regions(), usual.area(), new Sight(WorldKind.LAND, 7, 5)))) {
+            this.changes.clear();
+            run(same, LiveChunks.NONE, 100, worker -> {
+                CountDownLatch isOpen = new CountDownLatch(1);
+                worker.add(world("two", "nothing"), this.folder.resolve("map/worlds/two"), LiveChunks.NONE, () -> true,
+                        (store, ground) -> { }, isOpen::countDown);
+                Assertions.assertTrue(isOpen.await(20, TimeUnit.SECONDS));
+                Assertions.assertNull(this.changes.poll(1, TimeUnit.SECONDS), "a roof counts only for a world that has one");
+            });
+        }
     }
 
     private static int outside(@NotNull Path folder, @NotNull MapWorld world) {
