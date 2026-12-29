@@ -1,6 +1,7 @@
 // Players near enough are little people who stand and walk in the city. Here is how each of them looks at the moment;
 // figure-painter.js draws them, poses.js says how they hold themselves, and names.js when.
 import { DOING, headOf, poseOf, topOf, towards } from './poses.js';
+import { roster } from './roster.js';
 
 /** How high a player is in blocks, and how far the bottom of the world lies below 0. */
 const HEIGHT = 1.875, BOTTOM = 64;
@@ -95,9 +96,9 @@ export class Figure {
 		return poseOf(doing, speed, to.map((value, i) => value - from[i]));
 	}
 
-	/** Whether they want to be no more than a pin, however near the camera is. */
+	/** Whether they are to be no more than a pin, however near the camera is. */
 	get isPinOnly() {
-		return this.player.doing === DOING.UNTOLD;
+		return this.player.doing === DOING.UNTOLD || roster.look.people === false;
 	}
 
 	/** Where the middle of the head is, from the feet, in dots of the skin. */

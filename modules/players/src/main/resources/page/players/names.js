@@ -2,7 +2,7 @@
 // stands before them or they want no more. Pins and names move on their own, without the city being drawn anew.
 //
 // No two of them lie on top of each other. A pin goes aside, with a line to where the player is, and a name is left out.
-// Who is followed comes first, then who is nearest. The name of anybody shows under the mouse. Switched off in the list of
+// Who is followed comes first, then who is nearest. The name of anybody shows under the mouse, and of pins always if the owner wants that. Switched off in the list of
 // layers, only who is followed is shown.
 import { isShown, listLayers } from '../layers.js';
 import { parts } from '../parts.js';
@@ -127,7 +127,8 @@ class Sign {
 			taken.push(...this.box);
 		}
 		const foot = isPin ? bottom - PIN_HEIGHT : bottom, name = [middle - this.width / 2, foot - NAME, middle + this.width / 2, foot];
-		const isNamed = isChosen || (isFigure || figure.isPinOnly) && figure.isClose && isFree(taken, ...name);
+		const hasName = roster.look.names === 'always' || (isFigure || figure.isPinOnly) && figure.isClose;
+		const isNamed = isChosen || hasName && isFree(taken, ...name);
 		if (isNamed) taken.push(...name);
 		this.#show(isNamed, isPin, step);
 	}

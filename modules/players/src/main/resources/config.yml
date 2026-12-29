@@ -1,3 +1,18 @@
-# Whether players have their own skins and faces on the map. Your server gets the skins from Mojang and passes them on, so
-# visitors never ask Mojang themselves.
+# Skins and faces. Your server gets them from Mojang, so visitors never ask there themselves.
 faces: true
+
+# What the map shows of somebody who never chose: full, pin or hidden. Players change it with /prettymap show and hide.
+# at-most: pin lets nobody be more than a pin, which tells no height, direction or doing.
+at-first: full
+at-most: full
+
+# Never shows players in these worlds or states: world:world_nether, sneaking, creative, adventure, survival, underground.
+# Spectators, invisible and vanished players never show, and neither does anybody with the permission prettymap.unseen.
+hide: []
+
+# With people: false all are pins, also up close. Names of pins show under the mouse only (hover) or always.
+people: true
+names: hover
+
+# Tells where players are every so many seconds, from 1 to 10.
+every: 1

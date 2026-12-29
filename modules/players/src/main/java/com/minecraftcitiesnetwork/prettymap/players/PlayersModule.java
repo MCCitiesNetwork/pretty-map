@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRegi
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRoot;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -20,6 +21,7 @@ import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Shows players on the map, and lets them stay off it. */
 public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
@@ -28,7 +30,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     /** Pages add a number that is another one every day, as they keep each picture for good and packs may change. */
     private static final String ELYTRA = "elytra-";
 
-    private volatile boolean hasFaces;
+    private ModuleSettings<PlayerSettings> settings;
     private PlayerMap shown;
 
     public PlayersModule() {
@@ -37,8 +39,8 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public void initialize(@NotNull PrettyMapPlugin plugin, @NotNull Path dataFolder) {
         super.initialize(plugin, dataFolder);
-        this.hasFaces = read(plugin);
-        PlayerMap map = new PlayerMap(plugin, dataFolder.resolve("faces"), () -> this.hasFaces);
+        this.settings = new ModuleSettings<>(plugin.settingsOf("players", PlayersModule.class), PlayerSettings::read);
+        PlayerMap map = new PlayerMap(plugin, dataFolder.resolve("faces"), this.settings::now);
         try {
             plugin.addPart(new PagePart(PlayerNews.PART, PlayersModule.class,
                     key -> key.startsWith(ELYTRA) ? plugin.texture("entity/equipment/wings/elytra") : map.face(key)), map::open);
@@ -55,23 +57,38 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
             permissions.addPermission(new Permission(HIDE, "Allows players to choose how much the web map shows of them,"
                     + " with /prettymap hide and show", PermissionDefault.TRUE));
         }
+        if (permissions.getPermission(PlayerRules.UNSEEN) == null) {
+            permissions.addPermission(new Permission(PlayerRules.UNSEEN, "Keeps players off the web map, whatever they choose",
+                    PermissionDefault.FALSE));
+        }
     }
 
     @Override
     public void declareCommands(@NotNull ModuleCommandRoot root, @NotNull ModuleCommandRegistrar registrar) {
         root.then(command("hide", player -> {
-            new MapChoices(plugin()).hide(player);
+            new MapChoices(plugin()).choose(player, Share.HIDDEN);
             player.sendMessage(Component.text("You are off the web map until you use /prettymap show."));
         }));
-        root.then(command("show", player -> {
-            new MapChoices(plugin()).showAll(player);
-            player.sendMessage(Component.text("You are on the web map, also when you fly, glide or ride. To be only a pin,"
-                    + " use /prettymap show pin."));
-        }).then(command("pin", player -> {
-            new MapChoices(plugin()).showPin(player);
-            player.sendMessage(Component.text("You are only a pin on the web map. It does not show your height, which way you"
-                    + " look or what you do."));
-        })));
+        root.then(command("show", player -> show(player, Share.FULL)).then(command("pin", player -> show(player, Share.PIN))));
+    }
+
+    private void show(@NotNull Player player, @NotNull Share wanted) {
+        PlayerRules rules = new PlayerRules(new MapChoices(plugin()), this.settings::now);
+        rules.choices().choose(player, wanted);
+        player.sendMessage(Component.text(answer(wanted, rules.allowed(player), rules.whyHidden(player))));
+    }
+
+    /** What to tell somebody who wants to be shown. @param why they are not, as the end of a sentence, or null */
+    static @NotNull String answer(@NotNull Share wanted, @NotNull Share allowed, @Nullable String why) {
+        if (why != null) {
+            return "Your choice is kept, but the web map does not show you " + why + ".";
+        }
+        if (allowed == Share.FULL) {
+            return "You are on the web map, also when you fly, glide or ride. To be only a pin, use /prettymap show pin.";
+        }
+        String pin = "It does not show your height, which way you look or what you do.";
+        return wanted == Share.PIN ? "You are only a pin on the web map. " + pin
+                : "You are on the web map as a pin, as everybody on this server. " + pin;
     }
 
     private static @NotNull LiteralArgumentBuilder<CommandSourceStack> command(@NotNull String name,
@@ -87,22 +104,16 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return CompletableFuture.runAsync(() -> this.hasFaces = read(plugin),
-                work -> scheduler.runTaskAsynchronously(plugin, work));
-    }
-
-    private static boolean read(@NotNull PrettyMapPlugin plugin) {
-        try {
-            return plugin.settingsOf("players", PlayersModule.class).read().node("faces").getBoolean(true);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Could not read the settings of the module players", ex);
-        }
+        // Whoever looks where players are asks for the settings each time
+        return this.settings.readAgain(work -> scheduler.runTaskAsynchronously(plugin, work),
+                scheduler.getMainThreadExecutor(plugin), now -> { });
     }
 
     @Override
     public void shutdown(@NotNull PrettyMapPlugin plugin) {
         plugin.removePart(PlayerNews.PART);
         plugin.getServer().getPluginManager().removePermission(HIDE);
+        plugin.getServer().getPluginManager().removePermission(PlayerRules.UNSEEN);
         this.shown.close();
         super.shutdown(plugin);
     }
