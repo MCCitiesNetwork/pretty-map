@@ -8,9 +8,9 @@ import org.jetbrains.annotations.Nullable;
  * What somebody can do about a plot. It never says whose the plot is.
  *
  * @param price null when nobody has said one
- * @param time for how long somebody rents it, in words, and otherwise empty
+ * @param time for how long somebody rents it, or null
  */
-record Offer(@NotNull Kind kind, boolean isAuction, @Nullable Double price, @NotNull String time) {
+record Offer(@NotNull Kind kind, boolean isAuction, @Nullable Double price, @Nullable Duration time) {
 
     /** Each has a layer of its own. */
     enum Kind {
@@ -53,25 +53,14 @@ record Offer(@NotNull Kind kind, boolean isAuction, @Nullable Double price, @Not
     }
 
     /** For a plot that nobody can have right now. */
-    static final Offer NONE = new Offer(Kind.NONE, false, null, "");
+    static final Offer NONE = new Offer(Kind.NONE, false, null, null);
 
     /** Null when the plot cannot be bought. */
     static @Nullable Offer sale(@Nullable Double price, boolean isAuction) {
-        return price == null && !isAuction ? null : new Offer(Kind.SALE, isAuction, price, "");
+        return price == null && !isAuction ? null : new Offer(Kind.SALE, isAuction, price, null);
     }
 
     static @NotNull Offer rent(double price, long seconds) {
-        return new Offer(Kind.RENT, false, price, time(Duration.ofSeconds(seconds)));
-    }
-
-    private static @NotNull String time(@NotNull Duration time) {
-        if (time.toDays() > 0 && time.toHoursPart() == 0) {
-            return count(time.toDays(), "day");
-        }
-        return time.toHours() > 0 ? count(time.toHours(), "hour") : count(Math.max(1, time.toMinutes()), "minute");
-    }
-
-    private static @NotNull String count(long number, @NotNull String word) {
-        return number + " " + word + (number == 1 ? "" : "s");
+        return new Offer(Kind.RENT, false, price, Duration.ofSeconds(seconds));
     }
 }

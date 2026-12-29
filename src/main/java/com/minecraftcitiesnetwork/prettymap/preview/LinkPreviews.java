@@ -256,10 +256,12 @@ public final class LinkPreviews implements AutoCloseable {
      * @param title   the name of the map
      * @param address the page, from outside, with a slash at its end
      * @param asked   what the link says after at=
+     * @param open    what stands below the name of the whole map
      */
-    public static @NotNull String tags(@NotNull Place place, @NotNull String title, @NotNull String address, @NotNull String asked) {
+    public static @NotNull String tags(@NotNull Place place, @NotNull String title, @NotNull String address, @NotNull String asked,
+                                       @NotNull String open) {
         String name = place.world.title.equals(title) ? title : title + ": " + place.world.title;
-        String text = place.isHome ? "Open the map" : "X " + place.x + "  Z " + place.z;
+        String text = place.isHome ? open : "X " + place.x + "  Z " + place.z;
         return tag("og:type", "website") + tag("og:title", name) + tag("og:description", text)
                 + tag("og:image", address + "preview?at=" + asked) + tag("og:image:width", "" + PlacePicture.WIDTH)
                 + tag("og:image:height", "" + PlacePicture.HEIGHT)

@@ -90,7 +90,8 @@ function readList({ files = {} }, take) {
 
 /** What of a world stands in many places of the page. When any of it changes, only a new page shows that. */
 const FIXED = ['id', 'name', 'kind', 'folder', 'middle', 'radius', 'half', 'sea', 'west', 'north', 'size', 'globe'];
-const fixedOf = worlds => JSON.stringify(worlds.map(world => FIXED.map(name => world[name] ?? null)));
+/** Texts, too, are in many places. */
+const fixedOf = ({ worlds, texts, language }) => JSON.stringify([worlds.map(world => FIXED.map(name => world[name] ?? null)), texts, language]);
 
 /** Makes an object like another one. Whoever has it sees that too. */
 function become(object, other) {
@@ -167,7 +168,7 @@ export class City {
 	follow({ worlds, ...same }) {
 		// While the server starts it does not know them yet
 		if (!worlds.length) return true;
-		if (fixedOf(worlds) !== fixedOf(this.worlds)) return false;
+		if (fixedOf({ worlds, ...same }) !== fixedOf({ ...this.about, worlds: this.worlds })) return false;
 		worlds.forEach((world, i) => become(this.worlds[i], world));
 		this.#same = same;
 		const { shapes, props, id } = this.about;

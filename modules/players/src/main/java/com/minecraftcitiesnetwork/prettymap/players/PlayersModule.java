@@ -4,6 +4,8 @@ import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRegi
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRoot;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.command.GameTexts;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -14,14 +16,13 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /** Shows players on the map, and lets them stay off it. */
 public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
@@ -67,7 +68,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     public void declareCommands(@NotNull ModuleCommandRoot root, @NotNull ModuleCommandRegistrar registrar) {
         root.then(command("hide", player -> {
             new MapChoices(plugin()).choose(player, Share.HIDDEN);
-            player.sendMessage(Component.text("You are off the web map until you use /prettymap show."));
+            player.sendMessage(GameTexts.of(messages(), "hidden"));
         }));
         root.then(command("show", player -> show(player, Share.FULL)).then(command("pin", player -> show(player, Share.PIN))));
     }
@@ -75,20 +76,18 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     private void show(@NotNull Player player, @NotNull Share wanted) {
         PlayerRules rules = new PlayerRules(new MapChoices(plugin()), this.settings::now);
         rules.choices().choose(player, wanted);
-        player.sendMessage(Component.text(answer(wanted, rules.allowed(player), rules.whyHidden(player))));
+        String why = rules.whyHidden(player);
+        player.sendMessage(why == null ? GameTexts.of(messages(), answer(wanted, rules.allowed(player)))
+                : GameTexts.of(messages(), "not-shown", Placeholder.component("why", GameTexts.of(messages(), "why-" + why))));
     }
 
-    /** What to tell somebody who wants to be shown. @param why they are not, as the end of a sentence, or null */
-    static @NotNull String answer(@NotNull Share wanted, @NotNull Share allowed, @Nullable String why) {
-        if (why != null) {
-            return "Your choice is kept, but the web map does not show you " + why + ".";
-        }
-        if (allowed == Share.FULL) {
-            return "You are on the web map, also when you fly, glide or ride. To be only a pin, use /prettymap show pin.";
-        }
-        String pin = "It does not show your height, which way you look or what you do.";
-        return wanted == Share.PIN ? "You are only a pin on the web map. " + pin
-                : "You are on the web map as a pin, as everybody on this server. " + pin;
+    private @NotNull Messages messages() {
+        return plugin().settings().messages();
+    }
+
+    /** The name of the text for somebody who wants to be shown, and is. */
+    static @NotNull String answer(@NotNull Share wanted, @NotNull Share allowed) {
+        return allowed == Share.FULL ? "shown" : wanted == Share.PIN ? "only-pin" : "all-pins";
     }
 
     private static @NotNull LiteralArgumentBuilder<CommandSourceStack> command(@NotNull String name,

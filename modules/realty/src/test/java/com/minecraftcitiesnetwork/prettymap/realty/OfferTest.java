@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.realty;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.io.BufferedReader;
 import java.io.StringReader;
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ class OfferTest {
     }
 
     private static Marker show(RealtySettings settings, Offer offer) {
-        return new PlotMarkers(settings).of(Marker.ground(List.of(new Shape.Corner(0, 0), new Shape.Corner(9, 0),
+        return new PlotMarkers(settings, Messages.english()).of(Marker.ground(List.of(new Shape.Corner(0, 0), new Shape.Corner(9, 0),
                 new Shape.Corner(9, 9))), "world", "c-104", offer);
     }
 
@@ -94,7 +95,7 @@ class OfferTest {
 
     @Test
     void plotsCanBeLeftOutBeforeAnybodyAsksTheDatabase() throws ConfigurateException {
-        PlotMarkers markers = new PlotMarkers(settings("hide: ['plot:C-104', 'world:world_nether']"));
+        PlotMarkers markers = new PlotMarkers(settings("hide: ['plot:C-104', 'world:world_nether']"), Messages.english());
         Assertions.assertFalse(markers.mayShow(List.of("world"), "c-104"));
         Assertions.assertTrue(markers.mayShow(List.of("world"), "c-105"));
         Assertions.assertFalse(markers.mayShow(List.of("world_nether"), "c-105"));

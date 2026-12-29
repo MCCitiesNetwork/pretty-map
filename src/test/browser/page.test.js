@@ -278,6 +278,25 @@ test('the very first picture looks as the owner wants it', async () => {
 	map.set({});
 });
 
+test('the page speaks as the owner wants it, and never reads that as HTML', async () => {
+	await open('0,0,200,0,0');
+	const isSearch = placeholder => page.locator(`#bar input[placeholder="${placeholder}"]`).waitFor();
+	await isSearch('Search');
+	map.set({ messages: { language: 'de', page: { search: 'Suche', layers: 'Ebenen', measure: '<b>Messen</b>', 'sea-level': 'Meer', blocks: 'Blöcke' } } });
+	// It loads anew, not all pages at once
+	await isSearch('Suche');
+	assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
+	await page.waitForFunction(() => window.view?.relief !== undefined || document.querySelector('#time'));
+	await page.getByRole('button', { name: 'Ebenen' }).click();
+	await page.getByText('Meer', { exact: true }).waitFor();
+	await page.locator('#ruler').click();
+	assert.equal(await page.locator('#measure strong').textContent(), '<b>Messen</b>');
+	assert.equal(await page.locator('#measure dd').first().textContent(), '0 Blöcke');
+	assert.equal(await page.locator('#measure dt').first().textContent(), 'Length');
+	map.set({});
+	await isSearch('Search');
+});
+
 test('open pages follow the limits and layers of the owner', async () => {
 	await open('0,0,200,70,0');
 	map.set({ steepest: 40, layers: { ':sea': { show: 'never' }, ':lines': { name: 'Steps', order: -1 }, 'test:places': { name: 'Sights' } } });

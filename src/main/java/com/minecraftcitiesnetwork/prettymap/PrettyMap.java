@@ -158,7 +158,7 @@ public final class PrettyMap implements AutoCloseable {
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
-        this.server = new MapServer(this::read, () -> settings.get().page().title(), this::about, this::known, this::feedFor, extras,
+        this.server = new MapServer(this::read, () -> settings.get().page().title(), () -> settings.get().messages().of("chats.open"), this::about, this::known, this::feedFor, extras,
                 this.previews, () -> settings.get().web().link(),
                 new WebApi(() -> settings.get().web().webApi(), () -> this.visitorRules, this::openWorlds, extras), () -> this.visitorRules, logger);
         try {
@@ -450,6 +450,7 @@ public final class PrettyMap implements AutoCloseable {
     private @NotNull String about(boolean hasStyle) {
         PrettyMapSettings now = this.settings.get();
         JsonObject json = PageNews.of(now.page());
+        PageNews.add(json, now.messages());
         if (!now.server().night()) {
             json.addProperty("hasNight", false);
         }

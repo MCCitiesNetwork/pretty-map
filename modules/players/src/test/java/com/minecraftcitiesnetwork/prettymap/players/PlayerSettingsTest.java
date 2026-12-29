@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -53,12 +54,12 @@ class PlayerSettingsTest {
     @Test
     void worldsAndStatesCanBeLeftOut() throws ConfigurateException {
         PlayerSettings some = settings("hide: ['World:Minecraft:overworld']");
-        Assertions.assertEquals("in this world", some.whyHidden(WORLD, "survival", false, () -> false));
+        Assertions.assertEquals("world", some.whyHidden(WORLD, "survival", false, () -> false));
         Assertions.assertNull(some.whyHidden(List.of("farm"), "survival", true, () -> true));
         PlayerSettings states = settings("hide: [Creative, sneaking, underground]");
-        Assertions.assertEquals("in creative mode", states.whyHidden(WORLD, "creative", false, () -> false));
-        Assertions.assertEquals("while you sneak", states.whyHidden(WORLD, "survival", true, () -> false));
-        Assertions.assertEquals("while you are underground", states.whyHidden(WORLD, "survival", false, () -> true));
+        Assertions.assertEquals("game-mode", states.whyHidden(WORLD, "creative", false, () -> false));
+        Assertions.assertEquals("sneaking", states.whyHidden(WORLD, "survival", true, () -> false));
+        Assertions.assertEquals("underground", states.whyHidden(WORLD, "survival", false, () -> true));
         Assertions.assertNull(states.whyHidden(WORLD, "survival", false, () -> false));
         settings("").whyHidden(WORLD, "survival", true, () -> Assertions.fail("nobody asked for that"));
         Assertions.assertEquals(List.of(), this.problems);
@@ -71,11 +72,19 @@ class PlayerSettingsTest {
     }
 
     @Test
-    void answersOfTheCommandAreTrue() {
-        Assertions.assertTrue(PlayersModule.answer(Share.FULL, Share.FULL, null).startsWith("You are on the web map, also when you fly"));
-        Assertions.assertTrue(PlayersModule.answer(Share.PIN, Share.PIN, null).startsWith("You are only a pin"));
-        Assertions.assertTrue(PlayersModule.answer(Share.FULL, Share.PIN, null).contains("as a pin, as everybody on this server"));
-        Assertions.assertEquals("Your choice is kept, but the web map does not show you in creative mode.",
-                PlayersModule.answer(Share.FULL, Share.PIN, "in creative mode"));
+    void theCommandAnswersWithTheRightText() {
+        Assertions.assertEquals("shown", PlayersModule.answer(Share.FULL, Share.FULL));
+        Assertions.assertEquals("only-pin", PlayersModule.answer(Share.PIN, Share.PIN));
+        Assertions.assertEquals("all-pins", PlayersModule.answer(Share.FULL, Share.PIN));
+    }
+
+    /** The names are put together, so a missing one would only show in the game. */
+    @Test
+    void allTextsAreThere() {
+        Messages english = Messages.english();
+        for (String name : List.of("shown", "only-pin", "all-pins", "hidden", "not-shown", "why-spectator", "why-invisible", "why-permission",
+                "why-world", "why-game-mode", "why-sneaking", "why-underground")) {
+            Assertions.assertFalse(english.of("game." + name).isBlank());
+        }
     }
 }

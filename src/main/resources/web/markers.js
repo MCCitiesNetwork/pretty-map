@@ -132,7 +132,7 @@ function refreshCard() {
 const spotOf = ({ point, line }, place) => line ? null : point ? [point[0], point[2]] : [place[0], place[2]];
 
 function show(marker, place) {
-	card.show(marker, place, card.layer === SPOT ? 'Coordinates' : book.layers.get(card.layer)?.name ?? '', spotOf(marker, place));
+	card.show(marker, place, card.layer === SPOT ? say('coordinates', 'Coordinates') : book.layers.get(card.layer)?.name ?? '', spotOf(marker, place));
 }
 
 /** Shows a marker of any layer that somebody searched for, and goes there. */

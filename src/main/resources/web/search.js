@@ -51,7 +51,7 @@ function find(text) {
 
 function findCoordinates(text) {
 	const place = readCoordinates(text);
-	return place ? [{ name: place.join(', '), kind: 'Coordinates', choose: () => showSpot(...place) }] : [];
+	return place ? [{ name: place.join(', '), kind: say('coordinates', 'Coordinates'), choose: () => showSpot(...place) }] : [];
 }
 
 // What draws markers is loaded only when it is needed

@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.griefprevention;
 
+import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import java.util.List;
@@ -21,7 +22,6 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
@@ -33,6 +33,7 @@ final class ClaimMap implements AutoCloseable {
     private static final List<Class<? extends Event>> CHANGES = List.of(ClaimChangeEvent.class, ClaimCreatedEvent.class,
             ClaimDeletedEvent.class, ClaimTransferEvent.class, TrustChangedEvent.class);
 
+    private final PrettyMapPlugin plugin;
     private final Server server;
     private final Logger logger;
     private final ExecutorService worker;
@@ -48,7 +49,8 @@ final class ClaimMap implements AutoCloseable {
     private boolean isChanged;
     private int looksSinceAll;
 
-    private ClaimMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull ClaimSettings settings) {
+    private ClaimMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull ClaimSettings settings) {
+        this.plugin = plugin;
         this.server = plugin.getServer();
         this.logger = plugin.getLogger();
         // One thread, so that older claims never overwrite newer ones
@@ -64,7 +66,7 @@ final class ClaimMap implements AutoCloseable {
         this.looks = this.server.getScheduler().runTaskTimer(plugin, this::look, 0, TICKS_BETWEEN_LOOKS);
     }
 
-    static @NotNull ClaimMap start(@NotNull Plugin plugin, @NotNull ClaimSettings settings) {
+    static @NotNull ClaimMap start(@NotNull PrettyMapPlugin plugin, @NotNull ClaimSettings settings) {
         // All that may fail comes first, as nobody would clean up after it
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         Objects.requireNonNull(GriefPrevention.instance.dataStore, "GriefPrevention has not read its claims");
@@ -76,7 +78,7 @@ final class ClaimMap implements AutoCloseable {
         this.layer.setName(settings.name());
         this.layer.setShownAtFirst(settings.isShownAtFirst());
         this.reader = new ClaimReader(settings);
-        this.markers = new ClaimMarkers(settings, this.names);
+        this.markers = new ClaimMarkers(settings, this.names, this.plugin.settings().messages());
         this.looksBetweenAll = settings.secondsBetweenAll();
         this.isChanged = true;
     }

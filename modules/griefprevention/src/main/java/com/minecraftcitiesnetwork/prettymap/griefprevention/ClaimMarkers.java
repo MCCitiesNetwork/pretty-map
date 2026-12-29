@@ -3,11 +3,11 @@ package com.minecraftcitiesnetwork.prettymap.griefprevention;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.settings.CardText;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
@@ -26,10 +26,12 @@ final class ClaimMarkers {
 
     private final ClaimSettings settings;
     private final Names names;
+    private final Messages messages;
 
-    ClaimMarkers(@NotNull ClaimSettings settings, @NotNull Names names) {
+    ClaimMarkers(@NotNull ClaimSettings settings, @NotNull Names names, @NotNull Messages messages) {
         this.settings = settings;
         this.names = names;
+        this.messages = messages;
     }
 
     /** @param worlds all names of the world that the claims are in, the usual one first */
@@ -65,11 +67,12 @@ final class ClaimMarkers {
     private @NotNull Map<String, String> values(@NotNull String world, @NotNull Land claim) {
         long width = Math.round(length(claim.corners(), Shape.Corner::x));
         long height = Math.round(length(claim.corners(), Shape.Corner::z));
-        String upTo = claim.corners().size() == CORNERS_OF_BOX ? "" : "up to ";
+        String box = this.messages.of("cards.size", "width", width).replace("{height}", String.valueOf(height));
+        String size = claim.corners().size() == CORNERS_OF_BOX ? box : this.messages.of("cards.up-to", "size", box);
         Map<String, String> values = new HashMap<>(Map.of("id", claim.id(), "world", world,
-                "area", String.format(Locale.ROOT, "%,d", Outline.area(claim.corners())),
+                "area", this.messages.number(Outline.area(claim.corners())),
                 "width", String.valueOf(width), "height", String.valueOf(height),
-                "size", upTo + width + " x " + height + " blocks",
+                "size", size,
                 "subdivisions", claim.parts() == 0 ? "" : String.valueOf(claim.parts())));
         if (this.settings.showsOwners() && claim.owner() != null) {
             this.names.of(claim.owner()).ifPresent(name -> values.put("owner", name));
@@ -80,7 +83,7 @@ final class ClaimMarkers {
             values.put("containers", list(claim.trust().containers()));
             values.put("accessors", list(claim.trust().accessors()));
             // Those who are trusted in a whole claim are mostly trusted in its parts as well
-            values.put("nobody", claim.trust().isEmpty() && !claim.isPart() ? "nobody" : "");
+            values.put("nobody", claim.trust().isEmpty() && !claim.isPart() ? this.messages.of("cards.nobody") : "");
         }
         return values;
     }
@@ -93,6 +96,6 @@ final class ClaimMarkers {
     private @NotNull String list(@NotNull List<String> trusted) {
         String names = trusted.stream().map(this.names::ofTrusted).sorted(String.CASE_INSENSITIVE_ORDER).limit(MOST_NAMES)
                 .collect(Collectors.joining(", "));
-        return trusted.size() > MOST_NAMES ? names + " and " + (trusted.size() - MOST_NAMES) + " more" : names;
+        return trusted.size() > MOST_NAMES ? this.messages.of("cards.more", "count", trusted.size() - MOST_NAMES).replace("{names}", names) : names;
     }
 }

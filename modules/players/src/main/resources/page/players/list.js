@@ -8,7 +8,7 @@ import { roster } from './roster.js';
 const part = document.createElement('div');
 const list = document.createElement('ul'), nobody = document.createElement('p');
 part.id = 'players';
-nobody.textContent = 'No players';
+nobody.textContent = say('no-players', 'No players');
 part.append(list, nobody);
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** The rows by the id of their player. They stay when the list closes. */
@@ -54,4 +54,4 @@ roster.listeners.push(isOther => {
 	if (isOther) renew();
 });
 follow.listeners.push(mark);
-panel.add('Players', part);
+panel.add(say('players', 'Players'), part);

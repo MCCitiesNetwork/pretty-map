@@ -55,7 +55,7 @@ class MapServerTest {
         Files.writeString(this.folder.resolve("map/worlds/the_end/0/1_1.gz"), "end");
         Files.writeString(this.folder.resolve("map/worlds/the_end/chunks.gz"), "private");
         Files.writeString(this.folder.resolve("secret.gz"), "private");
-        this.server = new MapServer(this::read, () -> this.title, () -> "{}", () -> new MapServer.Known("{\"about\":\"</script>\"}",
+        this.server = new MapServer(this::read, () -> this.title, () -> "Open the map", () -> "{}", () -> new MapServer.Known("{\"about\":\"</script>\"}",
                         Map.of("data/list.gz", new byte[] {1, 2, 3}), this.card),
                 world -> world.isEmpty() || world.equals("the_end") ? this.feed : null, new SomeExtras(),
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},

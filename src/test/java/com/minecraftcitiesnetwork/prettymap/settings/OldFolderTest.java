@@ -88,7 +88,7 @@ class OldFolderTest {
         Map<String, String> now = all();
         Assertions.assertEquals(List.of("generated/cache/minecraft-1.jar", "generated/map/world.txt", "generated/map/worlds/the_nether/0/1_1.gz",
                 "generated/nexo/pack-1.zip", "generated/players/faces/ab.png", "modules/prettymap-realty.jar", "settings/app-icon.png",
-                "settings/by-command.properties", "settings/icons/house.png", "settings/markers.yml", "settings/modules/players.yml",
+                "settings/by-command.properties", "settings/icons/house.png", "settings/markers.yml", "settings/messages.yml", "settings/modules/players.yml",
                 "settings/modules/realty.yml", "settings/old/app-icon.png", "settings/old/by-command.properties", "settings/old/icons/house.png",
                 "settings/old/markers.yml", "settings/old/modules/players.yml", "settings/old/modules/realty.yml", "settings/old/preview.png",
                 "settings/old/settings.yml", "settings/page.yml", "settings/preview.png", "settings/server.yml", "settings/web.yml",
@@ -149,7 +149,7 @@ class OldFolderTest {
         }
         PrettyMapSettings wanted = new PrettyMapSettings(Objects.requireNonNull(before.node("worlds").getList(WorldSettings.class)),
                 Objects.requireNonNull(before.get(PageSettings.class)), Objects.requireNonNull(before.get(WebSettings.class)),
-                Objects.requireNonNull(before.get(ServerSettings.class)), "");
+                Objects.requireNonNull(before.get(ServerSettings.class)), Messages.english(), "");
         OldFolder.move(this.folder, LOGGER);
         Assertions.assertEquals(wanted, new SettingsLoader(this.folder, LOGGER).load());
     }

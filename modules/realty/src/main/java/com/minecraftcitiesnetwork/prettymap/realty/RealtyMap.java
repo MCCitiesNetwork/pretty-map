@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.realty;
 
+import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.sk89q.worldguard.WorldGuard;
@@ -12,7 +13,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
@@ -21,7 +21,7 @@ final class RealtyMap implements AutoCloseable {
 
     private static final long SECOND = 20;
 
-    private final Plugin plugin;
+    private final PrettyMapPlugin plugin;
     private final PrettyMapApi map;
     private final RealtyBackend realty;
     private final RegionContainer regions;
@@ -35,7 +35,7 @@ final class RealtyMap implements AutoCloseable {
     /** Another one for other settings. */
     private volatile Plots plots;
 
-    private RealtyMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull RealtyBackend realty,
+    private RealtyMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull RealtyBackend realty,
                       @NotNull RegionContainer regions, @NotNull RealtySettings settings) {
         this.plugin = plugin;
         this.map = map;
@@ -65,7 +65,7 @@ final class RealtyMap implements AutoCloseable {
                 this.layers.put(kind, layer);
             }
         }
-        this.plots = new Plots(this.realty, this.regions, Map.copyOf(this.layers), new PlotMarkers(settings), this.plugin.getLogger());
+        this.plots = new Plots(this.realty, this.regions, Map.copyOf(this.layers), new PlotMarkers(settings, this.plugin.settings().messages()), this.plugin.getLogger());
         this.secondsSinceAll = settings.secondsBetweenAll();
     }
 
@@ -77,7 +77,7 @@ final class RealtyMap implements AutoCloseable {
         }
     }
 
-    static @NotNull RealtyMap start(@NotNull Plugin plugin, @NotNull RealtySettings settings) {
+    static @NotNull RealtyMap start(@NotNull PrettyMapPlugin plugin, @NotNull RealtySettings settings) {
         // All that may fail comes first, as nobody would clean up after it
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         RealtyBackend realty = plugin.getServer().getServicesManager().load(RealtyBackend.class);

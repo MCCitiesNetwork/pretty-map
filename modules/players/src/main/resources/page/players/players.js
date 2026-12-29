@@ -8,7 +8,7 @@ import { choose } from './player-card.js';
 import { roster } from './roster.js';
 
 parts.finders.push({
-	kind: 'Player',
+	kind: say('player', 'Player'),
 	all: () => roster.players.map(player => ({
 		name: player.name,
 		choose: () => choose(player.id),

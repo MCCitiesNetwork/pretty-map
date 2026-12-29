@@ -81,6 +81,7 @@ public final class MapServer implements AutoCloseable {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private final MapFiles files;
     private final Supplier<String> title;
+    private final Supplier<String> open;
     private final Supplier<String> about;
     private final Supplier<Known> known;
     private final Function<String, LiveFeed> feeds;
@@ -141,6 +142,7 @@ public final class MapServer implements AutoCloseable {
      *
      * @param files   the drawn map
      * @param title   the name of the map
+     * @param open    what chats show below a link to the whole map
      * @param about   what the page has to know before anything else, as JSON
      * @param known   what index.html brings along of that and of the drawn map, so that a page need not ask first
      * @param previews what chats show of links to the map
@@ -149,12 +151,13 @@ public final class MapServer implements AutoCloseable {
      * @param rules   what visitors may do
      * @param feeds   finds the news of a world by its name, which is empty when the page did not name one
      */
-    public MapServer(@NotNull MapFiles files, @NotNull Supplier<String> title, @NotNull Supplier<String> about,
+    public MapServer(@NotNull MapFiles files, @NotNull Supplier<String> title, @NotNull Supplier<String> open, @NotNull Supplier<String> about,
                      @NotNull Supplier<Known> known, @NotNull Function<String, LiveFeed> feeds, @NotNull Extras extras,
                      @NotNull LinkPreviews previews, @NotNull Supplier<String> link,
                      @NotNull WebApi api, @NotNull Supplier<WebRules> rules, @NotNull Logger logger) throws IOException {
         this.files = files;
         this.title = title;
+        this.open = open;
         this.about = about;
         this.known = known;
         this.feeds = feeds;
@@ -321,7 +324,7 @@ public final class MapServer implements AutoCloseable {
     private @NotNull String tags(@NotNull Exchange exchange, @NotNull String asked) {
         LinkPreviews.Place place = this.previews.find(asked);
         String address = address(exchange);
-        return place == null || address == null ? "" : LinkPreviews.tags(place, this.title.get(), address, asked);
+        return place == null || address == null ? "" : LinkPreviews.tags(place, this.title.get(), address, asked, this.open.get());
     }
 
     private static @NotNull String place(@NotNull Exchange exchange) {

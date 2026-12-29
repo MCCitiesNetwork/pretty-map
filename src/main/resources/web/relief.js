@@ -15,11 +15,11 @@ const TRY_AGAIN = 5000;
 const level = document.createElement('div'), slider = document.createElement('input'), told = document.createElement('output');
 level.id = 'level';
 slider.type = 'range';
-slider.setAttribute('aria-label', 'Height of the sea');
+slider.setAttribute('aria-label', say('sea-level', 'Sea level'));
 level.append(slider, told);
 
-const COLOURS = layer(':colours', 'Height colours'), LINES = layer(':lines', 'Contour lines'), SEA = layer(':sea', 'Sea level', level);
-const MAPS = layer(':maps', 'Grid of in-game maps');
+const COLOURS = layer(':colours', say('height-colours', 'Height colours')), LINES = layer(':lines', say('contour-lines', 'Contour lines')), SEA = layer(':sea', say('sea-level', 'Sea level'), level);
+const MAPS = layer(':maps', say('grid-of-maps', 'Grid of in-game maps'));
 /** Only this kind of world has a sea of water that could rise. */
 const layersOf = ({ kind }) => (kind === 'land' ? [COLOURS, LINES, SEA, MAPS] : [COLOURS, LINES, MAPS]);
 /** The others have no sky that gets dark. */

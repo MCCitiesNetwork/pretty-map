@@ -24,12 +24,13 @@ public record Currency(@NotNull String form) {
     }
 
     /** To cents, and without them when there are none. */
-    public @NotNull String of(double price) {
+    public @NotNull String of(double price, @NotNull Locale language) {
         if (!Double.isFinite(price)) {
             return this.form.replace(AMOUNT, String.valueOf(price));
         }
         BigDecimal rounded = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_EVEN);
-        String amount = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(rounded);
-        return this.form.replace(AMOUNT, amount.endsWith(".00") ? amount.substring(0, amount.length() - 3) : amount);
+        boolean isWhole = rounded.stripTrailingZeros().scale() <= 0;
+        String amount = new DecimalFormat(isWhole ? "#,##0" : "#,##0.00", DecimalFormatSymbols.getInstance(language)).format(rounded);
+        return this.form.replace(AMOUNT, amount);
     }
 }

@@ -8,6 +8,7 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 | `page.yml` | How the page looks and what it does |
 | `web.yml` | Address, link, certificate, and what other websites may ask |
 | `server.yml` | Drawing, resource packs, and the names of the command |
+| `messages.yml` | What visitors and players read, for your own words or another language |
 | `markers.yml`, `icons/` | [Your own markers](markers.md) |
 | `style.css` | Optional: [your own styles](#stylecss) for the page |
 | `modules/` | A file for each [module](modules.md) that has settings |
@@ -139,6 +140,21 @@ For everything else there is `plugins/PrettyMap/settings/style.css`, with up to 
 **`resource-packs`:** `/prettymap reload` reads them again when the list or one of their files has changed. If one cannot be read, the old ones stay and the answer says so. The plugin works with copies of zips, in `generated/packs/`, so you can replace a zip at any time. Folders are read where they are.
 
 **`map-folder`:** the plugin never moves or deletes a map because of this setting. To keep the one you have, stop the server and move what is in `generated/map/` to the new folder. Otherwise all is drawn anew. `preview.png` stays in `settings/`.
+
+## messages.yml
+
+Every text that visitors read on the page and players read in the game. Write your own words or another language behind the names. Texts that you leave out stay English, and so do the answers that only admins get.
+
+| Setting | What it does | Values |
+|---|---|---|
+| `language` | How numbers and prices are written: 1,250 or 1.250 | `en`, `de`, `fr`, `pt-BR` and so on |
+| `clock` | The clock of the world | `24` or `12` |
+| `page` | Texts on the page. They are plain text, never HTML | Texts |
+| `chats` | What chats show below a link to the whole map | Text |
+| `game` | Texts in the game, with colours such as `<red>` and `<bold>` | Texts. `<link>` and `<why>` stand for what belongs there |
+| `cards` | Words that go into the texts of modules | Texts with words in braces, such as `{count}` |
+
+Titles and lines of markers are in the files of the [modules](#modules). Another name for a layer is best written in [`layers`](#layers) in `page.yml`. After a change here open pages load anew within ten seconds.
 
 ## Modules
 

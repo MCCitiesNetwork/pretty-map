@@ -161,7 +161,7 @@ parts.on(':settings', {
 			settings.changed();
 			touch();
 		} else {
-			const worlds = JSON.stringify(news.worlds.map(({ start, ...world }) => world));
+			const worlds = JSON.stringify([news.worlds.map(({ start, ...world }) => world), news.texts, news.language]);
 			// Not all pages at the same moment
 			setTimeout(() => openNewPage(worlds, 'worlds'), Math.random() * SPREAD);
 		}
@@ -183,7 +183,7 @@ const showWebsite = async () => {
 };
 settings.onChange(() => showWebsite().catch(error => console.warn(error)));
 
-/** The scripts of this page are from before an update, and may not understand the files of today, or it has other worlds. */
+/** The scripts of this page are from before an update, and may not understand the files of today, or it has other worlds or texts. */
 function openNewPage(version, key = 'page') {
 	// Only once, in case something in between still hands out the old page
 	if (forNow.get(key) === version) return;

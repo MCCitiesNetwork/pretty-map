@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.command;
 
+import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -84,6 +85,7 @@ class PrettyMapCommandTest {
                 switch (method.getName()) {
                     case "layers" -> new TreeMap<>(Map.of(":shops", "Shops", "realty:plots", "Plots"));
                     case "map" -> null;
+                    case "settings" -> TestSettings.with(List.of(), Map.of());
                     case "state" -> MapOwner.State.STARTING;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

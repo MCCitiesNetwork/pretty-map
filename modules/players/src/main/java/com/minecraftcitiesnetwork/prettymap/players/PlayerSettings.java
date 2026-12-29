@@ -63,7 +63,7 @@ record PlayerSettings(boolean hasFaces, @NotNull Share atFirst, @NotNull Share a
     }
 
     /**
-     * Why nobody in this state is on the map, as the end of a sentence. Null when they may be.
+     * Why nobody in this state is on the map, as in the names of the texts {@code game.why-}. Null when they may be.
      *
      * @param world all names of the world
      * @param mode the game mode in small letters
@@ -74,15 +74,15 @@ record PlayerSettings(boolean hasFaces, @NotNull Share atFirst, @NotNull Share a
             return null;
         }
         if (world.stream().anyMatch(name -> this.hide.contains(WORLD + word(name)))) {
-            return "in this world";
+            return "world";
         }
         if (this.hide.contains(mode)) {
-            return "in " + mode + " mode";
+            return "game-mode";
         }
         if (isSneaking && this.hide.contains(SNEAKING)) {
-            return "while you sneak";
+            return "sneaking";
         }
-        return this.hide.contains(UNDERGROUND) && isUnderground.getAsBoolean() ? "while you are underground" : null;
+        return this.hide.contains(UNDERGROUND) && isUnderground.getAsBoolean() ? "underground" : null;
     }
 
     /** What pages have to know, as JSON. Empty when all is as usual. */

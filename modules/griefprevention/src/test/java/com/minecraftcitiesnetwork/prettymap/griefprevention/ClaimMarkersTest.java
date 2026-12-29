@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.griefprevention;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
@@ -47,7 +48,7 @@ class ClaimMarkersTest {
     private static Map<String, Marker> show(String... lines) throws ConfigurateException {
         List<String> problems = new ArrayList<>();
         Names names = new Names(Map.of(STEVE, "Steve", ALEX, "A*lex")::get);
-        Map<String, Marker> shown = new ClaimMarkers(settings(problems, lines), names)
+        Map<String, Marker> shown = new ClaimMarkers(settings(problems, lines), names, Messages.english())
                 .of(List.of("world", "minecraft:overworld"), List.of(OF_STEVE, OF_NOBODY, PART));
         Assertions.assertEquals(List.of(), problems);
         return shown;
@@ -77,7 +78,7 @@ class ClaimMarkersTest {
                 new int[] {4, 49}, new int[] {0, 49});
         Land claim = new Land("7", "7", STEVE, false, 0, Outline.ofBlocks(bent), 40, 60, false, Trust.NOBODY);
         Marker marker = new ClaimMarkers(settings(new ArrayList<>(), "owners: true", "trusted: true"),
-                new Names(id -> "Steve")).of(List.of("world"), List.of(claim)).get("7");
+                new Names(id -> "Steve"), Messages.english()).of(List.of("world"), List.of(claim)).get("7");
         Assertions.assertEquals("Claim of Steve, up to 100 x 50 blocks", marker.label());
         Assertions.assertEquals("**Area:** 725 blocks\n**Trusted:** nobody", marker.detail());
     }
@@ -86,7 +87,7 @@ class ClaimMarkersTest {
     void aLongListOfNamesIsCut() throws ConfigurateException {
         Trust many = new Trust(List.of(), IntStream.range(0, 32).mapToObj(i -> "name" + i).toList(), List.of(), List.of());
         Land claim = new Land("7", "7", STEVE, false, 0, Outline.ofBox(0, 0, 9, 9), 40, 60, false, many);
-        Marker marker = new ClaimMarkers(settings(new ArrayList<>(), "trusted: true"), new Names(id -> null))
+        Marker marker = new ClaimMarkers(settings(new ArrayList<>(), "trusted: true"), new Names(id -> null), Messages.english())
                 .of(List.of("world"), List.of(claim)).get("7");
         Assertions.assertTrue(marker.detail().endsWith(" and 12 more"), marker.detail());
     }
@@ -161,7 +162,7 @@ class ClaimMarkersTest {
         ClaimMarkers markers = new ClaimMarkers(settings(new ArrayList<>(), "owners: true"), new Names(id -> {
             asked.incrementAndGet();
             return null;
-        }));
+        }), Messages.english());
         markers.of(List.of("world"), List.of(OF_STEVE));
         Assertions.assertEquals("", markers.of(List.of("world"), List.of(OF_STEVE)).get("7").label());
         Assertions.assertEquals(1, asked.get());

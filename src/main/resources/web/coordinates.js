@@ -48,7 +48,7 @@ export async function copyFrom(button, numbers) {
 	const me = {};
 	last.set(button, me);
 	button.classList.toggle('copied', isCopied);
-	button.title = isCopied ? 'Copied' : 'Not copied';
+	button.title = isCopied ? say('copied', 'Copied') : say('not-copied', 'Not copied');
 	await new Promise(done => setTimeout(done, SAID));
 	if (last.get(button) !== me) return false;
 	clear(button);
@@ -59,5 +59,5 @@ export async function copyFrom(button, numbers) {
 export function clear(button) {
 	last.delete(button);
 	button.classList.remove('copied');
-	button.title = 'Copy';
+	button.title = say('copy', 'Copy');
 }

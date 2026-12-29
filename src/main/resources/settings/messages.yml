@@ -1,0 +1,86 @@
+# What visitors and players read, for your own words or another language. A text that is missing here stays English.
+# Titles of markers are in the files in modules/, and names of layers can also be changed in page.yml.
+
+# How numbers are written: en for 1,250, de for 1.250, fr for 1 250. The clock shows 24 or 12 hours.
+language: en
+clock: 24
+
+# On the page
+page:
+  search: Search
+  worlds: Worlds
+  layers: Layers
+  players: Players
+  player: Player
+  no-players: No players
+  nothing-found: Nothing found
+  close: Close
+  view: View
+  zoom-in: Zoom in
+  zoom-out: Zoom out
+  globe: Globe
+  world-time: World time
+  time-of-day: Time of day
+  day: Day
+  night: Night
+  height-colours: Height colours
+  contour-lines: Contour lines
+  sea-level: Sea level
+  grid-of-maps: Grid of in-game maps
+  coordinates: Coordinates
+  copy: Copy
+  copied: Copied
+  not-copied: Not copied
+  measure: Measure
+  undo: Undo
+  clear: Clear
+  length: Length
+  area: Area
+  height-difference: Height difference
+  steepest: Steepest
+  block: block
+  blocks: blocks
+  not-started: The map could not start.
+  no-graphics: This browser does not let the map use 3D graphics (WebGL 2). Switch on graphics acceleration in its settings, and allow WebGL for this page, or try another browser.
+  try-again: Try again
+  copy-details: Copy details
+
+# In chats such as Discord, below a link to the whole map
+chats:
+  open: Open the map
+
+# In the game, where <red>, <bold> and the like work as well
+game:
+  map: 'Map: <link>'
+  no-link: This server has not said where its map is.
+  not-allowed: You may not do this.
+  not-here: The map does not show this place.
+  hidden: You are off the web map until you use /prettymap show.
+  shown: You are on the web map, also when you fly, glide or ride. To be only a pin, use /prettymap show pin.
+  only-pin: You are only a pin on the web map. It does not show your height, which way you look or what you do.
+  all-pins: You are on the web map as a pin, as everybody on this server. It does not show your height, which way you look or what you do.
+  not-shown: Your choice is kept, but the web map does not show you <why>.
+  why-spectator: as a spectator
+  why-invisible: while you are invisible
+  why-permission: without the permission prettymap.shown
+  why-world: in this world
+  why-game-mode: in this game mode
+  why-sneaking: while you sneak
+  why-underground: while you are underground
+
+# Words that the plugin puts into texts about claims, plots and warps
+cards:
+  size: '{width} x {height} blocks'
+  up-to: up to {size}
+  nobody: nobody
+  more: '{names} and {count} more'
+  password: a password
+  invitation: an invitation
+  password-and-invitation: a password and an invitation
+  sponsored: 'yes'
+  day: 1 day
+  days: '{count} days'
+  hour: 1 hour
+  hours: '{count} hours'
+  minute: 1 minute
+  minutes: '{count} minutes'

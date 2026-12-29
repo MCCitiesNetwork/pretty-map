@@ -6,9 +6,9 @@ import { isLeftOut } from './layers.js';
 import { parts } from './parts.js';
 import { settings } from './settings.js';
 
-const KEY = 'time-of-day', KINDS = { day: 'Day', night: 'Night', world: 'World time' };
+const KEY = 'time-of-day', KINDS = { day: say('day', 'Day'), night: say('night', 'Night'), world: say('world-time', 'World time') };
 /** The row of these buttons in the list of layers. No layer of markers can have this id. */
-export const TIME = { id: ':time', name: 'World time', order: Infinity };
+export const TIME = { id: ':time', name: say('world-time', 'World time'), order: Infinity };
 const TICK_MS = 50, DAY = 24_000;
 /** However fast or slow time goes, the page looks at its clock no more and no less often than this. Browsers know no longer waits than weeks. */
 const SHORTEST = 1000, LONGEST = 3_600_000;
@@ -34,7 +34,7 @@ const buttons = Object.entries(KINDS).map(([kind, name]) => {
 });
 row.id = 'time';
 row.setAttribute('role', 'group');
-row.setAttribute('aria-label', 'Time of day');
+row.setAttribute('aria-label', say('time-of-day', 'Time of day'));
 row.append(...buttons.map(([, button]) => button));
 
 let chosen = forGood.get(KEY), told = null, timer, clockTimer, onChange = () => { };
@@ -79,13 +79,20 @@ function renew(isByClock) {
 	onChange(isByClock);
 }
 
+/** 14:05, or 2:05 PM where the owner wants that. */
+function inWords(minutes) {
+	const [hour, minute] = [minutes / 60 % 24, minutes % 60].map(part => String(Math.floor(part)).padStart(2, '0'));
+	if (view.about.clock !== 12) return `${hour}:${minute}`;
+	return new Date(Date.UTC(2000, 0, 1, hour, minute)).toLocaleTimeString(view.about.language ?? 'en', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
+}
+
 /** Only its text changes, so the picture is not drawn for it. */
 function showClock() {
 	clearTimeout(clockTimer);
 	clock.hidden = !told || view.about.kind !== 'land';
 	if (clock.hidden) return;
 	const time = timeNow(), step = Math.floor(time / SHOWN + 1e-6), minutes = step * MINUTES + MORNING * 60;
-	clock.textContent = [minutes / 60 % 24, minutes % 60].map(part => String(Math.floor(part)).padStart(2, '0')).join(':');
+	clock.textContent = inWords(minutes);
 	clockTimer = after((step + 1) * SHOWN - time, showClock);
 }
 

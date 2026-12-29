@@ -18,8 +18,9 @@ public final class SettingsLoader {
     static final String PAGE = "page";
     static final String WEB = "web";
     static final String SERVER = "server";
-    /** Each file has settings of other names, so that all could stand in one. */
-    static final List<String> FILES = List.of(WORLDS, PAGE, WEB, SERVER);
+    static final String MESSAGES = "messages";
+    /** These could all stand in one file, as each has settings of other names. */
+    static final List<String> FILES = List.of(WORLDS, PAGE, WEB, SERVER, MESSAGES);
 
     /** The owner's own CSS lies beside them. It comes with every page, so it has to be short. */
     private static final String STYLE = "style.css";
@@ -63,7 +64,7 @@ public final class SettingsLoader {
             throw mistake(WORLDS, ex);
         }
         return new PrettyMapSettings(worlds, read(PAGE, PageSettings.class), read(WEB, WebSettings.class),
-                read(SERVER, ServerSettings.class), readStyle());
+                read(SERVER, ServerSettings.class), Messages.of(file(MESSAGES).read(), file(MESSAGES).bundledNode()), readStyle());
     }
 
     private @NotNull String readStyle() throws IOException {

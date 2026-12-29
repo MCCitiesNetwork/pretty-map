@@ -254,7 +254,7 @@ class LinkPreviewsTest {
 
     @Test
     void theTextCannotEndItsTag() {
-        String tags = LinkPreviews.tags(this.previews.find("1,-2,300"), "My \"Map\"", "https://map.example.com/", "1,-2,300");
+        String tags = LinkPreviews.tags(this.previews.find("1,-2,300"), "My \"Map\"", "https://map.example.com/", "1,-2,300", "Open the map");
         Assertions.assertTrue(tags.contains("content=\"My &quot;Map&quot;: A &lt;World&gt;\""), tags);
         Assertions.assertTrue(tags.contains("content=\"X 1  Z -2\""), tags);
         Assertions.assertTrue(tags.contains("og:image\" content=\"https://map.example.com/preview?at=1,-2,300\""), tags);

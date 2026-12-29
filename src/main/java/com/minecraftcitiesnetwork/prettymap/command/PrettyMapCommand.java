@@ -17,6 +17,8 @@ import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -44,7 +46,7 @@ public final class PrettyMapCommand {
     public @NotNull LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("prettymap")
                 .executes(context -> say(context.getSource(), context.getSource().getSender().hasPermission(USE)
-                        ? open(context.getSource()) : Component.text("You may not do this.")))
+                        ? open(context.getSource()) : said("not-allowed")))
                 .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player player && player.hasPermission(HERE))
                         .executes(context -> say(context.getSource(), here(context.getSource()))))
                 .then(Commands.literal("accept").requires(PrettyMapCommand::isAdmin)
@@ -106,13 +108,17 @@ public final class PrettyMapCommand {
         return map == null || map.port() < 0 ? status() : Component.text("The map runs, and fills up from the middle outwards.");
     }
 
+    private @NotNull Component said(@NotNull String name, @NotNull TagResolver... words) {
+        return GameTexts.of(this.owner.settings().messages(), name, words);
+    }
+
     private @NotNull Component open(@NotNull CommandSourceStack source) {
         String link = this.owner.settings().web().link();
         if (!link.isEmpty()) {
-            return Component.text("Map: ").append(toOpen(link));
+            return said("map", Placeholder.component("link", toOpen(link)));
         }
         if (!isAdmin(source)) {
-            return Component.text("This server has not said where its map is.");
+            return said("no-link");
         }
         if (this.owner.state() != MapOwner.State.RUNNING) {
             return status();
@@ -122,7 +128,7 @@ public final class PrettyMapCommand {
             return Component.text("Say where people can open your map with " + LINK + "<address>. Then this command gives players"
                     + " a link to it.");
         }
-        return Component.text("Map: ").append(toOpen(guess)).appendNewline()
+        return said("map", Placeholder.component("link", toOpen(guess))).appendNewline()
                 .append(Component.text("This is a guess, from the name you joined with and the map's port. If it opens, save it, and /prettymap gives players this link: "))
                 .append(toRun(LINK + guess));
     }
@@ -161,9 +167,9 @@ public final class PrettyMapCommand {
         NamespacedKey key = at.getWorld().getKey();
         String world = MapWorld.idOf(key.getNamespace(), key.getKey());
         if (!map.shows(world, at.getBlockX(), at.getBlockZ())) {
-            return Component.text("The map does not show this place.");
+            return said("not-here");
         }
-        return Component.text("Map: ").append(toOpen(placeOn(link, world, at.getBlockX(), at.getBlockZ())));
+        return said("map", Placeholder.component("link", toOpen(placeOn(link, world, at.getBlockX(), at.getBlockZ()))));
     }
 
     /** As readAddress in web/worlds.js reads it. */

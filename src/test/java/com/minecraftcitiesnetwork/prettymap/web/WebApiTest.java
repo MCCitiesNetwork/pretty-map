@@ -93,7 +93,7 @@ class WebApiTest {
                 new WebApi.Shown(world("the_end", new MapArea(0, 0, 50, 100, 63), WorldKind.FLOATING), "The the_end",
                         new GroundMap(new PieceStore(this.folder.resolve("end")), area.west(), area.north(), area.steps()), new LiveFeed()));
         this.api = new WebApi(() -> this.isOn, () -> this.rules, () -> worlds, new SomeExtras(), () -> this.now);
-        this.server = new MapServer((path, wanted, has) -> null, () -> "Map", () -> "{}",
+        this.server = new MapServer((path, wanted, has) -> null, () -> "Map", () -> "Open", () -> "{}",
                 () -> new MapServer.Known("{}", Map.of(), new MapServer.Card("Map", "", false, false, "", null)),
                 world -> this.feed, new SomeExtras(), new LinkPreviews(id -> null, () -> false, () -> false),
                 () -> "", this.api, () -> this.rules, Logger.getLogger("test"));

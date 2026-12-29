@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 public final class PageNews {
 
     private static final int HUNDRED = 100;
+    private static final int USUAL_CLOCK = 24;
     /** Layers that the page makes itself. All others are of markers: MarkerNews sees to those, and pages need not hear of them. */
     private static final Set<String> OWN = Set.of(":players", ":colours", ":lines", ":sea", ":maps", ":time", ":globe");
 
@@ -52,6 +53,15 @@ public final class PageNews {
         add(json, "nameSize", view.nameSize(), HUNDRED);
         add(json, "detail", view.detail(), ViewSettings.USUAL_DETAIL);
         return json;
+    }
+
+    /** Adds the texts, as far as they are not those that the page itself knows. */
+    public static void add(@NotNull JsonObject json, @NotNull Messages messages) {
+        if (!messages.changed().isEmpty()) {
+            json.add("texts", new Gson().toJsonTree(messages.changed()));
+        }
+        add(json, "language", messages.language().toLanguageTag(), "en");
+        add(json, "clock", messages.clock(), USUAL_CLOCK);
     }
 
     /** Adds how a world looks to what pages know of it. */

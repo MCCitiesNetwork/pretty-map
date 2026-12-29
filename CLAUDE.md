@@ -96,6 +96,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Never put a setting into the version of the scripts, or everybody loads all of them again.
 - `DrawingRules` and `WebRules` are what the drawing thread and the web server know of the settings. Both ask for them anew each time, so a reload needs nothing else.
   A setting that is only in `docs/settings.md` and not in the bundled file has to work when it is missing: `SettingsLoader` fills in only what is in the bundled file.
+- What visitors and players read goes through `messages.yml` (`Messages`): `say('name', 'English')` or `data-say` on the page, `GameTexts` in the game, `cards.` in modules. The English of the page stands
+  in both places, and `MessagesTest` fails when they differ. Write such a text into the page as text, never as HTML. Answers that only admins get stay in the code.
 - Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.
 - `PluginFolder` says what lies where: `settings/` is the owner's, `generated/` can be made again. Never write anything into `settings/` but a file that is missing, or
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.

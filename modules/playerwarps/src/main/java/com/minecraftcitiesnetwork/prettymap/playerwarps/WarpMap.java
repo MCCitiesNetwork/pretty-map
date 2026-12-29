@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
+import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
@@ -24,7 +25,6 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
@@ -41,6 +41,7 @@ final class WarpMap implements AutoCloseable {
             List.of(PlayerWarpCreateEvent.class, PlayerWarpRemoveEvent.class, PlayerWarpUpdateEvent.class);
     private static final List<String> OWN_ICONS = List.of("warp", "server-warp", "sponsored-warp");
 
+    private final PrettyMapPlugin plugin;
     private final Server server;
     private final Logger logger;
     private final ExecutorService worker;
@@ -56,8 +57,9 @@ final class WarpMap implements AutoCloseable {
     private int looksSinceAll;
     private String lastProblem = "";
 
-    private WarpMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull WarpSettings settings,
+    private WarpMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull WarpSettings settings,
                     @NotNull Map<String, String> icons) {
+        this.plugin = plugin;
         this.server = plugin.getServer();
         this.logger = plugin.getLogger();
         // One thread, so that older warps never overwrite newer ones
@@ -73,7 +75,7 @@ final class WarpMap implements AutoCloseable {
         this.looks = this.server.getScheduler().runTaskTimer(plugin, this::look, 0, TICKS_BETWEEN_LOOKS);
     }
 
-    static @NotNull WarpMap start(@NotNull Plugin plugin, @NotNull WarpSettings settings) {
+    static @NotNull WarpMap start(@NotNull PrettyMapPlugin plugin, @NotNull WarpSettings settings) {
         // All that may fail comes first, as nobody would clean up after it
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         Map<String, String> icons = new HashMap<>();
@@ -96,7 +98,7 @@ final class WarpMap implements AutoCloseable {
         this.layer.setName(settings.name());
         this.layer.setShownAtFirst(settings.isShownAtFirst());
         this.settings = settings;
-        this.markers = new WarpMarkers(settings, this.icons, ZoneId.systemDefault());
+        this.markers = new WarpMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages());
         this.looksToTake = Math.max(1, this.looksToTake);
     }
 

@@ -24,14 +24,21 @@ const NONE = '\u2013';
 const { canvas } = view, opener = document.querySelector('#ruler');
 const box = document.createElement('section');
 box.id = 'measure';
-box.ariaLabel = 'Measure';
-box.innerHTML = `<header><strong>Measure</strong><button type="button">Undo</button><button type="button">Clear</button>
-<button type="button" class="close" aria-label="Close"></button></header>
-<dl aria-live="polite"><div><dt>Length</dt><dd></dd></div><div><dt></dt><dd></dd></div><div><dt>Steepest</dt><dd></dd></div></dl>
+box.ariaLabel = say('measure', 'Measure');
+box.innerHTML = `<header><strong></strong><button type="button"></button><button type="button"></button>
+<button type="button" class="close"></button></header>
+<dl aria-live="polite"><div><dt></dt><dd></dd></div><div><dt></dt><dd></dd></div><div><dt></dt><dd></dd></div></dl>
 <figure><svg preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><span></span><span></span></figure>`;
 const [undo, clear, close] = box.querySelectorAll('button'), [length, other, slope] = box.querySelectorAll('dd');
-const otherName = box.querySelectorAll('dt')[1], chart = box.querySelector('svg'), [area, line] = chart.children;
+const [lengthName, otherName, slopeName] = box.querySelectorAll('dt'), chart = box.querySelector('svg'), [area, line] = chart.children;
 const [highest, lowest] = box.querySelectorAll('span');
+// Never as HTML, as anything may stand in the texts of the owner
+box.querySelector('strong').textContent = say('measure', 'Measure');
+undo.textContent = say('undo', 'Undo');
+clear.textContent = say('clear', 'Clear');
+close.ariaLabel = say('close', 'Close');
+lengthName.textContent = say('length', 'Length');
+slopeName.textContent = say('steepest', 'Steepest');
 const picture = new MeasurePicture(canvas);
 
 const isReady = new Promise(done => {
@@ -48,13 +55,13 @@ let points = [], isClosed = false, world = view.about.id;
 let ending = null;
 let hand = null, last = null, isByKeys = false;
 
-const inBlocks = number => `${Math.round(number).toLocaleString('en')} ${Math.round(number) === 1 ? 'block' : 'blocks'}`;
+const inBlocks = number => `${Math.round(number).toLocaleString(view.about.language ?? 'en')} ${Math.round(number) === 1 ? say('block', 'block') : say('blocks', 'blocks')}`;
 
 /** Something about the line is different. */
 function renew() {
 	const corners = cornersOf(points, isClosed), places = isTooLong(corners) ? null : placesOn(corners), me = last = {};
 	length.textContent = inBlocks(lengthOf(corners));
-	otherName.textContent = isClosed ? 'Area' : 'Height difference';
+	otherName.textContent = isClosed ? say('area', 'Area') : say('height-difference', 'Height difference');
 	// A line that crosses itself goes around some parts the other way, so there is no one area
 	if (isClosed) other.textContent = isCrossed(points) ? NONE : inBlocks(areaOf(points));
 	const drawn = places ?? corners;

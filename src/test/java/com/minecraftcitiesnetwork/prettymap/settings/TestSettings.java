@@ -20,12 +20,17 @@ public final class TestSettings {
     public static @NotNull PrettyMapSettings with(@NotNull List<WorldSettings> worlds, @NotNull Map<String, Object> others) throws IOException {
         return new PrettyMapSettings(worlds, read(SettingsLoader.PAGE, PageSettings.class, others),
                 read(SettingsLoader.WEB, WebSettings.class, others), read(SettingsLoader.SERVER, ServerSettings.class, others),
-                SettingsLoader.harmless(String.valueOf(others.getOrDefault("style.css", ""))));
+                messages(others), SettingsLoader.harmless(String.valueOf(others.getOrDefault("style.css", ""))));
     }
 
     /** A world that looks as usual but for these values, by the names of their settings. */
     public static @NotNull WorldSettings world(@NotNull Map<String, Object> values) throws IOException {
         return Objects.requireNonNull(BasicConfigurationNode.root().set(values).get(WorldSettings.class));
+    }
+
+    private static @NotNull Messages messages(@NotNull Map<String, Object> others) throws IOException {
+        ConfigurationNode english = SettingsFile.of(new PluginFolder(Path.of("nowhere")), SettingsLoader.MESSAGES, Logger.getAnonymousLogger()).bundledNode();
+        return Messages.of(BasicConfigurationNode.root().set(others.getOrDefault("messages", Map.of())), english);
     }
 
     private static <T> @NotNull T read(@NotNull String name, @NotNull Class<T> type, @NotNull Map<String, Object> others) throws IOException {

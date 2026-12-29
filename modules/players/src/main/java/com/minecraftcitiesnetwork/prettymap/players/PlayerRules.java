@@ -33,17 +33,17 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
         return Share.of(this.choices.of(player), now.atFirst(), now.atMost());
     }
 
-    /** Why the map does not show somebody whatever they chose, as the end of a sentence. Null when it does. */
+    /** Why the map does not show somebody whatever they chose, as in the names of the texts {@code game.why-}. Null when it does. */
     @Nullable String whyHidden(@NotNull Player player) {
         if (player.getGameMode() == GameMode.SPECTATOR) {
-            return "as a spectator";
+            return "spectator";
         }
         // Vanish plugins mark their players this way
         if (player.isInvisible() || player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean)) {
-            return "while you are invisible";
+            return "invisible";
         }
         if (!player.hasPermission(SHOWN)) {
-            return "without the permission " + SHOWN;
+            return "permission";
         }
         World world = player.getWorld();
         return this.settings.get().whyHidden(List.of(world.getName(), world.getKey().toString()),

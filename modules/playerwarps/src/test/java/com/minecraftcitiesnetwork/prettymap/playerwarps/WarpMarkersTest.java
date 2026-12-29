@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
@@ -42,7 +43,7 @@ class WarpMarkersTest {
 
     private static Map<String, Marker> show(String... lines) throws ConfigurateException {
         List<String> problems = new ArrayList<>();
-        Map<String, Marker> shown = new WarpMarkers(settings(problems, lines), Map.of("warp", "own:warp"), ZoneOffset.UTC)
+        Map<String, Marker> shown = new WarpMarkers(settings(problems, lines), Map.of("warp", "own:warp"), ZoneOffset.UTC, Messages.english())
                 .of(List.of("world", "minecraft:overworld"), List.of(BAKERY, SPAWN, CLUB));
         Assertions.assertEquals(List.of(), problems);
         return shown;

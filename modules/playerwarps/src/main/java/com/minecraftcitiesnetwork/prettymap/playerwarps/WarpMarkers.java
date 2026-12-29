@@ -1,13 +1,13 @@
 package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -24,12 +24,15 @@ final class WarpMarkers {
     private static final String OF_SERVER = "server";
 
     private final WarpSettings settings;
+    private final Messages messages;
     private final Map<String, String> ownIcons;
     private final ZoneId zone;
 
     /** @param ownIcons what the icons that come with the module are called on the map */
-    WarpMarkers(@NotNull WarpSettings settings, @NotNull Map<String, String> ownIcons, @NotNull ZoneId zone) {
+    WarpMarkers(@NotNull WarpSettings settings, @NotNull Map<String, String> ownIcons, @NotNull ZoneId zone,
+                @NotNull Messages messages) {
         this.settings = settings;
+        this.messages = messages;
         this.ownIcons = ownIcons;
         this.zone = zone;
     }
@@ -86,7 +89,7 @@ final class WarpMarkers {
         }
         if (warp.ratings() > 0) {
             String stars = PlainText.of(warp.stars());
-            values.put("rating", String.format(Locale.ROOT, "%.1f", warp.rating()));
+            values.put("rating", this.messages.number(warp.rating(), 1));
             values.put("stars", stars.isEmpty() ? "★" : stars);
             values.put("ratings", number(warp.ratings()));
         }
@@ -94,26 +97,26 @@ final class WarpMarkers {
             values.put("favourites", number(warp.favourites()));
         }
         if (warp.price() > 0) {
-            values.put("price", this.settings.currency().of(warp.price()));
+            values.put("price", this.settings.currency().of(warp.price(), this.messages.language()));
         }
         if (warp.created() > 0) {
             values.put("created", Instant.ofEpochMilli(warp.created()).atZone(this.zone).toLocalDate().toString());
         }
         if (warp.sponsored() != null) {
             String message = PlainText.of(warp.sponsored());
-            values.put("sponsored", message.isEmpty() ? "yes" : message);
+            values.put("sponsored", message.isEmpty() ? this.messages.of("cards.sponsored") : message);
         }
         return values;
     }
 
-    private static @NotNull String number(long number) {
-        return String.format(Locale.ROOT, "%,d", number);
+    private @NotNull String number(long number) {
+        return this.messages.number(number);
     }
 
-    private static @NotNull String needs(@NotNull Place warp) {
+    private @NotNull String needs(@NotNull Place warp) {
         if (warp.needsPassword()) {
-            return warp.needsInvitation() ? "a password and an invitation" : "a password";
+            return this.messages.of(warp.needsInvitation() ? "cards.password-and-invitation" : "cards.password");
         }
-        return warp.needsInvitation() ? "an invitation" : "";
+        return warp.needsInvitation() ? this.messages.of("cards.invitation") : "";
     }
 }

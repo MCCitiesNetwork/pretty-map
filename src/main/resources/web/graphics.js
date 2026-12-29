@@ -22,7 +22,7 @@ export function openGraphics(canvas) {
 	// film.js does the smoothing, and has a depth of its own
 	const gl = canvas.getContext('webgl2', { antialias: false, depth: false, powerPreference: 'high-performance' });
 	if (!gl) {
-		sorry('This browser does not let the map use 3D graphics (WebGL 2). Switch on graphics acceleration in its settings, and allow WebGL for this page, or try another browser.');
+		sorry(say('no-graphics', 'This browser does not let the map use 3D graphics (WebGL 2). Switch on graphics acceleration in its settings, and allow WebGL for this page, or try another browser.'));
 		throw new Error('No WebGL 2');
 	}
 	// All corners of a face carry the same `flat` numbers. Without this, browsers on Metal and Direct3D reorder the corners

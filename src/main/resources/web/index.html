@@ -12,6 +12,10 @@
 <!-- data-cfasync keeps Cloudflare's Rocket Loader away. It would start all scripts late, and never where a browser blocks it -->
 <!-- Everything the first picture needs is sent for at once, not one file after the other -->
 <script data-cfasync="false">
+/** What the owner has set, as far as it is known. */
+let worn;
+/** A text for visitors, in the words of the owner if they have others in messages.yml. The name there comes first */
+const say = (name, english) => worn?.texts?.[name] ?? english;
 // Says why there is no map, instead of staying empty. Only the first reason counts. This is all that is sure to be here
 const sorry = (text, details = '') => {
 	if (window.view || document.querySelector('#sorry')) return;
@@ -21,12 +25,12 @@ const sorry = (text, details = '') => {
 	box.setAttribute('role', 'alert');
 	add(box, 'p', text);
 	if (details) add(box, 'small', details.split('\n')[0]);
-	add(row, 'button', 'Try again').onclick = () => location.reload();
+	add(row, 'button', say('try-again', 'Try again')).onclick = () => location.reload();
 	// Browsers let only pages with https copy
 	if (navigator.clipboard) {
-		const copy = add(row, 'button', 'Copy details');
+		const copy = add(row, 'button', say('copy-details', 'Copy details'));
 		copy.onclick = () => navigator.clipboard.writeText([text, details, navigator.userAgent, location.href, new Date().toISOString()]
-			.filter(Boolean).join('\n')).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = 'Not copied'; });
+			.filter(Boolean).join('\n')).then(() => { copy.textContent = say('copied', 'Copied'); }, () => { copy.textContent = say('not-copied', 'Not copied'); });
 	}
 	box.append(row);
 	(document.body ?? document.documentElement).append(box);
@@ -36,7 +40,7 @@ let failed = false;
 const fail = (message, where = '') => {
 	if (failed) return;
 	failed = true;
-	setTimeout(() => sorry('The map could not start.', `${message}\n${where}`.trim()), 4000);
+	setTimeout(() => sorry(say('not-started', 'The map could not start.'), `${message}\n${where}`.trim()), 4000);
 };
 // "Script error." is all that browsers tell of scripts from elsewhere, as extensions add them. The map can do without those
 addEventListener('error', ({ message, filename, lineno, error }) => message && message !== 'Script error.'
@@ -46,13 +50,26 @@ addEventListener('unhandledrejection', ({ reason }) => fail(String(reason?.messa
 const known = null;
 // Light or dark as the device wants it, unless the owner has chosen
 const isDark = matchMedia('(prefers-color-scheme: dark)');
-let worn;
+/** Texts that stand in this file, as in data-say="title:globe". Only what is not English is written, so that nothing flickers */
+const spell = () => {
+	if (!worn.texts) return;
+	for (const element of document.querySelectorAll('[data-say]')) {
+		for (const [to, name] of element.dataset.say.split(' ').map(part => part.split(':'))) {
+			const text = worn.texts[name];
+			if (!text) continue;
+			if (to === 'text') element.textContent = text;
+			else element.setAttribute(to, text);
+		}
+	}
+};
 /** Shows the colours of the owner, and only those parts of the page that they want. Here, so that the very first picture is right */
 const wear = about => {
 	const { dataset, style } = document.documentElement;
 	worn = about;
 	dataset.theme = about.theme ?? (isDark.matches ? 'dark' : 'light');
 	dataset.hide = about.hide?.join(' ') ?? '';
+	document.documentElement.lang = about.language ?? 'en';
+	if (document.body) spell();
 	for (const [name, value] of [['--accent', about.accent], ['--accent-dark', about.accentDark]]) {
 		if (value) style.setProperty(name, value);
 		else style.removeProperty(name);
@@ -177,40 +194,41 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 <canvas id="c"></canvas>
 <div id="chosen" hidden></div>
 <button type="button" id="spot" class="copies" hidden><span></span></button>
-<div id="camera" role="group" aria-label="View">
-	<div id="where" role="group" aria-label="Coordinates" hidden>
+<div id="camera" role="group" aria-label="View" data-say="aria-label:view">
+	<div id="where" role="group" aria-label="Coordinates" data-say="aria-label:coordinates" hidden>
 		<label>X<input name="x" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
 		<span>Y<b></b></span>
 		<label>Z<input name="z" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
 	</div>
-	<span id="clock" title="Time in the world" hidden></span>
-	<button type="button" id="ruler" aria-label="Measure" title="Measure" hidden></button>
+	<span id="clock" title="World time" data-say="title:world-time" hidden></span>
+	<button type="button" id="ruler" aria-label="Measure" title="Measure" data-say="aria-label:measure title:measure" hidden></button>
 	<button type="button" id="flat">2D</button>
 	<button type="button" id="solid">3D</button>
-	<button type="button" id="globe" aria-label="Globe" title="Globe" hidden></button>
-	<button type="button" data-zoom="2" aria-label="Zoom out"></button>
-	<button type="button" data-zoom=".5" aria-label="Zoom in"></button>
+	<button type="button" id="globe" aria-label="Globe" title="Globe" data-say="aria-label:globe title:globe" hidden></button>
+	<button type="button" data-zoom="2" aria-label="Zoom out" data-say="aria-label:zoom-out"></button>
+	<button type="button" data-zoom=".5" aria-label="Zoom in" data-say="aria-label:zoom-in"></button>
 </div>
 <!-- The field and each button open one of the parts below them. A new part needs a button here and an element there, or panel.add from a module -->
 <div id="panel" hidden>
 	<div id="bar">
-		<input type="search" role="combobox" aria-controls="search" aria-expanded="false" aria-autocomplete="list" aria-label="Search" placeholder="Search" autocomplete="off" spellcheck="false" enterkeyhint="search">
-		<button type="button" aria-controls="worlds" aria-expanded="false" hidden>Worlds</button>
-		<button type="button" aria-controls="layers" aria-expanded="false" hidden>Layers</button>
+		<input type="search" role="combobox" aria-controls="search" aria-expanded="false" aria-autocomplete="list" aria-label="Search" placeholder="Search" data-say="aria-label:search placeholder:search" autocomplete="off" spellcheck="false" enterkeyhint="search">
+		<button type="button" aria-controls="worlds" aria-expanded="false" data-say="text:worlds" hidden>Worlds</button>
+		<button type="button" aria-controls="layers" aria-expanded="false" data-say="text:layers" hidden>Layers</button>
 	</div>
 	<div id="search" hidden>
 		<ul></ul>
-		<p role="status" hidden>Nothing found</p>
+		<p role="status" data-say="text:nothing-found" hidden>Nothing found</p>
 	</div>
-	<nav id="worlds" aria-label="Worlds" hidden></nav>
-	<div id="layers" role="group" aria-label="Layers" hidden></div>
+	<nav id="worlds" aria-label="Worlds" data-say="aria-label:worlds" hidden></nav>
+	<div id="layers" role="group" aria-label="Layers" data-say="aria-label:layers" hidden></div>
 	<section id="card" tabindex="-1" hidden>
-		<header><strong></strong><button type="button" id="close" aria-label="Close"></button></header>
+		<header><strong></strong><button type="button" id="close" aria-label="Close" data-say="aria-label:close"></button></header>
 		<p></p>
 		<button type="button" id="place" class="copies"><span></span></button>
 	</section>
 </div>
 <script data-cfasync="false">
+spell();
 // Small files that the first picture needs, so that it need not wait for another answer. The server writes them here
 const files = {};
 for (const [url, text] of Object.entries(files)) early[url] ??= new Response(Uint8Array.from(atob(text), letter => letter.charCodeAt()));
