@@ -205,7 +205,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `nexo` works at most about a millisecond in each tick (`FurnitureMap`). Nexo answers only questions about
   entities in a world, so `FurnitureLooks` asks with a stand-in, and `Notes` leaves out what changes without being seen.
 - Ask other plugins only for what is shown: Realty's lists look up the names of all owners.
-- The module `towny` copies what it needs of towns on the main thread, a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
+- The module `towny` copies what it needs of towns on the main thread, about a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
   (`TownReader.land`), where `TownMarkers` also makes the markers. Towny's events only say that something changed. Whatever hides something belongs into `Realm`: names, sums
   and allies come from there. Both layers of land hold all icons, so either can be looked at alone. 2,000 towns with 98,000 blocks took 4 to 17 ms in all on the main thread and about 0.4 s beside it.
 - `Piece` walks around joined town blocks. Blocks that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.

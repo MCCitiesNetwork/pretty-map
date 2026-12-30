@@ -60,14 +60,22 @@ export function findMarkers(layers, text) {
 	return onlyOnce(found);
 }
 
-/** The land of a town says the same as its icon, and is not listed beside it. */
+/**
+ * The land of a town says the same as its icon in the same layer, and is not listed beside it. Of several with the same card that were
+ * found only by what it says, such as a town and its outposts, the most important one is listed.
+ */
 function onlyOnce(found) {
-	const said = ({ marker: { label, detail } }) => `${label}\n${detail}`;
-	const points = new Set(found.filter(({ marker }) => marker.point).map(said)), seen = new Set();
+	const said = ({ layer, marker: { label, detail } }) => `${layer}\n${label}\n${detail}`;
+	const points = new Set(found.filter(({ marker }) => marker.point).map(said)), places = new Set(), cards = new Map();
+	for (const one of found) {
+		const { detail } = one.marker, best = cards.get(detail);
+		if (one.rank === IN_CARD && (!best || one.importance > best.importance)) cards.set(detail, one);
+	}
 	return found.filter(one => {
-		const { point } = one.marker, text = said(one);
-		if (!point) return !points.has(text);
-		const place = `${point}\n${text}`;
-		return !seen.has(place) && seen.add(place);
+		const { point, label, detail } = one.marker;
+		if (!point) return !points.has(said(one));
+		if (one.rank === IN_CARD) return cards.get(detail) === one;
+		const place = `${point}\n${label}\n${detail}`;
+		return !places.has(place) && places.add(place);
 	});
 }

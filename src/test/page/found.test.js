@@ -38,6 +38,19 @@ test('a town is found by what its card tells, and the list says why', () => {
 	for (const text of ['st', 'mayor', '12', 'teve', '**']) assert.ok(!names(find([towns], text)).includes('Oakford'), text);
 });
 
+test('a mayor brings the town once, and not each of its outposts', () => {
+	const detail = '**Mayor:** Steve', outpost = id => town(id, 'Outpost of Oakford', detail, [id.length * 99, 64, 0]);
+	const oakford = { ...town('a', 'Oakford', detail), importance: 9 };
+	const layers = ['towns', 'nations'].map(id => layer(id, outpost('b'), oakford, outpost('cc')));
+	assert.deepEqual(find(layers, 'steve').map(({ name, layer }) => [name, layer]), [['Oakford', 'towns']]);
+	assert.equal(find(layers, 'outpost').length, 2);
+});
+
+test('land is listed when only something in another layer has its name', () => {
+	const land = { id: 'a', label: 'Market', ground: [0, 0, 16, 0, 16, 16] };
+	assert.equal(find([layer('warps', town('b', 'Market')), layer('areas', land)], 'market').length, 2);
+});
+
 test('plots are not found by the town on their card', () => {
 	const plot = { id: 'a', label: 'Farm', detail: '**Town:** Oakford', ground: [0, 0, 16, 0, 16, 16] };
 	assert.deepEqual(find([layer('plots', plot)], 'oakford'), []);
