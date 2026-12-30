@@ -201,7 +201,7 @@ class TownMarkersTest {
         Assertions.assertEquals(3000, nation.nearest());
         Assertions.assertTrue(nation.importance() > towns.values().stream().filter(marker -> !marker.icon().equals("none"))
                 .mapToInt(Marker::importance).max().orElseThrow());
-        Assertions.assertEquals(10_000, towns.get(OAKFORD.toString()).farthest());
+        Assertions.assertEquals(5000, towns.get(OAKFORD.toString()).farthest());
     }
 
     @Test

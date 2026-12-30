@@ -61,7 +61,7 @@ size: 1
 
 # From how near icons and plots show, in blocks. Names of nations show from this far away and farther.
 farthest:
-  towns: 10000
+  towns: 5000
   outposts: 2500
   plots: 600
 nearest-nations: 3000
@@ -108,4 +108,4 @@ texts:
 currency: "${amount}"
 
 # Most changes show within two seconds. For the others everything is read again after so many seconds.
-read-again-after: 30
+read-again-after: 10

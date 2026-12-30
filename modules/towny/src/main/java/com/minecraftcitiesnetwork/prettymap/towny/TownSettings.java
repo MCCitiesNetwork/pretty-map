@@ -55,9 +55,9 @@ record TownSettings(@NotNull Map<TownLayer, Head> layers, boolean showsLeaders, 
                         RUINED, icons.node(RUINED).getString(RUINED), OUTPOST, icons.node(OUTPOST).getString(OUTPOST)),
                 !file.node("icon-names").getString("always").equals("hover"),
                 file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("size").getDouble(1),
-                farthest.node("towns").getDouble(10_000), farthest.node("outposts").getDouble(2500),
+                farthest.node("towns").getDouble(5000), farthest.node("outposts").getDouble(2500),
                 farthest.node("plots").getDouble(600), file.node("nearest-nations").getDouble(3000),
                 TownTexts.read(file.node("texts"), reader), Currency.read(file, reader, "${amount}"),
-                Math.max(1, file.node("read-again-after").getInt(30)));
+                Math.max(1, file.node("read-again-after").getInt(10)));
     }
 }

@@ -37,7 +37,8 @@ function linesOf(marker) {
 
 /**
  * The markers that a text means, as { name, rank, importance, kind, layer, marker }. Those whose name matches come before those whose
- * card tells it, as with the mayor of a town. Nobody finds more than the card says anyway.
+ * card tells it, as with the mayor of a town. Nobody finds more than the card says anyway. Only for points: else a town would be found
+ * by each of its plots.
  *
  * @param layers those that are shown first, as something that is in several of them is listed once
  */
@@ -52,7 +53,7 @@ export function findMarkers(layers, text) {
 				found.push({ ...one, rank, kind });
 				continue;
 			}
-			const line = inCards && linesOf(marker).find(({ value }) => (score(value, text) ?? IN_CARD) < 3);
+			const line = inCards && marker.point && linesOf(marker).find(({ value }) => (score(value, text) ?? IN_CARD) < 3);
 			if (line) found.push({ ...one, rank: IN_CARD, kind: line.line });
 		}
 	}

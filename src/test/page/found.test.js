@@ -38,6 +38,12 @@ test('a town is found by what its card tells, and the list says why', () => {
 	for (const text of ['st', 'mayor', '12', 'teve', '**']) assert.ok(!names(find([towns], text)).includes('Oakford'), text);
 });
 
+test('plots are not found by the town on their card', () => {
+	const plot = { id: 'a', label: 'Farm', detail: '**Town:** Oakford', ground: [0, 0, 16, 0, 16, 16] };
+	assert.deepEqual(find([layer('plots', plot)], 'oakford'), []);
+	assert.equal(find([layer('plots', plot)], 'farm').length, 1);
+});
+
 test('one of several names in a line is enough', () => {
 	const towns = layer('towns', town('a', 'Oakford', '**Who lives here:** Alex, Berta'));
 	assert.deepEqual(names(find([towns], 'berta')), ['Oakford']);
