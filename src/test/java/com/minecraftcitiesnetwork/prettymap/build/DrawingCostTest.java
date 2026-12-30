@@ -28,15 +28,17 @@ class DrawingCostTest {
     private static final int REACH = 24;
     private static final int BLOCKS = REACH * 16;
     private static final long LATER = 1L << 42;
+    /** The test never puts a kind of block on disk. */
+    private static final WorldDrawing.Shapes NO_NAMES = () -> new DrawnLooks(0, 0, 0);
     private static final double MORE_SPACE = 1.05;
     private static final double MORE_MEMORY = 1.10;
 
     /** What the finished map takes on disk, in bytes. */
-    private static final long SPACE = 718_100;
+    private static final long SPACE = 668_600;
     /** What drawing asks Java for from beginning to end, in bytes, also what it lets go of at once. */
-    private static final long MEMORY = 184_000_000;
+    private static final long MEMORY = 187_900_000;
     /** What a builder keeps to draw patch after patch, in bytes. */
-    private static final long KEPT = 40_100_000;
+    private static final long KEPT = 39_900_000;
 
     @TempDir
     private Path folder;
@@ -97,7 +99,7 @@ class DrawingCostTest {
         map.look(0);
         map.notice(0);
         for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
-            map.draw(task, builder, () -> { }, false);
+            map.draw(task, builder, NO_NAMES, false);
         }
         map.show(LATER, change -> { });
         map.save(LATER);

@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -114,15 +115,21 @@ class MapWorkerTest {
 
     private void run(@NotNull MapWorld world, @NotNull LiveChunks live, int percent, @NotNull ThrowingBody body)
             throws IOException, InterruptedException {
+        run(world, "map", live, percent, body);
+    }
+
+    private void run(@NotNull MapWorld world, @NotNull String folder, @NotNull LiveChunks live, int percent, @NotNull ThrowingBody body)
+            throws IOException, InterruptedException {
         Path out = this.folder.resolve("map");
         Files.createDirectories(out);
+        this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
         MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
                 this::hear, this.log.logger());
-        worker.add(world, out, live, () -> true, (store, ground) -> { }, () -> { });
+        worker.add(world, this.folder.resolve(folder), live, () -> true, (store, ground) -> { }, () -> { });
         Thread thread = Thread.ofPlatform().start(worker);
         try {
             body.run(worker);
@@ -161,6 +168,20 @@ class MapWorkerTest {
     }
 
     @Test
+    void whatOnlyOlderVersionsWroteGoes() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        Files.createDirectories(this.folder.resolve("map"));
+        List<String> old = List.of("shapes.json.gz", "textures.gz", "props.gz", "tops.gz", "ground.gz", "looks.txt");
+        for (String name : old) {
+            Files.writeString(this.folder.resolve("map").resolve(name), "old");
+        }
+        run(worker -> Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS)));
+        for (String name : old) {
+            Assertions.assertTrue(Files.notExists(this.folder.resolve("map").resolve(name)), name);
+        }
+    }
+
+    @Test
     void onlyLandWithOtherBlocksIsDrawnAgain() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         run(worker -> {
@@ -186,22 +207,41 @@ class MapWorkerTest {
     void allIsDrawnAnewWhenBlocksLookDifferentAfterAStart() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         run(worker -> Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing"));
-        Path looks = this.folder.resolve("map/looks.txt");
-        List<String> was = Files.readAllLines(looks);
-        Assertions.assertTrue(Integer.parseInt(was.get(0)) > 2, "knows of stone and gold, though it ran only for a moment");
+        ChunkLedger ledger = new ChunkLedger(this.folder.resolve("map/chunks.gz"));
+        Assertions.assertTrue(ledger.load());
+        DrawnLooks was = ledger.looks();
+        Assertions.assertNotNull(was);
+        Assertions.assertTrue(was.count() > 2, "knows of stone and gold, though it ran only for a moment");
         run(worker -> {
             Assertions.assertNull(this.changes.poll(3, TimeUnit.SECONDS));
             Assertions.assertEquals(0, worker.done());
         });
-        // As the versions before wrote it, which drew the same blocks in another way
-        Files.writeString(looks, was.get(0) + "\n" + was.get(1));
+        // As if by a version that drew the same blocks in another way
+        ledger.noteLooks(new DrawnLooks(was.count(), was.fingerprint(), was.style() - 1));
+        ledger.save(Set.of());
         run(worker -> {
             for (int i = 0; i < 400 && worker.done() < 1; i++) {
                 Thread.sleep(50);
             }
             Assertions.assertEquals(1, worker.done());
         });
-        Assertions.assertEquals(was, Files.readAllLines(looks));
+        Assertions.assertTrue(ledger.load());
+        Assertions.assertEquals(was, ledger.looks());
+    }
+
+    /** The server may be killed at any moment after a start, also before a world is open. */
+    @Test
+    void aWorldThatWasNotOpenYetIsDrawnAnewLater() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
+        run(worker -> Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing"));
+        writeCube(this.folder.resolve("pack/assets/minecraft"));
+        run(world("two", "nothing"), "map/worlds/two", LiveChunks.NONE, 100, worker -> waitFor(() -> this.turns.get() > 2));
+        run(worker -> waitFor(() -> worker.done() == 1));
+        this.changes.clear();
+        run(worker -> {
+            Assertions.assertNull(this.changes.poll(3, TimeUnit.SECONDS));
+            Assertions.assertEquals(0, worker.done(), "only once");
+        });
     }
 
     /** With all six sides, as they are in the game. */
@@ -374,8 +414,8 @@ class MapWorkerTest {
     @Test
     void itIsKnownWhenTheThreadHasEnded() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
-        Files.createDirectories(this.folder.resolve("map"));
-        Files.writeString(this.folder.resolve("map/looks.txt"), "not\na number\n" + ShapeFiles.STYLE);
+        // Nobody can read the kinds of block out of a folder
+        Files.createDirectories(this.folder.resolve("map").resolve(ShapeFiles.NAMES));
         run(worker -> {
             for (int i = 0; i < 500 && !worker.hasEnded(); i++) {
                 Thread.sleep(10);

@@ -288,6 +288,7 @@ export class Pieces {
 		piece.biomes = uploadBiomes(this.#gl, mesh.biomes);
 		free(...[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean));
 		this.#bytes += sizeOf(piece);
+		piece.first = mesh.first ?? 0;
 		piece.parts = mesh.parts;
 		piece.lowest = mesh.lo;
 		piece.height = mesh.h;

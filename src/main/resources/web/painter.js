@@ -238,8 +238,9 @@ export class Painter {
 			this.#leaveOut(gone, at);
 			gl.uniform1f(at.amount, amount);
 			gl.uniform1f(at.cell, 2 ** piece.level);
-			if (piece.skin) this.#dress(piece.skin, at);
-			else if (piece.fine?.texture) this.#dress(piece.fine.texture, at);
+			const plain = piece.skin ?? piece.fine?.texture;
+			gl.uniform1i(at.hasShade, plain ? 0 : 1);
+			if (plain) this.#dress(plain, at);
 			else if (piece.picture) this.#dress(piece.picture.texture, at, .5, piece.x & 1, piece.z & 1);
 			this.#drawSides(piece, 6, 6, at, camera);
 		}
@@ -373,7 +374,7 @@ export class Painter {
 		canBeSeen[6] = true;
 		gl.uniform3f(at.at, x, -eye[1], z);
 		gl.bindTexture(gl.TEXTURE_2D, piece.solid.texture);
-		let from = 0, faces = 0, next = 0;
+		let from = 0, faces = 0, next = piece.first;
 		const flush = () => {
 			if (faces) drawFaces(gl, at.first, from, faces);
 			this.faces += faces;

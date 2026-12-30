@@ -85,21 +85,17 @@ public final class Picture {
             }
             int own = colour - 1;
             first = first < 0 ? own : first;
-            red += square(own >> 10);
-            green += square(own >> 5 & 31);
-            blue += square(own & 31);
+            red += own >> 10;
+            green += own >> 5 & 31;
+            blue += own & 31;
             count++;
         }
         return count == 0 ? 0 : (char) (1 + (part(red, count, first >> 10, light) << 10
                 | part(green, count, first >> 5 & 31, light) << 5 | part(blue, count, first & 31, light)));
     }
 
-    private static int square(int part) {
-        return part * part;
-    }
-
     private static int part(int sum, int count, int first, float light) {
-        float mean = (float) Math.sqrt((float) sum / count);
+        float mean = (float) sum / count;
         return Math.min(31, Math.round((mean + KEPT * (first - mean)) * light));
     }
 }

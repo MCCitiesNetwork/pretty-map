@@ -209,7 +209,7 @@ public final class PatchBuilder {
             changed2.add(worn.movedBy(MARGIN).onMultiplesOf(2).dividedBy(2));
         }
         if (isAll || worn != null) {
-            pieces.add(new Piece(Picture.FIRST, view.patchX, view.patchZ, this.writer.write(view.skin.fromAfar())));
+            pieces.add(new Piece(Picture.FIRST, view.patchX, view.patchZ, this.writer.write(view.skin.fromAfar(worn))));
         }
         write(view.cells2, 1, isAll ? places : changed2, view, pieces);
         write(view.cells4, 2, isAll ? places : changed4, view, pieces);

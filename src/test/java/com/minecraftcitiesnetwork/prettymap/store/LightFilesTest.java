@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -141,13 +142,107 @@ class LightFilesTest {
     void aDamagedListIsMadeAnew() throws IOException {
         LightFiles files = new LightFiles(this.map);
         files.put(0, 0, one());
-        files.saveNote(0, 0, new int[] {1, 2});
+        files.saveNotes(Map.of(new ChunkPlace(0, 0), new int[] {1, 2}));
         files.saveList();
         Files.write(this.map.resolve("light/list.gz"), new byte[0]);
         LightFiles again = new LightFiles(this.map);
         Assertions.assertNull(again.note(0, 0), "so that every region is read again");
         again.saveList();
         Assertions.assertTrue(list().isEmpty());
+    }
+
+    /** Up to version 0.1.5. Without them all chunks of the world would be read again. */
+    @Test
+    void notesOfOlderVersionsAreTakenOver() throws IOException {
+        Path older = this.map.resolve("light/saved");
+        int[] note = new int[1025];
+        note[7] = 1_700_000_000;
+        ByteBuffer bytes = ByteBuffer.allocate(note.length * Integer.BYTES);
+        bytes.asIntBuffer().put(note);
+        Files.createDirectories(older);
+        Files.write(older.resolve("-1_2.gz"), Pack.zip(bytes.array()));
+        Files.write(older.resolve("0_3.gz"), Pack.zip(bytes.array()));
+        LightFiles files = new LightFiles(this.map);
+        Assertions.assertArrayEquals(note, files.note(-1, 2));
+        Assertions.assertTrue(Files.notExists(older));
+        files.remove(-1, 2);
+        // As after a kill before all of them were deleted
+        Files.createDirectories(older);
+        Files.write(older.resolve("-1_2.gz"), Pack.zip(bytes.array()));
+        LightFiles again = new LightFiles(this.map);
+        Assertions.assertNull(again.note(-1, 2));
+        Assertions.assertArrayEquals(note, again.note(0, 3));
+        Assertions.assertTrue(Files.notExists(older));
+    }
+
+    @Test
+    void filesArePackedSmallerAndKeepTheirVersion() throws IOException {
+        Random random = new Random(3);
+        char[] cells = new char[CELLS];
+        for (int i = 0; i < CELLS; i++) {
+            cells[i] = random.nextInt(4) > 0 ? 0 : (char) (random.nextInt(9) << 4 | 1 + random.nextInt(15));
+        }
+        LightFiles files = new LightFiles(this.map);
+        files.put(0, 0, cells);
+        files.saveList();
+        Map<String, Long> before = list();
+        Assertions.assertFalse(files.tidy(System.currentTimeMillis()), "too soon");
+        LightFiles again = new LightFiles(this.map);
+        long was = Files.size(this.map.resolve("light/0/0_0.gz"));
+        while (again.tidy(System.currentTimeMillis())) {
+            // A few milliseconds each time
+        }
+        Assertions.assertTrue(Files.size(this.map.resolve("light/0/0_0.gz")) < was);
+        again.saveList();
+        Assertions.assertEquals(before, list());
+        Assertions.assertArrayEquals(cells, again.cells(0, 0));
+        Assertions.assertTrue(LightFiles.read(this.map, "0/0_0.gz", before.get("0/0_0.gz")).isFixed());
+    }
+
+    @Test
+    void whatFitsIntoOneBlockStaysAsItIs() throws IOException {
+        LightFiles files = new LightFiles(this.map);
+        files.put(0, 0, one());
+        Path file = this.map.resolve("light/0/0_0.gz");
+        byte[] was = Files.readAllBytes(file);
+        while (files.tidy(Long.MAX_VALUE)) {
+            // Until all of them are done
+        }
+        Assertions.assertArrayEquals(was, Files.readAllBytes(file));
+    }
+
+    @Test
+    void whatIsSeenFromAfarStaysQuickToUnpack() throws IOException {
+        Random random = new Random(3);
+        LightFiles files = new LightFiles(this.map);
+        for (int x = 0; x < 4; x++) {
+            char[] cells = new char[CELLS];
+            for (int i = 0; i < CELLS; i++) {
+                cells[i] = (char) (random.nextInt(9) << 4 | 1 + random.nextInt(15));
+            }
+            files.put(x, 0, cells);
+        }
+        Path file = this.map.resolve("light/1/0_0.gz");
+        byte[] was = Files.readAllBytes(file);
+        Assertions.assertTrue(was.length > NoteFile.BLOCK);
+        while (files.tidy(Long.MAX_VALUE)) {
+            // Until all of them are done
+        }
+        Assertions.assertArrayEquals(was, Files.readAllBytes(file));
+    }
+
+    @Test
+    void lampsThatChangeWhileTheirFileIsPackedShow() throws IOException {
+        LightFiles files = new LightFiles(this.map);
+        files.put(0, 0, one());
+        Assertions.assertTrue(files.tidy(Long.MAX_VALUE));
+        files.put(0, 0, new char[CELLS]);
+        while (files.tidy(Long.MAX_VALUE)) {
+            // Until all of them are done
+        }
+        for (int level = 0; level < 3; level++) {
+            Assertions.assertTrue(Files.notExists(this.map.resolve("light/" + level + "/0_0.gz")), "level " + level);
+        }
     }
 
     @Test

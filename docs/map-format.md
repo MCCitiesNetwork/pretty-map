@@ -1,8 +1,8 @@
 # The files of the map
 
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip. The files of the levels are
-always up to date there. `list.gz`, `shapes.json.gz`, `textures.gz` and `props.gz` are some minutes old, as the plugin
-answers for them from memory. `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
+always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
+`props.gz`, `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -60,7 +60,9 @@ A list holds two bytes per number: first the low bytes of all numbers, then the 
 than pairs.
 
 At level 0 a kind is a line of `blocks.txt`, counted from 0, and `shapes.json.gz` says how it looks. At level 1 and 2
-it is a colour plus 1, with five bits each for red, green and blue, and 32768 more when it is water. Three numbers mean the same everywhere:
+it is a colour plus 1, with five bits each for red, green and blue, and 32768 more when it is water. It is the colour of the
+sides that can be seen, as tops wear a picture. The highest cell of a column is 1 when only its top can be seen: should a side of
+it show after all, that wears the picture too. Three numbers mean the same everywhere:
 
 - 0: air
 - 65534: air in a room, seen only through glass
@@ -121,8 +123,8 @@ has 256 x 256 colours. One piece of level 3 wears a file of level 8, level 4 one
 of level 2 share the file of level 8 at the same place, so nothing has to be loaded when the page goes from one to the other.
 
 A colour is halfway between the mean of the four that it stands for and the first of them. The mean alone would blur streets and
-trees. In level 8 it is lighter where the ground falls off to the south and east and darker where it rises, as simple columns
-from afar have no shade that would tell hills from plains.
+trees. In these pictures tops are as dark as what stands beside them makes real blocks, which also tells hills from plains. The
+pictures in pieces of level 1 have no shade, and the page shades their cells.
 
 The page loads them after the pieces, which have plain colours until then. Pieces of level 2 wait for theirs, and rougher ones stand
 in.
@@ -226,8 +228,11 @@ are a brick, so a chunk has 12 of them on top of each other. First come 1536 byt
 the first chunk from bottom to top, and then the next chunk to the east. For each bit that is set come 256 bytes: four bits of light for each box,
 from west to east, then north to south, then upwards. The box with the highest block of a place stays dark, or its light would shine onto the roof.
 
-Light comes from what the server saved with each chunk, so a new lamp shows some minutes after it was placed. `light/saved/` is what
-the plugin remembers to find chunks that were saved again. No page gets it.
+Light comes from what the server saved with each chunk, so a new lamp shows some minutes after it was placed. `light/saved.log` is what
+the plugin remembers to find chunks that were saved again. No page gets it. It is a list of notes, one for each region file and with big endian numbers: x, z,
+the length of what follows, the CRC32 of those three and what follows, and then, packed with gzip, a number for the way the light was worked out and when each of the
+1024 chunks was saved. New notes are added at the end. The last one about a place counts, and one of length 0 says that there is none any more. What
+does not fit its checksum was cut off by a kill, as is all after it.
 
 ## Changes
 
@@ -271,10 +276,16 @@ eighth bit says that more follow.
 
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
-- `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn.
+- `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
+  its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
+  At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another
+  after a start, that world is drawn anew.
 - `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
-  nothing to draw. Without the line `packing 2` it is from an older version, and all files are packed again.
+  nothing to draw. Without the line `packing 3` it is from an older version, and all files are packed again. The ninth byte of a file
+  says how it was packed: 4 in a hurry, 1 by the plugin's own gzip (`Squeezer`), and 2 by that of Java, as levels 9 to 11 are. Browsers unpack those quicker.
+  A file stays as it was when the plugin's own gzip would make it larger, and so does each file in `light/` of up to 4 kB
+  or of levels 1 and 2.
 - `list.log` and `chunks.log`: what changed since `list.gz` and `chunks.gz` were written. After the server was killed,
   the plugin goes on from there. It draws again what may show blocks that the server has lost.
 

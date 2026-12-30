@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** The shape, colour and other facts of every kind of block the map has met. Safe to use from several threads. */
 public final class BlockShapes implements Looks {
@@ -42,7 +43,8 @@ public final class BlockShapes implements Looks {
     private final Map<String, Integer> numbers = new ConcurrentHashMap<>();
     private final List<Entry> entries = new ArrayList<>();
     // Read from other threads without a lock, so they are swapped whole when they grow
-    private volatile Facts facts = new Facts(new byte[0], new int[0], new int[0], new float[0], new float[0], new float[0]);
+    private volatile Facts facts = new Facts(new byte[0], new int[0], new int[0], new int[0], new int[0], new float[0],
+            new float[0], new float[0]);
 
     private final NumberRows shadeRows = new NumberRows(Tints.SHADES.length);
     private final NumberRows quadRows = new NumberRows(ShapeTable.NUMBERS);
@@ -52,8 +54,9 @@ public final class BlockShapes implements Looks {
     private int lastQuad;
     private int textLength;
 
-    private record Facts(byte @NotNull [] kinds, int @NotNull [] colours, int @NotNull [] painted, float @NotNull [] fills,
-                         float @NotNull [] covers, float @NotNull [] denses) {
+    private record Facts(byte @NotNull [] kinds, int @NotNull [] colours, int @NotNull [] painted, int @NotNull [] sides,
+                         int @NotNull [] paintedSides, float @NotNull [] fills, float @NotNull [] covers,
+                         float @NotNull [] denses) {
     }
 
     /**
@@ -69,6 +72,10 @@ public final class BlockShapes implements Looks {
     }
 
     private static final Entry UNSEEN_ENTRY = new Entry(List.of(), false, false, false, false, 0, 0, 0, 0, false);
+
+    /** The colour of closed windows, and how much of it lies over all glass, as in shaders.js. */
+    private static final double[] PANE = {.47 * 255, .60 * 255, .70 * 255};
+    private static final double SHUT = .28;
 
     /** How a face lies, for the page: its side in the lowest three bits, and then these. */
     private static final int DOWN = 2;
@@ -158,7 +165,8 @@ public final class BlockShapes implements Looks {
         if (number >= old.kinds.length) {
             int size = Math.max(1024, number * 2);
             now = new Facts(Arrays.copyOf(old.kinds, size), Arrays.copyOf(old.colours, size),
-                    Arrays.copyOf(old.painted, size), Arrays.copyOf(old.fills, size),
+                    Arrays.copyOf(old.painted, size), Arrays.copyOf(old.sides, size),
+                    Arrays.copyOf(old.paintedSides, size), Arrays.copyOf(old.fills, size),
                     Arrays.copyOf(old.covers, size), Arrays.copyOf(old.denses, size));
         }
         boolean lava = name.equals("minecraft:lava");
@@ -169,9 +177,59 @@ public final class BlockShapes implements Looks {
         now.fills[number] = entry.fluid ? 1 : flat || !entry.hasTop ? 0 : entry.solid || entry.merges ? 1
                 : entry.own > 4 && !THIN.matcher(name).find() ? .6f : 0;
         List<Face> own = entry.faces.subList(0, entry.own);
+        Colour side = entry.fluid ? null : side(own);
+        now.sides[number] = side == null ? now.colours[number] : side.paint << 24 | side.own;
+        now.paintedSides[number] = side == null ? now.painted[number] : side.painted;
         now.covers[number] = flat ? 1 : (float) Math.min(MOST_COVER, SLANTED * this.table.hides(own));
         now.denses[number] = entry.merges && !name.contains("glass") ? dense(own) : 1;
         this.facts = now;
+    }
+
+    /**
+     * @param own     red, green and blue, without what a biome paints
+     * @param paint   which colour of the biome it has, or 0
+     * @param painted the part of its colour that has it
+     */
+    private record Colour(int own, int paint, int painted) {
+    }
+
+    /** What the four sides look like, or null when there is nothing on them. Each face counts as much as it shows. */
+    private @Nullable Colour side(@NotNull List<Face> faces) {
+        double[] sum = new double[3];
+        double[] painted = new double[3];
+        int paint = 0;
+        double area = 0;
+        for (Face face : faces) {
+            if (face.side() == UP || face.side() == DOWN) {
+                continue;
+            }
+            // Closed windows fill their whole pane
+            double filled = this.table.isGlass(face) ? 1 : this.table.picture(face.texture()).filled();
+            double shown = this.table.area(face) * filled;
+            boolean isOfBiome = Tints.isOfBiome(face.tint());
+            paint = isOfBiome ? face.tint() : paint;
+            double[] colour = colour(face);
+            for (int i = 0; i < 3; i++) {
+                (isOfBiome ? painted : sum)[i] += shown * colour[i];
+            }
+            area += shown;
+        }
+        return area == 0 ? null : new Colour(whole(sum, area), paint, whole(painted, area));
+    }
+
+    /** The mean colour of a face. That of glass is of closed windows, as the page draws them from afar. */
+    private double @NotNull [] colour(@NotNull Face face) {
+        Texture texture = this.table.picture(face.texture());
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            out[i] = texture.mean()[i] * Tints.SHADES[face.tint()][i];
+            if (this.table.isGlass(face)) {
+                // Thin parts, such as the top of a pane, show little of their texture, and that is full
+                double seen = texture.clear() || !face.cube() ? 1 : texture.filled();
+                out[i] = (1 - SHUT) * (seen * out[i] + (1 - seen) * PANE[i]) + SHUT * PANE[i];
+            }
+        }
+        return out;
     }
 
     /** Ice, slime and honey show what lies below them. */
@@ -261,12 +319,11 @@ public final class BlockShapes implements Looks {
                 double own = this.table.area(face);
                 area += own;
                 for (int i = 0; i < 3; i++) {
-                    sum[i] += own * this.table.picture(face.texture()).mean()[i];
+                    sum[i] += own * colour(face)[i];
                 }
             }
         }
-        int colour = area == 0 || THIN.matcher(plain).find() ? 0
-                : (int) (sum[0] / area) << 16 | (int) (sum[1] / area) << 8 | (int) (sum[2] / area);
+        int colour = area == 0 || THIN.matcher(plain).find() ? 0 : whole(sum, area);
         // Lid and box of a shulker close their place only together
         return new Entry(entry.faces, entry.solid || plain.endsWith("shulker_box"), false, false, false, entry.own, colour,
                 0, 0, entry.hasTop);
@@ -288,17 +345,18 @@ public final class BlockShapes implements Looks {
             if (face.side() == 3 || faces.size() < 5 || !hasTop) {
                 boolean isOfBiome = Tints.isOfBiome(face.tint());
                 paint = isOfBiome ? face.tint() : paint;
+                double[] colour = colour(face);
                 for (int i = 0; i < 3; i++) {
-                    (isOfBiome ? painted : sum)[i] += texture.mean()[i] * Tints.SHADES[face.tint()][i];
+                    (isOfBiome ? painted : sum)[i] += colour[i];
                 }
                 count++;
             }
         }
-        return new Entry(List.copyOf(faces), covered == 63, merges, fluid, fluid, faces.size(), mean(sum, count), paint,
-                mean(painted, count), hasTop);
+        return new Entry(List.copyOf(faces), covered == 63, merges, fluid, fluid, faces.size(), whole(sum, count), paint,
+                whole(painted, count), hasTop);
     }
 
-    private static int mean(double @NotNull [] sum, int count) {
+    private static int whole(double @NotNull [] sum, double count) {
         return count == 0 ? 0 : (int) (sum[0] / count) << 16 | (int) (sum[1] / count) << 8 | (int) (sum[2] / count);
     }
 
@@ -333,6 +391,16 @@ public final class BlockShapes implements Looks {
     }
 
     @Override
+    public int side(int state) {
+        return this.facts.sides[state];
+    }
+
+    @Override
+    public int paintedSide(int state) {
+        return this.facts.paintedSides[state];
+    }
+
+    @Override
     public @NotNull BiomeColours biome(@NotNull String name, int x, int z) {
         return this.biomes.at(name, x, z);
     }
@@ -359,6 +427,8 @@ public final class BlockShapes implements Looks {
             sum = sum * 31 + this.facts.kinds[i];
             sum = sum * 31 + this.facts.colours[i];
             sum = sum * 31 + this.facts.painted[i];
+            sum = sum * 31 + this.facts.sides[i];
+            sum = sum * 31 + this.facts.paintedSides[i];
             sum = sum * 31 + Float.floatToIntBits(this.facts.fills[i]);
             sum = sum * 31 + Float.floatToIntBits(this.facts.covers[i]);
             sum = sum * 31 + Float.floatToIntBits(this.facts.denses[i]);

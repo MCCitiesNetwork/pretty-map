@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 public final class PropFiles {
 
     private final Path names;
-    private final GrowingFile content;
+    private final GrowingFile content = new GrowingFile();
     private final PropShapes shapes;
     /** How many the names on disk know. Only the thread that draws uses it. */
     private int noted;
@@ -28,8 +28,8 @@ public final class PropFiles {
 
     public PropFiles(@NotNull Path folder) throws IOException {
         this.names = folder.resolve("props.txt");
-        // Only pages need it, and each start makes it anew
-        this.content = new GrowingFile(folder.resolve("props.gz"));
+        // Older versions also wrote what pages get from memory
+        Files.deleteIfExists(folder.resolve("props.gz"));
         this.shapes = new PropShapes(Files.exists(this.names) ? Files.readAllLines(this.names) : List.of());
         this.noted = this.shapes.count();
     }

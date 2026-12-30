@@ -135,7 +135,7 @@ class LightDrawingTest {
         Assertions.assertEquals(0, light(NEAR, 7, 7));
         Assertions.assertTrue(new LightFiles(this.folder).places().isEmpty());
         try (Stream<Path> files = Files.walk(this.folder.resolve("light"))) {
-            Assertions.assertEquals(List.of("list.gz"), files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).toList());
+            Assertions.assertEquals(List.of("list.gz", "saved.log"), files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).sorted().toList());
         }
         // Back on the map
         finish(open());

@@ -1,5 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.city;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNull;
 
@@ -11,17 +14,27 @@ final class CoarseCells {
     private static final float DEEP = .65f;
     /** What water and ice show of the sky, as the page draws them from near by. */
     private static final float[] SKY = {169, 205, 234};
+    /** The light of a top that sees all of the sky, as in shaders.js. */
+    private static final float[] DAY = {1.04f, 1.02f, .98f};
     /** Beyond this many cells from open air, rooms cannot be seen from afar. */
     private static final int INTO_ROOMS = 10;
     /** How many blocks away a block can make a difference here: into rooms, one cell more, and up to a multiple of 8. */
     static final int REACH = 24;
 
-    /**
-     * A tile of 4 x 4 blocks has four columns of cells of 2, and each cell so many sums: red, green, blue, their weight,
-     * taken places, hidden places, the weight of the top of water.
-     */
+    /** A tile of 4 x 4 blocks has four columns of cells of 2, and each cell these sums. */
     private static final int QUARTERS = 4;
-    private static final int SUMS = 7;
+    private static final int SUMS = 12;
+    /** Red, green, blue and how much counted, first of everything but water, then of the top of water. */
+    private static final int LAND = 0;
+    private static final int WATER = 4;
+    private static final int COUNTED = 3;
+    /** Taken places, and those of them that are hidden. */
+    private static final int TAKEN = 8;
+    private static final int UNSEEN = 9;
+    /** How much more of the cell is the top of water than something else. */
+    private static final int WET = 10;
+    /** How much of its sides and of what is below can be seen. */
+    private static final int BESIDE = 11;
     /** A cell shows when more than this many of its eight places are taken. A roof of one layer of slabs has 2.4. */
     private static final float ENOUGH = 2.3f;
     /** With at least this much open air below it, something floats. */
@@ -31,10 +44,14 @@ final class CoarseCells {
     private static final float SIDE = .35f;
     private static final float SHADE = .75f;
 
-    /** What has nothing above it is seen most, and counts so many times in the colour of its cell. */
+    /** A cell is water when the tops of water in it, each counting so many times, outweigh everything else. */
     private static final float ON_TOP = 10;
-    /** What lies below the top of water hardly counts, so that it does not change the colour of the top. */
+    /** What lies below the top of water hardly counts there. */
     private static final float UNDER_WATER = .01f;
+    /** Few look at anything from below, so that side of a block counts less than the others. */
+    private static final float BELOW = .1f;
+    /** What nobody can see counts only when there is nothing else, so that every cell has a colour. */
+    private static final float LEAST = .001f;
 
     /** Only these tiles are ever written down, with one cell around the patch. The others only say where something stands. */
     private static final int FIRST_SEEN = PatchBuilder.MARGIN / 4 - 1;
@@ -47,11 +64,17 @@ final class CoarseCells {
     private static final int OPEN = 1;
     private static final int FULL = 2;
     private static final int EDGE = 4;
+    /** Eight marks can be looked at as one number. This times a mark is eight of it. */
+    private static final long EIGHT = 0x0101010101010101L;
+    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
+
+    /** Added to the colour of a cell that is water. {@code web/mesh-cells.js} has to know, and colours have only 15 bits. */
+    private static final int IS_WATER = 1 << 15;
+    /** Instead of a colour that nobody sees. {@code web/mesh-cells.js} knows this too. */
+    private static final char NO_COLOUR = 1;
 
     private final Looks looks;
     private final Spread spread;
-    /** Added to the colour of a cell that is water. {@code web/mesh-cells.js} has to know, and colours have only 15 bits. */
-    private static final int IS_WATER = 1 << 15;
 
     /** The lowest cell of 2 of each column that sees the sky. */
     private final int[] openFrom = new int[PatchBuilder.ALL.columns() / 4];
@@ -70,17 +93,24 @@ final class CoarseCells {
     private final int[] lows = new int[16];
     private final int[] highs = new int[16];
 
+    /** The sums of a cell of 4. */
+    private final float[] all = new float[SUMS];
+
     // One column of blocks, from the bottom up
     private float[] red = new float[0];
     private float[] green = new float[0];
     private float[] blue = new float[0];
     private float[] fill = new float[0];
-    /** How much each block counts in the colour of its cell. */
+    /** How much each block counts when it is found out whether its cell is water. */
     private float[] weight = new float[0];
     /** What the biome paints this column with. */
     private BiomeColours paints = Looks.WHITE;
     /** The colour of each kind of block that they paint, below the turn in which it was worked out. */
     private long[] painted = new long[1024];
+    /** The same for the colour of its sides, of all blocks. */
+    private long[] sides = new long[1024];
+    /** How much each kind of block shows of what is behind it, plus 1; 0 when nobody asked yet. */
+    private final float[] open = new float[1 << 16];
     private long turn;
     /** The colour of the last top, with what can be seen of its sides. */
     private float topRed;
@@ -88,6 +118,8 @@ final class CoarseCells {
     private float topBlue;
     /** The lowest place of what floated last. */
     private int under;
+    /** The highest place of the last column with something in it that shades others, or -1. */
+    private int shading;
 
     CoarseCells(@NotNull Looks looks, @NotNull Spread spread) {
         this.looks = looks;
@@ -102,7 +134,7 @@ final class CoarseCells {
      * @param from   what can be seen in a box that lies on multiples of 8. All of it starts at layer 0
      * @param bottom the lowest layer of the patch with something to see, on a multiple of 4
      * @param high   from this layer on there is nothing to see in the box
-     * @param skin   gets the colour and the height of the top of each column
+     * @param skin   gets the colour of the top of each column, and what shades it
      * @param biomes say how grass, leaves and water look in each column
      */
     @NotNull Result build(@NotNull Columns.Cells from, int bottom, int high, @NotNull WorldKind kind,
@@ -140,13 +172,9 @@ final class CoarseCells {
         for (int i = 0; i < 16; i++) {
             int from = ((tileZ * 4 + (i >> 2)) * this.wide + tileX * 4 + (i & 3)) * height + bottom;
             this.lows[i] = RunCutter.hidden(blocks, from, from + reach);
-            int y = reach;
-            while (y > this.lows[i] && blocks[from + y - 1] == Looks.AIR) {
-                y--;
-            }
-            this.highs[i] = y;
+            this.highs[i] = this.lows[i] + RunCutter.withoutAir(blocks, from + this.lows[i], from + reach);
             low = Math.min(low, this.lows[i]);
-            high = Math.max(high, y);
+            high = Math.max(high, this.highs[i]);
         }
         // Below there is nothing but hidden blocks, and above nothing but air
         low = low / 4 * 4;
@@ -163,18 +191,19 @@ final class CoarseCells {
             int quarter = (i >> 3) * 2 + (i >> 1 & 1);
             for (int y = low; y < start; y++) {
                 int at = ((y >> 1) * QUARTERS + quarter) * SUMS;
-                this.sums[at + 4]++;
-                this.sums[at + 5]++;
+                this.sums[at + TAKEN]++;
+                this.sums[at + UNSEEN]++;
             }
             if (!isSeen) {
                 addPlaces(blocks, column, quarter, start, end);
                 continue;
             }
             paintWith(same != null ? same : biomes.ofColumn(x + this.box.x(), z + this.box.z()));
-            int top = column(blocks, column, quarter, start, end, layers);
+            int top = column(blocks, column, start, end, layers);
             skin.put(x + this.box.x() - PatchBuilder.MARGIN, z + this.box.z() - PatchBuilder.MARGIN,
                     top < 0 ? 0 : 1 + fifteen(this.red[top], this.green[top], this.blue[top]),
-                    top < 0 ? 0 : bottom + top + 1);
+                    top < 0 ? 0 : litLayer(blocks[column + top], bottom + top),
+                    this.shading < 0 ? 0 : shadingLayer(blocks[column + this.shading], bottom + this.shading));
             if (top >= 0) {
                 showSides(blocks, column, top, start);
                 int land = below(blocks, column, start, top);
@@ -187,9 +216,22 @@ final class CoarseCells {
                 ground.add(x + this.box.x() - PatchBuilder.MARGIN, z + this.box.z() - PatchBuilder.MARGIN,
                         bottom + top + 1, this.topRed, this.topGreen, this.topBlue);
             }
-            addUp(blocks, column, quarter, start, end);
+            addUp(blocks, column, quarter, start, end, x > 0 ? -height : 0, x < this.wide - 1 ? height : 0,
+                    z > 0 ? -this.wide * height : 0, z < this.box.deep() - 1 ? this.wide * height : 0);
         }
         mix(tileX, tileZ, low, high, layers);
+    }
+
+    /** In which layer light falls on a top, as {@link Skin#put} wants it. Water has no shade. */
+    private int litLayer(int block, int layer) {
+        if (this.looks.isWater(block)) {
+            return 0;
+        }
+        return this.looks.fill(block) == 1 ? layer + 1 | Skin.SHARP : layer;
+    }
+
+    private int shadingLayer(int block, int layer) {
+        return layer + 1 | (this.looks.isSolid(block) ? Skin.SHARP : 0);
     }
 
     /** Mixes what can be seen below the top of a column into the colour of the top. */
@@ -198,9 +240,16 @@ final class CoarseCells {
         float r = this.red[top];
         float g = this.green[top];
         float b = this.blue[top];
-        // Water and ice have the colour of what lies below them already
         int highest = visible(blocks[from + top]);
-        int end = this.looks.isWater(highest) || this.looks.dense(highest) < 1 ? top : Math.max(low, top - SIDES);
+        if (this.looks.isWater(highest)) {
+            // Just as the pictures have it, for the open sea around the map takes its colour from here
+            this.topRed = five(r) * 255 / 31f;
+            this.topGreen = five(g) * 255 / 31f;
+            this.topBlue = five(b) * 255 / 31f;
+            return;
+        }
+        // Ice has the colour of what lies below it already, as has water
+        int end = this.looks.dense(highest) < 1 ? top : Math.max(low, top - SIDES);
         for (int y = top - 1; y >= end && this.fill[y] > 0 && !this.looks.isWater(visible(blocks[from + y])); y--) {
             weight += SIDE;
             r += SIDE * SHADE * this.red[y];
@@ -241,22 +290,67 @@ final class CoarseCells {
         return land;
     }
 
-    /** Adds the column to the sums of the quarter of the tile it stands in. */
-    private void addUp(char @NotNull [] blocks, int from, int quarter, int start, int end) {
+    /**
+     * Adds the column to the sums of the quarter of the tile it stands in. The colour of a cell is that of its walls: each
+     * side of a block counts as much as can be seen of it, or furniture and floors behind a wall would be in its colour.
+     *
+     * @param west and the others say how far away the columns beside it are; 0 where there is none
+     */
+    private void addUp(char @NotNull [] blocks, int from, int quarter, int start, int end, int west, int east, int north,
+                       int south) {
+        int last = -1;
+        boolean wet = false;
+        int side = 0;
         for (int y = start; y < end; y++) {
+            int i = from + y;
             int at = ((y >> 1) * QUARTERS + quarter) * SUMS;
             float share = this.fill[y];
-            if (blocks[from + y] == Looks.HIDDEN) {
-                this.sums[at + 4]++;
-                this.sums[at + 5]++;
-            } else if (share > 0) {
-                this.sums[at] += this.red[y] * this.red[y] * this.weight[y];
-                this.sums[at + 1] += this.green[y] * this.green[y] * this.weight[y];
-                this.sums[at + 2] += this.blue[y] * this.blue[y] * this.weight[y];
-                this.sums[at + 3] += this.weight[y];
-                this.sums[at + 4] += share;
+            int block = blocks[i];
+            if (block == Looks.HIDDEN) {
+                this.sums[at + TAKEN]++;
+                this.sums[at + UNSEEN]++;
+                continue;
             }
+            if (share == 0) {
+                continue;
+            }
+            if (block != last) {
+                last = block;
+                wet = this.looks.isWater(block);
+                side = sideOf(block);
+            }
+            this.sums[at + TAKEN] += share;
+            boolean isTop = wet && this.weight[y] > UNDER_WATER;
+            this.sums[at + WET] += isTop ? this.weight[y] : -this.weight[y];
+            if (wet) {
+                int sum = at + (isTop ? WATER : LAND);
+                float counted = isTop ? share : LEAST * UNDER_WATER;
+                this.sums[sum] += counted * this.red[y];
+                this.sums[sum + 1] += counted * this.green[y];
+                this.sums[sum + 2] += counted * this.blue[y];
+                this.sums[sum + COUNTED] += counted;
+                continue;
+            }
+            float beside = share * (open(blocks[i + west]) + open(blocks[i + east]) + open(blocks[i + north])
+                    + open(blocks[i + south]) + (y > 0 ? BELOW * open(blocks[i - 1]) : 0));
+            float above = share * (y + 1 < end ? open(blocks[i + 1]) : 1);
+            float own = beside + LEAST * share;
+            this.sums[at + BESIDE] += beside;
+            this.sums[at + LAND] += above * this.red[y] + own * (side >> 16 & 255);
+            this.sums[at + LAND + 1] += above * this.green[y] + own * (side >> 8 & 255);
+            this.sums[at + LAND + 2] += above * this.blue[y] + own * (side & 255);
+            this.sums[at + LAND + COUNTED] += above + own;
         }
+    }
+
+    /** How much a block shows of what is behind it. Rooms are seen only through windows, and the page closes those from afar. */
+    private float open(int block) {
+        float known = this.open[block];
+        if (known == 0) {
+            known = 1 + (block == Looks.AIR ? 1 : block >= Looks.ROOM ? 0 : 1 - this.looks.fill(block));
+            this.open[block] = known;
+        }
+        return known - 1;
     }
 
     /** The same for land that nobody sees the colour of. */
@@ -271,11 +365,11 @@ final class CoarseCells {
             }
             int at = ((y >> 1) * QUARTERS + quarter) * SUMS;
             if (block == Looks.HIDDEN) {
-                this.sums[at + 4]++;
-                this.sums[at + 5]++;
+                this.sums[at + TAKEN]++;
+                this.sums[at + UNSEEN]++;
             } else if (share > 0) {
-                this.sums[at + 3] += share;
-                this.sums[at + 4] += share;
+                this.sums[at + COUNTED] += share;
+                this.sums[at + TAKEN] += share;
             }
         }
     }
@@ -292,53 +386,53 @@ final class CoarseCells {
         int column4 = (tileZ * (this.wide / 4) + tileX) * (layers / 4);
         Arrays.fill(this.cells4, column4, column4 + low / 4, (char) Looks.HIDDEN);
         Arrays.fill(this.cells4, column4 + high / 4, column4 + layers / 4, (char) Looks.AIR);
-        for (int y4 = low / 4; y4 < high / 4; y4++) {
-            float r = 0;
-            float g = 0;
-            float b = 0;
-            float shown = 0;
-            float water = 0;
+        // From the top down, as the highest cell of each column is told apart
+        int covered = 0;
+        boolean isCovered = false;
+        for (int y4 = high / 4 - 1; y4 >= low / 4; y4--) {
+            Arrays.fill(this.all, 0);
             int taken = 0;
             int unseen = 0;
-            for (int part = 0; part < 8; part++) {
+            for (int part = 7; part >= 0; part--) {
+                int quarter = part & 3;
                 int y2 = y4 * 2 + (part >> 2);
-                int at = (y2 * QUARTERS + (part & 3)) * SUMS;
-                boolean isHidden = this.sums[at + 5] == 8;
-                boolean isOn = this.sums[at + 4] > ENOUGH;
-                float share = this.sums[at + 3];
-                float mr = mean(this.sums[at], share);
-                float mg = mean(this.sums[at + 1], share);
-                float mb = mean(this.sums[at + 2], share);
-                this.cells2[columns[part & 3] + y2] = cell(isHidden, isOn, share > 0, this.sums[at + 6] * 2 > share, mr, mg, mb);
+                int at = (y2 * QUARTERS + quarter) * SUMS;
+                boolean isHidden = this.sums[at + UNSEEN] == 8;
+                boolean isOn = this.sums[at + TAKEN] > ENOUGH;
+                this.cells2[columns[quarter] + y2] = cell(isHidden, isOn, (covered >> quarter & 1) == 0, this.sums, at);
                 if (isHidden) {
                     unseen++;
                 }
                 if (isOn) {
                     taken++;
-                    if (share > 0) {
-                        shown += share;
-                        r += this.sums[at];
-                        g += this.sums[at + 1];
-                        b += this.sums[at + 2];
-                        water += this.sums[at + 6];
+                    covered |= 1 << quarter;
+                    for (int i = 0; i < SUMS; i++) {
+                        this.all[i] += this.sums[at + i];
                     }
                 }
             }
-            this.cells4[column4 + y4] = cell(unseen == 8, taken > ENOUGH, shown > 0, water * 2 > shown, mean(r, shown),
-                    mean(g, shown), mean(b, shown));
+            this.cells4[column4 + y4] = cell(unseen == 8, taken > ENOUGH, !isCovered, this.all, 0);
+            isCovered |= taken > ENOUGH;
         }
     }
 
-    private static float mean(float sum, float share) {
-        return (float) Math.sqrt(sum / Math.max(share, 1e-6f));
-    }
-
-    private static char cell(boolean isHidden, boolean isOn, boolean hasColour, boolean isWater, float r, float g, float b) {
-        if (isHidden || isOn && !hasColour) {
+    /** @param isTop says that it is the highest of its column, and so wears the skin on top */
+    private static char cell(boolean isHidden, boolean isOn, boolean isTop, float @NotNull [] sums, int at) {
+        if (isHidden || isOn && sums[at + LAND + COUNTED] + sums[at + WATER + COUNTED] == 0) {
             return (char) Looks.HIDDEN;
         }
+        if (!isOn) {
+            return 0;
+        }
+        boolean isWater = sums[at + WET] > 0;
+        if (isTop && !isWater && sums[at + BESIDE] == 0) {
+            return NO_COLOUR;
+        }
+        int from = at + (isWater || sums[at + LAND + COUNTED] == 0 ? WATER : LAND);
+        float counted = sums[from + COUNTED];
         // The highest numbers mean something else, but no water is so white
-        return !isOn ? 0 : (char) Math.min(Looks.ROOM - 1, 1 + fifteen(r, g, b) + (isWater ? IS_WATER : 0));
+        return (char) Math.min(Looks.ROOM - 1, 1 + (isWater ? IS_WATER : 0)
+                + fifteen(sums[from] / counted, sums[from + 1] / counted, sums[from + 2] / counted));
     }
 
     private static int fifteen(float r, float g, float b) {
@@ -353,12 +447,12 @@ final class CoarseCells {
      * Fills in the colours of one column, and returns the highest place with something to see, or -1.
      *
      * @param from    where the column starts
-     * @param quarter of the tile it stands in, which hears of the top of water
      * @param start   below this layer everything is hidden
      * @param end     from this layer on there is only air
      */
-    private int column(char @NotNull [] blocks, int from, int quarter, int start, int end, int layers) {
+    private int column(char @NotNull [] blocks, int from, int start, int end, int layers) {
         int top = -1;
+        this.shading = -1;
         int floor = -1;
         int state = start < end ? visible(blocks[from + start]) : 0;
         int lowest = start == 0 ? state : 0;
@@ -371,6 +465,23 @@ final class CoarseCells {
         for (int y = start; y < end; y++) {
             int above = y + 1 < end ? visible(blocks[from + y + 1]) : 0;
             boolean isSame = above == state;
+            if (wet && isSame && share > 0) {
+                // All water but the highest, which is most of what a sea has. It is seen only through the clear water of finer
+                // pieces beside it, where the ground would be
+                int last = y + 1;
+                while (last + 1 < end && blocks[from + last + 1] == state) {
+                    last++;
+                }
+                int under = colourOf(floor < 0 ? lowest : ground);
+                Arrays.fill(this.red, y, last, under >> 16 & 255);
+                Arrays.fill(this.green, y, last, under >> 8 & 255);
+                Arrays.fill(this.blue, y, last, under & 255);
+                Arrays.fill(this.fill, y, last, share);
+                Arrays.fill(this.weight, y, last, UNDER_WATER);
+                y = last - 1;
+                top = y;
+                continue;
+            }
             float shareAbove = isSame ? share : above == 0 ? 0 : this.looks.fill(above);
             boolean wetAbove = isSame ? wet : above != 0 && this.looks.isWater(above);
             int colourAbove = isSame ? colour : above == 0 ? 0 : colourOf(above);
@@ -415,10 +526,9 @@ final class CoarseCells {
                 float clear = 1 - cover;
                 float dark = Math.min(1, depth * 1.15f);
                 int under = colourOf(floor < 0 ? lowest : ground);
-                float own = cover * ((1 - dark) * SHALLOW + dark * DEEP);
-                r = own * (this.paints.water() >> 16) + cover * clear * SKY[0] + clear * (under >> 16 & 255);
-                g = own * (this.paints.water() >> 8 & 255) + cover * clear * SKY[1] + clear * (under >> 8 & 255);
-                b = own * (this.paints.water() & 255) + cover * clear * SKY[2] + clear * (under & 255);
+                r = cover * water(this.paints.water() >> 16, dark, clear, 0) + clear * (under >> 16 & 255);
+                g = cover * water(this.paints.water() >> 8 & 255, dark, clear, 1) + clear * (under >> 8 & 255);
+                b = cover * water(this.paints.water() & 255, dark, clear, 2) + clear * (under & 255);
             }
             if (share > 0 && above != 0 && shareAbove == 0 && colourAbove != 0) {
                 // A plant colours what it stands on, and a lily the water
@@ -432,11 +542,11 @@ final class CoarseCells {
             this.blue[y] = b;
             this.fill[y] = share;
             this.weight[y] = shareAbove == 0 ? ON_TOP * share : wet && wetAbove ? UNDER_WATER : share;
-            if (wet && !wetAbove && share > 0) {
-                this.sums[((y >> 1) * QUARTERS + quarter) * SUMS + 6] += this.weight[y];
-            }
             if (share > 0) {
                 top = y;
+                if (share == 1 && !wet) {
+                    this.shading = y;
+                }
             }
             state = above;
             share = shareAbove;
@@ -445,6 +555,38 @@ final class CoarseCells {
             dense = denseAbove;
         }
         return top;
+    }
+
+    /** The colour of the sides of a block in this column. */
+    private int sideOf(int state) {
+        if (state >= this.sides.length) {
+            this.sides = Arrays.copyOf(this.sides, state * 2);
+        }
+        long known = this.sides[state];
+        if (known >> 24 == this.turn) {
+            return (int) known & 0xffffff;
+        }
+        int own = this.looks.side(state);
+        int side = own >>> 24 == 0 ? own : mixed(own, this.looks.paintedSide(state));
+        this.sides[state] = this.turn << 24 | side;
+        return side;
+    }
+
+    private int mixed(int own, int painted) {
+        int with = this.paints.of(own >>> 24);
+        int mixed = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            mixed |= Math.min(255, (own >> shift & 255) + (painted >> shift & 255) * (with >> shift & 255) / 255) << shift;
+        }
+        return mixed;
+    }
+
+    /**
+     * What the page shows of water itself. From near by the light of the day does not fall on its depth and on the sky in it,
+     * but on everything that is far away, so here they are darker by as much.
+     */
+    private static float water(int own, float dark, float clear, int part) {
+        return (1 - dark) * SHALLOW * own + (dark * DEEP * own + clear * SKY[part]) / DAY[part];
     }
 
     private void paintWith(@NotNull BiomeColours next) {
@@ -468,12 +610,7 @@ final class CoarseCells {
         if (known >> 24 == this.turn) {
             return (int) known & 0xffffff;
         }
-        int painted = this.looks.painted(state);
-        int with = this.paints.of(own >>> 24);
-        int mixed = 0;
-        for (int shift = 0; shift < 24; shift += 8) {
-            mixed |= Math.min(255, (own >> shift & 255) + (painted >> shift & 255) * (with >> shift & 255) / 255) << shift;
-        }
+        int mixed = mixed(own, this.looks.painted(state));
         this.painted[state] = this.turn << 24 | mixed;
         return mixed;
     }
@@ -506,6 +643,11 @@ final class CoarseCells {
         this.spread.run(this.marks, this.box.dividedBy(2), high2, this.openFrom, this.openBelow, OPEN, FULL, INTO_ROOMS);
         markEdges(high2);
         for (int i = 0; i < columns * high2; i++) {
+            if (i + Long.BYTES <= columns * high2 && (marks(i) & EIGHT * (OPEN | EDGE)) == 0) {
+                Arrays.fill(this.cells2, i, i + Long.BYTES, (char) Looks.HIDDEN);
+                i += Long.BYTES - 1;
+                continue;
+            }
             this.cells2[i] = shut(this.cells2[i], this.marks[i]);
         }
         for (int i = 0; i < columns / 4 * high4; i++) {
@@ -532,6 +674,16 @@ final class CoarseCells {
             int south = column < columns - wide2 ? wide2 * high : 0;
             for (int y = 0; y < high; y++) {
                 int i = column * high + y;
+                if (y > 0 && y + Long.BYTES < high) {
+                    // Eight at once, and most of them are far from anything open
+                    long around = marks(i) | marks(i + west) | marks(i + east) | marks(i + north) | marks(i + south)
+                            | marks(i - 1) | marks(i + 1);
+                    if ((around & EIGHT * OPEN) != 0) {
+                        LONGS.set(this.marks, i, marks(i) | (around & EIGHT * OPEN) * EDGE);
+                    }
+                    y += Long.BYTES - 1;
+                    continue;
+                }
                 int around = this.marks[i] | this.marks[i + west] | this.marks[i + east] | this.marks[i + north]
                         | this.marks[i + south] | this.marks[y > 0 ? i - 1 : i] | this.marks[y < high - 1 ? i + 1 : i];
                 if ((around & OPEN) != 0) {
@@ -539,6 +691,11 @@ final class CoarseCells {
                 }
             }
         }
+    }
+
+    /** The marks of eight places, one above the other. */
+    private long marks(int i) {
+        return (long) LONGS.get(this.marks, i);
     }
 
     private static char shut(char cell, int marks) {

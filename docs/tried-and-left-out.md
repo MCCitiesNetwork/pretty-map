@@ -53,11 +53,32 @@ Still open:
 
 - The picture on top of level 2 packs 11 % smaller with its colours sorted, those that come most often in one byte, and at
   level 1 hardly at all. That is 0.4 % of the map.
-- Each small file wastes part of a block of 4 kB on disk, about 6 MB for this city. Larger files would mean that pages load more
-  than they show.
-- Gzip that searches longer. Zopfli with 5 rounds made the files of level 0 and 1 6 % smaller, those of level 2 and 3 3 to 4 %,
-  about 2 MB of 43 for this city. Browsers read them as before. It took 0.2 to 0.4 seconds for each file in C, and the plugin
-  would need a packer of its own in Java. More rounds bring nearly nothing: 15 save 6.1 % at level 0 instead of 5.7 %.
+
+### Small files together in bundles
+
+Each file wastes part of a block of 4 kB on disk, half of one on average. Bundles hold the files of a piece of land one after the other, while pages
+still get each file by itself. A file that changes becomes a file of its own again, and what the bundle has of it is lost space until the
+bundle is written anew. Here that happens at once when a bundle takes more blocks than its files would by themselves. This was worked out
+with the real sizes of all files of two maps, and counted after each single write. It was not built in this form. Land of 1024 blocks for each bundle:
+
+| | A city | A planet |
+| --- | --- | --- |
+| Files of their own | 47.5 MB | 79.0 MB |
+| Files up to 8 kB in bundles | 44.2 MB | 78.2 MB |
+| All files in bundles | 41.4 MB | 72.4 MB |
+| Bytes written more than by the version before, 1,000 changes, up to 8 kB | 0.6 % | 0.0 % |
+| The same, all files | 465 % | 378 % |
+| 1,000 changes with quiet time after every 20, up to 8 kB | 41 % | 2 % less |
+| The same, all files | 2,108 % | 2,389 % |
+
+All files in bundles write far too much. With only the small ones the map never took more blocks than before, neither after any of 8,000
+changes nor while all was drawn anew, and with bundles that wait until writing them is at most 4 % of all writing, a city that changes all day still
+takes 3.9 to 6.5 % less than with files of their own.
+
+Why it was left out all the same: it saves 7 % of a city and 1 % of a planet, for about 470 lines that every reader and writer of a file has to go through.
+It also breaks what `docs/map-format.md` promises, that the files of the levels lie on disk and are up to date: a web server in front that gives them out by itself
+would miss 1,007 of the 2,279 in that city, so there would have to be a setting to do without bundles. Not tried: how long writing a
+bundle holds up a change on a slow disk, and kills in the middle of it. What would change this: maps of mostly small files, or a promise that nobody uses.
 
 ### A packer of our own that guesses each block
 
@@ -128,6 +149,26 @@ appear later still.
 
 What would change this: WebGPU, where the chip can decide by itself what it draws.
 
+## Other ways to join the faces of cells (December 2026)
+
+From some way off, faces of cells become one also where the cells look different, and each pixel finds the look of its cell. In two
+maps that leaves 61 to 75 % of the faces, which take 92 to 99 % of the memory on the graphics chip. When this was measured, on an M4 with the
+city, at 3200 x 1800 pixels unless it says otherwise, cells still had dark corners as real blocks do. They have none any more
+("More true colours from afar" below), so more faces are equal by themselves:
+
+| Idea | Outcome |
+| --- | --- |
+| Join all faces that lie side by side, whatever it takes | 5 to 17 % fewer faces still, but 1 to 3 % more memory than without joining |
+| Two bytes for the look of a cell, with a list of looks for each piece | 1 to 7 % less memory in theory, for another look into a texture at each of the four places. Not built |
+| One place for each pixel instead of four | 1.7 ms less from 900 blocks away, but 4 % more flicker |
+| Two places | 0.7 ms less, and still more flicker than with four |
+| Reading only one cell when all four places lie in the same | Nothing, or slower: the question costs what it saves |
+| Dark corners of cells, worked out for each pixel | 0.5 to 1.1 ms more |
+| The four places in a loop | 0.2 to 0.6 ms more than all at once |
+| Lower precision for colours (`mediump`) | Nothing in Chrome |
+| Not joining tops that wear a picture | Up to 0.4 ms more at 1600 x 900, no quicker at 3200 x 1800 |
+| Walls larger than their cells by a little, as tops are | Hardly any more gaps closed, and a little slower |
+
 ## Letting the canvas smooth edges
 
 A canvas made with `antialias` smooths edges by itself, so `film.js` would not be needed. On an M4 with 3200 x 1800 pixels that
@@ -175,6 +216,34 @@ A prototype wrote about 98 % fewer files and needed 21 to 35 % less of the proce
 memory it needs grows with the number of places where people build, a limit for that makes it more complicated still, and after
 a kill more would have to be drawn again. Since the map draws at leisure while nobody has it open, there is also less to gain.
 
+## More true colours from afar (December 2026)
+
+The map from afar was compared with the same picture made of real blocks everywhere, 1200 x 675 pixels, in a large city. The
+numbers are the mean difference of red, green and blue (root of the mean square), 900, 1800 and 2600 blocks away. What went in took
+it from 26.5, 19.9 and 16.4 to 24.4, 17.1 and 13.2. Snowy mountains 700 blocks away are too light by about 6 of 255, which is 3 more than
+before. Looking at the four neighbours of each block took a tenth of the time to build a patch. That is won back elsewhere: `CoarseCells` goes through
+the deep of the sea, high air and what is hidden in large steps, and `Skin` works out only what changed. These did not go in:
+
+| Idea | What it would bring | Why it was left out |
+| --- | --- | --- |
+| The shade in the corners of blocks also in the pictures of level 1 | 0.3 at 900, 0.1 at 1800, nothing at 2600 | The map would take 4.5 % more, level 1 alone 22 % |
+| All tops of level 1 darker by 3 % instead, which is right on average | 0.3 at 900, 0.1 at 1800, nothing at 2600 | Beaches, lawns and snow have no corners. There one saw a line where real blocks end, and another where level 2 begins, and both moved with the camera |
+| Light from the south and east in the pictures of level 8 and up, so that hills stand out. It was there before | Half of it: the same at 900 and 1800, 0.1 worse at 2600 | With the shade of real blocks hills stand out as well |
+| How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one. On cliffs of plain rock steps show less without it: the contrast within 8 x 8 pixels is 13 to 20, before it was 15 to 24, and with real blocks it is 14 to 21 | It is no longer in the faces, so there are up to a seventh fewer |
+| Other colours for fields | Only looked at, not measured | From above one sees the soil between the crops, and at an angle only the crops. One colour for each block cannot be right for both, so from above fields are too yellow, and at an angle near by too dark |
+
+## Open air below something wide that floats (December 2026)
+
+Below a platform or a ship in the air that is more than about 40 blocks wide, the rough cells of levels 1 and 2 show a black block that
+reaches down to the ground. Real blocks up close show open air. `CoarseCells.leaveOutRooms` lets daylight go 20 blocks into whatever has a roof, and
+fills in all air beyond that, as it takes it for the inside of a building. It has been like this for long.
+
+Tried: all air stays open that is at least 12 blocks high between something above and something below. That fills in nothing there,
+but it also opens every high hall that nobody can see into. In a piece of a large city level 1 took 3.4 % more, level 2 5.9 % more and the whole
+map 0.8 % more. Letting daylight go further than 20 blocks needs more land around each patch, so more memory and time for every
+patch, and only moves the limit.
+What would change this: telling cheaply whether such air is a hall or below the open sky.
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.
@@ -182,6 +251,7 @@ Measured on an M4.
 | Idea | What it would save | Why it was left out |
 | --- | --- | --- |
 | Ending the workers of the page while it sleeps | 60 to 95 MB in the browser | The first move afterwards would wait for new ones. |
+| Packing the lamps seen from afar, `light/1`, as small as the others | 12 to 16 kB of a map of 49 to 79 MB | In Chrome these files took 2 to 7 % longer to unpack on average, which is up to 8 millionths of a second. |
 | Packing `blocks.txt` | 0.9 of the city's 49 MB, once | When this file is lost, every piece of level 0 shows wrong blocks. Plain lines are the safest. |
 | Looking only at some places when picking what to draw next | Below 1 % of the drawing in a world of 20,000 blocks | It matters only in worlds of 66,000 blocks with 8 cores or more. |
 | Less memory for each block of the world | Up to 870 MB in a world of 66,000 blocks, 87 MB with 20,000, 9 MB with 6,000 | Few worlds are that large. |

@@ -100,7 +100,11 @@ class BiomeMapTest {
     void whatIsSeenFromAfarHasTheColourOfItsBiome() {
         for (int i = 0; i < KNOWN.size(); i++) {
             String name = RandomWorld.BIOMES.get(i);
-            Patch patch = patch("minecraft:oak_leaves", (x, z) -> name);
+            // Every other chunk, as leaves without open sides have a colour only on top
+            Patch patch = new PatchBuilder(LOOKS).build(new PatchView(0, 0, WorldKind.LAND), (chunkX, chunkZ) -> List.of(
+                    new ChunkSection(-4, new String[] {"minecraft:stone"}, null, Biomes.of(all(name))),
+                    new ChunkSection(-3, new String[] {(chunkX + chunkZ & 1) == 0 ? "minecraft:oak_leaves" : "minecraft:air"}, null,
+                            Biomes.of(all(name)))));
             int expected = 0;
             int ofGround = 0;
             for (int shift = 0; shift < 24; shift += 8) {
@@ -109,8 +113,8 @@ class BiomeMapTest {
                 ofGround |= Math.round((expected >> shift & 255) * .854f) << shift;
             }
             near(ofGround, patch.ground().getFirst().colours()[5]);
-            near(expected, fromFifteen(first(patch, 1).cell(8, 15, 8) - 1));
-            near(expected, fromFifteen(first(patch, 2).cell(8, 7, 8) - 1));
+            near(expected, fromFifteen(first(patch, 1).cell(7, 15, 5) - 1));
+            near(expected, fromFifteen(first(patch, 2).cell(3, 7, 2) - 1));
             near(expected, fromFifteen(first(patch, 1).skin(8, 8) & 0x7fff));
         }
     }

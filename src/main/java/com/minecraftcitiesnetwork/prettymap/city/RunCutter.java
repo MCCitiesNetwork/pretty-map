@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 final class RunCutter {
 
     private static final char[] ALL_HIDDEN = new char[PatchBuilder.TALLEST];
+    private static final char[] MANY_AIR = new char[32];
 
     static {
         Arrays.fill(ALL_HIDDEN, (char) Looks.HIDDEN);
@@ -36,12 +37,21 @@ final class RunCutter {
         return other < 0 ? length : other;
     }
 
+    /** How many cells from there on are left without the air above them, which most of a column is as well. */
+    static int withoutAir(char @NotNull [] cells, int from, int end) {
+        int last = end;
+        while (last - from >= MANY_AIR.length && Arrays.mismatch(cells, last - MANY_AIR.length, last, MANY_AIR, 0, MANY_AIR.length) < 0) {
+            last -= MANY_AIR.length;
+        }
+        while (last > from && cells[last - 1] == Looks.AIR) {
+            last--;
+        }
+        return last - from;
+    }
+
     /** Writes the runs of a column down. */
     void cut(char @NotNull [] cells, int from, int height, int bottom) {
-        int end = from + height;
-        while (end > from && cells[end - 1] == Looks.AIR) {
-            end--;
-        }
+        int end = from + withoutAir(cells, from, from + height);
         if (bottom > 0 && end > from) {
             // Nobody asks what lies below, but runs have to start at the bottom
             add(Looks.HIDDEN, bottom);

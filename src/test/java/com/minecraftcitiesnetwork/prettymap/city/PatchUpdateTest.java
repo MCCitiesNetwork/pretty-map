@@ -8,9 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,11 +75,39 @@ class PatchUpdateTest {
                 world.change(x, z);
             }
             note(drawn, builder.update(view, world.built(), world));
-            Map<String, String> whole = new TreeMap<>();
-            note(whole, builder.build(new PatchView(X, Z, sight, leftOut), world));
-            for (Map.Entry<String, String> piece : whole.entrySet()) {
-                Assertions.assertEquals(piece.getValue(), drawn.get(piece.getKey()),
-                        () -> piece.getKey() + " after a change at " + changes);
+            check(drawn, builder.build(new PatchView(X, Z, sight, leftOut), world), () -> "after a change at " + changes);
+        }
+    }
+
+    private static void check(@NotNull Map<String, String> drawn, @NotNull Patch whole, @NotNull Supplier<String> when) {
+        Map<String, String> expected = new TreeMap<>();
+        note(expected, whole);
+        for (Map.Entry<String, String> piece : expected.entrySet()) {
+            Assertions.assertEquals(piece.getValue(), drawn.get(piece.getKey()), () -> piece.getKey() + " " + when.get());
+        }
+    }
+
+    /** Changes at random hardly ever hit those few columns alone. */
+    @Test
+    void whatStandsBesideThePatchShadesItsEdge() {
+        RandomWorld world = new RandomWorld(this.random, new ChunkPlace(X * CHUNKS - MARGIN, Z * CHUNKS - MARGIN),
+                new ChunkPlace((X + 1) * CHUNKS + MARGIN - 1, (Z + 1) * CHUNKS + MARGIN - 1));
+        int stone = RandomWorld.KINDS.indexOf("minecraft:stone");
+        world.fill(X * Patch.SIZE - 32, 0, Z * Patch.SIZE - 32, X * Patch.SIZE + 287, 70, Z * Patch.SIZE + 287, stone);
+        world.built();
+        PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
+        PatchView view = new PatchView(X, Z, WorldKind.LAND);
+        Map<String, String> drawn = new TreeMap<>();
+        note(drawn, builder.build(view, world));
+        for (int beside : new int[] {-2, -1, Patch.SIZE + 1, Patch.SIZE}) {
+            for (boolean isNorthOrSouth : new boolean[] {true, false}) {
+                int x = X * Patch.SIZE + (isNorthOrSouth ? 40 : beside);
+                int z = Z * Patch.SIZE + (isNorthOrSouth ? beside : 40);
+                String before = drawn.get("8/" + X + "_" + Z);
+                world.fill(x, 71, z, isNorthOrSouth ? x + 3 : x, 75, isNorthOrSouth ? z : z + 3, stone);
+                note(drawn, builder.update(view, world.built(), world));
+                Assertions.assertNotEquals(before, drawn.get("8/" + X + "_" + Z), "shade of " + x + ", " + z);
+                check(drawn, builder.build(new PatchView(X, Z, WorldKind.LAND), world), () -> "with something at " + x + ", " + z);
             }
         }
     }
