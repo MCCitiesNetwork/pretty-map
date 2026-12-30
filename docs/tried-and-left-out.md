@@ -220,15 +220,16 @@ a kill more would have to be drawn again. Since the map draws at leisure while n
 
 The map from afar was compared with the same picture made of real blocks everywhere, 1200 x 675 pixels, in a large city. The
 numbers are the mean difference of red, green and blue (root of the mean square), 900, 1800 and 2600 blocks away. What went in took
-it from 26.6, 20.6 and 16.6 to 24.2, 17.7 and 13.6. Snowy mountains 700 blocks away are too light by about 5 of 255, which is 1 more than
+it from 26.5, 19.9 and 16.4 to 24.4, 17.1 and 13.2. Snowy mountains 700 blocks away are too light by about 6 of 255, which is 3 more than
 before. Looking at the four neighbours of each block took a tenth of the time to build a patch. That is won back elsewhere: `CoarseCells` goes through
 the deep of the sea, high air and what is hidden in large steps, and `Skin` works out only what changed. These did not go in:
 
 | Idea | What it would bring | Why it was left out |
 | --- | --- | --- |
-| The shade in the corners of blocks also in the pictures of level 1 | 23.9 at 900, 17.6 at 1800, nothing at 2600 | The map would take 4.5 % more, level 1 alone 22 %. All tops of level 1 are 3 % darker instead (`OPEN_TOP`) |
+| The shade in the corners of blocks also in the pictures of level 1 | 0.3 at 900, 0.1 at 1800, nothing at 2600 | The map would take 4.5 % more, level 1 alone 22 % |
+| All tops of level 1 darker by 3 % instead, which is right on average | 0.3 at 900, 0.1 at 1800, nothing at 2600 | Beaches, lawns and snow have no corners. There one saw a line where real blocks end, and another where level 2 begins, and both moved with the camera |
 | Light from the south and east in the pictures of level 8 and up, so that hills stand out. It was there before | Half of it: the same at 900 and 1800, 0.1 worse at 2600 | With the shade of real blocks hills stand out as well |
-| How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one | It is no longer in the faces, so there are up to a seventh fewer |
+| How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one. On cliffs of plain rock steps show less without it: the contrast within 8 x 8 pixels is 13 to 20, before it was 15 to 24, and with real blocks it is 14 to 21 | It is no longer in the faces, so there are up to a seventh fewer |
 | Other colours for fields | Only looked at, not measured | From above one sees the soil between the crops, and at an angle only the crops. One colour for each block cannot be right for both, so from above fields are too yellow, and at an angle near by too dark |
 
 ## Smaller savings that were not worth it (December 2026)

@@ -237,7 +237,8 @@ vec3 tintOf(int painted) {
  * different, and then each pixel finds the looks of its cells before the faces, in the same texture.
  *
  * Cells know nothing of the corners of the blocks in them, so they are as light as real blocks are on average, on tops and on
- * sides, where as much of the sky is seen. All these numbers were measured in pictures of a city and of hills.
+ * sides, where as much of the sky is seen. All these numbers were measured in pictures of a city and of hills. Only tops that see
+ * all of the sky are as light as flat ground, or one would see on beaches and lawns where real blocks end.
  */
 export const CELLS = {
 	vertex: START + FACE + `
@@ -276,7 +277,6 @@ flat in uvec2 face;
 
 const vec3 DARK_TOP = vec3(.46, .51, .61), DARK_SIDE = vec3(.56, .62, .72);
 const float SOUTH = .84;   // the lightest side has more shade to lose than the others
-const float OPEN_TOP = .97;   // no picture of level 1 has the shade in the corners of blocks, so its tops are a little darker as a whole
 const uint LIKE_TOP = 7u << 16;
 
 /** The looks of a joined face at four places, as mesh-cells.js writes them. */
@@ -296,7 +296,7 @@ vec3 shownBy(uvec4 looks, int side, bool isWorn) {
 	vec3 bright = lightOf(3, 1., 1.);
 	float direction = side == 5 ? SOUTH : lightOf(side, 1., 1.).g / bright.g;
 	uvec4 seen = looks >> 16 & 7u;
-	vec4 sky = min(vec4(seen) / 6., 1.), most = side == 3 ? mix(vec4(.91), vec4(OPEN_TOP), equal(seen, uvec4(6))) : vec4(.94);
+	vec4 sky = min(vec4(seen) / 6., 1.), most = side == 3 ? mix(vec4(.91), vec4(1), equal(seen, uvec4(6))) : vec4(.94);
 	vec4 lit = mix(direction * most * sky, vec4(1), equal(seen, uvec4(7))) / 4., unlit = direction * (1. - sky) / 4.;
 	vec3 dark = side == 3 ? DARK_TOP : DARK_SIDE;
 	if (isWorn) return bright * (dark * dot(unlit, vec4(1)) + dot(lit, vec4(1)));

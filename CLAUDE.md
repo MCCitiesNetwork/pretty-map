@@ -73,7 +73,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   a plane would be a tower. What is thin or lies flat, such as snow and crops, only gives its colour (`Looks.cover`).
 - `Skin` is one true colour for each block that is seen from above. Cells of 2 and 4 blocks wear it on their highest face
   (`WEARS_SKIN` in `web/mesh-cells.js`), so streets stay sharp from afar without more faces. The pictures of level 8 and up also have the shade in the
-  corners of blocks (`Skin.light`, as `LIGHT` in `web/shaders.js`), so the page gives them none (`hasShade`). Those of level 1 have none, as it would cost 4.5 percent of the map: `OPEN_TOP` makes them darker as a whole.
+  corners of blocks (`Skin.light`, as `LIGHT` in `web/shaders.js`), so the page gives them none (`hasShade`). Those of level 1 have none, as it would cost 4.5 percent of the map.
 - The colour of a cell is that of its walls: `CoarseCells.addUp` counts each side of a block by how open it is (`Looks.side`), so rooms and roofs do not change it. The highest
   cell of a column has none when only its top is open (`NO_COLOUR`). Glass has the colour of closed windows (`PANE` in `BlockShapes` and `web/shaders.js`): change both together.
 - Before changing colours from afar, compare them with the same picture made of real blocks everywhere, and look at both: a smaller difference in numbers can look worse.
