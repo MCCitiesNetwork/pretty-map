@@ -240,9 +240,16 @@ final class CoarseCells {
         float r = this.red[top];
         float g = this.green[top];
         float b = this.blue[top];
-        // Water and ice have the colour of what lies below them already
         int highest = visible(blocks[from + top]);
-        int end = this.looks.isWater(highest) || this.looks.dense(highest) < 1 ? top : Math.max(low, top - SIDES);
+        if (this.looks.isWater(highest)) {
+            // Just as the pictures have it, for the open sea around the map takes its colour from here
+            this.topRed = five(r) * 255 / 31f;
+            this.topGreen = five(g) * 255 / 31f;
+            this.topBlue = five(b) * 255 / 31f;
+            return;
+        }
+        // Ice has the colour of what lies below it already, as has water
+        int end = this.looks.dense(highest) < 1 ? top : Math.max(low, top - SIDES);
         for (int y = top - 1; y >= end && this.fill[y] > 0 && !this.looks.isWater(visible(blocks[from + y])); y--) {
             weight += SIDE;
             r += SIDE * SHADE * this.red[y];

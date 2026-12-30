@@ -24,5 +24,6 @@ export function mostOf(waters) {
 	const all = new Map();
 	for (const water of waters) for (const [colour, much] of water) all.set(colour, (all.get(colour) ?? 0) + much);
 	const [best] = [...all].sort((a, b) => b[1] - a[1]);
-	return best && [(best[0] >> 11) / 31, (best[0] >> 5 & 63) / 63, (best[0] & 31) / 31];
+	// The ground has 6 bits of green and the pictures on it 5, which would show at the edge of the map
+	return best && [(best[0] >> 11) / 31, Math.round((best[0] >> 5 & 63) * 31 / 63) / 31, (best[0] & 31) / 31];
 }

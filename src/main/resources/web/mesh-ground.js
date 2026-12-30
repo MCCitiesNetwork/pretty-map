@@ -9,7 +9,7 @@ const SKIRT = 12;
 /** A top is darker for every neighbour that is higher than this, as slopes are from closer by. */
 const HIGHER = 3;
 
-/** Rounded, as those of the open sea come from here, and cells and pictures round theirs. */
+/** Rounded, as cells and pictures round theirs. The colour of the open sea comes from here, and sea.js makes it one that pictures can have. */
 const packed = (red, green, blue) => part(red, 31) << 11 | part(green, 63) << 5 | part(blue, 31);
 const part = (colour, most) => (colour * most / 255 + .5) | 0;
 

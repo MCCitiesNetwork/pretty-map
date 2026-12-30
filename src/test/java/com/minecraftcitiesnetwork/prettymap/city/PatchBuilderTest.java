@@ -237,8 +237,20 @@ class PatchBuilderTest {
         double[] sky = {169, 205, 234};
         for (int i = 0; i < 3; i++) {
             double seen = .97 * (.65 * 255 + .03 * sky[i]);
-            // The ground below shows a little, and has its light
-            Assertions.assertEquals(seen + .03 * 100 * day[i], (colour >> 16 - 8 * i & 255) * day[i], 1.5);
+            // The ground below shows a little, and has its light. All of it in five bits, as in the pictures
+            Assertions.assertEquals(Math.round((seen / day[i] + .03 * 100) * 31 / 255), Math.round((colour >> 16 - 8 * i & 255) * 31 / 255.));
+        }
+    }
+
+    /** The open sea around the map takes its colour from the ground, and what lies beside it on the map wears a picture. */
+    @Test
+    void theSeaHasOneColourFromAfar() {
+        for (int sections = 1; sections < 4; sections++) {
+            Patch patch = patch(new TwoKinds(), sections, (x, y, z) -> y < 3 ? "red" : "water");
+            int worn = PieceReader.colour(PieceReader.bytes(content(patch, Picture.FIRST)), 0, 50, 20) - 1;
+            int colour = patch.ground().getFirst().colours()[5];
+            Assertions.assertEquals(Math.round((worn >> 10) * 255 / 31f) << 16 | Math.round((worn >> 5 & 31) * 255 / 31f) << 8
+                    | Math.round((worn & 31) * 255 / 31f), colour, sections + " sections");
         }
     }
 
