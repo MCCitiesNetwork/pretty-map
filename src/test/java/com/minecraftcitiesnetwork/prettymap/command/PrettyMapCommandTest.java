@@ -106,7 +106,7 @@ class PrettyMapCommandTest {
         Assertions.assertEquals(Set.of(), allowed("prettymap.use"));
         Set<String> moderating = Set.of("status", "redraw", "pause", "resume", "layers");
         Assertions.assertEquals(moderating, allowed("prettymap.moderate"));
-        Assertions.assertEquals(Set.of("accept", "link", "reload"), allowed("prettymap.admin"), "the others come with it as its children");
+        Assertions.assertEquals(Set.of("accept", "link", "page", "reload"), allowed("prettymap.admin"), "the others come with it as its children");
     }
 
     @Test

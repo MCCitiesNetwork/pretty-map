@@ -326,7 +326,8 @@ test('open pages follow the limits and layers of the owner', async () => {
 const examples = () => Object.fromEntries([...readFileSync(path.resolve(__dirname, '../../../docs/own-page.md'), 'utf8')
 	.matchAll(/^```\w+\n((?:<!--|\/\*|\/\/) (\S+)[^]*?)^```$/gm)].map(([, text, name]) => [name, text]));
 
-test('an open page takes what its owner has written, as the docs say', async () => {
+test('an open page takes what its owner has written, as the docs say', async t => {
+	t.after(takeBack);
 	await open('0,0,200,50,0');
 	const { 'style.css': style, ...files } = examples();
 	assert.equal(Object.keys(files).length, 6);
@@ -351,19 +352,30 @@ test('an open page takes what its owner has written, as the docs say', async () 
 	assert.equal(await page.evaluate(() => window.isSame), true);
 	assert.equal(await page.evaluate(() => document.compatMode), 'CSS1Compat');
 	assert.deepEqual(errors, []);
-	map.write({});
-	map.set({});
+	takeBack();
 	await page.waitForFunction(() => window.view && !document.querySelector('#hello'));
 	await isFine();
 });
 
-test('a mistake in a file of the owner leaves a way to the map', async () => {
-	map.write({ 'camera.js': 'export class Camera {', 'extra.js': 'import "https://127.0.0.1:1/never.js";' });
+/** Gives the page these files of its owner, and opens it once it has them. */
+async function openWith(files, place = '') {
+	map.write(files);
 	map.set({});
+	const until = Date.now() + PATIENCE, names = JSON.stringify(Object.keys(files));
+	while (!(await (await fetch(map.address)).text()).includes(names)) assert.ok(Date.now() < until, 'the page never gets them');
+	await page.goto(map.address + place);
+}
+
+const takeBack = () => {
+	map.write({});
+	map.set({});
+};
+
+test('a mistake in a file of the owner leaves a way to the map', async t => {
+	t.after(takeBack);
+	const place = '?at=0,0,200,50,0';
 	page = await (await browser.newContext(LARGE)).newPage();
-	const until = Date.now() + PATIENCE;
-	do await page.goto(`${map.address}?at=0,0,200,50,0`);
-	while (!(await page.content()).includes('"camera.js"') && Date.now() < until);
+	await openWith({ 'camera.js': 'export class Camera {', 'extra.js': 'import "https://127.0.0.1:1/never.js";' }, place);
 	await page.locator('#sorry', { hasText: 'camera.js, extra.js' }).waitFor();
 	await page.getByRole('button', { name: 'Open it without them' }).click();
 	await settle();
@@ -376,19 +388,19 @@ test('a mistake in a file of the owner leaves a way to the map', async () => {
 	assert.equal(seen[0], seen[1]);
 	assert.match(page.url(), /page=built-in/);
 	await isFine();
-	// The map does not need extra.js, so it shows without it, and does not open again to get it
+	// Without its workers the page starts, but there is nothing on it
 	await page.goto('about:blank');
-	map.write({ 'extra.js': 'import "https://127.0.0.1:1/never.js";' });
-	map.set({});
+	await openWith({ 'mesh-cells.js': 'export const a = ;' });
+	await page.locator('#sorry', { hasText: 'mesh-cells.js' }).waitFor();
+	// The map does not need extra.js, so it shows without it, and does not open again to get it
+	await page.context().close();
+	page = await (await browser.newContext(LARGE)).newPage();
 	const lost = page.waitForEvent('requestfailed', request => request.url().includes('never.js'));
-	do await page.goto(`${map.address}?at=0,0,200,50,0`);
-	while (!(await page.content()).includes('["extra.js"]') && Date.now() < until);
+	await openWith({ 'extra.js': 'import "https://127.0.0.1:1/never.js";' }, place);
 	await lost;
 	await settle();
 	await isFine();
 	assert.equal(await page.evaluate(() => sessionStorage.getItem('again')), null);
-	map.write({});
-	map.set({});
 });
 
 test('what is built shows at once', async () => {

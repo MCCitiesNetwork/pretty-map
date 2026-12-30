@@ -314,7 +314,8 @@ class MapServerTest {
         for (String ending : OwnFiles.ENDINGS) {
             Files.writeString(own.resolve("a." + ending), ending);
         }
-        String version = this.server.readOwnFiles(this.folder.resolve("settings"), "");
+        this.server.readOwnFiles(this.folder.resolve("settings"), "");
+        String version = this.server.pageVersion();
         for (String ending : OwnFiles.ENDINGS) {
             HttpResponse<String> answer = get("/page/" + version + "/own/a." + ending);
             Assertions.assertEquals(ending, answer.body());

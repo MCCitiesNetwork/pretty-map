@@ -32,7 +32,9 @@ const sorry = (text, details = '') => {
 	add(row, 'button', say('try-again', 'Try again')).onclick = () => location.reload();
 	// <own files>
 	if (ownFiles?.names.length) {
-		add(box, 'small', `${say('own-files', 'The owner of this page has changed it with files of their own:')} ${ownFiles.names.join(', ')}`);
+		const { names } = ownFiles, few = 6;
+		add(box, 'p', `${say('own-files', 'The owner of this page has changed it with files of their own:')} ${names.slice(0, few).join(', ')}${names.length > few ? ' …' : ''}`);
+		row.style.flexWrap = 'wrap';
 		add(row, 'button', say('without-own-files', 'Open it without them')).onclick = () => {
 			location.search = [...location.search.slice(1).split('&').filter(Boolean), 'page=built-in'].join('&');
 		};
@@ -64,7 +66,7 @@ addEventListener('error', event => {
 	const { target } = event;
 	if (!target.matches?.('script[data-cfasync]')) return;
 	if (target.src.endsWith('/extra.js')) event.stopImmediatePropagation();
-	else fail('A script of the page did not load.', target.src);
+	else sorry(say('not-started', 'The map could not start.'), `${target.src} did not load.`);
 }, true);
 // With ?page=built-in the server gives out the page without them. news.js must not open the other one instead
 if (ownFiles && !ownFiles.names.length) {
@@ -155,6 +157,20 @@ if (!window.GestureEvent) {
 		fetch(url).catch(() => null);
 	}
 }
+// <own files>
+// Without the workers the map is there but stays empty, and `sorry` would say nothing
+const noWorker = ({ message }) => {
+	const { view } = window;
+	if (!view) return setTimeout(noWorker, 200, { message });
+	setTimeout(() => {
+		if (view.isComplete()) return;
+		window.view = null;
+		sorry(say('not-started', 'The map could not start.'), message ?? 'A script of the workers did not load.');
+		window.view = view;
+	}, message ? 4000 : 0);
+};
+if (ownFiles?.names.length) for (const worker of workers) worker.addEventListener('error', noWorker);
+// </own files>
 // Without all of its scripts the page stays empty, so it is opened again when one did not come. If that did not help, or
 // nobody knows whether it did, it waits longer
 const openAgain = () => {

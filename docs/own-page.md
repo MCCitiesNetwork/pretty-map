@@ -45,6 +45,14 @@ All paths are from `plugins/PrettyMap/`. The folder `page` is not there at first
 	color: var(--text);
 }
 
+/* On a phone the panel is at the bottom */
+@media (max-width: 600px) {
+	#hello {
+		bottom: auto;
+		top: 12px;
+	}
+}
+
 #rules p {
 	margin: 0;
 	padding: 8px 12px;

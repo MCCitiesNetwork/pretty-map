@@ -204,20 +204,23 @@ public final class PrettyMap implements AutoCloseable {
 
     /** Reads what the owner has written for the page. Pages that are open load anew if any of it is different. Not on the main thread. */
     public void readOwnFiles() {
-        tellPage(this.server.readOwnFiles(this.own, this.settings.get().longStyle()));
+        String before = this.server.pageVersion();
+        this.server.readOwnFiles(this.own, this.settings.get().longStyle());
+        if (!before.equals(this.server.pageVersion())) {
+            tellPage(this.server.pageVersion());
+        }
     }
 
     /** What the owner should know of their files for the page, a sentence each. Nothing when they have none. */
     public @NotNull List<String> aboutOwnFiles() {
         List<String> said = new ArrayList<>();
         if (!this.server.ownFiles().isEmpty()) {
-            said.add("The page goes with your own files: " + String.join(", ", this.server.ownFiles()) + ".");
+            said.add("The page has these files of yours: " + String.join(", ", this.server.ownFiles()) + ".");
         }
         said.addAll(this.server.ownProblems());
         return said;
     }
 
-    /** Pages of this version do nothing then. */
     private void tellPage(@NotNull String version) {
         this.worlds.values().forEach(shown -> shown.feed.sendPage(version));
     }

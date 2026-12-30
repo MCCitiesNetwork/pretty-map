@@ -26,7 +26,7 @@ final class PageEdition {
     /** How index.html and the scripts name a script. */
     static final Pattern SCRIPT = Pattern.compile("(['\"])((?:\\./)?)([a-z0-9-]+\\.(?:js|css))\\1");
     /** How HTML may name any file. */
-    private static final Pattern FILE = Pattern.compile("(['\"])((?:\\./)?)([a-z0-9_-]+(?:[./][a-z0-9_-]+)+)\\1");
+    private static final Pattern FILE = Pattern.compile("(['\"])((?:\\./)?)([a-z0-9_-]+(?:[./][a-z0-9_-]+){1,12})\\1");
     private static final Pattern PICTURE = Pattern.compile("(url\\(\\s*['\"]?)([^'\")\\s]+)");
     private static final Pattern ELSEWHERE = Pattern.compile("[a-zA-Z][a-zA-Z0-9+.-]*:.*|[/#].*");
 

@@ -218,10 +218,13 @@ public final class MapServer implements AutoCloseable {
      *
      * @param settings the folder of their settings
      * @param style    their CSS when it is too long for {@link Card#style}, or an empty text
-     * @return the version of the page, for {@link LiveFeed#sendPage}
      */
-    public @NotNull String readOwnFiles(@NotNull Path settings, @NotNull String style) {
+    public void readOwnFiles(@NotNull Path settings, @NotNull String style) {
         this.pageFiles.use(OwnFiles.read(settings, style));
+    }
+
+    /** Another one whenever the page is another one. */
+    public @NotNull String pageVersion() {
         return this.pageFiles.version();
     }
 

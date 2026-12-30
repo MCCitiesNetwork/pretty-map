@@ -16,7 +16,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What a module adds to the page: scripts, styles and pictures. They lie in the folder {@code page/<name>} of the module's
  * jar. The page loads {@code <name>.js} and {@code <name>.css}, and whatever else those name in quotes, such as
- * {@code './list.js'}. Scripts find those of PrettyMap one folder up, such as {@code '../parts.js'}.
+ * {@code './list.js'}. Scripts find those of PrettyMap one folder up, such as {@code '../parts.js'}. The owner of the server may
+ * have a file of their own in place of any of them, in {@code settings/page}.
  */
 public final class PagePart {
 
