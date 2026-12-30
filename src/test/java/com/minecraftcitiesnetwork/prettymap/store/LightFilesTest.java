@@ -212,6 +212,26 @@ class LightFilesTest {
     }
 
     @Test
+    void whatIsSeenFromAfarStaysQuickToUnpack() throws IOException {
+        Random random = new Random(3);
+        LightFiles files = new LightFiles(this.map);
+        for (int x = 0; x < 4; x++) {
+            char[] cells = new char[CELLS];
+            for (int i = 0; i < CELLS; i++) {
+                cells[i] = (char) (random.nextInt(9) << 4 | 1 + random.nextInt(15));
+            }
+            files.put(x, 0, cells);
+        }
+        Path file = this.map.resolve("light/1/0_0.gz");
+        byte[] was = Files.readAllBytes(file);
+        Assertions.assertTrue(was.length > NoteFile.BLOCK);
+        while (files.tidy(Long.MAX_VALUE)) {
+            // Until all of them are done
+        }
+        Assertions.assertArrayEquals(was, Files.readAllBytes(file));
+    }
+
+    @Test
     void lampsThatChangeWhileTheirFileIsPackedShow() throws IOException {
         LightFiles files = new LightFiles(this.map);
         files.put(0, 0, one());

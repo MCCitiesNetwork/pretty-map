@@ -251,6 +251,7 @@ Measured on an M4.
 | Idea | What it would save | Why it was left out |
 | --- | --- | --- |
 | Ending the workers of the page while it sleeps | 60 to 95 MB in the browser | The first move afterwards would wait for new ones. |
+| Packing the lamps seen from afar, `light/1`, as small as the others | 12 to 16 kB of a map of 49 to 79 MB | In Chrome these files took 2 to 7 % longer to unpack on average, which is up to 8 millionths of a second. |
 | Packing `blocks.txt` | 0.9 of the city's 49 MB, once | When this file is lost, every piece of level 0 shows wrong blocks. Plain lines are the safest. |
 | Looking only at some places when picking what to draw next | Below 1 % of the drawing in a world of 20,000 blocks | It matters only in worlds of 66,000 blocks with 8 cores or more. |
 | Less memory for each block of the world | Up to 870 MB in a world of 66,000 blocks, 87 MB with 20,000, 9 MB with 6,000 | Few worlds are that large. |

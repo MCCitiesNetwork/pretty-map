@@ -67,6 +67,10 @@ public final class LightFiles {
 
         @Override
         public @Nullable ByteBuffer open(@NotNull Place place) throws IOException {
+            // Fewer bytes would take longer to unpack here, and there are only few of these
+            if (place.level() == 1 || place.level() == 2) {
+                return null;
+            }
             // Many are this small. In fewer bytes they would take the same space, but longer to unpack
             byte[] packed = Files.size(file(place)) <= NoteFile.BLOCK ? null : bytes(file(place));
             return packed == null || Packer.isPacked(packed, Packer.SQUEEZED) ? null : ByteBuffer.wrap(Pack.unzip(packed));
