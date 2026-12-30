@@ -281,6 +281,10 @@ class MapUpdateTest {
             drawNow(map);
             map.show(this.clock += 100_000, change -> { });
             killBetween(before);
+            if (round % 2 == 1) {
+                // Killed once more, before anything is drawn
+                open("map", new Memory());
+            }
             map = open("map", new Memory());
             drawNow(map);
             map.show(this.clock += 100_000, change -> { });

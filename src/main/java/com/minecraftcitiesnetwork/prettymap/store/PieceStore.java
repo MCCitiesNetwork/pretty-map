@@ -153,9 +153,6 @@ public final class PieceStore {
             this.version = ThreadLocalRandom.current().nextInt(1, HIGHEST_START);
         }
         this.settled = this.version;
-        if (!notes.isEmpty()) {
-            save();
-        }
     }
 
     /** Throws all files away. */
@@ -172,7 +169,10 @@ public final class PieceStore {
         this.journal.clear();
     }
 
-    /** Files that were written after the list was last saved, when the server was killed since. What is made of them may be behind. */
+    /**
+     * Files that were written after the list was last saved, when the server was killed since. What is made of them may be behind.
+     * The journal knows them until the list is saved, so whoever makes that new has to do it before: another kill may come sooner.
+     */
     public @NotNull Set<Key> unsure() {
         return this.unsure;
     }

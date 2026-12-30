@@ -180,6 +180,7 @@ final class WorldDrawing {
         Files.deleteIfExists(folder.resolve("tops.gz"));
         // After a kill the finest pictures may be new, and those made of them not. Drawn again, the finest come out the same
         this.pictures.note(this.store.unsure());
+        this.isUnsaved = !this.store.unsure().isEmpty();
         drawLostLand();
         startAfterKill();
         if (isOther) {

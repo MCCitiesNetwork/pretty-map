@@ -149,6 +149,21 @@ class PieceStoreTest {
         Assertions.assertTrue(again.stateOf(SHARED).version() > store.version());
     }
 
+    /** Nobody may have come to what is made of them before the next kill. */
+    @Test
+    void filesStayUnsureUntilTheListIsSaved() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        int version = store.version();
+        for (int start = 0; start < 3; start++) {
+            store = new PieceStore(this.folder);
+            Assertions.assertEquals(Set.of(NEAR, SHARED), store.unsure());
+            Assertions.assertTrue(store.version() > version);
+        }
+        store.save();
+        Assertions.assertEquals(Set.of(), new PieceStore(this.folder).unsure());
+    }
+
     @Test
     void filesArePackedAgainOnceNothingIsNewInThem() throws IOException {
         PieceStore store = new PieceStore(this.folder);
