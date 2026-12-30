@@ -9,9 +9,60 @@ final class Spread {
     private int[] now = new int[1 << 16];
     private int[] next = new int[1 << 16];
     private int count;
+    /** Cells inside a column that have the mark from the beginning, beside others that may not. */
+    private int[] more = new int[1 << 12];
+    private int others;
 
     /**
-     * Cells lie column by column, each from the bottom up, in a box.
+     * Marks the open air below what floats, for all that is spread in this box from now on.
+     *
+     * @param bottom  the layer that the cells begin at
+     * @param section how many cells wide a section is
+     */
+    void begin(byte @NotNull [] cells, @NotNull Box box, int height, int bottom, @NotNull OpenAir air, int section, int marks,
+               int stop) {
+        this.others = 0;
+        for (int z = box.z() / section; z * section < box.endZ(); z++) {
+            for (int x = box.x() / section; x * section < box.endX(); x++) {
+                for (int left = air.at(x, z); left != 0; left &= left - 1) {
+                    int y = Integer.numberOfTrailingZeros(left);
+                    Box chunk = new Box(x * section, z * section, section, section).in(box);
+                    for (int i = 0; i < chunk.columns(); i++) {
+                        int cellX = chunk.x() + i % chunk.wide();
+                        int cellZ = chunk.z() + i / chunk.wide();
+                        int column = (cellZ - box.z()) * box.wide() + cellX - box.x();
+                        boolean isEdge = isEdge(cellX, section, air.at(x - 1, z) >> y, air.at(x + 1, z) >> y)
+                                || isEdge(cellZ, section, air.at(x, z - 1) >> y, air.at(x, z + 1) >> y);
+                        for (int layer = Math.max(y * section, bottom); layer < Math.min((y + 1) * section, bottom + height); layer++) {
+                            int at = column * height + layer - bottom;
+                            if ((cells[at] & stop) == 0) {
+                                cells[at] |= (byte) marks;
+                                if (isEdge || isEdge(layer, section, air.at(x, z) << 1 >> y, air.at(x, z) >> y + 1)) {
+                                    note(at);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whether a cell lies next to a section that is not open. The lowest bit of both numbers says whether they are. */
+    private static boolean isEdge(int cell, int section, int before, int after) {
+        int in = cell % section;
+        return in == 0 && (before & 1) == 0 || in == section - 1 && (after & 1) == 0;
+    }
+
+    private void note(int cell) {
+        if (this.others == this.more.length) {
+            this.more = Arrays.copyOf(this.more, this.others * 2);
+        }
+        this.more[this.others++] = cell;
+    }
+
+    /**
+     * Cells lie column by column, each from the bottom up, in a box. {@link #begin} comes first.
      *
      * @param from the lowest cell of each column that has the mark already, as all cells above it do. Right below it
      *             must be a cell that stops the mark
@@ -21,6 +72,9 @@ final class Spread {
              int stop, int steps) {
         this.count = 0;
         start(cells, box, height, from, below, mark, mark | stop);
+        for (int i = 0; i < this.others; i++) {
+            around(cells, this.more[i], box, height, mark, mark | stop);
+        }
         for (int step = 1; step < steps && this.count > 0; step++) {
             int left = this.count;
             int[] old = this.now;

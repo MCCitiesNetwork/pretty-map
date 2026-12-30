@@ -136,9 +136,10 @@ final class CoarseCells {
      * @param high   from this layer on there is nothing to see in the box
      * @param skin   gets the colour of the top of each column, and what shades it
      * @param biomes say how grass, leaves and water look in each column
+     * @param air    lies in the open, however wide what floats above it is
      */
     @NotNull Result build(@NotNull Columns.Cells from, int bottom, int high, @NotNull WorldKind kind,
-                          @NotNull GroundSums ground, @NotNull Skin skin, @NotNull BiomeMap biomes) {
+                          @NotNull GroundSums ground, @NotNull Skin skin, @NotNull BiomeMap biomes, @NotNull OpenAir air) {
         this.box = from.box();
         this.turn++;
         this.wide = this.box.wide();
@@ -152,7 +153,7 @@ final class CoarseCells {
                 tile(from.cells(), from.height(), x, z, bottom, layers, ground, skin, biomes);
             }
         }
-        leaveOutRooms(high2, high4, kind);
+        leaveOutRooms(bottom / 2, high2, high4, kind, air);
         return new Result(new Columns.Cells(this.cells2, this.box.dividedBy(2), high2, bottom / 2),
                 new Columns.Cells(this.cells4, this.box.dividedBy(4), high4, bottom / 4));
     }
@@ -620,7 +621,7 @@ final class CoarseCells {
     }
 
     /** Rooms behind walls and windows cannot be seen from afar: closes them, and leaves out what is in them. */
-    private void leaveOutRooms(int high2, int high4, @NotNull WorldKind kind) {
+    private void leaveOutRooms(int bottom2, int high2, int high4, @NotNull WorldKind kind, @NotNull OpenAir air) {
         int columns = this.box.columns() / 4;
         int wide2 = this.wide / 2;
         for (int column = 0; column < columns; column++) {
@@ -640,6 +641,7 @@ final class CoarseCells {
             }
             this.openBelow[column] = y;
         }
+        this.spread.begin(this.marks, this.box.dividedBy(2), high2, bottom2, air, 8, OPEN, FULL);
         this.spread.run(this.marks, this.box.dividedBy(2), high2, this.openFrom, this.openBelow, OPEN, FULL, INTO_ROOMS);
         markEdges(high2);
         for (int i = 0; i < columns * high2; i++) {

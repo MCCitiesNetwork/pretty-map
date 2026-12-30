@@ -234,15 +234,36 @@ the deep of the sea, high air and what is hidden in large steps, and `Skin` work
 
 ## Open air below something wide that floats (December 2026)
 
-Below a platform or a ship in the air that is more than about 40 blocks wide, the rough cells of levels 1 and 2 show a black block that
-reaches down to the ground. Real blocks up close show open air. `CoarseCells.leaveOutRooms` lets daylight go 20 blocks into whatever has a roof, and
-fills in all air beyond that, as it takes it for the inside of a building. It has been like this for long.
+Below a platform or a ship in the air there was a black block that reached down to the ground: from 41 blocks wide in the rough cells of
+levels 1 and 2, and from 61 in real blocks. From afar it was a tower. Daylight goes only 20 and 30 blocks into whatever has a roof, and what lies
+beyond counts as the inside of a building or a cave.
 
-Tried: all air stays open that is at least 12 blocks high between something above and something below. That fills in nothing there,
-but it also opens every high hall that nobody can see into. In a piece of a large city level 1 took 3.4 % more, level 2 5.9 % more and the whole
-map 0.8 % more. Letting daylight go further than 20 blocks needs more land around each patch, so more memory and time for every
-patch, and only moves the limit.
-What would change this: telling cheaply whether such air is a hall or below the open sky.
+What went in: `OpenAir` looks at whole sections, 16 x 16 x 16 blocks, of nothing but air. One that is below something else lies in the open when
+others like it lead from there to the sky beside. It looks at the whole patch and the 32 blocks around it, which is one number for each of
+400 chunks, so it takes about a hundredth of a millisecond. Closed halls and caves stay closed, also with doors and windows.
+
+These stay black:
+
+- A gap without a whole section in it. Up to 15 blocks high that is always so, from 31 on never, and in between it depends on the height above sea level.
+- Below something on posts that stand in every chunk, as a house on stilts, or with walls there.
+- Where no chunk beside it has the same whole section of air, as between towers that stand close together.
+- Along the edge of a patch, below something that covers all of the 64 x 320 blocks that both patches there know. So it has to be about 290 blocks long. Nobody knows
+  there whether it is a hall, so it counts as one. A large hall with an open front is closed there too when its front is further away.
+- Below something wide in a world with a roof, as the Nether. All of it is a cave.
+- Below something over the void, unless the world is of the kind `floating`.
+
+Tried and left out:
+
+- All air stays open that is at least 12 blocks high between something above and something below. That also opens every high hall that nobody can see
+  into. In a piece of a large city level 1 took 3.4 % more, level 2 5.9 % more and the whole map 0.8 % more. Neighbouring patches also differed at their
+  edge, as neither knows all the light of the other.
+- Every whole section of air above the sea counts as open. It is simpler, but the roofs of closed halls hover from level 3 on, and nothing below the sea gets better.
+- Each patch opens what it finds on its own. When the open front of a hall is far away, one patch opens its part and the next does not, and one sees through the
+  ground at the edge between them. In a made-up city with many large halls 37,600 of 10 million cells at the edges were air on one side only. As it is now 860 are, mostly near the
+  corners of patches, where four of them meet.
+- Daylight that goes further. It needs more land around each patch, so more memory and time for each, and only moves the limit.
+
+What would change this: nothing cheap for the first two, as looking at smaller cubes means unpacking what is left packed now.
 
 ## Smaller savings that were not worth it (December 2026)
 
