@@ -52,7 +52,9 @@ public final class Journal {
         out.asIntBuffer().put(numbers);
         Files.createDirectories(this.file.getParent());
         this.isEmpty = false;
-        try (FileChannel channel = FileChannel.open(this.file, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+        try (FileChannel channel = FileChannel.open(this.file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            // A full disk or a kill may have left a part of a note at the end. Behind it all others would be read wrongly
+            channel.position(channel.size() - channel.size() % (this.size * 4L));
             while (out.hasRemaining()) {
                 channel.write(out);
             }
