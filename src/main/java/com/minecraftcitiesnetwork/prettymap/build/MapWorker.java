@@ -110,7 +110,6 @@ public final class MapWorker implements Runnable {
     private final Semaphore alarm = new Semaphore(0);
     /** They build new land while the map may use more than one core. */
     private final BuildThreads builders = new BuildThreads(this.alarm::release);
-    private boolean isRedrawnAll;
     private volatile boolean isRedrawWanted;
     private volatile int left;
     private volatile int done;
@@ -262,8 +261,6 @@ public final class MapWorker implements Runnable {
             this.logger.log(Level.SEVERE, "The map stopped updating.", ex);
         } finally {
             this.hasEnded = true;
-            // The next start works out the shapes of blocks anyway, so the server need not wait for those
-            saveLooks();
             saveWorlds();
             this.builders.close();
             this.readers.close();
@@ -275,10 +272,9 @@ public final class MapWorker implements Runnable {
     private void readPacks() throws IOException {
         Assets next = this.packs.open();
         BlockShapes read;
-        boolean isOther;
         try {
             read = this.packs.shapes(next, this.shapes == null ? this.shapeFiles.known() : this.shapes.names());
-            isOther = this.shapeFiles.start(read);
+            this.shapeFiles.start(read);
             this.propFiles.start(next);
         } catch (IOException | RuntimeException ex) {
             next.close();
@@ -288,16 +284,9 @@ public final class MapWorker implements Runnable {
         this.assets = next;
         this.shapes = read;
         this.builder = null;
-        this.isRedrawnAll |= isOther;
         for (WorldDrawing world : this.worlds) {
             world.showLooks(read);
-            if (isOther) {
-                world.redraw();
-            }
-        }
-        if (isOther) {
-            // At once: the next start would not know that patches still have to be drawn
-            saveWorlds();
+            world.compareLooks(read);
         }
     }
 
@@ -315,8 +304,6 @@ public final class MapWorker implements Runnable {
         // Blocks that they meet from here on would get numbers that the new shapes do not know of
         this.builders.settle();
         this.worlds.forEach(WorldDrawing::forgetFlights);
-        // Of blocks met since the last time nobody would know that they looked otherwise
-        saveLooks();
         try {
             readPacks();
         } catch (IOException | RuntimeException ex) {
@@ -529,13 +516,10 @@ public final class MapWorker implements Runnable {
                     this.readers, this::isStopped, this.logger);
             drawing.follow(this.rules, System.currentTimeMillis());
             drawing.showLooks(this.shapes);
+            drawing.compareLooks(this.shapes);
             drawing.showProps(this.props.getOrDefault(next.world.id(), Props.NONE));
             // Also when all of it is drawn, as that may have been otherwise before
             drawing.showOnly(this.lands.get(next.world.id()));
-            if (this.isRedrawnAll) {
-                drawing.redraw();
-                drawing.save(System.currentTimeMillis());
-            }
             this.worlds.add(drawing);
             next.whenOpen.accept(drawing.store(), drawing.ground());
             this.lastLook = 0;
@@ -558,21 +542,11 @@ public final class MapWorker implements Runnable {
             return;
         }
         try {
-            this.shapeFiles.save(this.shapes);
+            this.shapeFiles.showIfGrown();
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Could not save the shapes of blocks. Trying again later.", ex);
+            this.logger.log(Level.WARNING, "Could not get the shapes of blocks ready for pages. Trying again later.", ex);
         }
         saveWorlds();
-    }
-
-    private void saveLooks() {
-        try {
-            if (this.shapes != null) {
-                this.shapeFiles.saveLooks(this.shapes);
-            }
-        } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Could not save how blocks look.", ex);
-        }
     }
 
     private void saveWorlds() {

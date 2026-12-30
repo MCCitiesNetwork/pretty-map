@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Remembers how every chunk looked when it was drawn, and which patches still have to be drawn. One thread only. */
 final class ChunkLedger {
@@ -42,6 +43,8 @@ final class ChunkLedger {
     private final Map<Place, Integer> cuts = new HashMap<>();
     /** What stood in chunks when they were drawn, as a number. Those with nothing are not in it. */
     private final Map<Place, Integer> props = new HashMap<>();
+    /** Null when nobody knows, as in a map of version 0.1.5. */
+    private @Nullable DrawnLooks looks;
 
     ChunkLedger(@NotNull Path file) {
         this.file = file;
@@ -79,6 +82,7 @@ final class ChunkLedger {
             if ((in.available() > 0 ? in.readInt() : 0) != FINGERPRINTS) {
                 this.regions.values().forEach(region -> Arrays.fill(region.fingerprints, UNKNOWN));
             }
+            this.looks = in.available() > 0 ? new DrawnLooks(in.readInt(), in.readLong(), in.readInt()) : null;
         }
         return true;
     }
@@ -131,6 +135,11 @@ final class ChunkLedger {
             write(out, this.cuts);
             write(out, this.props);
             out.writeInt(FINGERPRINTS);
+            if (this.looks != null) {
+                out.writeInt(this.looks.count());
+                out.writeLong(this.looks.fingerprint());
+                out.writeInt(this.looks.style());
+            }
         }
         Pack.write(this.file, Pack.zip(bytes.toByteArray()));
     }
@@ -186,6 +195,15 @@ final class ChunkLedger {
     boolean noteProps(@NotNull Place chunk, int number) {
         Integer before = number == 0 ? this.props.remove(chunk) : this.props.put(chunk, number);
         return (before == null ? 0 : before) != number;
+    }
+
+    /** How blocks looked in the patches that are drawn. */
+    @Nullable DrawnLooks looks() {
+        return this.looks;
+    }
+
+    void noteLooks(@NotNull DrawnLooks looks) {
+        this.looks = looks;
     }
 
     @NotNull Set<Place> drawn() {

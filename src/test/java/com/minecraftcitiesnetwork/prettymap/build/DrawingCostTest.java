@@ -28,6 +28,8 @@ class DrawingCostTest {
     private static final int REACH = 24;
     private static final int BLOCKS = REACH * 16;
     private static final long LATER = 1L << 42;
+    /** The test never puts a kind of block on disk. */
+    private static final WorldDrawing.Shapes NO_NAMES = () -> new DrawnLooks(0, 0, 0);
     private static final double MORE_SPACE = 1.05;
     private static final double MORE_MEMORY = 1.10;
 
@@ -97,7 +99,7 @@ class DrawingCostTest {
         map.look(0);
         map.notice(0);
         for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
-            map.draw(task, builder, () -> { }, false);
+            map.draw(task, builder, NO_NAMES, false);
         }
         map.show(LATER, change -> { });
         map.save(LATER);

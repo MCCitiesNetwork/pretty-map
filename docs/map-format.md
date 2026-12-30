@@ -278,6 +278,8 @@ eighth bit says that more follow.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
   its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
+  At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another
+  after a start, that world is drawn anew.
 - `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
   nothing to draw. Without the line `packing 3` it is from an older version, and all files are packed again. The ninth byte of a file

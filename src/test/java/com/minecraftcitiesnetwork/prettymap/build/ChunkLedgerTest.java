@@ -66,6 +66,17 @@ class ChunkLedgerTest {
     }
 
     @Test
+    void knowsHowBlocksLooked() throws IOException {
+        ChunkLedger ledger = load();
+        Assertions.assertNull(ledger.looks(), "as in a map of version 0.1.5");
+        DrawnLooks looks = new DrawnLooks(3, Long.MAX_VALUE - 5, 6);
+        ledger.noteLooks(looks);
+        ledger.save(Set.of());
+        Assertions.assertEquals(looks, load().looks());
+        Assertions.assertEquals(FINGERPRINT, load().fingerprint(2, 1));
+    }
+
+    @Test
     void aMapOfAnotherFormatHasToGo() throws IOException {
         ByteBuffer other = ByteBuffer.wrap(Pack.unzip(Files.readAllBytes(this.file)));
         Pack.write(this.file, Pack.zip(other.putInt(0, 1).array()));

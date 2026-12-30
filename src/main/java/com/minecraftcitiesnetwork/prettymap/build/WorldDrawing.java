@@ -12,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.city.Piece;
 import com.minecraftcitiesnetwork.prettymap.city.Prop;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
+import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
@@ -362,6 +363,17 @@ final class WorldDrawing {
         this.propWriter = new PropWriter(looks);
         if (this.light != null) {
             this.light.showLooks(looks);
+        }
+    }
+
+    /** Draws everything anew when blocks looked otherwise while it was drawn. Has to come before anything is drawn with these shapes. */
+    void compareLooks(@NotNull BlockShapes shapes) {
+        DrawnLooks drawn = this.ledger.looks();
+        if (drawn == null || !drawn.areThoseOf(shapes)) {
+            redraw();
+            this.ledger.noteLooks(DrawnLooks.of(shapes, 0));
+            // At once: the next start would not know that patches still have to be drawn
+            save(System.currentTimeMillis());
         }
     }
 
@@ -782,7 +794,7 @@ final class WorldDrawing {
                           @NotNull Set<ChunkPlace> built, boolean isChange, @NotNull Shapes shapes) {
         try {
             List<Piece> stands = drawProps(place, view);
-            shapes.noteNames();
+            this.ledger.noteLooks(shapes.noteNames());
             this.models.noteNames();
             note(built);
             Collection<PieceStore.Key> changed = this.store.put(patch.pieces());
@@ -878,7 +890,8 @@ final class WorldDrawing {
     @FunctionalInterface
     interface Shapes {
 
-        void noteNames() throws IOException;
+        /** Returns how all those with a name on disk look: the next start knows of no others. */
+        @NotNull DrawnLooks noteNames() throws IOException;
     }
 
     private long showDue() {
