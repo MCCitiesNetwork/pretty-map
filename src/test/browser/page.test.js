@@ -1,6 +1,6 @@
 // Opens the page in a real browser and uses it: ./gradlew browserTest. Never compares pictures, as every graphics chip draws a little
 // differently, and never waits for a fixed time, only until something is there.
-const { after, afterEach, before, beforeEach, test } = require('node:test'), assert = require('node:assert/strict'), { mkdirSync } = require('node:fs'), path = require('node:path');
+const { after, afterEach, before, beforeEach, test } = require('node:test'), assert = require('node:assert/strict'), { mkdirSync, readFileSync } = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright-core'), { SmallMap } = require('./small-map.js');
 
 const PATIENCE = +process.env.MAP_PATIENCE || 30_000;
@@ -320,6 +320,75 @@ test('open pages follow the limits and layers of the owner', async () => {
 	map.set({});
 	await page.locator('#layers', { hasText: 'Sea level' }).waitFor();
 	assert.deepEqual(errors, []);
+});
+
+/** The examples in docs/own-page.md, by the names that stand in their first lines. */
+const examples = () => Object.fromEntries([...readFileSync(path.resolve(__dirname, '../../../docs/own-page.md'), 'utf8')
+	.matchAll(/^```\w+\n((?:<!--|\/\*|\/\/) (\S+)[^]*?)^```$/gm)].map(([, text, name]) => [name, text]));
+
+test('an open page takes what its owner has written, as the docs say', async () => {
+	await open('0,0,200,50,0');
+	const { 'style.css': style, ...files } = examples();
+	assert.equal(Object.keys(files).length, 6);
+	map.write({ ...files, 'own/castle.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' });
+	map.set({ 'style.css': style });
+	// It loads anew by itself, and then again only when something is different
+	await page.getByRole('button', { name: 'Rules' }).click();
+	await page.getByText('Do not build within 10 blocks').waitFor();
+	await page.waitForFunction(() => document.querySelector('#hello img').naturalWidth === 20);
+	await page.evaluate(() => { window.isSame = true; });
+	map.set({ 'style.css': style, title: 'Another name' });
+	await page.waitForFunction(() => document.title === 'Another name');
+	await page.getByRole('button', { name: 'To the castle' }).click();
+	await page.waitForFunction(() => Math.abs(view.cam.x - 40) < 1 && Math.abs(view.cam.z + 25) < 1 && Math.abs(view.cam.d - 150) < 1);
+	await page.mouse.click(700, 350);
+	await page.waitForFunction(() => /^-?\d+ -?\d+ -?\d+$/.test(document.querySelector('#clicked').textContent));
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.getByRole('button', { name: 'Castle button' }).click();
+	await page.locator('#hello').waitFor({ state: 'hidden' });
+	await page.evaluate(() => view.enter(view.about.id, [5, 6, 300, 0, 0]));
+	assert.deepEqual([await camera(), await page.evaluate(() => view.about.name)], [{ x: 5, z: 6, distance: 300, pitch: 0, turn: 0 }, 'Town']);
+	assert.equal(await page.evaluate(() => window.isSame), true);
+	assert.equal(await page.evaluate(() => document.compatMode), 'CSS1Compat');
+	assert.deepEqual(errors, []);
+	map.write({});
+	map.set({});
+	await page.waitForFunction(() => window.view && !document.querySelector('#hello'));
+	await isFine();
+});
+
+test('a mistake in a file of the owner leaves a way to the map', async () => {
+	map.write({ 'camera.js': 'export class Camera {', 'extra.js': 'import "https://127.0.0.1:1/never.js";' });
+	map.set({});
+	page = await (await browser.newContext(LARGE)).newPage();
+	const until = Date.now() + PATIENCE;
+	do await page.goto(`${map.address}?at=0,0,200,50,0`);
+	while (!(await page.content()).includes('"camera.js"') && Date.now() < until);
+	await page.locator('#sorry', { hasText: 'camera.js, extra.js' }).waitFor();
+	await page.getByRole('button', { name: 'Open it without them' }).click();
+	await settle();
+	assert.equal((await camera()).distance, 200);
+	// Nor does it go back to the others, once it has heard of them
+	const seen = await page.evaluate(() => new Promise(done => {
+		const news = new EventSource('live?world=town');
+		news.addEventListener('page', ({ data }) => done([data, sessionStorage.getItem('page')]));
+	}));
+	assert.equal(seen[0], seen[1]);
+	assert.match(page.url(), /page=built-in/);
+	await isFine();
+	// The map does not need extra.js, so it shows without it, and does not open again to get it
+	await page.goto('about:blank');
+	map.write({ 'extra.js': 'import "https://127.0.0.1:1/never.js";' });
+	map.set({});
+	const lost = page.waitForEvent('requestfailed', request => request.url().includes('never.js'));
+	do await page.goto(`${map.address}?at=0,0,200,50,0`);
+	while (!(await page.content()).includes('["extra.js"]') && Date.now() < until);
+	await lost;
+	await settle();
+	await isFine();
+	assert.equal(await page.evaluate(() => sessionStorage.getItem('again')), null);
+	map.write({});
+	map.set({});
 });
 
 test('what is built shows at once', async () => {
