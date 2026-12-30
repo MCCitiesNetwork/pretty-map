@@ -28,6 +28,8 @@ public final class PropFiles {
 
     public PropFiles(@NotNull Path folder) throws IOException {
         this.names = folder.resolve("props.txt");
+        // Older versions also wrote what pages get from memory
+        Files.deleteIfExists(folder.resolve("props.gz"));
         this.shapes = new PropShapes(Files.exists(this.names) ? Files.readAllLines(this.names) : List.of());
         this.noted = this.shapes.count();
     }
