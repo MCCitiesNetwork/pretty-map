@@ -160,11 +160,42 @@ From the packed file to the faces, in a worker, mean of 41 files of level 0. The
 | Safari's engine, a city | 15.2 ms | 18.3 ms | 3.5 ms |
 | Safari's engine, a planet | 11.0 ms | 14.0 ms | 3.5 ms |
 
-So it is not ready: 18 to 27 % more work for each file up close. It would be once reading and making faces together take 3 ms less. The light one already
-knows which columns are equal, and making faces does not use that yet. Not tried: phones, a writer in Java, changes while somebody builds.
+So by itself it is 18 to 27 % more work for each file up close. The next part takes that back.
 
 A list of common columns for the whole map, so that files need not repeat them, saves at most 1.1 % of the quick one in the city and 0.7 % on the planet. It was made of every
 third file and tried on others. Only 7 to 11 % of the new columns of a file are in such a list, even with all that occur twice.
+
+### Faces made in WebAssembly, straight from the columns
+
+The light packer knows which columns are equal. Copying the faces of columns whose surroundings came up before does not help: on the planet that is 3 % of them, and finding
+faces takes 8.7 ms instead of 8.9 even if copying were free. In the city it is 49 %, and there it would save 6 of 11.5 ms at best. The first two things below save 4.9 ms there without it.
+
+Most of the time went into asking about each face on its own. A block has about nine, and fewer than one of them shows. Three things help, and all give the same faces:
+
+- Ask once for each side of a block which of its faces are hidden, as bits of one number, and remember the answer for each pair of blocks.
+- Skip water as far as it goes on alike on all sides.
+- Do it in WebAssembly, on the columns as the packer left them. Then nobody has to fill a box with all blocks. Reader and face maker together are 11 kB.
+
+From the packed file to the faces, in a worker, mean of 41 files and what the slowest twentieth takes at least. Level 0, on an M4:
+
+| | Chrome, a city | Chrome, a planet | Safari's engine, a city | Safari's engine, a planet |
+| --- | --- | --- | --- | --- |
+| gzip, faces as today | 17.7 / 31.8 ms | 14.3 / 19.6 ms | 15.5 / 25 ms | 11.0 / 15 ms |
+| gzip, the first two in JavaScript | 12.8 / 29.3 ms | 13.1 / 17.5 ms | 10.8 / 26 ms | 10.3 / 14 ms |
+| The light packer, the first two in JavaScript | 15.7 / 33.3 ms | 16.0 / 21.9 ms | 13.7 / 28 ms | 13.4 / 19 ms |
+| The light packer, faces in WebAssembly | 7.5 / 17.7 ms | 7.2 / 10.4 ms | 7.5 / 18 ms | 7.2 / 10 ms |
+| gzip, faces in WebAssembly | 5.7 / 12.5 ms | 5.8 / 7.7 ms | 5.5 / 12 ms | 5.5 / 7 ms |
+
+So the light packer takes 35 to 58 % less time than the page does today. With the same way to make faces, gzip stays 1.4 to 1.9 ms quicker. The faces in WebAssembly are worth
+having without a packer of our own, too.
+
+All four new ways but one were compared with today's faces in all 3616 files of level 0 of both maps, and gave the same to the byte. The light packer with faces in JavaScript was compared
+in a few dozen files only.
+
+Not built: a writer in Java, and all of this in the page. Not tried: phones, Firefox, changes while somebody builds, how the page as a whole feels. A page that shows a change
+works with plain pieces and differences between them, so files of the light packer would need a way back to those. WebAssembly never gives memory back: a worker kept 15 to 33 MB
+after ordinary files, and 46 MB after the largest ones of the city. With the 2 to 4 workers of a page that is 30 to 180 MB, which today are free again after each piece. On phones
+that is too much, unless a worker begins anew after a large file.
 
 ## Leaving out buildings that others hide (December 2026)
 
