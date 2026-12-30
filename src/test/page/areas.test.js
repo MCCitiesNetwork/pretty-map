@@ -40,6 +40,9 @@ const SHAPES = {
 	ragged: [ragged(60, 200)],
 	'many corners': [ragged(3000, 400)],
 	'many corners in little room': [round(ragged(500, 90))],
+	'a hole that touches the outline in a corner': [[[0, 0], [48, 0], [48, 32], [32, 32], [32, 48], [0, 48]], [[16, 16], [32, 16], [32, 32], [16, 32]]],
+	'an outline that meets itself in a corner': [[[0, 0], [48, 0], [48, 32], [32, 32], [32, 16], [16, 16], [16, 32], [32, 32], [32, 48], [0, 48]]],
+	'gaps that meet in their corners': [[[0, 0], [80, 0], [80, 80], [0, 80]], [[16, 16], [32, 16], [32, 32], [16, 32]], [[32, 32], [48, 32], [48, 48], [32, 48]], [[48, 16], [64, 16], [64, 32], [48, 32]]],
 	'with holes': [ragged(80, 300), ragged(20, 60, 100, 0), ragged(9, 50, -90, 20), [[0, 60], [30, 60], [30, 90], [0, 90]]],
 };
 
@@ -57,6 +60,45 @@ for (const [name, rings] of Object.entries(SHAPES)) {
 		});
 	}
 }
+
+/** The outline and the gaps of squares side by side. Where two meet in a corner only, a ring stays with its own square. */
+function ringsOf(squares, size) {
+	const has = (x, z) => squares.has(`${x},${z}`), sides = new Map(), rings = [];
+	const note = (x, z, right, down) => sides.set(`${x},${z},${right},${down}`, [x, z, right, down]);
+	for (const [x, z] of [...squares].map(square => square.split(',').map(Number))) {
+		if (!has(x, z - 1)) note(x, z, 1, 0);
+		if (!has(x + 1, z)) note(x + 1, z, 0, 1);
+		if (!has(x, z + 1)) note(x + 1, z + 1, -1, 0);
+		if (!has(x - 1, z)) note(x, z + 1, 0, -1);
+	}
+	while (sides.size) {
+		const ring = [];
+		let [[x, z, right, down]] = sides.values();
+		while (sides.delete(`${x},${z},${right},${down}`)) {
+			ring.push([x * size, z * size]);
+			x += right;
+			z += down;
+			[right, down] = [[-down, right], [right, down], [down, -right]].find(([a, b]) => sides.has(`${x},${z},${a},${b}`)) ?? [0, 0];
+		}
+		rings.push(ring);
+	}
+	return rings.sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a)));
+}
+
+test('land of squares with any gaps is covered once, and its gaps are not', () => {
+	for (let round = 0; round < 60; round++) {
+		const squares = new Set(['0,0']), size = round % 2 ? 16 : 10, count = 10 + random(120);
+		while (squares.size < count) {
+			const [x, z] = [...squares][Math.floor(random(squares.size))].split(',').map(Number), [right, down] = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(random(4))];
+			squares.add(`${x + right},${z + down}`);
+		}
+		const all = trianglesOf(cutForGround({ rings: ringsOf(squares, size), lines: [] }, RADIUS, [5, -11]));
+		for (let i = 0; i < 300; i++) {
+			const x = random(16) - 8, z = random(16) - 8, times = all.filter(triangle => isInside(triangle, x * size, z * size)).length;
+			assert.equal(times, squares.has(`${Math.floor(x)},${Math.floor(z)}`) ? 1 : 0, `round ${round}: ${x}, ${z}`);
+		}
+	}
+});
 
 test('no triangle reaches over a middle of a spot, where the page knows another height', () => {
 	for (const middle of [[0, 0], [5, -11]]) {

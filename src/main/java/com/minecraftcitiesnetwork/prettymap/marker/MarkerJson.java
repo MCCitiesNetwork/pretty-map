@@ -36,19 +36,10 @@ final class MarkerJson {
                     points.stream().flatMapToDouble(point -> DoubleStream.of(point.x(), point.y(),
                             point.z())).toArray());
             case Shape.Area area -> {
-                to.name("area").beginArray();
-                corners(to, area.corners());
-                for (List<Shape.Corner> hole : area.holes()) {
-                    corners(to, hole);
-                }
-                to.endArray();
+                rings(to.name("area"), area.corners(), area.holes());
                 numbers(to.name("heights"), area.from(), area.to());
             }
-            case Shape.Ground(List<Shape.Corner> corners) -> {
-                to.name("area").beginArray();
-                corners(to, corners);
-                to.endArray();
-            }
+            case Shape.Ground(List<Shape.Corner> corners, List<List<Shape.Corner>> holes) -> rings(to.name("area"), corners, holes);
             case Shape.Circle circle -> {
                 numbers(to.name("circle"), circle.x(), circle.z(), circle.radius());
                 numbers(to.name("heights"), circle.from(), circle.to());
@@ -75,6 +66,16 @@ final class MarkerJson {
             number(to.name("farthest"), marker.farthest());
         }
         to.endObject();
+    }
+
+    private static void rings(@NotNull JsonWriter to, @NotNull List<Shape.Corner> outline, @NotNull List<List<Shape.Corner>> holes)
+            throws IOException {
+        to.beginArray();
+        corners(to, outline);
+        for (List<Shape.Corner> hole : holes) {
+            corners(to, hole);
+        }
+        to.endArray();
     }
 
     private static void corners(@NotNull JsonWriter to, @NotNull List<Shape.Corner> corners) throws IOException {

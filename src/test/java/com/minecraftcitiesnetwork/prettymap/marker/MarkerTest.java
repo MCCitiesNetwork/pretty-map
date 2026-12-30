@@ -36,6 +36,15 @@ class MarkerTest {
     }
 
     @Test
+    void landOnTheGroundCanHaveGaps() throws IOException {
+        Assertions.assertEquals("{\"id\":\"m\",\"area\":[[0,0,8,0,8,8,0,8],[0,0,8,0,8,8,0,8],[0,0,8,0,8,8,0,8]],"
+                + "\"colour\":255,\"fill\":255,\"opacity\":0.25,\"width\":2}",
+                json(Marker.ground(SQUARE).hole(SQUARE).hole(SQUARE).colour(0xFF).build()));
+        Assertions.assertEquals(new Shape.Ground(SQUARE, List.of()), new Shape.Ground(SQUARE), "Older plugins make it like this");
+        Assertions.assertThrows(IllegalStateException.class, () -> Marker.point(0, 0, 0).hole(SQUARE));
+    }
+
+    @Test
     void aBoxHoldsBothOfItsBlocks() {
         Shape.Area box = (Shape.Area) Marker.box(5, 70, 5, 3, 60, 9).build().shape();
         Assertions.assertEquals(new Shape.Corner(3, 5), box.corners().get(0));
@@ -49,6 +58,7 @@ class MarkerTest {
         Assertions.assertEquals(10_000, ((Shape.Ground) Marker.ground(most).build().shape()).corners().size());
         Assertions.assertEquals(10_000, ((Shape.Area) Marker.area(most, 60).build().shape()).corners().size());
         Assertions.assertThrows(IllegalArgumentException.class, () -> Marker.area(most, 60).hole(SQUARE));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> Marker.ground(most).hole(SQUARE));
     }
 
     @Test

@@ -52,20 +52,27 @@ public sealed interface Shape {
             holes = holes.stream().map(List::copyOf).toList();
             check(from, to);
             check(from <= to, "The floor of an area must not be above its top");
-            check(corners.size() >= 3 && holes.stream().allMatch(hole -> hole.size() >= 3),
-                    "An area and its holes need at least 3 corners");
-            check(corners.size() + holes.stream().mapToInt(List::size).sum() <= MOST_CORNERS,
-                    "An area can have " + MOST_CORNERS + " corners");
+            checkCorners(corners, holes);
         }
     }
 
-    /** A piece of land, as high as the ground is there. */
-    record Ground(@NotNull List<Corner> corners) implements Shape {
+    /**
+     * A piece of land, as high as the ground is there.
+     *
+     * @param corners its outline, in any direction. The last corner is joined with the first
+     * @param holes   outlines of what is left out
+     */
+    record Ground(@NotNull List<Corner> corners, @NotNull List<List<Corner>> holes) implements Shape {
 
         public Ground {
             corners = List.copyOf(corners);
-            check(corners.size() >= 3, "An area needs at least 3 corners");
-            check(corners.size() <= MOST_CORNERS, "An area can have " + MOST_CORNERS + " corners");
+            holes = holes.stream().map(List::copyOf).toList();
+            checkCorners(corners, holes);
+        }
+
+        /** Without holes. */
+        public Ground(@NotNull List<Corner> corners) {
+            this(corners, List.of());
         }
     }
 
@@ -77,6 +84,13 @@ public sealed interface Shape {
             check(radius > 0, "A circle needs a radius");
             check(from <= to, "The floor of a circle must not be above its top");
         }
+    }
+
+    private static void checkCorners(@NotNull List<Corner> corners, @NotNull List<List<Corner>> holes) {
+        check(corners.size() >= 3 && holes.stream().allMatch(hole -> hole.size() >= 3),
+                "An area and its holes need at least 3 corners");
+        check(corners.size() + holes.stream().mapToInt(List::size).sum() <= MOST_CORNERS,
+                "An area can have " + MOST_CORNERS + " corners");
     }
 
     private static void check(double... numbers) {

@@ -65,7 +65,7 @@ class MarkerFileTest {
                     markers:
                       good: {world: world, point: [1, 2, 3]}
                       nowhere: {world: moon, point: [1, 2, 3]}
-                      land: {world: world, area: [[0, 0], [9, 0], [9, 9]]}
+                      land: {world: world, area: [[0, 0], [9, 0], [9, 9]], hole: [[6, 2], [8, 2], [8, 4]]}
                       short: {world: world, point: [1, 2]}
                       nothing: {world: world}
                       grey: {world: world, point: [1, 2, 3], colour: grey}
@@ -74,6 +74,6 @@ class MarkerFileTest {
         Assertions.assertEquals(5, read().size());
         Map<String, Marker> markers = markers();
         Assertions.assertEquals(Set.of("good", "land"), markers.keySet());
-        Assertions.assertInstanceOf(Shape.Ground.class, markers.get("land").shape());
+        Assertions.assertEquals(1, Assertions.assertInstanceOf(Shape.Ground.class, markers.get("land").shape()).holes().size());
     }
 }

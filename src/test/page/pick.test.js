@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pick } from '../../main/resources/web/marker-pick.js';
+import { cutShape } from '../../main/resources/web/marker-shapes.js';
 
 const canvas = { clientWidth: 1000, clientHeight: 600 }, ZERO = 64;
 let seed = 17;
@@ -68,4 +69,14 @@ test('a click finds the lines that are close to it and no others', () => {
 		}
 	}
 	assert.ok(hits > 1000 && passing > 100, `${hits} clicks, ${passing} on lines that go past the eye`);
+});
+
+test('a click into the gap of an area on the ground goes to what lies there, not to the area', () => {
+	const square = (from, to) => [from, from, to, from, to, to, from, to], colours = { fill: 1, opacity: .25, colour: 1, width: 2 };
+	const town = { area: [square(-100, 100), square(-20, 20)], ...colours }, shop = { area: [square(-5, 5)], ...colours };
+	for (const marker of [town, shop]) marker.shape = cutShape(marker, [0, 0], 3000).build(() => 70);
+	const camera = cameraAt([0, 400, 0], .3, 1), at = (x, z) => pick(...project([x, 71.5, z], camera), 2, { signs: [], shapes: [town, shop], camera, middle: [0, 0], canvas });
+	assert.deepEqual(at(50, 10), [town]);
+	assert.deepEqual(at(12, 12), []);
+	assert.deepEqual(at(0, 0), [shop]);
 });

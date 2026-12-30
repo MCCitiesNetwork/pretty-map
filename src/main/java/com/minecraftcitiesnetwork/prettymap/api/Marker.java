@@ -138,13 +138,18 @@ public record Marker(@NotNull Shape shape, @NotNull String label, @NotNull Strin
 
         /** Leaves a piece out of an area. */
         public @NotNull Builder hole(@NotNull List<Shape.Corner> corners) {
-            if (!(this.shape instanceof Shape.Area area)) {
-                throw new IllegalStateException("Only areas with corners can have holes");
-            }
-            List<List<Shape.Corner>> holes = new ArrayList<>(area.holes());
-            holes.add(corners);
-            this.shape = new Shape.Area(area.corners(), holes, area.from(), area.to());
+            this.shape = switch (this.shape) {
+                case Shape.Area area -> new Shape.Area(area.corners(), and(area.holes(), corners), area.from(), area.to());
+                case Shape.Ground ground -> new Shape.Ground(ground.corners(), and(ground.holes(), corners));
+                default -> throw new IllegalStateException("Only areas with corners can have holes");
+            };
             return this;
+        }
+
+        private static @NotNull List<List<Shape.Corner>> and(@NotNull List<List<Shape.Corner>> holes, @NotNull List<Shape.Corner> hole) {
+            List<List<Shape.Corner>> all = new ArrayList<>(holes);
+            all.add(hole);
+            return all;
         }
 
         /**
