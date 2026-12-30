@@ -37,7 +37,7 @@ export function meshCells(bytes, isWorn) {
 	// Only the runs are needed here
 	free(piece.cells);
 	const skyline = new Skyline(piece, IS_CELL), shade = new ShadeBox(piece, IS_CELL);
-	const visible = findVisible(piece), skin = readSkin(bytes, piece.end);
+	const visible = findVisible(piece), skin = readSkin(piece.rest, 0);
 	const looks = new Looks(), lists = [];
 	for (let side = 0; side < 6; side++) lists.push(joinFaces(side, findFaces(side, piece, visible, skyline, shade, !!skin || isWorn), piece, looks));
 	addBanks(lists, visible, lowest);

@@ -209,6 +209,75 @@ class PieceStoreTest {
         }
     }
 
+    @Test
+    void realBlocksAreGuessedWhenThatSavesABlockOfTheDisk() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        PieceStore.Key key = new PieceStore.Key(0, 0, 0);
+        ByteBuffer land = GuesserTest.land(new Random(5), 40, 8, 4);
+        store.put(key, parts(land));
+        store.save();
+        Path file = this.folder.resolve("0/0_0.gz");
+        long quick = Files.size(file);
+        int version = store.stateOf(key).version();
+        tidyAll(store);
+        Assertions.assertTrue(Guesser.isGuessed(Files.readAllBytes(file)));
+        Assertions.assertTrue(Files.size(file) < quick);
+        Assertions.assertEquals(version, store.stateOf(key).version());
+        // It is still known what is in it, also after a restart, and it can change like any other
+        PieceStore again = new PieceStore(this.folder);
+        Assertions.assertFalse(again.put(key, parts(land)));
+        Assertions.assertEquals(Arrays.asList(parts(land)), again.parts(key));
+        tidyAll(again);
+        ByteBuffer[] little = parts(land);
+        little[1] = ByteBuffer.allocate(little[1].limit() + 1).put(little[1]).rewind();
+        Assertions.assertTrue(again.put(key, little));
+        Assertions.assertFalse(Guesser.isGuessed(Files.readAllBytes(file)));
+        MapFile steps = again.read(key, again.stateOf(key).version(), version);
+        Assertions.assertNotNull(steps);
+        Assertions.assertEquals("LM-STEPS", new String(Pack.unzip(steps.packed()), 0, 8, StandardCharsets.US_ASCII));
+        ByteBuffer[] changed = parts(GuesserTest.land(new Random(6), 40, 20, 4));
+        Assertions.assertTrue(again.put(key, changed));
+        // This one is so much smaller that nobody looks for the best gzip
+        tidyAll(again);
+        Assertions.assertTrue(Guesser.isGuessed(Files.readAllBytes(file)));
+        Assertions.assertEquals(Arrays.asList(changed), again.parts(key));
+        ByteBuffer[] calm = parts(GuesserTest.land(new Random(7), 40, 30, 12));
+        Assertions.assertTrue(again.put(key, calm));
+        tidyAll(again);
+        Assertions.assertTrue(Packer.isPacked(Files.readAllBytes(file), Packer.SMALLEST), "both take two blocks, and gzip is quicker");
+        Assertions.assertEquals(Arrays.asList(calm), again.parts(key));
+    }
+
+    @Test
+    void filesOfAnOlderPackingAreGuessedToo() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        PieceStore.Key key = new PieceStore.Key(0, 0, 0);
+        ByteBuffer land = GuesserTest.land(new Random(5), 40, 8, 4);
+        store.put(key, parts(land));
+        store.save();
+        Path file = this.folder.resolve("0/0_0.gz");
+        Squeezer squeezer = new Squeezer();
+        ByteBuffer dense = new Dense().shrink(land);
+        squeezer.start(dense.array(), dense.limit());
+        while (squeezer.goOn()) {
+            // Until it is done
+        }
+        Files.write(file, squeezer.finish());
+        Files.writeString(this.folder.resolve("loose.txt"), "packing 3\n");
+        PieceStore again = new PieceStore(this.folder);
+        tidyAll(again);
+        Assertions.assertTrue(Guesser.isGuessed(Files.readAllBytes(file)));
+        Assertions.assertEquals(Arrays.asList(parts(land)), again.parts(key));
+    }
+
+    private static @NotNull ByteBuffer @NotNull [] parts(@NotNull ByteBuffer file) {
+        ByteBuffer[] parts = new ByteBuffer[4];
+        for (int i = 0, from = 16; i < 4; i++) {
+            parts[i] = ByteBuffer.wrap(Arrays.copyOfRange(file.array(), from, from += file.getInt(i * 4)));
+        }
+        return parts;
+    }
+
     /** Of very few bytes the usual gzip sometimes makes one or two less. */
     @Test
     void noFileGetsLarger() throws IOException {
@@ -300,14 +369,14 @@ class PieceStoreTest {
         Assertions.assertTrue(again.tidy(System.currentTimeMillis()));
         Assertions.assertTrue(again.tidy(System.currentTimeMillis()));
         again.save();
-        Assertions.assertEquals("packing 3\n3/0_0\n", Files.readString(loose), "the server may stop before it is done");
+        Assertions.assertEquals("packing 4\n3/0_0\n", Files.readString(loose), "the server may stop before it is done");
         PieceStore third = new PieceStore(this.folder);
         while (third.tidy(System.currentTimeMillis())) {
             // A few milliseconds each time
         }
         Assertions.assertTrue(isSqueezed(this.folder.resolve("3/0_0.gz")));
         third.save();
-        Assertions.assertEquals("packing 3\n", Files.readString(loose));
+        Assertions.assertEquals("packing 4\n", Files.readString(loose));
     }
 
     @Test

@@ -34,7 +34,7 @@ class DrawingCostTest {
     private static final double MORE_MEMORY = 1.10;
 
     /** What the finished map takes on disk, in bytes. */
-    private static final long SPACE = 668_600;
+    private static final long SPACE = 492_500;
     /** What drawing asks Java for from beginning to end, in bytes, also what it lets go of at once. */
     private static final long MEMORY = 187_900_000;
     /** What a builder keeps to draw patch after patch, in bytes. */

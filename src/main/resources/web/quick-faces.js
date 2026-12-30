@@ -1,6 +1,8 @@
-// Finds the faces of real blocks with a program for WebAssembly, in half the time that mesh-blocks.js takes. src/main/faces has the source.
-// Some browsers forbid such programs, so whatever goes wrong here is no loss: mesh-blocks.js then does it by itself.
+// Finds the faces of real blocks with a program for WebAssembly, in half the time that mesh-blocks.js takes, and reads guessed files, in a
+// fraction of the time of guesses.js. src/main/faces has the source. Some browsers forbid such programs, so whatever goes wrong here is no loss:
+// those two then do it by themselves.
 import { FLUSH, SIDE } from './block-shapes.js';
+import { readHead } from './guesses.js';
 import { PROGRAM } from './quick-program.js';
 import { readBiomes } from './piece.js';
 import { COLUMNS, readRuns } from './runs.js';
@@ -21,13 +23,18 @@ let running;
 export const isRunning = () => !!running;
 
 /** The faces of a piece, as `meshBlocks` returns them. Null when that is not possible here, or the piece is very large. */
-export function meshQuickly(bytes, shapes) {
+export const meshQuickly = (piece, shapes) => tryIt(shapes, finder => finder.mesh(piece));
+
+/** The pieces of a guessed file, as `readGuesses` returns them. Null when that is not possible here, or the file is very large. */
+export const readQuickly = (file, shapes) => tryIt(shapes, finder => finder.read(file));
+
+function tryIt(shapes, work) {
 	if (failures >= PATIENCE) return null;
 	try {
 		if (running?.shapes !== shapes) running = new Finder(shapes);
-		const mesh = running.mesh(bytes);
+		const done = work(running);
 		failures = 0;
-		return mesh;
+		return done;
 	} catch (error) {
 		// It may have stopped halfway, and what it has in memory is worth nothing any more
 		running = null;
@@ -58,8 +65,27 @@ class Finder {
 		return at + list.byteLength;
 	}
 
-	mesh(bytes) {
-		const { counts, kinds, lengths, lowest, height, end } = readRuns(bytes);
+	/** Copies a list of so many numbers from there. */
+	#take(at, count) {
+		return new Uint16Array(this.#exports.memory.buffer, at, count).slice();
+	}
+
+	read(file) {
+		const { packed, height, pieces } = readHead(file), at = this.#exports.placeForGuesses(packed.length, height);
+		if (!at) return null;
+		this.#put(packed, at);
+		if (!this.#exports.readGuesses()) return null;
+		const from = this.#exports.cutAt(), all = [];
+		for (const [i, piece] of pieces.entries()) {
+			const count = piece && this.#exports.cut(i, piece.down, piece.height), kinds = from + 2 * COLUMNS;
+			if (count === 0) return null;
+			all.push(piece && { ...piece, counts: this.#take(from, COLUMNS), kinds: this.#take(kinds, count), lengths: this.#take(kinds + 2 * count, count) });
+		}
+		return all;
+	}
+
+	mesh(piece) {
+		const { counts, kinds, lengths, lowest, height, rest } = readRuns(piece);
 		let at = this.#exports.placeForRuns(kinds.length);
 		if (!at) return null;
 		for (const list of [counts, kinds, lengths]) at = this.#put(list, at);
@@ -68,7 +94,7 @@ class Finder {
 		const parts = [...new Uint32Array(buffer, this.#exports.partsAt(), LISTS)], count = lists => lists.reduce((sum, faces) => sum + faces, 0);
 		const solid = count(parts.slice(0, SOLID)), clear = count(parts.slice(SOLID));
 		return { solid: new Uint32Array(buffer, faces, 2 * solid).slice(), clear: new Uint32Array(buffer, faces + 8 * solid, 2 * clear).slice(),
-			parts: parts.slice(0, SOLID), lo: lowest, h: height, biomes: readBiomes(bytes, end) };
+			parts: parts.slice(0, SOLID), lo: lowest, h: height, biomes: readBiomes(rest) };
 	}
 }
 

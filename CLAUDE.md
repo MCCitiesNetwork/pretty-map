@@ -57,7 +57,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
   Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
 - `MapWorker.remove` and `add` are followed in their order, so both together exchange a world while the server runs. Pages get the files of the one before until the new one is open.
-- `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `web/piece.js` and
+- `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `Guesser`, `web/piece.js` and
   `web/runs.js`.
 - The page starts in `web/view.js`, which puts the parts together. List every new part in `index.html`, or it loads late.
   What imports `view.js` goes into the template `later` there, as do the scripts of modules: `start.js` starts them once `view` is set,
@@ -105,6 +105,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   of level 0 to 2 in fewer bytes, and `Squeezer` finds the smallest gzip. What they show and the version stay.
   A file takes it many short steps (`LooseFiles`), as a change must not wait: whoever writes or deletes a file has to tell `LooseFiles`, or what it made of the old one takes its place.
   Levels 9 to 11 keep the gzip of Java, with `Cuts` to say where it should use other codes, as browsers unpack that quicker.
+  A file of level 0 becomes a guessed one instead (`Guesser`) when that saves a block of the disk (`PieceStore.better`), as gzip is quicker to read.
   Everything else, such as `Difference`, knows only plain pieces, and `Dense.widen` and `widen` in `web/runs.js` must give back
   the very same bytes. Raise the number in `PieceStore.PACKING` when files should be packed in another way.
 - `Choices` keeps what the owner chose by command, as nobody but the owner writes to the files in `settings/`. `PrettyMapSettings.with` puts both together.
@@ -140,6 +141,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
   `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that after every build.
+- Guessed files are read in three places that have to make the very same guesses: `Guesses.java`, which also writes them, `src/main/faces/guesses.ts` in the same program as the
+  faces, and `web/guesses.js` where that cannot run. Change all three together, with whole numbers only, and raise the number in the letters `LMG1`, or files on disk come out wrong.
+  `PageReadsTest` compares them on made-up land. The program finds faces straight from the runs it has read (`readQuickly`), so nothing is laid out twice.
 - Never throw such a program away to save memory: browsers give it back only much later, and a page took 60 to 160 MB more. It has a limit for each piece instead (`LIMIT`).
 - When measuring how soon the page is ready, take the last moment when `view.isComplete()` was false. `view.busy()` also counts what is loaded ahead, which begins sooner on a quicker page.
 - `mesh-cells.js` makes one face of cells that look different, as long as that takes no more room than a face for each. The looks of

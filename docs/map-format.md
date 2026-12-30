@@ -1,6 +1,7 @@
 # The files of the map
 
-Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip. The files of the levels are
+Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
+Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
 `props.gz`, `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
@@ -100,6 +101,34 @@ With up to 256 kinds of run, each place takes one byte. With more, the last few 
 as many as are needed, which is (kinds - 256) / 255, rounded up. The first one stands for the 256 places after those with
 one byte, the second for the next 256. Those that come most often are in the first part of the list. Both parts are
 sorted by kind and length, and the differences start anew in the second.
+
+### The guessed way
+
+While there is nothing to draw, a file of level 0 is also packed without gzip, and stays that way when it then takes at least one block of 4 kB less on the
+disk. That is so for half of the files of a city and nearly all of open land. Such a file begins with four letters of its own, and gives back the plain pieces to the byte:
+
+| Bytes | What |
+| --- | --- |
+| 4 | the letters `LMG1` |
+| 4 | the CRC-32 of all that follows |
+| 4 | the length of the guessed columns |
+| 2, 2, 2 for each piece | its lowest layer, its number of layers, and the length of its rest. All 0 when there is no such piece |
+| | the guessed columns of all four pieces |
+| | the rest of each piece: what comes after its cells in the plain way |
+
+The pieces share the columns around them, so together they are one square of 130 x 130 columns, from the lowest layer of all to the highest. Whoever
+reads goes through it row by row, each column from the bottom up, and guesses what comes next from the columns to the west and the north, which are there
+already. The file only says whether each guess was right:
+
+1. Is a whole stretch of columns like those to its north?
+2. Is this column like the one to its west, north, north-east or north-west?
+3. If not: do the cells go on as below, as far as they do in all four of these columns?
+4. If not: is this cell the one that came the last time between the same neighbours? Or one of up to five others from beside it?
+5. If not, the number of its kind follows, or the kind itself when it is new.
+
+Each answer takes the less room the more likely it was, down to a fiftieth of a bit (a range coder). How likely it was is learned on the way, from the
+answers to the same question in two kinds of surroundings. Reading has to learn the very same, in whole numbers only. `Guesses.java` has all of
+them, and `src/main/faces/guesses.ts` and `web/guesses.js` read by them.
 
 ### What cells of level 1 wear on top
 
@@ -247,7 +276,7 @@ These are the events:
   `places` comes instead, the names of at most 16 files in `tops/` to load again. When it is more than that, there is
   neither, and the page loads `rough.gz` and its places in `tops/` again.
 
-All of this is about files with plain pieces: a page that has dense ones makes them plain first, which gives the same bytes
+All of this is about files with plain pieces: a page that has dense or guessed ones makes them plain first, which gives the same bytes
 as the plugin once had.
 
 A page that has version 7 of a file and wants version 9 asks for `<file>?v=9&from=7`. When the plugin still remembers
@@ -282,8 +311,9 @@ eighth bit says that more follow.
   after a start, that world is drawn anew.
 - `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
 - `loose.txt`: files that were packed in a hurry. They are packed again, dense and as small as they get, while there is
-  nothing to draw. Without the line `packing 3` it is from an older version, and all files are packed again. The ninth byte of a file
+  nothing to draw. Without the line `packing 4` it is from an older version, and all files are packed again. The ninth byte of a file
   says how it was packed: 4 in a hurry, 1 by the plugin's own gzip (`Squeezer`), and 2 by that of Java, as levels 9 to 11 are. Browsers unpack those quicker.
+  In a file of level 0 a 3 says that guessing was tried and does not save a block of the disk.
   A file stays as it was when the plugin's own gzip would make it larger, and so does each file in `light/` of up to 4 kB
   or of levels 1 and 2.
 - `list.log` and `chunks.log`: what changed since `list.gz` and `chunks.gz` were written. After the server was killed,

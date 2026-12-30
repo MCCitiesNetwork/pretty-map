@@ -35,6 +35,11 @@ final class LooseFiles<K> {
 
         /** Where it lies. */
         @NotNull Path path(@NotNull K file);
+
+        /** What to write of the file that was opened last. @param zipped the smallest gzip of it */
+        default byte @NotNull [] smallest(@NotNull K file, byte @NotNull [] zipped) {
+            return zipped;
+        }
     }
 
     private final Source<K> source;
@@ -94,7 +99,7 @@ final class LooseFiles<K> {
             this.current = file;
             return true;
         }
-        byte[] zipped = this.squeezer.finish();
+        byte[] zipped = this.source.smallest(file, this.squeezer.finish());
         Path path = this.source.path(file);
         // Of very few bytes the usual gzip sometimes makes one or two less
         if (zipped.length <= Files.size(path)) {

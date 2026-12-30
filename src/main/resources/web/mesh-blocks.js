@@ -12,13 +12,13 @@ const DEEPEST = 7, BLOCKS_PER_DEPTH = 3;
 /** Which way a face points, with one more for slanted ones. */
 const FACINGS = SLANTED + 1;
 
-export function meshBlocks(bytes, shapes) {
-	return meshQuickly(bytes, shapes) ?? meshSlowly(bytes, shapes);
+export function meshBlocks(piece, shapes) {
+	return meshQuickly(piece, shapes) ?? meshSlowly(piece, shapes);
 }
 
 /** The same without WebAssembly. src/main/faces/faces.ts has to find the very same faces: change both together. */
-export function meshSlowly(bytes, shapes) {
-	const piece = readCells(bytes), { cells, height } = piece;
+export function meshSlowly(written, shapes) {
+	const piece = readCells(written), { cells, height } = piece;
 	const skyline = new Skyline(piece, shapes.throwsShade);
 	const shade = new ShadeBox(piece, shapes.isOpaque);
 	// What is clear lets through only what was painted before it: first the sides of ice in the water, then the surface of
@@ -45,7 +45,7 @@ export function meshSlowly(bytes, shapes) {
 	free(marks, places, cells, piece.filled);
 	const { faces, parts } = join(solid);
 	return { solid: faces, clear: join([underWater, surface, clear]).faces, parts, lo: piece.lowest, h: height,
-		biomes: readBiomes(bytes, piece.end) };
+		biomes: readBiomes(piece.rest) };
 }
 
 /** Returns the faces that can be seen: the quad of each, and in another list the number of the cell and the look. */

@@ -153,7 +153,7 @@ const workers = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardware
 // What the workers are made of, or they would ask for it only once mesher.js is here. They find it in the browser's store.
 // Safari does not look there for what is still on its way, and would load it twice. Only Safari knows this event
 if (!window.GestureEvent) {
-	for (const url of ['block-shapes.js', 'mesh-blocks.js', 'mesh-cells.js', 'mesh-ground.js', 'mesh-parts.js', 'piece.js', 'quick-faces.js',
+	for (const url of ['block-shapes.js', 'guesses.js', 'mesh-blocks.js', 'mesh-cells.js', 'mesh-ground.js', 'mesh-parts.js', 'piece.js', 'quick-faces.js',
 		'quick-program.js', 'runs.js']) {
 		fetch(url).catch(() => null);
 	}

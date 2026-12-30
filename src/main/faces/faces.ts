@@ -1,5 +1,5 @@
 // Finds the faces of a piece of real blocks, and joins those that are equal: the same as mesh-blocks.js, to the byte, in half the
-// time. Change both together. make.js turns this into web/quick-program.js, and web/quick-faces.js runs it.
+// time. Change both together. make.js turns this and guesses.ts into web/quick-program.js, and web/quick-faces.js runs it.
 //
 // It is quicker for three reasons. It asks once for each side of a block which of its faces the next block hides, as bits of one
 // number, and not about each face. It skips the inside of the sea in one step. And equal columns are laid out only once.
@@ -49,7 +49,8 @@ let firstWord: usize = 0, flushSides: usize = 0, fluidSides: usize = 0, wallsAlo
 
 // The piece. Each different column is there once: its cells, for each where its run ends, and whether it is opaque. It has a hidden cell below
 // and one of air on top, so that looking up and down needs no checks. The first one is empty and stands for all that is not there
-let runs: usize = 0, free: usize = 0, height: i32 = 0;
+export let runs: usize = 0;
+let free: usize = 0, height: i32 = 0;
 let cells: usize = 0, ends: usize = 0, opaque: usize = 0, marks: usize = 0;
 
 // @ts-ignore: decorator
@@ -135,7 +136,7 @@ export function placeForRuns(count: i32): usize {
 }
 
 // @ts-ignore: decorator
-@inline function fits(end: usize): bool { return end - runs <= LIMIT && hasRoom(end); }
+@inline export function fits(end: usize): bool { return end - runs <= LIMIT && hasRoom(end); }
 
 /** Whether two columns have the same runs, which begin at these places. */
 function isSame(one: i32, other: i32, count: i32, kindsOfRuns: usize, lengths: usize): bool {

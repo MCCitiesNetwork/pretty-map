@@ -449,6 +449,21 @@ test('the page goes on after the server was killed', async () => {
 	await seeTower(-60, 60);
 });
 
+test('files that were made smaller show the same, and what is built there as well', async () => {
+	// The start after the last test has packed them. The browser reads no other file in this format
+	const guessed = page => page.waitForResponse(async answer => /\/0\/0_-1\.gz/.test(answer.url()) && (await answer.body()).subarray(0, 4).toString() === 'LMG1');
+	const context = await browser.newContext(LARGE);
+	page = await context.newPage();
+	page.on('pageerror', error => errors.push(error.message));
+	const isRead = guessed(page);
+	await page.goto(`${map.address}#30,-60,150,50,0`);
+	await settle();
+	await isRead;
+	await rest();
+	await isFine();
+	await seeTower(60, -60);
+});
+
 test('all of it fits on a phone', async () => {
 	await open('', PHONE);
 	await page.getByRole('button', { name: 'Layers' }).tap();

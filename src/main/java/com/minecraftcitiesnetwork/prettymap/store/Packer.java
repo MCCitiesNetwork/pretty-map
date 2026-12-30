@@ -27,6 +27,8 @@ final class Packer {
     static final byte SMALL = 2;
     /** From {@link Squeezer}. No other program writes this number, and none looks at it. */
     static final byte SQUEEZED = 1;
+    /** The same for a file that {@link Guesser} cannot make smaller either. */
+    static final byte SMALLEST = 3;
     /** Nothing can be packed smaller than this many times, so a larger file is a broken one. */
     private static final int MOST_TIMES = 1100;
 
@@ -40,6 +42,11 @@ final class Packer {
     /** Whether it was packed with this effort: {@link #SMALL} or {@link #SQUEEZED}. */
     static boolean isPacked(byte @NotNull [] zipped, byte effort) {
         return zipped.length > EFFORT && zipped[EFFORT] == effort;
+    }
+
+    /** Writes down that it was packed with this effort. */
+    static void note(byte @NotNull [] zipped, byte effort) {
+        zipped[EFFORT] = effort;
     }
 
     static byte @NotNull [] head(byte effort) {

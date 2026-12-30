@@ -48,6 +48,14 @@ class PageReadsTest {
             write(kinds + ".plain", plain);
             write(kinds + ".dense", new Dense().shrink(plain));
         }
+        // The last one has so many runs that the program of the page has no room for them
+        for (int kinds : new int[] {2, 60, 900, 60_000, 60_001}) {
+            ByteBuffer plain = kinds > 60_000 ? GuesserTest.land(this.random, kinds, 1, 350) : GuesserTest.land(this.random, kinds, 8, 30);
+            write(kinds + ".whole", plain);
+            byte[] guessed = new Guesser().pack(plain);
+            Assertions.assertNotNull(guessed);
+            Files.write(this.folder.resolve(kinds + ".guessed"), guessed);
+        }
         for (int count = 1; count <= 5; count++) {
             Steps<String> steps = new Steps<>();
             byte[] old = DenseTest.piece(this.random, 60, 0);
@@ -67,6 +75,6 @@ class PageReadsTest {
                 .redirectErrorStream(true).start();
         String said = new String(node.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         Assertions.assertEquals(0, node.waitFor(), said);
-        Assertions.assertEquals("5 files, 5 changes", said.strip());
+        Assertions.assertEquals("5 files, 5 guessed, 5 changes", said.strip());
     }
 }

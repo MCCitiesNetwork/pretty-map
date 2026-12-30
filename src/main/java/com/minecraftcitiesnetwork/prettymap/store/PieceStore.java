@@ -42,12 +42,18 @@ public final class PieceStore {
     private static final String FILES = "files";
     private static final int HEAD = 16;
     /** The first line of the list of loose files. Without it, all were packed by an older version, and not as small as they get. */
-    private static final String PACKING = "packing 3\n";
+    private static final String PACKING = "packing 4\n";
     /**
      * Up to this level files are packed by {@link Squeezer}. The pictures of those above would take 4 to 7 % longer to read, for a hundredth of
      * the map.
      */
     private static final int SQUEEZED = Picture.FIRST;
+    /** Only pieces of this level are packed by {@link Guesser}. In the others most cells have a colour of their own, which nobody can guess. */
+    private static final int GUESSED = 0;
+    /** Disks give files whole blocks of so many bytes. A gzip is quicker to read, so it stays unless a block is saved. */
+    private static final int BLOCK = 4096;
+    /** {@link Squeezer} makes one in a hundred files smaller than this share of those of Java. */
+    private static final double SMALLEST = 0.8;
     private static final Pattern LOOSE = Pattern.compile("(\\d+)/(-?\\d+)_(-?\\d+)");
     /** After the server was killed, versions go on this much higher, in case some were given out that nobody noted. */
     private static final int LEAP = 1000;
@@ -91,6 +97,9 @@ public final class PieceStore {
     private volatile int settled;
     private final Packer packer = new Packer();
     private final Dense dense = new Dense();
+    private final Guesser guesser = new Guesser();
+    /** The file that is being packed as {@link Guesser} writes it, or null when it cannot. */
+    private byte[] guessed;
     /** Files that are not as small as they get. */
     private final LooseFiles<Key> loose = new LooseFiles<>(new LooseFiles.Source<>() {
 
@@ -102,6 +111,11 @@ public final class PieceStore {
         @Override
         public @NotNull Path path(@NotNull Key key) {
             return file(key);
+        }
+
+        @Override
+        public byte @NotNull [] smallest(@NotNull Key key, byte @NotNull [] zipped) {
+            return key.level == GUESSED ? better(zipped) : zipped;
         }
     });
     /** The last file as it was, and as it is now. Kept, as such large arrays are work for the garbage collector. */
@@ -349,6 +363,9 @@ public final class PieceStore {
             return null;
         }
         byte[] zipped = Files.readAllBytes(file(key));
+        if (key.level == GUESSED) {
+            return openBlocks(key, zipped);
+        }
         boolean isSqueezed = key.level <= SQUEEZED;
         if (Packer.isPacked(zipped, isSqueezed ? Packer.SQUEEZED : Packer.SMALL)) {
             return null;
@@ -362,12 +379,51 @@ public final class PieceStore {
         return Dense.isFor(key.level) ? this.dense.shrink(this.unzipped) : this.unzipped;
     }
 
+    /** The same for real blocks, which may take less room without gzip. */
+    private @Nullable ByteBuffer openBlocks(@NotNull Key key, byte @NotNull [] zipped) throws IOException {
+        if (Guesser.isGuessed(zipped) || Packer.isPacked(zipped, Packer.SMALLEST)) {
+            return null;
+        }
+        this.unzipped = this.packer.unzip(zipped, this.unzipped);
+        this.guessed = this.guesser.pack(this.dense.widen(this.unzipped));
+        if (Packer.isPacked(zipped, Packer.SQUEEZED)) {
+            Pack.write(file(key), better(zipped));
+            return null;
+        }
+        ByteBuffer small = this.dense.shrink(this.unzipped);
+        if (this.guessed != null && blocks(this.guessed.length) < blocks(this.packer.zip(small, false).length * SMALLEST)) {
+            // Hardly any gzip can be as small, and looking for it takes ten times as long as all of this
+            Pack.write(file(key), this.guessed);
+            return null;
+        }
+        return small;
+    }
+
+    /** The gzip of a file, or what {@link Guesser} made of it when that takes less room on the disk. */
+    private byte @NotNull [] better(byte @NotNull [] zipped) {
+        if (this.guessed != null && blocks(this.guessed.length) < blocks(zipped.length)) {
+            return this.guessed;
+        }
+        Packer.note(zipped, Packer.SMALLEST);
+        return zipped;
+    }
+
+    private static int blocks(double bytes) {
+        return (int) Math.ceil(bytes / BLOCK);
+    }
+
     /** Gets what is in a file now, with all pieces in the plain way. Returns false when there is none. */
     private boolean load(@NotNull Key key) throws IOException {
         if (!this.entries.containsKey(key) || Files.notExists(file(key))) {
             return false;
         }
-        this.unzipped = this.packer.unzip(Files.readAllBytes(file(key)), this.unzipped);
+        byte[] file = Files.readAllBytes(file(key));
+        if (Guesser.isGuessed(file)) {
+            this.old = this.guesser.unpack(file, this.unzipped);
+            this.unzipped = this.old;
+            return true;
+        }
+        this.unzipped = this.packer.unzip(file, this.unzipped);
         this.old = Dense.isFor(key.level) ? this.dense.widen(this.unzipped) : this.unzipped;
         return true;
     }

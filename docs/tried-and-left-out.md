@@ -82,6 +82,8 @@ bundle holds up a change on a slow disk, and kills in the middle of it. What wou
 
 ### A packer of our own that guesses each block
 
+This went in after all, for level 0: see "The packer that guesses, in the plugin" below. What follows is from before.
+
 Like the strongest packers, it guesses each block from those below and beside it, learns while it goes, and writes only how wrong it
 was. Stretches where nothing around changes take one guess, and a column like the one beside it takes one as well. A version
 in JavaScript packed and unpacked 110 files of level 0, chosen at random, and gave back the same blocks:
@@ -210,6 +212,49 @@ What did not work: a new program for the next piece whenever the memory of one h
 60 to 160 MB more, and sometimes longer. With one program that stays and has a limit for each piece a page takes 20 to 35 MB more, of 260 to 300.
 
 Not tried: phones, Firefox.
+
+### The packer that guesses, in the plugin
+
+Once faces took less than half of the time, there was room for the light packer (`Guesses.java`). It packs level 0 only, and only files that then take a block of 4 kB less. Whole
+maps on the disk, in blocks of 4 kB. The planet was packed again from the files of 0.1.5:
+
+| | A city | A planet |
+| --- | --- | --- |
+| Tighter gzip | 48.7 MB | 80.7 MB |
+| Now | 42.5 MB | 62.2 MB |
+
+In the city 739 of 1,568 files stay in gzip, on the planet 19 of 2,048. All 3,616 come back to the byte in Java, with the program and with the script, and get the same faces.
+
+Reading a guessed file takes 5.5 ms in the city and 3.7 on the planet, instead of 0.7 and 0.6 for gzip (Node on an M4, with the runs laid out and the checksum). Finding its faces takes 7.0 and 4.6 ms
+either way. Until nothing in the picture is missing any more, on an M4, six steps of a visit together, the middle one of five visits, of three to seven with a line of 50 Mbit/s:
+
+| | Before both | Faces in WebAssembly | And guessed files |
+| --- | --- | --- | --- |
+| Chrome, a city | 1159 ms | 1073 ms | 1128 ms |
+| Chrome, a planet | 954 ms | 933 ms | 931 ms |
+| Safari's engine, a city | 1106 ms | 1022 ms | 1075 ms |
+| Safari's engine, a planet | 977 ms | 838 ms | 848 ms |
+| Chrome, a city, 50 Mbit/s | 2070 ms | 1980 ms | 2022 ms |
+| Chrome, a planet, 50 Mbit/s | 1916 ms | 1787 ms | 1791 ms |
+| Safari's engine, a city, 50 Mbit/s | 2282 ms | 2227 ms | 2159 ms |
+| Safari's engine, a planet, 50 Mbit/s | 2153 ms | 2036 ms | 2008 ms |
+
+So it gives back a part of what the faces won in the city, and nearly nothing on the planet. A visit as a whole is quicker than before both, but moving on by one screen close to the ground in the city is
+slower in most of these runs, by 5 to 25 ms: 208 ms instead of 182 at worst (Chrome, 50 Mbit/s), where the faces alone took 160. A page takes about 10 MB less than with the faces alone, and 5 to 10 more than before both.
+
+Where a browser forbids WebAssembly, the script takes 9 to 13 ms for each guessed file, on top of the 13 to 18 that its faces take there. Such visitors wait longer than before.
+
+In Java, packing and checking a file takes 9 to 12 ms, at worst 85, while there is nothing to draw. A change has to read the old file first, which takes 5 to 6 ms instead of 0.7.
+
+A Paper server took over the city of a version with gzip in under two minutes, and went on after a kill. The released 0.1.5 does not know these files, but draws such a map anew by itself.
+
+What did not work:
+
+- Laying out all columns while reading: a page took 55 MB more. Only this row and the one before are laid out now.
+- A program of its own for reading: each worker had the memory of both.
+- Looking for the smallest gzip of every file first: that takes ten times as long as guessing, and is not needed where guessing is far ahead (`SMALLEST` in `PieceStore`).
+
+Not tried: phones, Firefox, Safari itself.
 
 ## Leaving out buildings that others hide (December 2026)
 

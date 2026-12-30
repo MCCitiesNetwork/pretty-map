@@ -1,6 +1,7 @@
 // Reads the runs of equal cells that a piece of level 0 to 2 is made of. There are two ways to write them down: plain, and
-// dense, which takes less room and is made of the plain one while the server has nothing to draw. docs/map-format.md
-// describes both.
+// dense, which takes less room and is made of the plain one while the server has nothing to draw. Files of level 0 can also be
+// guessed (guesses.js). docs/map-format.md describes all of them.
+import { isGuessed, readGuesses } from './guesses.js';
 
 /** Cells along each side of a piece, with one more on each side: what the neighbouring pieces hold there. */
 export const WIDE = 66;
@@ -19,11 +20,13 @@ const isDense = bytes => bytes.length > KINDS + 1 && (bytes[KINDS] | bytes[KINDS
 
 /**
  * Returns the runs of all columns, each from the bottom up: how many each column has, and for each run its kind and its
- * length. `end` is where the rest of the piece begins.
+ * length. `rest` is what comes after them. Pieces out of a guessed file are read already.
  */
-export function readRuns(bytes) {
-	const lowest = bytes[0] | bytes[1] << 8, height = bytes[2] | bytes[3] << 8;
-	return { lowest, height, ...(isDense(bytes) ? readDense(bytes, height) : readPlain(bytes, height)) };
+export function readRuns(piece) {
+	if (piece.counts) return piece;
+	const lowest = piece[0] | piece[1] << 8, height = piece[2] | piece[3] << 8;
+	const { end, ...runs } = isDense(piece) ? readDense(piece, height) : readPlain(piece, height);
+	return { lowest, height, ...runs, rest: piece.subarray(end) };
 }
 
 function readPlain(bytes, height) {
@@ -128,13 +131,20 @@ function longer(numbers, least) {
 
 const HEAD = 16;
 
+/** The four pieces of a file, null where there is nothing. */
+export function piecesOf(file) {
+	if (isGuessed(file)) return readGuesses(file);
+	const head = new DataView(file.buffer, file.byteOffset);
+	let from = HEAD;
+	return [0, 1, 2, 3].map(i => {
+		const piece = file.subarray(from, from += head.getInt32(i * 4, true));
+		return piece.length ? piece : null;
+	});
+}
+
 /** Returns a file with all four pieces in the plain way. The differences between two versions count from there. */
 export function widen(file) {
-	const head = new DataView(file.buffer, file.byteOffset), pieces = [];
-	for (let i = 0, from = HEAD; i < 4; i++) {
-		const piece = file.subarray(from, from += head.getInt32(i * 4, true));
-		pieces.push(isDense(piece) ? writePlain(piece) : piece);
-	}
+	const pieces = piecesOf(file).map(piece => !piece ? new Uint8Array(0) : piece.counts || isDense(piece) ? writePlain(piece) : piece);
 	const out = new Uint8Array(pieces.reduce((size, piece) => size + piece.length, HEAD)), lengths = new DataView(out.buffer);
 	pieces.reduce((at, piece, i) => {
 		lengths.setInt32(i * 4, piece.length, true);
@@ -144,8 +154,8 @@ export function widen(file) {
 	return out;
 }
 
-function writePlain(bytes) {
-	const { counts, kinds, lengths, end } = readRuns(bytes), table = [], placeOf = new Map(), all = kinds.length;
+function writePlain(piece) {
+	const { lowest, height, counts, kinds, lengths, rest } = readRuns(piece), table = [], placeOf = new Map(), all = kinds.length;
 	const places = kinds.map(kind => {
 		if (!placeOf.has(kind)) placeOf.set(kind, table.push(kind) - 1);
 		return placeOf.get(kind);
@@ -154,11 +164,11 @@ function writePlain(bytes) {
 	for (let column = 0, run = 0, next = 0; column < COLUMNS; column++, run++) {
 		for (const last = run + counts[column] - 1; run < last; run++) written[next++] = lengths[run];
 	}
-	const lists = [table, counts, written, places], rest = bytes.subarray(end);
+	const lists = [table, counts, written, places];
 	const out = new Uint8Array(lists.reduce((size, list) => size + 2 * list.length, KINDS + 2 + rest.length));
-	out.set(bytes.subarray(0, KINDS));
-	out[KINDS] = table.length;
-	out[KINDS + 1] = table.length >> 8;
+	new DataView(out.buffer).setUint16(0, lowest, true);
+	new DataView(out.buffer).setUint16(2, height, true);
+	new DataView(out.buffer).setUint16(KINDS, table.length, true);
 	let at = KINDS + 2;
 	for (const list of lists) {
 		for (let i = 0; i < list.length; i++) {

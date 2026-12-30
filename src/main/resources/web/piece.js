@@ -17,8 +17,8 @@ export const ROOM = 65534;
  * Returns every cell of a piece of level 0 to 2, column by column, each from the bottom up. And the runs of equal cells:
  * three numbers each, the first cell, the one after the last, and the kind. Most cells are air, which has none.
  */
-export function readCells(bytes) {
-	const { lowest, height, counts, kinds, lengths, end } = readRuns(bytes);
+export function readCells(piece) {
+	const { lowest, height, counts, kinds, lengths, rest } = readRuns(piece);
 	const cells = new Uint16Array(COLUMNS * height); // starts as air
 	const filled = new Uint32Array(kinds.length * 3);
 	let used = 0;
@@ -35,7 +35,7 @@ export function readCells(bytes) {
 			from = to;
 		}
 	}
-	return { lowest, height, cells, filled: filled.subarray(0, used), end };
+	return { lowest, height, cells, filled: filled.subarray(0, used), rest };
 }
 
 /**
@@ -103,11 +103,11 @@ export function readPicture(file, startIn) {
 
 /**
  * Returns how biomes paint a piece of level 0: the colours of grass, leaves and water for each of them, and when there are
- * several, a picture of each of the three for the graphics chip. `from` is where the blocks end. Null when all is as usual.
+ * several, a picture of each of the three for the graphics chip. They come after the blocks. Null when all is as usual.
  */
-export function readBiomes(bytes, from) {
-	if (from >= bytes.length) return null;
-	let at = from;
+export function readBiomes(bytes) {
+	if (!bytes.length) return null;
+	let at = 0;
 	const number = () => {
 		let value = 0;
 		for (let shift = 0; ; shift += 7) {
