@@ -232,6 +232,18 @@ the deep of the sea, high air and what is hidden in large steps, and `Skin` work
 | How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one. On cliffs of plain rock steps show less without it: the contrast within 8 x 8 pixels is 13 to 20, before it was 15 to 24, and with real blocks it is 14 to 21 | It is no longer in the faces, so there are up to a seventh fewer |
 | Other colours for fields | Only looked at, not measured | From above one sees the soil between the crops, and at an angle only the crops. One colour for each block cannot be right for both, so from above fields are too yellow, and at an angle near by too dark |
 
+## Open air below something wide that floats (December 2026)
+
+Below a platform or a ship in the air that is more than about 40 blocks wide, the rough cells of levels 1 and 2 show a black block that
+reaches down to the ground. Real blocks up close show open air. `CoarseCells.leaveOutRooms` lets daylight go 20 blocks into whatever has a roof, and
+fills in all air beyond that, as it takes it for the inside of a building. It has been like this for long.
+
+Tried: all air stays open that is at least 12 blocks high between something above and something below. That fills in nothing there,
+but it also opens every high hall that nobody can see into. In a piece of a large city level 1 took 3.4 % more, level 2 5.9 % more and the whole
+map 0.8 % more. Letting daylight go further than 20 blocks needs more land around each patch, so more memory and time for every
+patch, and only moves the limit.
+What would change this: telling cheaply whether such air is a hall or below the open sky.
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.
