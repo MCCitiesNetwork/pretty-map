@@ -233,6 +233,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `RegionFolder` leaves its last file open, so whoever reads calls `close()` when done; it can be used again afterwards.
 - `PatchBuilder.placeWhatLightReaches` never unpacks what lies too deep for daylight. Whoever changes how far light goes has to
   keep `REACH` right, or blocks are missing. `CoarseCells` works out colours only for the tiles that are written.
+- `OpenAir` finds the air below whatever floats, however wide that is, by whole sections, and keeps it apart from closed halls and caves. Daylight begins there too,
+  in real blocks (`leaveOutTheUnseen`) and in rough cells (`leaveOutRooms`). One wall can open or close all of a hall, so `PatchBuilder.update` also draws chunks far away
+  from what was built, and their rough cells even when their real blocks look the same.
 - `DrawingSpeed` times each step of drawing. It runs only when `PRETTYMAP_SPEED` is set as well.
   Its last line stands for all that was drawn: it only changes when something looks different.
 - `docs/tried-and-left-out.md` says what was measured and did not go in, and why. Look there before trying it again.
