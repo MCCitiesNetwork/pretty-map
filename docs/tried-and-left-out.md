@@ -130,6 +130,42 @@ Why it was left out: only slow lines gain, and mostly while moving about. Slower
 packer in Java and a program in WebAssembly that has to be kept in step with it. What would change this: a much larger map, or many
 visitors with slow lines.
 
+### Both packers of our own again, and what a file costs until it is drawn
+
+A second packer writes the runs in tables of its own (rANS) and is read by 7 kB of WebAssembly. It was limited by a rule that reading may take at most 5 % longer. That
+rule guards little: in Node on an M4 reading a file of level 0 takes 0.5 ms, and making faces of it 15. So both packers were compared on files of 0.1.5, with that in mind.
+Sizes are of the files of level 0:
+
+| | A city | A planet |
+| --- | --- | --- |
+| The quick one | 84 % | 77 % |
+| The light one above, that guesses each block | 68 % | 57 % |
+
+On levels 1 to 10 the light one was worked out only for cells. There it is hardly better than the quick one, as most of level 1 is the picture on top.
+Whole maps in blocks of 4 kB, worked out from about 40 files of each level and the real sizes of the maps with the tighter gzip:
+
+| | A city | A planet |
+| --- | --- | --- |
+| 0.1.5 | 52.4 MB | 84.1 MB |
+| Tighter gzip | 48.3 MB | 78.7 MB |
+| The quick one everywhere | 45.4 MB | 68.2 MB |
+| The light one for level 0, the quick one for the others | 41.1 MB | 58.3 MB |
+
+From the packed file to the faces, in a worker, mean of 41 files of level 0. The light one is counted a little too high, as the runs were read a second time:
+
+| | gzip | The light one | Reading the light one alone |
+| --- | --- | --- | --- |
+| Chrome, a city | 17.5 ms | 20.6 ms | 3.5 ms |
+| Chrome, a planet | 13.5 ms | 16.7 ms | 3.4 ms |
+| Safari's engine, a city | 15.2 ms | 18.3 ms | 3.5 ms |
+| Safari's engine, a planet | 11.0 ms | 14.0 ms | 3.5 ms |
+
+So it is not ready: 18 to 27 % more work for each file up close. It would be once reading and making faces together take 3 ms less. The light one already
+knows which columns are equal, and making faces does not use that yet. Not tried: phones, a writer in Java, changes while somebody builds.
+
+A list of common columns for the whole map, so that files need not repeat them, saves at most 1.1 % of the quick one in the city and 0.7 % on the planet. It was made of every
+third file and tried on others. Only 7 to 11 % of the new columns of a file are in such a list, even with all that occur twice.
+
 ## Leaving out buildings that others hide (December 2026)
 
 A graphics chip can be asked whether anything of a piece is seen (`ANY_SAMPLES_PASSED_CONSERVATIVE`). Measured in Chrome at 3200 x 1800
