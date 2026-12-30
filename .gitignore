@@ -7,3 +7,4 @@
 *.iml
 .DS_Store
 /src/test/browser/node_modules/
+/src/main/faces/node_modules/

@@ -99,6 +99,9 @@ test('blocks are drawn up close', async () => {
 	await open('0,0,60,60,30');
 	await rest();
 	await isFine();
+	// The picture is the same without WebAssembly, only later
+	const runs = await Promise.all(page.workers().map(worker => worker.evaluate(async () => (await import(new URL('quick-faces.js', location.href))).isRunning())));
+	assert.ok(runs.includes(true), 'faces are found the quick way');
 });
 
 /** The colour that most of the picture has. */

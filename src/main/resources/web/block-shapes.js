@@ -137,11 +137,27 @@ export class ShapeTables {
 /** What a worker knows about blocks: the tables, and what it finds out with them. */
 export class BlockShapes {
 	#known = new PairCache();
+	#hiding = new Map();
 
 	constructor(tables) {
 		Object.assign(this, tables);
 		/** For counting faces by quad. Zero before and after. */
 		this.counts = new Uint32Array(this.facing.length);
+	}
+
+	/** Whether nothing is seen of a block that has only its own kind around it, as deep in the sea or in a wall of glass. */
+	hidesItself(block) {
+		if (!this.#hiding.has(block)) this.#hiding.set(block, this.#hidesItself(block));
+		return this.#hiding.get(block);
+	}
+
+	#hidesItself(block) {
+		for (let i = this.firstFace[block]; i < this.firstFace[block + 1]; i++) {
+			const place = this.facePlaces[i];
+			if (place & FLUID) continue;
+			if (!(place & FLUSH) || !this.isOpaque[block] && !this.joinsItself[block] && !this.hides(this.faceQuads[i], place & SIDE, block)) return false;
+		}
+		return true;
 	}
 
 	/** Whether a face that lies on the edge of its block is wholly behind a face of the next block. */

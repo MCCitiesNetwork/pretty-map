@@ -192,10 +192,24 @@ having without a packer of our own, too.
 All four new ways but one were compared with today's faces in all 3616 files of level 0 of both maps, and gave the same to the byte. The light packer with faces in JavaScript was compared
 in a few dozen files only.
 
-Not built: a writer in Java, and all of this in the page. Not tried: phones, Firefox, changes while somebody builds, how the page as a whole feels. A page that shows a change
-works with plain pieces and differences between them, so files of the light packer would need a way back to those. WebAssembly never gives memory back: a worker kept 15 to 33 MB
-after ordinary files, and 46 MB after the largest ones of the city. With the 2 to 4 workers of a page that is 30 to 180 MB, which today are free again after each piece. On phones
-that is too much, unless a worker begins anew after a large file.
+The faces in WebAssembly went into the page, for gzip as it is (`src/main/faces`). There it does one piece at a time, which takes 1.0 to 1.2 ms instead of 3.6 in Node, and a quarter of
+the memory. All 14,464 pieces of both maps still get the same faces to the byte; 15 of them are too large for its memory and are made as before.
+
+Until nothing in the picture is missing any more, in the page itself, on an M4 with files that come at once. Six steps of a visit together, the middle one of five visits:
+
+| | Before | Now |
+| --- | --- | --- |
+| Chrome, a city | 1159 ms | 1089 ms |
+| Chrome, a planet | 994 ms | 937 ms |
+| Safari's engine, a city | 1131 ms | 1016 ms |
+| Safari's engine, a planet | 981 ms | 833 ms |
+
+That is less than the workers save, as the page then hands the faces to the graphics chip in small portions. A single step varies by 20 ms from visit to visit.
+
+What did not work: a new program for the next piece whenever the memory of one had grown beyond 8 MB. Browsers give the memory of the old one back only much later, so the page took
+60 to 160 MB more, and sometimes longer. With one program that stays and has a limit for each piece a page takes 20 to 35 MB more, of 260 to 300.
+
+Not tried: phones, Firefox.
 
 ## Leaving out buildings that others hide (December 2026)
 

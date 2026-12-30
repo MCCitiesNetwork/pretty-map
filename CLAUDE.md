@@ -136,6 +136,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+- The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
+  where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
+  writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
+  `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that after every build.
+- Never throw such a program away to save memory: browsers give it back only much later, and a page took 60 to 160 MB more. It has a limit for each piece instead (`LIMIT`).
+- When measuring how soon the page is ready, take the last moment when `view.isComplete()` was false. `view.busy()` also counts what is loaded ahead, which begins sooner on a quicker page.
 - `mesh-cells.js` makes one face of cells that look different, as long as that takes no more room than a face for each. The looks of
   such cells lie before the faces in the same texture, so `piece.first` says where the faces begin, and `CELLS` in `shaders.js` finds the looks for each
   pixel. How a look is written stands in both files: change them together. A pixel takes the average of four places, or it flickers when the camera
