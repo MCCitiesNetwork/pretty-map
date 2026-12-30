@@ -243,7 +243,7 @@ out vec4 place;   // in cells: x and z in the piece, and where it is on the face
 flat out uvec2 face;
 
 /** Tops are a little larger than their cells, or the background would show where the corner of a face meets the edge of another. */
-const float OVERLAP = .002;
+const float OVERLAP = .004;
 
 void main() {
 	face = readFace();
@@ -270,8 +270,11 @@ uniform vec3 part;   // which part of the picture belongs to the piece: its size
 in vec4 place;
 flat in uvec2 face;
 
-/** With six pixels or more to a cell one sees that its corners are darker. This is a quarter of the way across such a pixel, squared. */
-const float NEAR = 1. / 288.;
+/**
+ * With six pixels or more to a cell one sees that its corners are darker, with five or fewer the whole cell is a little darker instead.
+ * These are a quarter of the way across such a pixel, squared.
+ */
+const float NEAR = 1. / 288., FAR = 1. / 200.;
 
 /** The looks of a joined face at four places, as mesh-cells.js writes them. */
 uvec4 looksAt(vec4 x, vec4 y) {
@@ -318,7 +321,7 @@ void main() {
 	// A cell can reach over the edge of the map, where the picture has nothing
 	if (isWorn && worn.a < .05) discard;
 
-	bool isNear = max(dot(one, one), dot(other, other)) < NEAR;
+	float near = clamp((FAR - max(dot(one, one), dot(other, other))) / (FAR - NEAR), 0., 1.);
 	// At its edges the middle of a pixel can lie beside the face
 	vec2 most = vec2(face.y >> 16 & 31u, face.y >> 21 & 31u) + .999;
 	vec3 shown;
@@ -327,9 +330,11 @@ void main() {
 		vec4 x = clamp(place.z + vec4(one.x, -one.x, other.x, -other.x), 0., most.x);
 		vec4 y = clamp(place.w + vec4(one.y, -one.y, other.y, -other.y), 0., most.y);
 		uvec4 looks = looksAt(x, y);
-		shown = shownBy(looks, isNear ? openAt(looks, fract(x), fract(y), side) : vec4(looks >> 27) / 12., side, isWorn);
+		vec4 open = vec4(looks >> 27) / 12.;
+		if (near > 0.) open = mix(open, openAt(looks, fract(x), fract(y), side), near);
+		shown = shownBy(looks, open, side, isWorn);
 	} else {
-		vec2 k = isNear ? fract(clamp(place.zw, vec2(0), most)) : vec2(.5);
+		vec2 k = mix(vec2(.5), fract(clamp(place.zw, vec2(0), most)), near);
 		float open = openAt(uvec4(face.x >> 24 << 16), vec4(k.x), vec4(k.y), side).x;
 		uint sky = face.y >> 26 & 7u;
 		shown = sky == 7u ? lightOf(3, 1., 1.) : lightOf(side, open, float(sky) / 6.);

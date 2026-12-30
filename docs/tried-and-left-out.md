@@ -162,7 +162,8 @@ an M4 with the city, at 3200 x 1800 pixels unless it says otherwise:
 | One place for each pixel instead of four | 1.7 ms less from 900 blocks away, but 4 % more flicker |
 | Two places | 0.7 ms less, and still more flicker than with four |
 | Reading only one cell when all four places lie in the same | Nothing, or slower: the question costs what it saves |
-| The dark corners of cells at every distance | 0.5 to 1.1 ms more. Below six pixels for a cell nobody sees them |
+| The dark corners of cells at every distance | 0.5 to 1.1 ms more. They fade out between six and five pixels for a cell, where hardly anybody sees them |
+| Fading them out between six and four pixels | 0.1 to 0.2 ms more from straight above, 900 and 1800 blocks away |
 | The four places in a loop | 0.2 to 0.6 ms more than all at once |
 | Lower precision for colours (`mediump`) | Nothing in Chrome |
 | Not joining tops that wear a picture | Up to 0.4 ms more at 1600 x 900, no quicker at 3200 x 1800 |
