@@ -241,6 +241,10 @@ class OwnPageTest {
         write("own/lost.js", "import { onClick } from '../land.js';");
         use();
         Assertions.assertEquals(List.of("own/lost.js", "panel.js"), this.files.used());
+        write("own/data.json", "{}");
+        write("extra.js", "import data from './own/data.json' with { type: 'json' };");
+        use();
+        Assertions.assertEquals(List.of(), this.files.problems());
         write("extra.js", "import { onClick, never } from './land.js';");
         use();
         Assertions.assertTrue(onlyProblem().contains("extra.js") && onlyProblem().contains("never"), onlyProblem());

@@ -33,10 +33,12 @@ record Origin(@NotNull String version, @NotNull String hash) {
         }
     }
 
-    /** The file with a first line that says where it is from. Pictures stay as they are. */
+    /** The file with a first line that says where it is from. Pictures stay as they are, except for simple SVG files. */
     static byte @NotNull [] mark(@NotNull String name, byte @NotNull [] original, @NotNull String version) {
         boolean isMarkup = name.endsWith(".html") || name.endsWith(".svg");
-        if (!isMarkup && !name.endsWith(".js") && !name.endsWith(".css")) {
+        // Nothing may stand before that
+        boolean isDeclared = new String(original, 0, Math.min(original.length, LONGEST), StandardCharsets.UTF_8).contains("<?xml");
+        if (isDeclared || !isMarkup && !name.endsWith(".js") && !name.endsWith(".css")) {
             return original;
         }
         String said = "Made from " + name + " of PrettyMap " + version + ", " + hashOf(original)

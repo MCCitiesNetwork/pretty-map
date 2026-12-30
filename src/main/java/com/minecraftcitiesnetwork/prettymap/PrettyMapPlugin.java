@@ -363,7 +363,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
      *
      * @param onWorld gets each world that is on the map or comes later, and where to tell pages of it something
      */
-    public void addPart(@NotNull PagePart part, @NotNull BiConsumer<World, LiveFeed> onWorld) {
+    public void addPart(@NotNull PagePart part, @NotNull BiConsumer<World, LiveFeed> onWorld) throws IOException {
         if (this.parts.putIfAbsent(part.name(), part) != null) {
             throw new IllegalStateException("The page has a part named " + part.name() + " already");
         }

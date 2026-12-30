@@ -113,7 +113,8 @@ final class PageChoice {
                 return name + " loads " + load.file() + ", which is not there.";
             }
             String text = new String(content, StandardCharsets.UTF_8);
-            for (String wanted : load.names()) {
+            // Browsers make a script out of other files themselves
+            for (String wanted : load.file().endsWith(".js") ? load.names() : List.<String>of()) {
                 // It may give out a name in many ways, but never without writing it down, unless it hands on all of another one
                 if (!text.contains("export *") && !Pattern.compile("(?<![\\w$])" + Pattern.quote(wanted) + "(?![\\w$])").matcher(text).find()) {
                     return name + " takes " + wanted + " from " + load.file() + ", which has nothing of that name.";

@@ -148,7 +148,7 @@ A changed script may need another changed script, or something in your `index.ht
 
 - **What the server can see** it checks before anybody gets the file: names, sizes, links, places missing in `index.html`, and scripts that load what is not there. It goes on with its own file and says why in the log, after `/prettymap reload` and with `/prettymap page`.
 - **What only a browser can see**, such as a typing mistake in a script, is in the console of the browser. When the map does not start for that reason, the page says that you have changed files, and has a button to open it without them.
-- **To compare**, open the map with `?page=built-in` at the end of the address. That page has nothing of yours but `style.css`, and only you see it like that.
+- **To compare**, open the map with `?page=built-in` at the end of the address. That page has nothing of yours but a `style.css` of up to 20 KB. Everybody can open it like that, so your files cannot hide anything from visitors.
 - **To take everything back**, rename the folder `page` and run `/prettymap reload`.
 
 ## Browsers and web servers in front

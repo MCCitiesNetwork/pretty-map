@@ -149,6 +149,8 @@ class OwnFilesTest {
             Assertions.assertEquals("0.1.6-SNAPSHOT", origin.version());
         }
         Assertions.assertArrayEquals(html, Origin.mark("a.png", html, "1.0"), "a picture has no lines");
+        byte[] declared = "<?xml version=\"1.0\"?><svg/>".getBytes(StandardCharsets.UTF_8);
+        Assertions.assertArrayEquals(declared, Origin.mark("a.svg", declared, "1.0"), "it would not be drawn any more");
         // Editors on Windows change the ends of lines, and some begin a file with an invisible sign
         String marked = '\uFEFF' + new String(Origin.mark("index.html", html, "1.0"), StandardCharsets.UTF_8).replace("\n", "\r\n");
         Assertions.assertNotNull(Origin.of(marked.getBytes(StandardCharsets.UTF_8)));

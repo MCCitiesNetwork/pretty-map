@@ -163,7 +163,7 @@ const noWorker = ({ message }) => {
 	const { view } = window;
 	if (!view) return setTimeout(noWorker, 200, { message });
 	setTimeout(() => {
-		if (view.isComplete()) return;
+		if (view.faces() > 0) return;
 		window.view = null;
 		sorry(say('not-started', 'The map could not start.'), message ?? 'A script of the workers did not load.');
 		window.view = view;
