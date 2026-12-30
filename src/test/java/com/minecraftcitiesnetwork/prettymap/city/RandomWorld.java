@@ -34,6 +34,8 @@ public final class RandomWorld implements PatchBuilder.Chunks {
     /** Where no biome is, there are plains. In the order x, z, y, each for 4 x 4 x 4 blocks. */
     private final Map<ChunkPlace, String[]> biomes = new HashMap<>();
     private final Set<ChunkPlace> built = new HashSet<>();
+    /** The western walls of large halls: x, z, deep and high. */
+    private final List<int[]> fronts = new ArrayList<>();
 
     /** All chunks from one to another, both included. */
     public RandomWorld(@NotNull Random random, @NotNull ChunkPlace from, @NotNull ChunkPlace to) {
@@ -107,12 +109,38 @@ public final class RandomWorld implements PatchBuilder.Chunks {
                     z + this.random.nextInt(24), kind);
             case 1 -> house(x, z);
             case 4 -> biome(x, z);
+            case 5 -> platform(x, z);
+            case 6 -> hall(x, z);
             // A shaft or a mast, up to the top of the world
             case 2 -> fill(x, y, z, x, this.random.nextInt(3) == 0 ? SECTIONS * 16 - 1 : y + 20, z, kind);
             // Nothing is left, not even the ground
             case 3 -> fill(x, 0, z, x + this.random.nextInt(4), SECTIONS * 16 - 1, z + this.random.nextInt(4), 0);
             default -> fill(x, y, z, x, y, z, kind);
         }
+    }
+
+    /** Something wide that floats, or a hole through all that is there. */
+    private void platform(int x, int z) {
+        int wide = 20 + this.random.nextInt(130);
+        int deep = 20 + this.random.nextInt(130);
+        int y = GROUND + 10 + this.random.nextInt(120);
+        fill(x - wide / 2, y, z - deep / 2, x + wide / 2, y + this.random.nextInt(4), z + deep / 2,
+                this.random.nextInt(4) == 0 ? 0 : this.random.nextBoolean() ? BRICKS : STONE);
+    }
+
+    /** One that is wide and high, or another front for one of those that are there: that changes what is seen far behind it. */
+    private void hall(int x, int z) {
+        if (this.fronts.isEmpty() || this.random.nextInt(3) == 0) {
+            int wide = 40 + this.random.nextInt(110);
+            int deep = 40 + this.random.nextInt(110);
+            int high = 34 + this.random.nextInt(50);
+            fill(x, GROUND, z, x + wide, GROUND + high, z + deep, BRICKS);
+            fill(x + 1, GROUND + 1, z + 1, x + wide - 1, GROUND + high - 1, z + deep - 1, 0);
+            this.fronts.add(new int[] {x, z, deep, high});
+        }
+        int[] front = this.fronts.get(this.random.nextInt(this.fronts.size()));
+        fill(front[0], GROUND + 1, front[1] + 1, front[0], GROUND + front[3] - 1, front[1] + front[2] - 1,
+                this.random.nextBoolean() ? 0 : BRICKS);
     }
 
     /** Heights are counted from the bottom of the world. */
