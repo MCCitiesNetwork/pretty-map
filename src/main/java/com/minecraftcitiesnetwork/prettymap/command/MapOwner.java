@@ -33,6 +33,9 @@ public interface MapOwner {
     /** Stops drawing, also over a restart, or goes on with it. The answer says how that went. */
     void pause(boolean isPaused, @NotNull Consumer<String> answer);
 
+    /** Puts a copy of a file of the page into the owner's folder, unless there is one. The answer says how that went. */
+    void copyPageFile(@NotNull String name, @NotNull Consumer<String> answer);
+
     /** The names of all layers that the map has now, by their ids. */
     @NotNull Map<String, String> layers();
 

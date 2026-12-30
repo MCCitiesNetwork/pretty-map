@@ -23,6 +23,9 @@ public final class PagePart {
     private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
     private static final Pattern FILE = Pattern.compile("(['\"])\\./([a-z0-9-]+\\.(?:js|css|svg|png|webp))\\1");
 
+    /** The owner of the server is told to keep files of their own in a folder of this name. */
+    private static final String OF_OWNER = "own";
+
     private final String name;
     private final Pictures pictures;
     /** As they are, by their names. */
@@ -47,7 +50,7 @@ public final class PagePart {
      * @param home any class of the module, to find its jar
      */
     public PagePart(@NotNull String name, @NotNull Class<?> home, @NotNull Pictures pictures) throws IOException {
-        if (!NAME.matcher(name).matches()) {
+        if (!NAME.matcher(name).matches() || name.equals(OF_OWNER)) {
             throw new IllegalArgumentException("No name for a part of the page: " + name);
         }
         this.name = name;

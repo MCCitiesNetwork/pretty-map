@@ -28,6 +28,7 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -80,6 +81,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     private final AtomicReference<PrettyMapSettings> settings = new AtomicReference<>();
+    /** What the log says already of the owner's files for the page. */
+    private final AtomicReference<List<String>> toldOfPage = new AtomicReference<>(List.of());
     private volatile PrettyMap map;
     private volatile boolean isBusy;
     private volatile boolean isStopped;
@@ -265,6 +268,30 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     @Override
+    public void copyPageFile(@NotNull String name, @NotNull Consumer<String> answer) {
+        PrettyMap running = this.map;
+        if (running == null) {
+            answer.accept("The map has to run for that.");
+            return;
+        }
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            String said;
+            try {
+                Path copy = running.server().copyFile(name, this.folder.settings(), getPluginMeta().getVersion());
+                said = copy != null ? "Here is your copy: " + copy + "\nChange it, and use /prettymap reload to see it on the map."
+                        : "The page has no file " + name + ". The names that there are show up while you type.";
+            } catch (FileAlreadyExistsException ex) {
+                said = "You have one already: " + ex.getFile() + "\nTo get a new one, rename it first.";
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "Could not copy " + name + ".", ex);
+                said = "Could not copy it. The server's log says why.";
+            }
+            String result = said;
+            onMainThread(() -> answer.accept(result));
+        });
+    }
+
+    @Override
     public @NotNull Map<String, String> layers() {
         Map<String, String> layers = new LinkedHashMap<>();
         if (this.parts.containsKey("players")) {
@@ -336,7 +363,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
      *
      * @param onWorld gets each world that is on the map or comes later, and where to tell pages of it something
      */
-    public void addPart(@NotNull PagePart part, @NotNull BiConsumer<World, LiveFeed> onWorld) throws IOException {
+    public void addPart(@NotNull PagePart part, @NotNull BiConsumer<World, LiveFeed> onWorld) {
         if (this.parts.putIfAbsent(part.name(), part) != null) {
             throw new IllegalStateException("The page has a part named " + part.name() + " already");
         }
@@ -353,17 +380,23 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         }
         this.partWorlds.remove(name);
         this.feeds.values().forEach(feed -> feed.forget(name));
-        try {
-            showParts();
-        } catch (IOException ex) {
-            getLogger().log(Level.WARNING, "The page still has the part " + name + ".", ex);
-        }
+        showParts();
     }
 
-    private void showParts() throws IOException {
+    private void showParts() {
         PrettyMap running = this.map;
         if (running != null) {
             running.showParts(this.parts.values());
+            logOwnFiles(running);
+        }
+    }
+
+    /** Whether a file of the owner can be used also depends on the modules, so this comes after each change of either. */
+    private void logOwnFiles(@NotNull PrettyMap running) {
+        List<String> now = running.aboutOwnFiles();
+        if (!now.equals(this.toldOfPage.getAndSet(now))) {
+            List<String> problems = running.server().ownProblems();
+            now.forEach(text -> getLogger().log(problems.contains(text) ? Level.WARNING : Level.INFO, text));
         }
     }
 
@@ -475,11 +508,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 this.lands.forEach(started.worker()::showOnly);
                 this.props.forEach(started.worker()::showProps);
                 started.start(List.copyOf(this.packs.values()));
-                try {
-                    showParts();
-                } catch (IOException ex) {
-                    getLogger().log(Level.SEVERE, "The page lacks what modules add to it.", ex);
-                }
+                showParts();
                 followWorlds(getLogger()::severe);
                 this.markers.readFiles(problems -> { });
                 this.isStarting = false;
@@ -679,6 +708,9 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         }
         said.add("Read the settings again.");
         readPacksAgain(running, said);
+        running.readOwnFiles();
+        logOwnFiles(running);
+        said.addAll(running.aboutOwnFiles());
         try {
             if (running.moveToSettings()) {
                 said.add(this.settings.get().web().webAddress().toOpen());

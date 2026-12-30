@@ -12,8 +12,21 @@ import org.jetbrains.annotations.NotNull;
 public record PrettyMapSettings(@NotNull List<WorldSettings> worlds, @NotNull PageSettings page, @NotNull WebSettings web,
                                 @NotNull ServerSettings server, @NotNull Messages messages, @NotNull String style) {
 
+    /** A longer style is a file of its own, as browsers keep that. It would come several times with each page otherwise. */
+    private static final int LONGEST_STYLE = 20 * 1024;
+
     public PrettyMapSettings {
         worlds = List.copyOf(worlds);
+    }
+
+    /** The style that comes with the page itself, and changes on open pages without loading them anew. */
+    public @NotNull String shortStyle() {
+        return this.style.length() > LONGEST_STYLE ? "" : this.style;
+    }
+
+    /** The style if it is too long for that, or an empty text. */
+    public @NotNull String longStyle() {
+        return this.style.length() > LONGEST_STYLE ? this.style : "";
     }
 
     /** The same with what the owner chose by command. What stands in the files counts more. */

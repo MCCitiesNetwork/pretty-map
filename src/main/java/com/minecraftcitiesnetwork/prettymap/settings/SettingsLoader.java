@@ -22,9 +22,9 @@ public final class SettingsLoader {
     /** These could all stand in one file, as each has settings of other names. */
     static final List<String> FILES = List.of(WORLDS, PAGE, WEB, SERVER, MESSAGES);
 
-    /** The owner's own CSS lies beside them. It comes with every page, so it has to be short. */
+    /** The owner's own CSS lies beside them. */
     private static final String STYLE = "style.css";
-    private static final int LARGEST_STYLE = 20 * 1024;
+    private static final int LARGEST_STYLE = 1024 * 1024;
 
     private final PluginFolder folder;
     private final Logger logger;

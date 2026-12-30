@@ -6,12 +6,15 @@ import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -68,6 +71,15 @@ public final class PrettyMapCommand {
                         .executes(context -> pause(context.getSource(), false)))
                 .then(Commands.literal("layers").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), layers())))
+                .then(Commands.literal("page").requires(PrettyMapCommand::isAdmin)
+                        .executes(context -> say(context.getSource(), page()))
+                        .then(Commands.argument("file", StringArgumentType.greedyString())
+                                .suggests((context, builder) -> suggestFiles(builder))
+                                .executes(context -> {
+                                    this.owner.copyPageFile(StringArgumentType.getString(context, "file"),
+                                            text -> say(context.getSource(), text));
+                                    return 1;
+                                })))
                 .then(Commands.literal("reload").requires(PrettyMapCommand::isAdmin)
                         .executes(context -> {
                             this.owner.reload(text -> say(context.getSource(), text));
@@ -219,6 +231,25 @@ public final class PrettyMapCommand {
         this.owner.layers().forEach((id, name) -> lines.add(Component.text(id, NamedTextColor.AQUA)
                 .clickEvent(ClickEvent.copyToClipboard(id)).append(Component.text("  " + name, NamedTextColor.WHITE))));
         return Component.join(JoinConfiguration.newlines(), lines);
+    }
+
+    private @NotNull CompletableFuture<Suggestions> suggestFiles(@NotNull SuggestionsBuilder builder) {
+        PrettyMap map = this.owner.map();
+        if (map != null) {
+            map.server().pageFiles().stream().filter(name -> name.startsWith(builder.getRemainingLowerCase())).forEach(builder::suggest);
+        }
+        return builder.buildFuture();
+    }
+
+    /** Which files the owner has written for the page. */
+    private @NotNull Component page() {
+        PrettyMap map = this.owner.map();
+        if (map == null) {
+            return status();
+        }
+        List<String> about = map.aboutOwnFiles();
+        return Component.text((about.isEmpty() ? "The page has no files of yours." : String.join("\n", about))
+                + "\nTo change one of its files, get a copy with /prettymap page <file>.");
     }
 
     private @NotNull Component status() {

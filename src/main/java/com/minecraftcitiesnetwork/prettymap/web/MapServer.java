@@ -11,11 +11,13 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SortedSet;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,10 +58,14 @@ public final class MapServer implements AutoCloseable {
     private static final Pattern WORLD = Pattern.compile("world=([a-z0-9_.-]*)(?:&layer=((?:[^%&]|%[0-9A-Fa-f]{2}){1,900}))?");
     /** The place that an address names, in between other things that it may say. */
     private static final Pattern AT = Pattern.compile("(?:^|.*&)at=([^&]{0,200})(?:&.*)?");
+    /** Whoever asks for the page like this gets it without the owner's own files, to compare. The page itself knows it as well. */
+    private static final Pattern BUILT_IN = Pattern.compile("(?:.*&)?page=built-in(?:&.*)?");
     private static final Pattern HOST = Pattern.compile("[A-Za-z0-9.-]{1,253}(:\\d{1,5})?|\\[[0-9A-Fa-f:.]{2,45}](:\\d{1,5})?");
     private static final Map<String, String> TYPES = Map.ofEntries(Map.entry("js", "text/javascript"), Map.entry("css", "text/css"),
             Map.entry("html", "text/html; charset=utf-8"), Map.entry("woff2", "font/woff2"), Map.entry("png", "image/png"),
             Map.entry("jpeg", "image/jpeg"), Map.entry("webp", "image/webp"), Map.entry("svg", "image/svg+xml"),
+            Map.entry("jpg", "image/jpeg"), Map.entry("avif", "image/avif"), Map.entry("gif", "image/gif"),
+            Map.entry("woff", "font/woff"), Map.entry("ttf", "font/ttf"),
             Map.entry("json", "application/json"), Map.entry("gz", "application/octet-stream"),
             Map.entry("webmanifest", "application/manifest+json"));
     /** Pictures of the server's owner, for the tab and for links in a chat. */
@@ -202,9 +208,48 @@ public final class MapServer implements AutoCloseable {
      *
      * @return the version of the page, for {@link LiveFeed#sendPage}
      */
-    public @NotNull String show(@NotNull Collection<PagePart> parts) throws IOException {
+    public @NotNull String show(@NotNull Collection<PagePart> parts) {
         this.pageFiles.show(parts);
         return this.pageFiles.version();
+    }
+
+    /**
+     * Reads what the owner has written for the page.
+     *
+     * @param settings the folder of their settings
+     * @param style    their CSS when it is too long for {@link Card#style}, or an empty text
+     * @return the version of the page, for {@link LiveFeed#sendPage}
+     */
+    public @NotNull String readOwnFiles(@NotNull Path settings, @NotNull String style) {
+        this.pageFiles.use(OwnFiles.read(settings, style));
+        return this.pageFiles.version();
+    }
+
+    /** The names of the owner's files that the page uses. */
+    public @NotNull List<String> ownFiles() {
+        return this.pageFiles.used();
+    }
+
+    /** Which of the owner's files it does not use, and why, in words. */
+    public @NotNull List<String> ownProblems() {
+        return this.pageFiles.problems();
+    }
+
+    /** The names of all files of the page, for {@link #copyFile}. */
+    public @NotNull SortedSet<String> pageFiles() {
+        return this.pageFiles.originals();
+    }
+
+    /**
+     * Copies a file of the page for the owner to change. Fails with {@link java.nio.file.FileAlreadyExistsException} when they have one.
+     *
+     * @param settings the folder of their settings
+     * @param version  of the plugin
+     * @return the copy, or null when the page has no such file
+     */
+    public @Nullable Path copyFile(@NotNull String name, @NotNull Path settings, @NotNull String version) throws IOException {
+        byte[] original = this.pageFiles.original(name);
+        return original == null ? null : OwnFiles.copy(settings, name, original, version);
     }
 
     /** One request and what goes back. */
@@ -322,7 +367,7 @@ public final class MapServer implements AutoCloseable {
         String asked = place(exchange);
         // The owner's picture stands for all of the map, but not for a place on it
         boolean isOwn = asked.isEmpty() && now.card().hasPreview() && !now.card().link().isEmpty();
-        return this.pageFiles.start(now, isOwn ? "" : tags(exchange, asked));
+        return this.pageFiles.start(now, isOwn ? "" : tags(exchange, asked), BUILT_IN.matcher(exchange.query()).matches());
     }
 
     /** What chats show of this address. */

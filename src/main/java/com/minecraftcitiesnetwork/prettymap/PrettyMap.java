@@ -161,6 +161,7 @@ public final class PrettyMap implements AutoCloseable {
         this.server = new MapServer(this::read, () -> settings.get().page().title(), () -> settings.get().messages().of("chats.open"), this::about, this::known, this::feedFor, extras,
                 this.previews, () -> settings.get().web().link(),
                 new WebApi(() -> settings.get().web().webApi(), () -> this.visitorRules, this::openWorlds, extras), () -> this.visitorRules, logger);
+        this.server.readOwnFiles(own, now.longStyle());
         try {
             this.server.moveTo(now.web().webAddress());
         } catch (IOException ex) {
@@ -197,9 +198,33 @@ public final class PrettyMap implements AutoCloseable {
     }
 
     /** From now on the page has these parts of modules. Pages that are open load anew. */
-    public void showParts(@NotNull Collection<PagePart> parts) throws IOException {
-        String version = this.server.show(parts);
+    public void showParts(@NotNull Collection<PagePart> parts) {
+        tellPage(this.server.show(parts));
+    }
+
+    /** Reads what the owner has written for the page. Pages that are open load anew if any of it is different. Not on the main thread. */
+    public void readOwnFiles() {
+        tellPage(this.server.readOwnFiles(this.own, this.settings.get().longStyle()));
+    }
+
+    /** What the owner should know of their files for the page, a sentence each. Nothing when they have none. */
+    public @NotNull List<String> aboutOwnFiles() {
+        List<String> said = new ArrayList<>();
+        if (!this.server.ownFiles().isEmpty()) {
+            said.add("The page goes with your own files: " + String.join(", ", this.server.ownFiles()) + ".");
+        }
+        said.addAll(this.server.ownProblems());
+        return said;
+    }
+
+    /** Pages of this version do nothing then. */
+    private void tellPage(@NotNull String version) {
         this.worlds.values().forEach(shown -> shown.feed.sendPage(version));
+    }
+
+    /** What gives out the page, for what it knows of its files. */
+    public @NotNull MapServer server() {
+        return this.server;
     }
 
     /** Goes by other resource packs before those of the settings from now on, or by new content of the same ones. */
@@ -383,7 +408,7 @@ public final class PrettyMap implements AutoCloseable {
     private @NotNull MapServer.Card card() {
         PrettyMapSettings now = this.settings.get();
         return new MapServer.Card(now.page().title(), now.web().link(), Files.exists(Path.of(MapServer.ICON_OF_SERVER)),
-                Files.exists(this.own.resolve(MapServer.PREVIEW)), now.style(), inOrder().stream().findFirst()
+                Files.exists(this.own.resolve(MapServer.PREVIEW)), now.shortStyle(), inOrder().stream().findFirst()
                         .map(shown -> shown.wish.get().settings.look().sky()).orElse(null));
     }
 
@@ -455,8 +480,8 @@ public final class PrettyMap implements AutoCloseable {
             json.addProperty("hasNight", false);
         }
         // index.html has it in another place already
-        if (hasStyle && !now.style().isEmpty()) {
-            json.addProperty("style", now.style());
+        if (hasStyle && !now.shortStyle().isEmpty()) {
+            json.addProperty("style", now.shortStyle());
         }
         addVersions(json);
         JsonArray list = new JsonArray();
