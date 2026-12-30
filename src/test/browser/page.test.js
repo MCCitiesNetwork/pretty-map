@@ -354,6 +354,7 @@ test('an open page takes what its owner has written, as the docs say', async t =
 	assert.deepEqual(errors, []);
 	takeBack();
 	await page.waitForFunction(() => window.view && !document.querySelector('#hello'));
+	await settle();
 	await isFine();
 });
 
