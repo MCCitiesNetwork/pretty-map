@@ -135,7 +135,7 @@ final class Squeezer {
         this.repeats.start(length);
     }
 
-    /** Works on it for some milliseconds, at most about 20 for the files of a map. Returns whether there is more to do. */
+    /** Works on it for some milliseconds, usually about 6 of the processor and at most about 40 for the files of a map. Returns whether there is more to do. */
     boolean goOn() {
         if (this.hasPrices) {
             findWay();
