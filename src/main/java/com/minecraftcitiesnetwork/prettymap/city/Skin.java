@@ -25,6 +25,7 @@ final class Skin {
     private final char[] tops = new char[ALL * ALL];
     private final char[] shades = new char[ALL * ALL];
     private final char[] part = new char[Picture.SIZE];
+    private final char[] afar = new char[Picture.SIZE];
     private Bounds changed = new Bounds();
 
     /**
@@ -76,22 +77,30 @@ final class Skin {
     /**
      * The whole patch from afar, with a colour for every 2 x 2 blocks, or null when it is empty. Unlike the colours of single
      * blocks they are as dark as the shade there makes them. Only good until the next call.
+     *
+     * @param changed what {@link #takeChanged} gave, each time it did. Only there, and where that casts shade, it is worked out again
      */
-    char @Nullable [] fromAfar() {
-        int[] four = new int[4];
-        boolean isEmpty = true;
-        for (int i = 0; i < Picture.SIZE; i++) {
-            int x = i % Picture.WIDE * 2;
-            int z = i / Picture.WIDE * 2;
-            float light = 0;
-            for (int k = 0; k < 4; k++) {
-                four[k] = this.colours[(z + (k >> 1)) * Patch.SIZE + x + (k & 1)];
-                light += light(x + (k & 1), z + (k >> 1)) / 4;
+    char @Nullable [] fromAfar(@Nullable Box changed) {
+        if (changed != null) {
+            Box box = changed.grow(MORE).in(new Box(0, 0, Patch.SIZE, Patch.SIZE));
+            int[] four = new int[4];
+            for (int z = box.z() / 2; z < Math.ceilDiv(box.z() + box.deep(), 2); z++) {
+                for (int x = box.x() / 2; x < Math.ceilDiv(box.x() + box.wide(), 2); x++) {
+                    float light = 0;
+                    for (int k = 0; k < 4; k++) {
+                        four[k] = this.colours[(z * 2 + (k >> 1)) * Patch.SIZE + x * 2 + (k & 1)];
+                        light += light(x * 2 + (k & 1), z * 2 + (k >> 1)) / 4;
+                    }
+                    this.afar[z * Picture.WIDE + x] = Picture.mix(four, light);
+                }
             }
-            this.part[i] = Picture.mix(four, light);
-            isEmpty &= this.part[i] == 0;
         }
-        return isEmpty ? null : this.part;
+        for (char colour : this.afar) {
+            if (colour != 0) {
+                return this.afar;
+            }
+        }
+        return null;
     }
 
     /** How light a top is, as the page works it out for the faces of real blocks. */
@@ -127,6 +136,6 @@ final class Skin {
     }
 
     static int bytes() {
-        return (Patch.SIZE * Patch.SIZE + 2 * ALL * ALL + Picture.SIZE) * 2;
+        return (Patch.SIZE * Patch.SIZE + 2 * ALL * ALL + 2 * Picture.SIZE) * 2;
     }
 }

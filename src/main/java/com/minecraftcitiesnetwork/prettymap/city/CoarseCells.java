@@ -1,5 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.city;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNull;
 
@@ -61,6 +64,9 @@ final class CoarseCells {
     private static final int OPEN = 1;
     private static final int FULL = 2;
     private static final int EDGE = 4;
+    /** Eight marks can be looked at as one number. This times a mark is eight of it. */
+    private static final long EIGHT = 0x0101010101010101L;
+    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
 
     /** Added to the colour of a cell that is water. {@code web/mesh-cells.js} has to know, and colours have only 15 bits. */
     private static final int IS_WATER = 1 << 15;
@@ -166,13 +172,9 @@ final class CoarseCells {
         for (int i = 0; i < 16; i++) {
             int from = ((tileZ * 4 + (i >> 2)) * this.wide + tileX * 4 + (i & 3)) * height + bottom;
             this.lows[i] = RunCutter.hidden(blocks, from, from + reach);
-            int y = reach;
-            while (y > this.lows[i] && blocks[from + y - 1] == Looks.AIR) {
-                y--;
-            }
-            this.highs[i] = y;
+            this.highs[i] = this.lows[i] + RunCutter.withoutAir(blocks, from + this.lows[i], from + reach);
             low = Math.min(low, this.lows[i]);
-            high = Math.max(high, y);
+            high = Math.max(high, this.highs[i]);
         }
         // Below there is nothing but hidden blocks, and above nothing but air
         low = low / 4 * 4;
@@ -456,6 +458,23 @@ final class CoarseCells {
         for (int y = start; y < end; y++) {
             int above = y + 1 < end ? visible(blocks[from + y + 1]) : 0;
             boolean isSame = above == state;
+            if (wet && isSame && share > 0) {
+                // All water but the highest, which is most of what a sea has. It is seen only through the clear water of finer
+                // pieces beside it, where the ground would be
+                int last = y + 1;
+                while (last + 1 < end && blocks[from + last + 1] == state) {
+                    last++;
+                }
+                int under = colourOf(floor < 0 ? lowest : ground);
+                Arrays.fill(this.red, y, last, under >> 16 & 255);
+                Arrays.fill(this.green, y, last, under >> 8 & 255);
+                Arrays.fill(this.blue, y, last, under & 255);
+                Arrays.fill(this.fill, y, last, share);
+                Arrays.fill(this.weight, y, last, UNDER_WATER);
+                y = last - 1;
+                top = y;
+                continue;
+            }
             float shareAbove = isSame ? share : above == 0 ? 0 : this.looks.fill(above);
             boolean wetAbove = isSame ? wet : above != 0 && this.looks.isWater(above);
             int colourAbove = isSame ? colour : above == 0 ? 0 : colourOf(above);
@@ -617,6 +636,11 @@ final class CoarseCells {
         this.spread.run(this.marks, this.box.dividedBy(2), high2, this.openFrom, this.openBelow, OPEN, FULL, INTO_ROOMS);
         markEdges(high2);
         for (int i = 0; i < columns * high2; i++) {
+            if (i + Long.BYTES <= columns * high2 && (marks(i) & EIGHT * (OPEN | EDGE)) == 0) {
+                Arrays.fill(this.cells2, i, i + Long.BYTES, (char) Looks.HIDDEN);
+                i += Long.BYTES - 1;
+                continue;
+            }
             this.cells2[i] = shut(this.cells2[i], this.marks[i]);
         }
         for (int i = 0; i < columns / 4 * high4; i++) {
@@ -643,6 +667,16 @@ final class CoarseCells {
             int south = column < columns - wide2 ? wide2 * high : 0;
             for (int y = 0; y < high; y++) {
                 int i = column * high + y;
+                if (y > 0 && y + Long.BYTES < high) {
+                    // Eight at once, and most of them are far from anything open
+                    long around = marks(i) | marks(i + west) | marks(i + east) | marks(i + north) | marks(i + south)
+                            | marks(i - 1) | marks(i + 1);
+                    if ((around & EIGHT * OPEN) != 0) {
+                        LONGS.set(this.marks, i, marks(i) | (around & EIGHT * OPEN) * EDGE);
+                    }
+                    y += Long.BYTES - 1;
+                    continue;
+                }
                 int around = this.marks[i] | this.marks[i + west] | this.marks[i + east] | this.marks[i + north]
                         | this.marks[i + south] | this.marks[y > 0 ? i - 1 : i] | this.marks[y < high - 1 ? i + 1 : i];
                 if ((around & OPEN) != 0) {
@@ -650,6 +684,11 @@ final class CoarseCells {
                 }
             }
         }
+    }
+
+    /** The marks of eight places, one above the other. */
+    private long marks(int i) {
+        return (long) LONGS.get(this.marks, i);
     }
 
     private static char shut(char cell, int marks) {

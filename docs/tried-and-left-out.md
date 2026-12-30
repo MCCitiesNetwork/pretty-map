@@ -221,7 +221,8 @@ a kill more would have to be drawn again. Since the map draws at leisure while n
 The map from afar was compared with the same picture made of real blocks everywhere, 1200 x 675 pixels, in a large city. The
 numbers are the mean difference of red, green and blue (root of the mean square), 900, 1800 and 2600 blocks away. What went in took
 it from 26.6, 20.6 and 16.6 to 24.2, 17.7 and 13.6. Snowy mountains 700 blocks away are too light by about 5 of 255, which is 1 more than
-before. Building a patch takes about 10 % longer, as the four neighbours of each block are looked at. These did not go in:
+before. Looking at the four neighbours of each block took a tenth of the time to build a patch. That is won back elsewhere: `CoarseCells` goes through
+the deep of the sea, high air and what is hidden in large steps, and `Skin` works out only what changed. These did not go in:
 
 | Idea | What it would bring | Why it was left out |
 | --- | --- | --- |
