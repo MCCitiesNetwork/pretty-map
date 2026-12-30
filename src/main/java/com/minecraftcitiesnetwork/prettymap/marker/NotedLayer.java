@@ -24,7 +24,7 @@ final class NotedLayer implements MarkerLayer {
     }
 
     /** What stands in the page's list. */
-    record Head(@NotNull String id, @NotNull String name, int order, boolean isShown) {
+    record Head(@NotNull String id, @NotNull String name, int order, boolean isShown, boolean areNamesShown) {
     }
 
     /**
@@ -46,7 +46,7 @@ final class NotedLayer implements MarkerLayer {
 
     NotedLayer(@NotNull MarkerBook book, @NotNull String id, @NotNull String name) {
         this.book = book;
-        this.head = new Head(id, shorten(name), 0, true);
+        this.head = new Head(id, shorten(name), 0, true, false);
     }
 
     static @NotNull String shorten(@NotNull String name) {
@@ -87,19 +87,25 @@ final class NotedLayer implements MarkerLayer {
 
     @Override
     public synchronized void setName(@NotNull String name) {
-        this.head = new Head(this.head.id, shorten(name), this.head.order, this.head.isShown);
+        this.head = new Head(this.head.id, shorten(name), this.head.order, this.head.isShown, this.head.areNamesShown);
         this.book.touch();
     }
 
     @Override
     public synchronized void setOrder(int order) {
-        this.head = new Head(this.head.id, this.head.name, order, this.head.isShown);
+        this.head = new Head(this.head.id, this.head.name, order, this.head.isShown, this.head.areNamesShown);
         this.book.touch();
     }
 
     @Override
     public synchronized void setShownAtFirst(boolean isShown) {
-        this.head = new Head(this.head.id, this.head.name, this.head.order, isShown);
+        this.head = new Head(this.head.id, this.head.name, this.head.order, isShown, this.head.areNamesShown);
+        this.book.touch();
+    }
+
+    @Override
+    public synchronized void setNamesShown(boolean areShown) {
+        this.head = new Head(this.head.id, this.head.name, this.head.order, this.head.isShown, areShown);
         this.book.touch();
     }
 

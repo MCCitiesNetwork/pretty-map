@@ -149,6 +149,7 @@ final class TownMap implements AutoCloseable {
         settings.layers().forEach((layer, head) -> {
             this.layers.get(layer).setName(head.name());
             this.layers.get(layer).setShownAtFirst(head.isShownAtFirst());
+            this.layers.get(layer).setNamesShown(settings.areNamesShown());
         });
         this.reader = new TownReader(settings);
         this.markers = new TownMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt);

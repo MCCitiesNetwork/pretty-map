@@ -101,7 +101,7 @@ you come from one of them, turn your HTML into the marks above. Pictures and tab
 possible.
 
 The name of an icon shows while the mouse is over it, or always, as `icon-names` in `page.yml` says. Names without an
-icon always show.
+icon always show. With `layer.setNamesShown(true)` those of a layer always show, where there is room.
 
 This is also missing: details that show while the mouse is over a marker, dashed lines, and one marker with several
 separate areas. Use one marker for each area, with the same label.

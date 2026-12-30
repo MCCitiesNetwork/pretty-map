@@ -216,4 +216,15 @@ class MarkerNewsTest {
         IntStream.range(0, 2_000).forEach(i -> this.shops.put(CITY, "m" + i, marker(i)));
         Assertions.assertFalse(changes().getFirst().has("layers"));
     }
+
+    @Test
+    void pagesHearOfLayersWhoseNamesAlwaysShow() {
+        Assertions.assertTrue(changes().isEmpty());
+        this.shops.setNamesShown(true);
+        JsonObject layer = changes().getFirst().getAsJsonArray("layers").get(0).getAsJsonObject();
+        Assertions.assertTrue(layer.get("names").getAsBoolean());
+        Assertions.assertEquals(0, layer.getAsJsonArray("put").size());
+        this.shops.setNamesShown(false);
+        Assertions.assertFalse(changes().getFirst().getAsJsonArray("layers").get(0).getAsJsonObject().has("names"));
+    }
 }

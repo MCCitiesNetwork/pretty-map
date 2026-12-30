@@ -113,7 +113,11 @@ function showLayers() {
 		shownLayers.push(layer);
 	}
 	for (const layer of shownLayers) if (unmade.delete(layer.id)) make(layer);
-	signs.take(shownLayers.flatMap(({ markers }) => [...markers.values()].filter(({ point }) => point)));
+	signs.take(shownLayers.flatMap(({ markers, names = false }) => {
+		const points = [...markers.values()].filter(({ point }) => point);
+		for (const point of points) point.hasNameShown = names;
+		return points;
+	}));
 	touch();
 }
 

@@ -51,6 +51,9 @@ icons:
   ruined: ruined
   outpost: outpost
 
+# When the names at icons show: always, where there is room, or hover, under the mouse only.
+icon-names: always
+
 # The outline in pixels, how much the colour covers from 0 to 1, and how large icons are, from 0.5 to 3.
 width: 2
 opacity: 0.25

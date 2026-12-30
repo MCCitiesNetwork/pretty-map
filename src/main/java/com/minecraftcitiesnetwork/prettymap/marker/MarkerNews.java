@@ -251,7 +251,7 @@ public final class MarkerNews implements Runnable {
     private @Nullable NotedLayer.Head asWanted(@NotNull NotedLayer.Head own) {
         LayerSettings wish = this.followed.getOrDefault(own.id(), LayerSettings.NONE);
         return wish.isNever() ? null : new NotedLayer.Head(own.id(), NotedLayer.shorten(wish.nameOr(own.name())),
-                wish.orderOr(own.order()), wish.isShownAtFirst(own.isShown()));
+                wish.orderOr(own.order()), wish.isShownAtFirst(own.isShown()), own.areNamesShown());
     }
 
     private static @NotNull Difference difference(@NotNull Map<String, Difference> differences, @NotNull String world,
@@ -277,6 +277,9 @@ public final class MarkerNews implements Runnable {
             for (Difference layer : change.layers) {
                 json.beginObject().name("id").value(layer.head.id()).name("name").value(layer.head.name());
                 json.name("order").value(layer.head.order()).name("shown").value(layer.head.isShown());
+                if (layer.head.areNamesShown()) {
+                    json.name("names").value(true);
+                }
                 json.name("count").value(this.layers.get(layer.head.id()).worlds.getOrDefault(worldId, Map.of()).size());
                 json.name("gone").beginArray();
                 for (String id : layer.gone) {

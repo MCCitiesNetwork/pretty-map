@@ -288,7 +288,8 @@ with gzip. Of layers that are hidden at first and have more than 100 markers it 
 - `{"from":6,"to":7,"goneLayers":[...],"layers":[...]}`: only the difference. A page that does not have version 6 loads
   everything again.
 
-`markers.json` has the second form, with `from` 0. A layer has `id`, `name`, `order`, `shown`, `count` (how many markers it
+`markers.json` has the second form, with `from` 0. A layer has `id`, `name`, `order`, `shown`, `names` (true when the names of its
+icons always show, otherwise left out), `count` (how many markers it
 has now, also those that are not in the answer), the ids of markers that
 are `gone`, and those to `put` in. A marker has an `id` and one of these:
 

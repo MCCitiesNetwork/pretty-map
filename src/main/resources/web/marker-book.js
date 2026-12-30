@@ -5,7 +5,7 @@ const LATER = 5000;
 const PARTS = ['card', 'ground', 'painter', 'pick', 'shaders', 'shapes', 'sheet', 'signs', 'text'].map(name => `marker-${name}`);
 
 export const book = {
-	/** By id: { id, name, order, shown, markers, isHere }, with the markers by their id. Large layers that are hidden at first have none until `bring`. */
+	/** By id: { id, name, order, shown, names, markers, isHere }, with the markers by their id. Large layers that are hidden at first have none until `bring`. */
 	layers: new Map(),
 	/** Called with the layers that changed: for each, whether lines or areas did. Null: everything is different. */
 	onChange: () => {},
@@ -114,9 +114,9 @@ async function fetchAll(world, layer) {
 function apply({ goneLayers, layers }) {
 	const changes = new Map(goneLayers.map(id => [id, true]));
 	for (const id of goneLayers) book.layers.delete(id);
-	for (const { id, name, order, shown, count, gone, put } of layers) {
+	for (const { id, name, order, shown, names = false, count, gone, put } of layers) {
 		const layer = book.layers.get(id) ?? { id, markers: new Map(), isHere: false };
-		Object.assign(layer, { name, order, shown });
+		Object.assign(layer, { name, order, shown, names });
 		if (count) book.layers.set(id, layer);
 		else book.layers.delete(id);
 		const isWhole = put.length === count;

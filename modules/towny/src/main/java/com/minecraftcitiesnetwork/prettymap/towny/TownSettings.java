@@ -15,12 +15,13 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param showsLeaders   whether everybody may see who leads and founded towns and nations
  * @param showsResidents whether everybody may see who lives where, has which rank and owns which plot
  * @param showsMoney     whether everybody may see what is in banks, taxes and upkeep
+ * @param areNamesShown  whether names always stand at icons, and not only under the mouse
  * @param nearestNations from how far away on the names of nations show
  * @param secondsBetweenAll how often everything is read even if nothing was heard
  */
 record TownSettings(@NotNull Map<TownLayer, Head> layers, boolean showsLeaders, boolean showsResidents, boolean showsMoney,
                     @NotNull PlotKinds plots, @NotNull ShownFilter filter, boolean hasColoursOfTowny, int colourWithoutNation,
-                    @NotNull Map<String, String> icons, double width, double opacity, double size, double farthestTowns,
+                    @NotNull Map<String, String> icons, boolean areNamesShown, double width, double opacity, double size, double farthestTowns,
                     double farthestOutposts, double farthestPlots, double nearestNations, @NotNull TownTexts texts,
                     @NotNull Currency currency, int secondsBetweenAll) {
 
@@ -52,6 +53,7 @@ record TownSettings(@NotNull Map<TownLayer, Head> layers, boolean showsLeaders, 
                 reader.colour(file.node("colours", "without-nation"), GREY),
                 Map.of(TOWN, icons.node(TOWN).getString(TOWN), CAPITAL, icons.node(CAPITAL).getString(CAPITAL),
                         RUINED, icons.node(RUINED).getString(RUINED), OUTPOST, icons.node(OUTPOST).getString(OUTPOST)),
+                !file.node("icon-names").getString("always").equals("hover"),
                 file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("size").getDouble(1),
                 farthest.node("towns").getDouble(10_000), farthest.node("outposts").getDouble(2500),
                 farthest.node("plots").getDouble(600), file.node("nearest-nations").getDouble(3000),

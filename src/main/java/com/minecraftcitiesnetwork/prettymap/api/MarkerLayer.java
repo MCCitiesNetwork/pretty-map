@@ -23,6 +23,13 @@ public interface MarkerLayer {
     void setShownAtFirst(boolean isShown);
 
     /**
+     * Whether the names of icons always show where there is room, whatever {@code icon-names} in {@code page.yml} says. For icons
+     * that say little without their name, such as those of towns. The default is false: the owner of the server decides.
+     */
+    default void setNamesShown(boolean areShown) {
+    }
+
+    /**
      * Puts a marker on the map, in place of the one that had this id in this world.
      *
      * @param id any text of up to 128 characters
