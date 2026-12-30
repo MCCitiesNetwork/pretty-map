@@ -58,7 +58,7 @@ With `only-flat: true` in `page.yml` nobody can tilt or turn the map, and its bu
 
 ## Search
 
-People can search for players, for the names of markers in all layers of the open world, also in those that are switched off, and for coordinates such as `120 -40`.
+People can search for players, for the names of markers in all layers of the open world, also in those that are switched off, and for coordinates such as `120 -40`. From three letters on they also find icons by what the panel says about them, such as a town by its mayor.
 
 The clock beside the coordinates tells the time in the world: a day there lasts 20 minutes, and begins at 06:00.
 

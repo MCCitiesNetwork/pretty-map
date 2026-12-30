@@ -84,6 +84,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 | `prettymap-chunkyborder` | Chunky, ChunkyBorder | The border of each world |
 | `prettymap-griefprevention` | GriefPrevention or GriefPrevention3D | Claims |
 | `prettymap-playerwarps` | PlayerWarps by Olzie | Warps, with search |
+| `prettymap-towny` | Towny | Towns, nations, outposts and plots, with search |
 | `prettymap-nexo` | Nexo 1.31 | Furniture and your own textures |
 
 ## More

@@ -195,6 +195,53 @@ These work the same wherever a module has them:
 
 Words: `{owner}` `{size}` `{area}` `{subdivisions}` `{managers}` `{builders}` `{containers}` `{accessors}` `{id}` `{world}`. `{nobody}` is there only when nobody is trusted in a claim, and says so.
 
+### towny
+
+| Setting | What it does | Values |
+|---|---|---|
+| `layers` | The name of each layer, and whether it is on at first: `towns`, `nations`, `for-sale` and `plots` | Only `towns` is on |
+| `leaders` | Says who leads and who founded each town and nation | `true` |
+| `residents` | Says who lives where, who has which rank and who owns which plot | `false` |
+| `money` | Says what is in banks, and taxes and upkeep | `false` |
+| `plots` | Which kinds of plots are there: `for-sale`, `shop`, `embassy`, `arena`, `inn`, `farm`, `bank`, `jail`, `wilds`, `default` for plots without a kind, and `others`. Kinds that another plugin has added go here by their name as well | `true`, `false` |
+| `only`, `hide` | Also `town:Oakford` and `nation:Northern_Isles`, by name or UUID | Lists |
+| `colours` | With `of-towny` towns and nations have the colours that Towny gives them. Towny picks one at random until somebody sets it. With `false` each gets one that never changes. `without-nation` is for towns without a nation while people look at nations. The kinds of plots have theirs by name | `true`, colours |
+| `icons` | `town`, `capital`, `ruined`, `outpost` | Icons. The module has these four |
+| `icon-names` | When the names at icons show, whatever `page.yml` says: `always`, where there is room, or `hover` | `always` |
+| `width`, `opacity`, `size` | See above | `2`, `0.25`, `1` |
+| `farthest` | See above, for `towns`, `outposts` and `plots`. The land of towns always shows | `5000`, `2500`, `600` |
+| `nearest-nations` | From how far away on the names of nations show, in blocks | `3000` |
+| `texts` | `town`, `nation`, `outpost`, `plot` and `for-sale` are the titles, `town-details`, `nation-details` and `plot-details` the lines below. `kinds` gives kinds of plots other names, such as `shop: Market` | Texts |
+| `currency` | See above | `"${amount}"` |
+| `read-again-after` | See above | `10` |
+
+With `only: ["town:Oakford"]` nothing names its nation. Add `nation:Northern_Isles` for that, which also brings all its towns.
+
+Words for towns: `{town}` `{nation}` `{capital}` `{mayor}` `{founder}` `{residents}` `{size}` `{area}` `{outposts}` `{founded}` `{open}` `{public}` `{peaceful}` `{spawn}` `{board}` `{allies}` `{enemies}` `{ruined}` `{price}` `{pvp}` `{fire}` `{mobs}` `{explosions}` `{world}`. With `residents` also `{names}` and `{ranks}`, and with `money` also `{bank}` `{tax}` `{upkeep}`.
+
+- `{capital}` is the nation whose capital the town is, and `{price}` what the whole town costs when it is for sale.
+- `{ranks}` says who has which rank, such as assistants.
+- `{board}` is what the town or nation has written on its board.
+- `{pvp}`, `{fire}`, `{mobs}` and `{explosions}` say `on` or `off`. `{open}`, `{public}` and `{peaceful}` say `yes` or `no`. `messages.yml` can change those words.
+- `{spawn}` is the name for `/t spawn`, only when the town is public and the server lets people go there.
+
+Words for nations: `{nation}` `{leader}` `{capital}` `{towns}` `{residents}` `{size}` `{area}` `{founded}` `{open}` `{public}` `{peaceful}` `{spawn}` `{board}` `{allies}` `{enemies}` `{world}`, and as above `{names}` `{ranks}` `{bank}` `{tax}` `{upkeep}`.
+
+Words for plots: `{kind}` `{plot}` `{price}` `{town}` `{size}` `{area}` `{world}`, and `{owner}` with `residents`. `{plot}` is the name of the plot.
+
+For example, more about a town in the panel:
+
+```yaml
+residents: true
+texts:
+  town-details:
+    - "{board}"
+    - "**Mayor:** {mayor}"
+    - "**Ranks:** {ranks}"
+    - "**PvP:** {pvp}, **fire:** {fire}, **mobs:** {mobs}, **explosions:** {explosions}"
+    - "**Peaceful:** {peaceful}"
+```
+
 ### playerwarps
 
 | Setting | What it does | Values |

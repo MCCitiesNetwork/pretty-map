@@ -176,7 +176,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   for `[data-theme=dark]`, never for `prefers-color-scheme`. `style.css` of the owner stands in `#own` and has to stay the last of all styles.
 - How near, far and steep the camera may go depends on settings: ask `camera.reachable` and `camera.steepest`. A goal beyond them is never reached, and the page
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
-- `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show.
+- `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
+  those of a layer with `setNamesShown`.
 - `panel.js` opens and closes the one panel of the page, which also holds the field of the search: search, players, worlds, layers, or the marker that was clicked. A new
   part is a button and an element in `index.html`, or `panel.add` from a module, or `panel.join` for a button elsewhere on the page; nothing opens anywhere else. Whoever takes a click on the map calls
   `preventDefault()` on its `pointerup`, or the panel closes.
@@ -204,7 +205,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `nexo` works at most about a millisecond in each tick (`FurnitureMap`). Nexo answers only questions about
   entities in a world, so `FurnitureLooks` asks with a stand-in, and `Notes` leaves out what changes without being seen.
 - Ask other plugins only for what is shown: Realty's lists look up the names of all owners.
-- `search.js` finds things, and `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
+- The module `towny` copies what it needs of towns on the main thread, a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
+  (`TownReader.land`), where `TownMarkers` also makes the markers. Towny's events only say that something changed. Whatever hides something belongs into `Realm`: names, sums
+  and allies come from there. Both layers of land hold all icons, so either can be looked at alone. 2,000 towns with 98,000 blocks took 4 to 17 ms in all on the main thread and about 0.4 s beside it.
+- `Piece` walks around joined town blocks. Blocks that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
+- `search.js` finds things. `found.js` works out what matches: names, and for points also the lines of their card. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.
 - `spring.js` moves whatever goes to a goal on its own: the zoom of the wheel, buttons and keys, 2D and 3D, `travel.js` and following. It
   keeps its speed when the goal changes, so never start it anew for each notch of the wheel. Fingers move the map at once, without it.
