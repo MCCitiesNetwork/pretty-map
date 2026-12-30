@@ -49,7 +49,7 @@ publishing {
 
 dependencies {
     testFixturesCompileOnly(libs.annotations)
-    listOf("players", "realty", "directions", "chunkyborder", "chestshop", "nexo", "griefprevention", "playerwarps").forEach { modules(project(":prettymap-$it", "moduleJar")) }
+    listOf("players", "realty", "directions", "chunkyborder", "chestshop", "nexo", "griefprevention", "playerwarps", "towny").forEach { modules(project(":prettymap-$it", "moduleJar")) }
     "sampleCompileOnly"(libs.paper.api)
     compileOnly(libs.paper.api)
     // The server brings it along, for its own files

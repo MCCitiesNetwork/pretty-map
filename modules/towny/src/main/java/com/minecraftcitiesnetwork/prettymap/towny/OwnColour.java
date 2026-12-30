@@ -1,0 +1,24 @@
+package com.minecraftcitiesnetwork.prettymap.towny;
+
+import java.awt.Color;
+import java.util.UUID;
+import org.jetbrains.annotations.NotNull;
+
+/** A colour for a town or nation that Towny gives none, always the same for the same one. */
+final class OwnColour {
+
+    /** Steps of this part of the circle around the colours keep them well apart. */
+    private static final double GOLDEN = .618034;
+    private static final int HUES = 0xFFFF;
+    /** Neighbours that happen to get nearly the same hue may still differ in how strong and light it is. */
+    private static final float[][] TONES = {{.85f, 1}, {.55f, 1}, {.9f, .72f}};
+
+    private OwnColour() {
+    }
+
+    static int of(@NotNull UUID id) {
+        int number = id.hashCode();
+        float[] tone = TONES[Math.floorMod(number >>> 16, TONES.length)];
+        return Color.HSBtoRGB((float) ((number & HUES) * GOLDEN % 1), tone[0], tone[1]) & 0xFFFFFF;
+    }
+}

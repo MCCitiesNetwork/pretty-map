@@ -1,0 +1,108 @@
+# The layers, and whether people see each before they switch it on. The map can be looked at by town or by nation.
+layers:
+  towns: {name: Towns, shown-at-first: true}
+  nations: {name: Nations, shown-at-first: false}
+  for-sale: {name: Plots for sale, shown-at-first: false}
+  plots: {name: Town plots, shown-at-first: false}
+
+# What everybody who opens the map may see: who leads towns and nations, the names and ranks of residents, banks and taxes.
+leaders: true
+residents: false
+money: false
+
+# Which kinds of plots are there up close. "others" are kinds that another plugin has added. You can name those here as well.
+plots:
+  for-sale: true
+  shop: true
+  embassy: true
+  arena: true
+  inn: true
+  farm: true
+  bank: true
+  jail: false
+  wilds: false
+  default: false
+  others: false
+
+# What is on the map: town:Oakford, nation:Northern_Isles or world:world_nether. An empty "only" means all.
+only: []
+hide: []
+
+# Towns and nations have the colours that Towny gives them, or with false one of their own that never changes.
+colours:
+  of-towny: true
+  without-nation: "#868e96"
+  for-sale: "#2b8a3e"
+  shop: "#e8590c"
+  embassy: "#7048e8"
+  arena: "#c92a2a"
+  inn: "#d6336c"
+  farm: "#74b816"
+  bank: "#f59f00"
+  jail: "#495057"
+  wilds: "#087f5b"
+  default: "#1c7ed6"
+  others: "#868e96"
+
+# A picture of the module (town, capital, ruined, outpost) or of your folder "icons", dot, none, or a colour for a dot.
+icons:
+  town: town
+  capital: capital
+  ruined: ruined
+  outpost: outpost
+
+# The outline in pixels, how much the colour covers from 0 to 1, and how large icons are, from 0.5 to 3.
+width: 2
+opacity: 0.25
+size: 1
+
+# From how near icons and plots show, in blocks. Names of nations show from this far away and farther.
+farthest:
+  towns: 10000
+  outposts: 2500
+  plots: 600
+nearest-nations: 3000
+
+# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+texts:
+  town: "{town}"
+  nation: "{nation}"
+  outpost: "Outpost of {town}"
+  plot: "{kind}"
+  for-sale: "Plot for sale"
+  town-details:
+    - "**In ruins since:** {ruined}"
+    - "**Nation:** {nation}"
+    - "**Mayor:** {mayor}"
+    - "**Residents:** {residents}"
+    - "**Size:** {size}"
+    - "**Founded:** {founded}"
+    - "**Anybody can join:** {open}"
+    - "**Open to visitors:** {public}"
+    - "**Bank:** {bank}"
+    - "**Who lives here:** {names}"
+    - "**Go there:** /t spawn {spawn}"
+  nation-details:
+    - "**Leader:** {leader}"
+    - "**Capital:** {capital}"
+    - "**Towns:** {towns}"
+    - "**Residents:** {residents}"
+    - "**Size:** {size}"
+    - "**Founded:** {founded}"
+    - "**Allies:** {allies}"
+    - "**Enemies:** {enemies}"
+    - "**Bank:** {bank}"
+  plot-details:
+    - "**Price:** {price}"
+    - "**Kind:** {kind}"
+    - "**Name:** {plot}"
+    - "**Owner:** {owner}"
+    - "**Town:** {town}"
+  # Other names for kinds of plots, such as shop: Market.
+  kinds: {}
+
+# How prices look, such as "{amount} coins".
+currency: "${amount}"
+
+# Most changes show within two seconds. For the others everything is read again after so many seconds.
+read-again-after: 30

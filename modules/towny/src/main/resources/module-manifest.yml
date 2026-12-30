@@ -1,0 +1,5 @@
+module-name: towny
+entry-class: com.minecraftcitiesnetwork.prettymap.towny.TownyModule
+author: MCCitiesNetwork
+expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
+reloadable: true

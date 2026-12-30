@@ -39,6 +39,10 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    Towny:
+      load: BEFORE
+      required: false
+      join-classpath: true
     ChestShop:
       load: BEFORE
       required: false
