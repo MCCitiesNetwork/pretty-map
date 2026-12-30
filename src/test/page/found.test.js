@@ -1,0 +1,44 @@
+// What the search lists for a text.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { findMarkers, fold } from '../../main/resources/web/found.js';
+
+const layer = (id, ...markers) => ({ id, name: id.toUpperCase(), markers: new Map(markers.map(marker => [marker.id, marker])) });
+const town = (id, label, detail, point = [0, 64, 0]) => ({ id, label, detail, point });
+const names = found => found.map(({ name }) => name);
+const find = (layers, text) => findMarkers(layers, fold(text));
+
+test('names count from the beginning of a word, and longer texts anywhere', () => {
+	const towns = layer('towns', town('a', 'Pine Hill'), town('b', 'Old Pineham'), town('c', 'Turpine'), town('d', 'Élan'));
+	assert.deepEqual(find([towns], 'pi').map(({ name, rank }) => [name, rank]), [['Pine Hill', 1], ['Old Pineham', 2]]);
+	assert.deepEqual(names(find([towns], 'pine')), ['Pine Hill', 'Old Pineham', 'Turpine']);
+	assert.deepEqual(names(find([towns], 'elan')), ['Élan']);
+});
+
+test('land that says the same as its icon is not listed', () => {
+	const detail = '**Size:** 3 plots', land = id => ({ id, label: 'Oakford', detail, ground: [0, 0, 16, 0, 16, 16] });
+	const [only, ...others] = find([layer('towns', land('land'), town('icon', 'Oakford', detail), land('more land'))], 'oak');
+	assert.deepEqual([only.marker.id, others.length], ['icon', 0]);
+});
+
+test('what is in two layers is listed once, from the first one', () => {
+	const found = find([layer('towns', town('a', 'Oakford')), layer('nations', town('a', 'Oakford'))], 'oak');
+	assert.deepEqual(found.map(({ layer }) => layer), ['towns']);
+});
+
+test('shops of the same name at other places are all listed', () => {
+	assert.equal(find([layer('shops', town('a', 'Bread', '', [0, 64, 0]), town('b', 'Bread', '', [9, 64, 0]))], 'bread').length, 2);
+});
+
+test('a town is found by what its card tells, and the list says why', () => {
+	const towns = layer('towns', town('a', 'Oakford', '**Mayor:** Steve\\_1\n**Residents:** 12'), town('b', 'Steveton', '**Mayor:** Alex'));
+	assert.deepEqual(find([towns], 'steve').map(({ name, kind, rank }) => [name, kind, rank]),
+		[['Oakford', 'Mayor: Steve_1', 4], ['Steveton', 'TOWNS', 1]]);
+	assert.deepEqual(names(find([towns], 'steve_1')), ['Oakford']);
+	for (const text of ['st', 'mayor', '12', 'teve', '**']) assert.ok(!names(find([towns], text)).includes('Oakford'), text);
+});
+
+test('one of several names in a line is enough', () => {
+	const towns = layer('towns', town('a', 'Oakford', '**Who lives here:** Alex, Berta'));
+	assert.deepEqual(names(find([towns], 'berta')), ['Oakford']);
+});

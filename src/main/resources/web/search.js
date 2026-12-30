@@ -1,48 +1,25 @@
 // Finds markers, coordinates and what modules know of in the open world.
 import { book } from './marker-book.js';
 import { readCoordinates } from './coordinates.js';
+import { findMarkers, fold, score } from './found.js';
+import { isShown } from './layers.js';
 import { panel } from './panel.js';
 import { parts } from './parts.js';
 import './view.js';
 
 const MOST = 12;
-/** Shorter texts are found only where a word begins, or nearly everything would match. */
-const INSIDE_FROM = 3;
 
 const part = document.querySelector('#search'), field = document.querySelector('#bar input');
 const list = part.querySelector('ul'), nothing = part.querySelector('p');
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/** Small letters without accents. Markers never change, so theirs are worked out once. */
-const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const folded = new WeakMap();
-function foldedLabel(marker) {
-	if (!folded.has(marker)) folded.set(marker, fold(marker.label));
-	return folded.get(marker);
-}
-
-/** The lower, the better. Null when the name does not match. */
-function score(name, text) {
-	const at = name.indexOf(text);
-	if (at === 0) return name === text ? 0 : 1;
-	if (at < 0) return null;
-	for (let i = at; i > 0; i = name.indexOf(text, i + 1)) if (/[\s(\-_'"]/.test(name[i - 1])) return 2;
-	return text.length < INSIDE_FROM ? null : 3;
-}
-
 function find(text) {
-	const found = [];
-	const add = (name, folded, more) => {
-		const rank = score(folded, text);
-		if (rank !== null) found.push({ name, rank, importance: 0, ...more });
-	};
+	const layers = [...book.layers.values()].sort((a, b) => isShown(b) - isShown(a));
+	const found = findMarkers(layers, text).map(({ layer, marker, ...one }) => ({ ...one, choose: () => showMarker(layer, marker.id) }));
 	for (const { kind, all } of parts.finders) {
-		for (const { name, ...more } of all()) add(name, fold(name), { kind, ...more });
-	}
-	for (const { id, name: kind, markers } of book.layers.values()) {
-		for (const marker of markers.values()) {
-			if (!marker.label) continue;
-			add(marker.label, foldedLabel(marker), { kind, importance: marker.importance ?? 0, choose: () => showMarker(id, marker.id) });
+		for (const { name, ...more } of all()) {
+			const rank = score(fold(name), text);
+			if (rank !== null) found.push({ name, rank, importance: 0, kind, ...more });
 		}
 	}
 	found.sort((a, b) => a.rank - b.rank || b.importance - a.importance || byName.compare(a.name, b.name));
