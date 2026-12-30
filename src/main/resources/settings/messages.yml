@@ -44,6 +44,8 @@ page:
   no-graphics: This browser does not let the map use 3D graphics (WebGL 2). Switch on graphics acceleration in its settings, and allow WebGL for this page, or try another browser.
   try-again: Try again
   copy-details: Copy details
+  own-files: 'The owner of this page has changed it with files of their own:'
+  without-own-files: Open it without them
 
 # In chats such as Discord, below a link to the whole map
 chats:

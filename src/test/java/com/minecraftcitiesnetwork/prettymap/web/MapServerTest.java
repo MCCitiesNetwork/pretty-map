@@ -306,6 +306,35 @@ class MapServerTest {
         Assertions.assertEquals(404, get("/" + script.group(1) + "/none.js").statusCode());
     }
 
+    @Test
+    void filesOfTheOwnerAreGivenOutAndNothingBesideThem() throws IOException, InterruptedException {
+        Path own = this.folder.resolve("settings/page/own");
+        Files.createDirectories(own);
+        Files.writeString(this.folder.resolve("settings/web.json"), "private");
+        for (String ending : OwnFiles.ENDINGS) {
+            Files.writeString(own.resolve("a." + ending), ending);
+        }
+        this.server.readOwnFiles(this.folder.resolve("settings"), "");
+        String version = this.server.pageVersion();
+        for (String ending : OwnFiles.ENDINGS) {
+            HttpResponse<String> answer = get("/page/" + version + "/own/a." + ending);
+            Assertions.assertEquals(ending, answer.body());
+            Assertions.assertTrue(answer.headers().firstValue("Content-Type").isPresent(), ending);
+            Assertions.assertTrue(keeping(answer).contains("immutable"));
+            Assertions.assertEquals("max-age=10", keeping(get("/own/a." + ending)));
+        }
+        Files.writeString(own.resolve("later.js"), "private");
+        for (String path : new String[] {"/own/later.js", "/own/A.js", "/own/", "/own/../../web.json", "/page/" + version + "/own/%2e%2e/%2e%2e/web.json",
+                "/page/" + version + "/../web.json", "/own%2Fb.js", "/web.json"}) {
+            int status = get(path).statusCode();
+            Assertions.assertTrue(status == 404 || status == 400, path + " " + status);
+        }
+        Assertions.assertTrue(get("/").body().contains("const ownFiles = {\"names\":["));
+        for (String asked : new String[] {"/?page=built-in", "/?at=1,2,300&page=built-in", "/?page=built-in&at=1,2,300"}) {
+            Assertions.assertTrue(get(asked).body().contains("const ownFiles = {\"names\":[],"), asked);
+        }
+    }
+
     private static String keeping(HttpResponse<String> answer) {
         return answer.headers().firstValue("Cache-Control").orElse("");
     }

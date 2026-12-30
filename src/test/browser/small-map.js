@@ -1,5 +1,5 @@
 // Runs the map of a tiny city as a program of its own, so that it can also be killed.
-const { spawn } = require('node:child_process'), { createServer } = require('node:net'), { mkdirSync, mkdtempSync } = require('node:fs'), path = require('node:path');
+const { spawn } = require('node:child_process'), { createServer } = require('node:net'), { mkdirSync, mkdtempSync, renameSync, writeFileSync } = require('node:fs'), path = require('node:path');
 
 const BUILD = path.resolve(__dirname, '../../../build');
 
@@ -48,6 +48,20 @@ exports.SmallMap = class {
 	/** Changes settings, by their names, as a reload does. All others are as at first. */
 	set(others) {
 		this.#program.stdin.write(`${JSON.stringify(others)}\n`);
+	}
+
+	/** What the owner has in settings/page now, texts by their names. `set` reads them, as a reload does. */
+	write(files) {
+		// Nothing is deleted, as the folder could be a wrong one
+		try {
+			renameSync(`${this.#folder}/page`, `${this.#folder}/page-${Date.now()}`);
+		} catch {
+			// There was none yet
+		}
+		for (const [name, text] of Object.entries(files)) {
+			mkdirSync(path.dirname(`${this.#folder}/page/${name}`), { recursive: true });
+			writeFileSync(`${this.#folder}/page/${name}`, text);
+		}
 	}
 
 	/** Without a chance to write anything down, as when a server crashes. */

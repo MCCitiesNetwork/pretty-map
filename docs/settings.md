@@ -11,6 +11,7 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 | `messages.yml` | What visitors and players read, for your own words or another language |
 | `markers.yml`, `icons/` | [Your own markers](markers.md) |
 | `style.css` | Optional: [your own styles](#stylecss) for the page |
+| `page/` | Optional: [your own HTML, scripts and pictures](own-page.md) for the page |
 | `modules/` | A file for each [module](modules.md) that has settings |
 
 `/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. `map-folder`, `aliases` and new jars of modules need a restart.
@@ -95,11 +96,13 @@ What visitors have switched on or off themselves counts more than `at-first` and
 
 ### style.css
 
-For everything else there is `plugins/PrettyMap/settings/style.css`, with up to 20 KB of CSS. It comes after all other styles. `@import` is left out. An update of the plugin can change what the parts of the page are called, so look at the page after each one.
+For everything else there is `plugins/PrettyMap/settings/style.css`, with up to 1 MB of CSS. It comes after all other styles. `@import` is left out. An update of the plugin can change what the parts of the page are called, so look at the page after each one.
 
 ```css
 :root { --box: #fffbe8; }
 ```
+
+To add HTML and scripts, or to change those of the page, see [Changing the page yourself](own-page.md).
 
 ## web.yml
 

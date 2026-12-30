@@ -1,17 +1,18 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
-import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,140 +23,126 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The files of the page, packed once. Browsers may keep its scripts for good, as index.html names them by a folder that
  * is another one as soon as any of them is different. In there they find each other as they do without it. What modules
- * add lies there too, in a folder for each {@link PagePart}.
+ * add lies there too, in a folder for each {@link PagePart}, and so do the {@link OwnFiles} of the owner.
  */
 final class PageFiles {
 
-    static final String START = "/index.html";
+    static final String START = "/" + PageEdition.INDEX;
     private static final Pattern NAME = Pattern.compile("/[a-z0-9-]+(\\.[a-z0-9-]+)*\\.(js|css|html|woff2|png|webp|svg)");
     private static final Pattern FOLDER = Pattern.compile("/page/([0-9a-f]{1,8})(/.+)");
-    /** How index.html and the scripts name a script. */
-    private static final Pattern SCRIPT = Pattern.compile("(['\"])(?:\\./)?([a-z0-9-]+\\.(?:js|css))\\1");
 
     /** @param isFixed whether nothing else will ever have the same address */
     record PageFile(@NotNull String name, byte @NotNull [] packed, boolean isFixed) {
     }
 
     /**
-     * The page with what modules added to it.
-     *
-     * @param version another one whenever any script is another one
-     * @param start   index.html, without what the server knows
+     * @param shown   what visitors get
+     * @param builtIn the page without files of the owner. The same as {@code shown} when it has none
      */
-    private record Edition(@NotNull Map<String, PagePart> parts, @NotNull String version, @NotNull String start) {
+    private record Editions(@NotNull PageEdition shown, @NotNull PageEdition builtIn, @NotNull List<String> problems) {
     }
-
-    private record Start(@NotNull Edition edition, @NotNull String known, @NotNull PageFile file) {
-    }
-
-    /** Where index.html takes what the server knows already. */
-    private static final String KNOWN = "const known = null;";
-    private static final String TITLE = "<title>Map</title>";
-    private static final String ICON = "<link rel=\"icon\" href=\"data:,\">";
-    /** And where it takes files, at its end, so that nothing else has to wait for them. */
-    private static final String FILES = "const files = {};";
-    /** Where index.html tells chats what to show of a link. */
-    private static final String TAGS = "<!-- what chats show -->";
-    /** Where index.html loads the styles and the scripts of modules. */
-    private static final String OWN_STYLE = "<style id=\"own\"></style>";
-    private static final String STYLES = "<!-- styles of modules -->";
-    private static final String SCRIPTS = "<!-- scripts of modules -->";
 
     /** index.html as it lies in the jar. */
     private final String plain;
-    private volatile Edition edition;
-    private volatile Start last;
+    /** All files that the page can ever load, by their names with a slash before them. */
+    private final Map<String, byte[]> files;
     private final Map<String, byte[]> packed = new ConcurrentHashMap<>();
+    private Map<String, PagePart> parts = Map.of();
+    private OwnFiles own = OwnFiles.NONE;
+    private volatile Editions editions;
 
     PageFiles() throws IOException {
         this.plain = new String(read(START), StandardCharsets.UTF_8);
-        for (String place : new String[] {KNOWN, FILES, TAGS, STYLES, OWN_STYLE, SCRIPTS, TITLE, ICON}) {
-            if (!this.plain.contains(place)) {
-                throw new IOException("index.html has no place for " + place);
-            }
+        String place = PageEdition.missingPlace(this.plain);
+        if (place != null) {
+            throw new IOException("index.html has no place for " + place);
         }
+        this.files = filesOf(this.plain);
         show(List.of());
     }
 
     /** From now on the page has these parts of modules. */
-    void show(@NotNull Collection<PagePart> shown) throws IOException {
-        Map<String, PagePart> parts = new TreeMap<>();
-        shown.forEach(part -> parts.put(part.name(), part));
-        String version = versionOf(this.plain, parts.values());
-        String folder = "page/" + version + "/";
-        StringBuilder styles = new StringBuilder();
-        StringBuilder scripts = new StringBuilder();
-        for (PagePart part : parts.values()) {
-            String own = folder + part.name() + "/";
-            part.files().keySet().stream().filter(file -> file.endsWith(".js"))
-                    .forEach(file -> styles.append("<link rel=\"modulepreload\" href=\"").append(own).append(file).append("\">\n"));
-            styles.append("<link rel=\"stylesheet\" href=\"").append(own).append(part.style()).append("\">\n");
-            scripts.append("<script type=\"module\" data-cfasync=\"false\" src=\"").append(own).append(part.script()).append("\"></script>\n");
+    synchronized void show(@NotNull Collection<PagePart> shown) {
+        this.parts = PageEdition.byName(shown);
+        open();
+    }
+
+    /** From now on the page has these files of its owner, as far as it can use them. */
+    synchronized void use(@NotNull OwnFiles own) {
+        this.own = own;
+        open();
+    }
+
+    private void open() {
+        PageEdition builtIn = PageEdition.builtIn(this.plain, this.parts, versionOf(this.parts.values()));
+        PageChoice choice = new PageChoice(this.own, this::original);
+        if (choice.used().isEmpty()) {
+            this.editions = new Editions(builtIn, builtIn, List.copyOf(choice.problems()));
+        } else {
+            PageEdition shown = builtIn.with(this.plain, choice.used());
+            this.editions = new Editions(shown, builtIn.besides(this.plain, shown), List.copyOf(choice.problems()));
         }
-        this.edition = new Edition(parts, version, SCRIPT.matcher(this.plain).replaceAll("$1" + folder + "$2$1")
-                .replace(STYLES + "\n", styles).replace(SCRIPTS + "\n", scripts));
     }
 
     /** Another one whenever any script is another one. */
     @NotNull String version() {
-        return this.edition.version;
+        return this.editions.shown.version();
+    }
+
+    /** Which files of the owner the page uses. */
+    @NotNull List<String> used() {
+        return List.copyOf(this.editions.shown.ownNames());
+    }
+
+    /** Which files of the owner it cannot use, and why. */
+    @NotNull List<String> problems() {
+        return this.editions.problems;
+    }
+
+    /** All files that the owner may have in place of ours, by their names. */
+    synchronized @NotNull SortedSet<String> originals() {
+        SortedSet<String> names = new TreeSet<>(Set.of(PageEdition.INDEX));
+        this.files.keySet().forEach(name -> names.add(name.substring(1)));
+        this.parts.values().forEach(part -> part.files().keySet().forEach(name -> names.add(part.name() + "/" + name)));
+        return names;
+    }
+
+    /** One of these as it is without the owner, or null when there is no such file. */
+    synchronized byte @Nullable [] original(@NotNull String name) {
+        if (name.equals(PageEdition.INDEX)) {
+            return this.plain.getBytes(StandardCharsets.UTF_8);
+        }
+        int slash = name.indexOf('/');
+        PagePart part = slash < 0 ? null : this.parts.get(name.substring(0, slash));
+        return part == null ? this.files.get("/" + name) : part.files().get(name.substring(slash + 1));
     }
 
     /**
      * index.html with this in it.
      *
-     * @param tags what chats show of the address, as HTML
+     * @param tags      what chats show of the address, as HTML
+     * @param isBuiltIn whether it is the page without files of the owner
      */
-    @NotNull PageFile start(@NotNull MapServer.Known brought, @NotNull String tags) throws IOException {
-        Edition edition = this.edition;
-        JsonObject files = new JsonObject();
-        brought.files().forEach((address, file) -> files.addProperty(address, Base64.getEncoder().encodeToString(file)));
-        String known = brought.about() + files + brought.card() + tags;
-        Start now = this.last;
-        if (now == null || now.edition != edition || !now.known.equals(known)) {
-            // Names of worlds may hold anything, but nothing may end the script
-            String page = withCard(edition.start, brought.card(), tags).replace(KNOWN, "const known = " + brought.about().replace("<", "\\u003c") + ";")
-                    .replace(FILES, "const files = " + files.toString().replace("<", "\\u003c") + ";");
-            now = new Start(edition, known, new PageFile(START, Pack.zip(page.getBytes(StandardCharsets.UTF_8)), false));
-            this.last = now;
-        }
-        return now.file;
-    }
-
-    private static @NotNull String withCard(@NotNull String page, @NotNull MapServer.Card card, @NotNull String tags) {
-        String title = escape(card.title());
-        String head = "<title>" + title + "</title>";
-        if (tags.isEmpty()) {
-            head += "\n<meta property=\"og:title\" content=\"" + title + "\">";
-        }
-        if (tags.isEmpty() && card.hasPreview() && !card.link().isEmpty()) {
-            // Chats want the whole address of a picture
-            head += "\n<meta property=\"og:image\" content=\"" + escape(card.link().replaceFirst("[?#].*", "").replaceFirst("/+$", "")) + "/" + MapServer.PREVIEW
-                    + "\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">";
-        }
-        return page.replace(TITLE, head).replace(TAGS + "\n", tags).replace(OWN_STYLE, OWN_STYLE.replace("><", ">" + card.style() + "<")).replace(ICON, card.hasIcon()
-                ? "<link rel=\"icon\" href=\"" + MapServer.ICON_OF_SERVER + "\">" : ICON);
-    }
-
-    private static @NotNull String escape(@NotNull String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;");
+    @NotNull PageFile start(@NotNull MapServer.Known brought, @NotNull String tags, boolean isBuiltIn) throws IOException {
+        Editions now = this.editions;
+        return (isBuiltIn ? now.builtIn : now.shown).start(brought, tags);
     }
 
     /** A picture that a module has outside its jar, or null. */
     byte @Nullable [] picture(@NotNull String part, @NotNull String key) throws IOException {
-        PagePart found = this.edition.parts.get(part);
+        PagePart found = this.editions.shown.parts().get(part);
         return found == null ? null : found.picture(key);
     }
 
-    /** A number for all scripts that the page can ever load, found by following their names. */
-    private static @NotNull String versionOf(@NotNull String start, @NotNull Collection<PagePart> parts) throws IOException {
+    /** Follows the names of scripts and styles from index.html on. */
+    private static @NotNull Map<String, byte[]> filesOf(@NotNull String start) throws IOException {
         Map<String, byte[]> found = new TreeMap<>();
         Deque<String> texts = new ArrayDeque<>();
         texts.add(start);
         while (!texts.isEmpty()) {
-            Matcher names = SCRIPT.matcher(texts.remove());
+            Matcher names = PageEdition.SCRIPT.matcher(texts.remove());
             while (names.find()) {
-                String name = "/" + names.group(2);
+                String name = "/" + names.group(3);
                 if (!found.containsKey(name)) {
                     byte[] content = read(name);
                     if (content == null) {
@@ -166,11 +153,17 @@ final class PageFiles {
                 }
             }
         }
+        return found;
+    }
+
+    /** A number for all scripts that the page can ever load. */
+    private @NotNull String versionOf(@NotNull Collection<PagePart> parts) {
+        Map<String, byte[]> all = new TreeMap<>(this.files);
         for (PagePart part : parts) {
-            part.files().forEach((name, content) -> found.put("/" + part.name() + "/" + name, content));
+            part.files().forEach((name, content) -> all.put("/" + part.name() + "/" + name, content));
         }
         CRC32C sum = new CRC32C();
-        found.forEach((name, content) -> {
+        all.forEach((name, content) -> {
             sum.update(name.getBytes(StandardCharsets.UTF_8));
             sum.update(content);
         });
@@ -179,20 +172,20 @@ final class PageFiles {
 
     /** The file at this address, or null. */
     @Nullable PageFile find(@NotNull String path) throws IOException {
-        Edition edition = this.edition;
+        Editions now = this.editions;
         Matcher folder = FOLDER.matcher(path);
         String name = folder.matches() ? folder.group(2) : path;
-        boolean isFixed = folder.matches() && folder.group(1).equals(edition.version);
-        int slash = name.indexOf('/', 1);
-        PagePart part = slash < 0 ? null : edition.parts.get(name.substring(1, slash));
-        if (part != null) {
-            byte[] own = part.packed(name.substring(slash + 1));
-            return own == null ? null : new PageFile(name, own, isFixed);
+        String version = folder.matches() ? folder.group(1) : "";
+        PageEdition edition = version.equals(now.builtIn.version()) ? now.builtIn : now.shown;
+        boolean isFixed = version.equals(edition.version());
+        byte[] content = edition.find(name.substring(1));
+        if (content != null) {
+            return new PageFile(name, content, isFixed);
         }
         if (!NAME.matcher(name).matches()) {
             return null;
         }
-        byte[] content = this.packed.get(name);
+        content = this.packed.get(name);
         if (content == null) {
             byte[] plain = read(name);
             if (plain == null) {

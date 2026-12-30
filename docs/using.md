@@ -113,6 +113,7 @@ A link in a chat such as Discord shows the `title` of `page.yml` and a picture o
 | `/prettymap pause` | Stops drawing, also after a restart. The map stays open | `prettymap.moderate` |
 | `/prettymap resume` | Goes on, and draws what was built meanwhile | `prettymap.moderate` |
 | `/prettymap layers` | Lists the ids and names of all layers | `prettymap.moderate` |
+| `/prettymap page <file>` | Copies a file of the page for you to [change](own-page.md#changing-a-file-of-the-page). Without a file it says which ones of yours the page has | `prettymap.admin` |
 | `/prettymap reload` | Reads all [settings](settings.md) again, also for pages that are open | `prettymap.admin` |
 | `/prettymap hide` | Takes you off the map, also after a restart. Needs the module players | `prettymap.hide` |
 | `/prettymap show` | Shows you on the map, also when you fly, glide or ride. This is how everybody begins, unless the module's settings say otherwise. When they allow less, the answer says so. Needs the module players | `prettymap.hide` |

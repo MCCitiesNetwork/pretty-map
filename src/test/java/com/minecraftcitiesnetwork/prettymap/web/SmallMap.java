@@ -134,7 +134,7 @@ public final class SmallMap {
     /**
      * Logs "open" once pages can load the city. Each line that comes in as {@code x z} then builds a tower there, and one
      * such as <code>{"title": "Town"}</code> changes settings, as a reload does: those of the world stand in "world", and the
-     * owner's own style in "style.css". It ends when nothing can come in any more.
+     * owner's own style in "style.css". Files of the owner lie in the folder "page". It ends when nothing can come in any more.
      *
      * @param arguments the folder for all files, and the port
      */
@@ -178,6 +178,7 @@ public final class SmallMap {
                 }
                 WorldSettings wanted = TestSettings.world(world);
                 settings.set(TestSettings.with(List.of(wanted), others));
+                map.readOwnFiles();
                 map.showSettings(Map.of("town", new PrettyMap.Wish(0, wanted)));
                 continue;
             }

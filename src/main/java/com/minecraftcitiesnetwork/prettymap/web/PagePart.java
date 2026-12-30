@@ -16,12 +16,16 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What a module adds to the page: scripts, styles and pictures. They lie in the folder {@code page/<name>} of the module's
  * jar. The page loads {@code <name>.js} and {@code <name>.css}, and whatever else those name in quotes, such as
- * {@code './list.js'}. Scripts find those of PrettyMap one folder up, such as {@code '../parts.js'}.
+ * {@code './list.js'}. Scripts find those of PrettyMap one folder up, such as {@code '../parts.js'}. The owner of the server may
+ * have a file of their own in place of any of them, in {@code settings/page}.
  */
 public final class PagePart {
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
     private static final Pattern FILE = Pattern.compile("(['\"])\\./([a-z0-9-]+\\.(?:js|css|svg|png|webp))\\1");
+
+    /** The owner of the server is told to keep files of their own in a folder of this name. */
+    private static final String OF_OWNER = "own";
 
     private final String name;
     private final Pictures pictures;
@@ -47,7 +51,7 @@ public final class PagePart {
      * @param home any class of the module, to find its jar
      */
     public PagePart(@NotNull String name, @NotNull Class<?> home, @NotNull Pictures pictures) throws IOException {
-        if (!NAME.matcher(name).matches()) {
+        if (!NAME.matcher(name).matches() || name.equals(OF_OWNER)) {
             throw new IllegalArgumentException("No name for a part of the page: " + name);
         }
         this.name = name;

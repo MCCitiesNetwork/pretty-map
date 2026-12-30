@@ -16,6 +16,10 @@
 let worn;
 /** A text for visitors, in the words of the owner if they have others in messages.yml. The name there comes first */
 const say = (name, english) => worn?.texts?.[name] ?? english;
+// <own files>
+/** Files that the owner has changed or added, and the version of the page with them. The server writes it here */
+const ownFiles = null;
+// </own files>
 // Says why there is no map, instead of staying empty. Only the first reason counts. This is all that is sure to be here
 const sorry = (text, details = '') => {
 	if (window.view || document.querySelector('#sorry')) return;
@@ -26,6 +30,16 @@ const sorry = (text, details = '') => {
 	add(box, 'p', text);
 	if (details) add(box, 'small', details.split('\n')[0]);
 	add(row, 'button', say('try-again', 'Try again')).onclick = () => location.reload();
+	// <own files>
+	if (ownFiles?.names.length) {
+		const { names } = ownFiles, few = 6;
+		add(box, 'p', `${say('own-files', 'The owner of this page has changed it with files of their own:')} ${names.slice(0, few).join(', ')}${names.length > few ? ' …' : ''}`);
+		row.style.flexWrap = 'wrap';
+		add(row, 'button', say('without-own-files', 'Open it without them')).onclick = () => {
+			location.search = [...location.search.slice(1).split('&').filter(Boolean), 'page=built-in'].join('&');
+		};
+	}
+	// </own files>
 	// Browsers let only pages with https copy
 	if (navigator.clipboard) {
 		const copy = add(row, 'button', say('copy-details', 'Copy details'));
@@ -46,6 +60,23 @@ const fail = (message, where = '') => {
 addEventListener('error', ({ message, filename, lineno, error }) => message && message !== 'Script error.'
 	&& fail(message, error?.stack || filename && `${filename}:${lineno}`));
 addEventListener('unhandledrejection', ({ reason }) => fail(String(reason?.message ?? reason), reason?.stack));
+// <own files>
+// A script that takes something from elsewhere may never come. The map does not need extra.js, so it stays, and need not open again
+addEventListener('error', event => {
+	const { target } = event;
+	if (!target.matches?.('script[data-cfasync]')) return;
+	if (target.src.endsWith('/extra.js')) event.stopImmediatePropagation();
+	else sorry(say('not-started', 'The map could not start.'), `${target.src} did not load.`);
+}, true);
+// With ?page=built-in the server gives out the page without them. news.js must not open the other one instead
+if (ownFiles && !ownFiles.names.length) {
+	try {
+		sessionStorage.setItem('page', ownFiles.version);
+	} catch {
+		// Without a memory it does not open anything
+	}
+}
+// </own files>
 // What map.json says, and the files of the coarsest level of each world. The server writes it here
 const known = null;
 // Light or dark as the device wants it, unless the owner has chosen
@@ -126,6 +157,20 @@ if (!window.GestureEvent) {
 		fetch(url).catch(() => null);
 	}
 }
+// <own files>
+// Without the workers the map is there but stays empty, and `sorry` would say nothing
+const noWorker = ({ message }) => {
+	const { view } = window;
+	if (!view) return setTimeout(noWorker, 200, { message });
+	setTimeout(() => {
+		if (view.faces() > 0) return;
+		window.view = null;
+		sorry(say('not-started', 'The map could not start.'), message ?? 'A script of the workers did not load.');
+		window.view = view;
+	}, message ? 4000 : 0);
+};
+if (ownFiles?.names.length) for (const worker of workers) worker.addEventListener('error', noWorker);
+// </own files>
 // Without all of its scripts the page stays empty, so it is opened again when one did not come. If that did not help, or
 // nobody knows whether it did, it waits longer
 const openAgain = () => {
@@ -241,6 +286,8 @@ for (const [url, text] of Object.entries(files)) early[url] ??= new Response(Uin
 <!-- scripts of modules -->
 <script type="module" data-cfasync="false" src="search.js"></script>
 <script type="module" data-cfasync="false" src="relief.js"></script>
+<!-- extra.js of the owner -->
 </template>
 <script type="module" data-cfasync="false" src="start.js"></script>
+<!-- extra.html of the owner -->
 </html>

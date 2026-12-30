@@ -68,6 +68,15 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.
+- Files of the owner for the page lie in `settings/page` (`docs/own-page.md`). `OwnFiles` reads all of them at once, at the start and with a reload, and
+  requests only look there, so no address leads to the disk. `PageChoice` says which can be used, and why not: a copy of a file that has changed since
+  (`Origin`, the first line of each copy), an `index.html` without the places of the server, a script that loads what nobody has. Changed scripts and
+  `index.html` are used together or not at all. `PageEdition` is one page as visitors get it: there are two while the owner has files, and
+  `?page=built-in` opens the one without. The version of the other one is the sum of all their files.
+- What only pages with files of the owner need stands in `index.html` between `// <own files>` and `// </own files>`, and nobody else gets it: without such
+  files the page has to stay the same to the byte. `OwnPageTest` says so.
+- `docs/own-page.md` promises owners what their scripts can count on: `travel.to`, `onClick`, `panel.add`, `listLayers` and a few more, also the colours
+  of `map.css`. Keep those as they are. The browser test runs the examples there, by the names in their first lines. No part of ours and no module may be named `own`.
 - `CoarseCells` makes what is seen from afar, and `Floating` keeps what has much air below it apart from the land: as part of it
   a plane would be a tower. What is thin or lies flat, such as snow and crops, only gives its colour (`Looks.cover`).
 - `Skin` is one true colour for each block that is seen from above. Cells of 2 and 4 blocks wear it on their highest face

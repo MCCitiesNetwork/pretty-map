@@ -129,7 +129,7 @@ class PageSettingsTest {
         Path file = this.folder.resolve("settings/style.css");
         Files.writeString(file, "@import url(//example.com/a.css);\n#c { content: '</STYLE><script>' }");
         Assertions.assertEquals("#c { content: '<\\/STYLE><script>' }", this.loader.load().style());
-        Files.writeString(file, "/**/".repeat(6000));
+        Files.writeString(file, "/**/".repeat(300_000));
         String said = Assertions.assertThrows(IOException.class, this.loader::load).getMessage();
         Assertions.assertTrue(said.contains("style.css"), said);
     }
