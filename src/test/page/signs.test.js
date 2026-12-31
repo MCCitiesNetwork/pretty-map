@@ -71,11 +71,11 @@ test('only the nearest have a picture, and rooms only once they are seen', () =>
 test('signs in the picture come before those behind the eye', () => {
 	const signs = readSigns(written(50, Array.from({ length: 50 }, (_, i) => [i, 70, 3, 0, 6]), 100));
 	const part = { x: 0, z: 0, areRoomsSeen: false, signs, folder: '' }, eye = [20, 71, 3];
-	const numbers = nearest([part], eye, 7, way => way[0] > 0, 32).map(({ at }) => Math.floor(at[0]));
+	const numbers = nearest([part], eye, 7, east => east > 0, 32).map(({ at }) => Math.floor(at[0]));
 	assert.deepEqual(numbers.slice(0, 3), [20, 21, 22]);
 	assert.deepEqual(numbers.slice(29), [49, 19, 18]);
 	// It looks north, and sees as far to each side as ahead
 	const isSeen = inPicture([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -.1, 0]);
-	assert.ok(isSeen([0, 0, -5]) && isSeen([5, -5, -5]) && isSeen([6, 0, -5]));
-	assert.ok(!isSeen([0, 0, 5]) && !isSeen([10, 0, -5]) && !isSeen([0, 10, -5]));
+	assert.ok(isSeen(0, 0, -5) && isSeen(5, -5, -5) && isSeen(6, 0, -5));
+	assert.ok(!isSeen(0, 0, 5) && !isSeen(10, 0, -5) && !isSeen(0, 10, -5));
 });
