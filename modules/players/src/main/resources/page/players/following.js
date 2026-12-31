@@ -34,7 +34,11 @@ function show() {
 	again.hidden = isFollowed;
 }
 
-again.onclick = () => follow.start(whom);
+again.onclick = () => {
+	follow.start(whom);
+	// This button is hidden now
+	stop.focus();
+};
 stop.onclick = () => {
 	whom = null;
 	follow.stop();

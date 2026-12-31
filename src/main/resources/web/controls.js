@@ -169,9 +169,10 @@ export class Controls {
 		this.#lean(p, r);
 	}
 
-	/** Looks at one place from close by. Whoever is followed stays in the middle. */
-	lookAt([x, z]) {
+	/** Looks at one place from close by. @param isLed whether it is about whoever the camera may follow. Then it goes on with them */
+	lookAt([x, z], isLed = false) {
 		const camera = this.#camera, d = Math.min(camera.d, CLOSE);
+		if (!isLed) lead.stop();
 		if (!lead.isTaken) return this.goTo([x, z, d, LOW, camera.r || 30]);
 		this.#lean(LOW, camera.r || 30);
 		this.#zoomBy(d / camera.d);

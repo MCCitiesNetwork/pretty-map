@@ -66,11 +66,12 @@ export function listWorlds(worlds, onChoose) {
 		return link;
 	});
 	list.replaceChildren(...links);
-	const opener = document.querySelector('[aria-controls=worlds]');
+	const opener = document.querySelector('[aria-controls=worlds]'), open = document.createElement('span');
+	opener.replaceChildren(open);
 	opener.hidden = worlds.length < 2;
 	return id => links.forEach((link, i) => {
 		if (worlds[i].id !== id) return link.removeAttribute('aria-current');
 		link.setAttribute('aria-current', 'true');
-		opener.textContent = worlds[i].name;
+		open.textContent = worlds[i].name;
 	});
 }

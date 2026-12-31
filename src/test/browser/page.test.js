@@ -75,6 +75,14 @@ test('a link opens the card of its place, and the way back leads out of the card
 	await page.goBack();
 	await page.locator('#card').waitFor({ state: 'hidden' });
 	await page.locator('#layers').waitFor();
+	// A link to another place on the same page works while a card is open
+	await page.mouse.click(300, 600);
+	await page.locator('#card').waitFor();
+	await page.evaluate(() => {
+		location.hash = '#40,-30,200,48,0';
+	});
+	await page.waitForFunction(() => Math.hypot(view.cam.x - 40, view.cam.z + 30) < 1);
+	await page.locator('#card').waitFor({ state: 'hidden' });
 	await isFine();
 });
 

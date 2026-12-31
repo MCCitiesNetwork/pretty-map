@@ -29,12 +29,12 @@ export class Card {
 	/**
 	 * @param name what to call it when it has no label
 	 * @param spot the x and z to be shown and copied. Null for a line, which is in many places
-	 * @param from the part of the panel that the way back leads to
+	 * @param more `from` and `isSame`, as card.js wants them
 	 */
-	show(marker, place, name, spot, from) {
+	show(marker, place, name, spot, more) {
 		this.#marker = marker;
 		this.place = place;
-		card.show(this, marker.label ?? name, marker.detail && readCard(marker.detail), spot, { kind: marker.label ? name : '', from });
+		card.show(this, marker.label ?? name, marker.detail && readCard(marker.detail), spot, { kind: marker.label ? name : '', ...more });
 	}
 
 	hide() {

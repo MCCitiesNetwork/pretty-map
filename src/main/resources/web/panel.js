@@ -7,12 +7,14 @@ import { settings } from './settings.js';
 const STILL = 6, BRIEF = 500;
 
 const box = document.querySelector('#panel'), start = document.querySelector('#start'), added = document.querySelector('#added');
-const head = document.querySelector('#head'), field = document.querySelector('#bar input');
+const head = document.querySelector('#head'), goBack = head.querySelector('button'), field = document.querySelector('#bar input');
 const openers = [...box.querySelectorAll('[aria-controls]')];
 const openerOf = part => openers.find(button => button.getAttribute('aria-controls') === part?.id);
 /** Parts that have no name of their own: the panel shows it above them. */
 const names = new Map([[document.querySelector('#around'), say('in-view', 'In view')]]);
 let current = null, before = null;
+/** What had the focus before something was opened in place of what the panel starts with. */
+let origin = null;
 
 export const panel = {
 	/** Called with what is open now, or null. */
@@ -21,14 +23,19 @@ export const panel = {
 	/** @param from what the way back leads to. Without one it is what the panel starts with */
 	open(part, from = null) {
 		before = from;
-		if (part !== current) change(part);
+		if (part === current) return;
+		const last = document.activeElement, wasInside = box.contains(last);
+		if (!current) origin = start.contains(last) ? last : null;
+		change(part);
+		if (wasInside && !last.offsetParent) goBack.focus();
 	},
 
 	back() {
-		const from = before;
+		const from = before, hadFocus = box.contains(document.activeElement);
+		if (!from) return this.close();
 		before = null;
-		if (from) change(from);
-		else this.close();
+		change(from);
+		if (hadFocus) (from.querySelector('[data-last]') ?? goBack).focus();
 	},
 
 	close() {
@@ -36,7 +43,7 @@ export const panel = {
 		if (!current) return;
 		const opener = openerOf(current), hadFocus = box.contains(document.activeElement);
 		change(null);
-		if (hadFocus) opener?.focus();
+		if (hadFocus) (opener?.offsetParent ? opener : origin)?.focus({ preventScroll: true });
 	},
 
 	/** Shows the button of a part only while there is something in it. */
@@ -89,7 +96,7 @@ function listen(button) {
 }
 
 openers.filter(({ tagName }) => tagName === 'BUTTON').forEach(listen);
-head.querySelector('button').onclick = () => panel.back();
+goBack.onclick = () => panel.back();
 document.querySelector('#worlds').addEventListener('click', event => {
 	// Not when the world went into a tab of its own
 	if (event.defaultPrevented) panel.close();
@@ -117,6 +124,8 @@ addEventListener('popstate', () => {
 	if (!hasStep && !isLeaving) return;
 	const isOurs = isLeaving;
 	hasStep = isLeaving = false;
+	// A link to another place on this page comes here too. view.js reads the address after this
+	if (location.hash) return panel.close();
 	window.view?.writeAddress();
 	if (isOurs) keepStep();
 	else panel.back();

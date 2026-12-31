@@ -418,7 +418,7 @@ window.view = {
 		controls.goTo(homeOf(city.about));
 	},
 	/** Looks at a place from close by. */
-	lookAt: place => controls.lookAt(place),
+	lookAt: (place, isLed) => controls.lookAt(place, isLed),
 	back, enter, cam: camera, canvas, gl, bench, renew, touch,
 	P: Object.defineProperties(measuring, {
 		only: { get: () => painter.only, set: value => { painter.only = value; } },

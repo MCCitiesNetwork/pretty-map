@@ -17,6 +17,8 @@ const EVERY = 350;
 
 const part = document.querySelector('#around'), opener = document.querySelector('#see');
 let wide = null, waiting = null, known = '';
+/** What was chosen last, as its kind and name: the way back from its card leads there. */
+let last = null;
 
 /** Where a marker is, as x, y and z. Lines are in many places, and areas have one only once they are made. */
 function placeOf({ point, line, shape }) {
@@ -44,7 +46,7 @@ function look() {
 	for (const layer of book.layers.values()) {
 		if (!isShown(layer)) continue;
 		add(layer.name, [...layer.markers.values()].filter(({ label }) => label).map(marker => ({ name: marker.label, place: placeOf(marker), sign: marker,
-			choose: async () => (await import('./markers.js')).showFound(layer.id, marker.id, part) })));
+			choose: async from => (await import('./markers.js')).showFound(layer.id, marker.id, from) })));
 	}
 	// The kind that is closest first, but for whoever modules know of
 	return [...kinds.slice(0, ours), ...kinds.slice(ours).sort((a, b) => a.list[0].away - b.list[0].away)];
@@ -63,11 +65,18 @@ function sectionFor({ name, list }) {
 		all.onclick = () => {
 			wide = isWide ? null : name;
 			renew();
+			// This button is gone, and another one is in its place
+			[...part.querySelectorAll('h2')].find(({ firstChild }) => firstChild.data === name)?.querySelector('button')?.focus();
 		};
 		title.append(all);
 	}
-	rows.append(...list.slice(0, isWide ? MOST : FEW).map(({ name, place, sign, away, decorate, choose }) => {
-		const row = rowFor({ name, small: inWords(away), picture: sign && pictureOf(sign), decorate, choose });
+	rows.append(...list.slice(0, isWide ? MOST : FEW).map(({ name: own, place, sign, away, decorate, choose }) => {
+		const id = `${name}\n${own}`;
+		const row = rowFor({ name: own, small: inWords(away), picture: sign && pictureOf(sign), decorate, choose() {
+			last = id;
+			choose(part);
+		} });
+		if (id === last) row.firstChild.dataset.last = '';
 		row.onpointerenter = () => showRing([place[0], place[2]]);
 		row.onpointerleave = () => showRing();
 		return row;

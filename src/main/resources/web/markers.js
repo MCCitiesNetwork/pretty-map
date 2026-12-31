@@ -145,14 +145,14 @@ function refreshCard() {
 	if (!now) return card.hide();
 	if (now === marker) return;
 	if (guest) guest = now;
-	show(now, now.point ?? card.place);
+	show(now, now.point ?? card.place, { from: cameFrom, isSame: true });
 }
 
 /** The x and z that a card tells. */
 const spotOf = ({ point, line }, place) => line ? null : point ? [point[0], point[2]] : [place[0], place[2]];
 
-function show(marker, place, from = null) {
-	card.show(marker, place, book.layers.get(card.layer)?.name ?? '', spotOf(marker, place), from);
+function show(marker, place, more) {
+	card.show(marker, place, book.layers.get(card.layer)?.name ?? '', spotOf(marker, place), more);
 }
 
 /** Shows a marker of any layer that somebody searched for or chose from the part `from` of the panel, and goes there. */
@@ -175,7 +175,7 @@ function arrive(marker) {
 	const { point, shape, nearest = 0, farthest = Infinity } = marker, now = view.cam;
 	const [x, y, z, size] = point ?? [shape.reach[0] + middle()[0], shape.reach[1], shape.reach[2] + middle()[1], shape.reach[3]];
 	const wanted = point ? Math.min(now.d, NEAR) : Math.max(LEAST, size * AROUND);
-	show(marker, [x, y, z], cameFrom);
+	show(marker, [x, y, z], { from: cameFrom });
 	card.focus();
 	lead.stop();
 	travel.to(x, z, Math.max(nearest * 1.2, Math.min(farthest * .6, wanted)));
@@ -183,6 +183,7 @@ function arrive(marker) {
 }
 
 function open(marker, place) {
+	cameFrom = null;
 	if (marker !== guest) {
 		guest = null;
 		showLayers();

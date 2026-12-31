@@ -19,7 +19,11 @@ function offer() {
 
 opener.onclick = () => show(box.hidden);
 // These go on elsewhere
-for (const button of box.querySelectorAll('#ruler, #fly')) button.addEventListener('click', () => show(false));
+for (const button of box.querySelectorAll('#ruler, #fly')) button.addEventListener('click', event => {
+	// Without a hand it was a key, and that needs a place to be
+	if (!event.detail) opener.focus();
+	show(false);
+});
 addEventListener('pointerdown', ({ target }) => {
 	// Whoever compares wants to come closer or tilt the map meanwhile
 	if (!box.hidden && !box.contains(target) && !buttons.contains(target)) show(false);
