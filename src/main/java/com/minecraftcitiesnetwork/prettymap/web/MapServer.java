@@ -81,6 +81,10 @@ public final class MapServer implements AutoCloseable {
     private static final String SECOND = "public, max-age=1";
     private static final String APP_ICON = "/app.png";
     private static final int BEAT_SECONDS = 20;
+    /** So many bytes may wait for visitors to take them. A whole first visit has about 2 MB. */
+    private static final long MOST_ON_THE_WAY = Math.min(Runtime.getRuntime().maxMemory() / 8, 256L << 20);
+    /** Whoever takes nothing is cut off after about as many seconds. */
+    private static final String WHEN_FULL = "30";
 
     private static final Duration RENEWAL = Duration.ofHours(1);
 
@@ -100,6 +104,7 @@ public final class MapServer implements AutoCloseable {
     private final Supplier<String> link;
     private final WebApi api;
     private final Supplier<WebRules> rules;
+    private final OnTheWay onTheWay = new OnTheWay(MOST_ON_THE_WAY);
     private final PageFiles pageFiles = new PageFiles();
     private final Visits visits = new Visits();
     /** The icon of the map as an app, for owners without one of their own. */
@@ -176,6 +181,11 @@ public final class MapServer implements AutoCloseable {
         this.rules = rules;
         this.logger = logger;
         this.server = new WebServer(new Answers(), RENEWAL, logger);
+    }
+
+    /** What visitors have not taken yet. */
+    @NotNull OnTheWay onTheWay() {
+        return this.onTheWay;
     }
 
     /** The port that is open, or -1. */
@@ -305,6 +315,10 @@ public final class MapServer implements AutoCloseable {
             empty(exchange, HttpStatus.METHOD_NOT_ALLOWED_405);
         } else if (path.equals("/live")) {
             live(exchange);
+        } else if (this.onTheWay.isFull()) {
+            // Pages ask again
+            exchange.set(HttpHeader.RETRY_AFTER, WHEN_FULL);
+            empty(exchange, HttpStatus.SERVICE_UNAVAILABLE_503);
         } else if (path.equals("/map.json")) {
             sendUnlessKnown(exchange, this.about.get().getBytes(StandardCharsets.UTF_8), "json");
         } else if (path.equals("/preview")) {
@@ -431,7 +445,7 @@ public final class MapServer implements AutoCloseable {
                 }, this.threads);
     }
 
-    private static void send(@NotNull Exchange exchange, @NotNull WebApi.Reply reply) throws IOException {
+    private void send(@NotNull Exchange exchange, @NotNull WebApi.Reply reply) throws IOException {
         exchange.response.setStatus(reply.status());
         if (reply.retryAfter() > 0) {
             exchange.set(HttpHeader.RETRY_AFTER, String.valueOf(reply.retryAfter()));
@@ -464,7 +478,7 @@ public final class MapServer implements AutoCloseable {
         return accepted != null && accepted.contains("gzip");
     }
 
-    private static void sendPicture(@NotNull Exchange exchange, byte @Nullable [] picture) {
+    private void sendPicture(@NotNull Exchange exchange, byte @Nullable [] picture) {
         if (picture == null) {
             empty(exchange, 404);
         } else {
@@ -473,7 +487,7 @@ public final class MapServer implements AutoCloseable {
     }
 
     /** For what may change at any time under the same address: a browser that has it already gets only a short answer. */
-    private static void sendUnlessKnown(@NotNull Exchange exchange, byte @NotNull [] content, @NotNull String ending) {
+    private void sendUnlessKnown(@NotNull Exchange exchange, byte @NotNull [] content, @NotNull String ending) {
         if (!isKnown(exchange, tag(content))) {
             send(exchange, content, ending, ASK);
         }
@@ -584,12 +598,13 @@ public final class MapServer implements AutoCloseable {
         return path.substring(path.lastIndexOf('.') + 1);
     }
 
-    private static void send(@NotNull Exchange exchange, byte @NotNull [] content, @NotNull String ending,
-                             @NotNull String keep) {
+    private void send(@NotNull Exchange exchange, byte @NotNull [] content, @NotNull String ending,
+                      @NotNull String keep) {
         exchange.set(HttpHeader.CONTENT_TYPE, TYPES.get(ending));
         exchange.set(HttpHeader.CACHE_CONTROL, keep);
         exchange.response.getHeaders().put(HttpHeader.CONTENT_LENGTH, content.length);
-        exchange.response.write(true, ByteBuffer.wrap(content), exchange.done);
+        this.onTheWay.add(content);
+        exchange.response.write(true, ByteBuffer.wrap(content), Callback.from(exchange.done, () -> this.onTheWay.remove(content)));
     }
 
     private static void empty(@NotNull Exchange exchange, int status) {

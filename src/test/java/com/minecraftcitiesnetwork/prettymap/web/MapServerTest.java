@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -126,6 +127,25 @@ class MapServerTest {
         Assertions.assertEquals(304, again.statusCode());
         Assertions.assertEquals("", again.body());
         Assertions.assertEquals("the_end a", get("/markers.json?world=the_end&layer=a", "If-None-Match", tag).body(), "others do");
+    }
+
+    /** Otherwise the map would refuse everybody after a while. */
+    @Test
+    @Timeout(20)
+    void whatNobodyTakesIsForgottenOnceTheyLeave() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        try (Socket visitor = new Socket("127.0.0.1", this.server.port())) {
+            visitor.getOutputStream().write("GET /data/0/7_7.gz?v=5 HTTP/1.1\r\nHost: a\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            Assertions.assertEquals('H', visitor.getInputStream().read(), "the answer has begun");
+            Assertions.assertEquals(8 << 20, this.server.onTheWay().size());
+        }
+        while (this.server.onTheWay().size() > 0) {
+            Thread.sleep(5);
+        }
+        Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5").body());
+        while (this.server.onTheWay().size() > 0) {
+            Thread.sleep(5);
+        }
     }
 
     @Test
