@@ -1,7 +1,6 @@
 // Who is on the map, and where. The server speaks once a second, or as seldom as its owner
 // wants; in between, players glide to where they went.
 import { parts } from '../parts.js';
-import { wake } from '../redraw.js';
 
 const TENTHS = 10;
 /** So many milliseconds more than lie between two messages, so nobody stops and starts. */
@@ -149,7 +148,6 @@ parts.on('players', {
 	hear({ all, movedBy, look, mounts, mountsBy }) {
 		if (all) roster.replace(all, look, mounts);
 		else roster.move(movedBy, mounts, mountsBy);
-		wake();
 	},
 	forget: () => roster.replace([]),
 });

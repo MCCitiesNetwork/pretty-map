@@ -363,6 +363,11 @@ export class Camera {
 		return this.seesSquare(west, north, width, this.wideEdges);
 	}
 
+	/** Whether anything within so many blocks of a straight way may be in the picture or just outside of it. Its ends are relative to the eye. */
+	isWayBeside(ends, around) {
+		return this.wideEdges.every(e => ends.some(([a, b, c]) => e[0] * a + e[1] * b + e[2] * c + e[3] > -around * Math.hypot(e[0], e[1], e[2])));
+	}
+
 	seesSquare(west, north, width, edges = this.edges) {
 		return this.sees(this.westOf(west, width), -this.eye[1], north - this.eye[2], width, TALLEST, edges);
 	}
