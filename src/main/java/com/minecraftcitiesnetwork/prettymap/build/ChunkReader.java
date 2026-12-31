@@ -28,7 +28,7 @@ final class ChunkReader {
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
     private final Set<ChunkPlace> changed = new HashSet<>();
-    private final Set<ChunkPlace> withHeads = new HashSet<>();
+    private final Set<ChunkPlace> withDetails = new HashSet<>();
     private IOException failure;
 
     /**
@@ -65,8 +65,8 @@ final class ChunkReader {
             }
             if (this.ledger.look(x, z, savedAt, fingerprint)) {
                 this.changed.add(chunk);
-                if (savedAt < 0 && hasHead(sections)) {
-                    this.withHeads.add(chunk);
+                if (savedAt < 0 && mayHaveDetails(sections)) {
+                    this.withDetails.add(chunk);
                 }
             }
             return sections == null ? List.of() : sections;
@@ -100,10 +100,10 @@ final class ChunkReader {
         return this.changed;
     }
 
-    private static boolean hasHead(@NotNull List<ChunkSection> sections) {
+    private static boolean mayHaveDetails(@NotNull List<ChunkSection> sections) {
         for (ChunkSection section : sections) {
             for (String kind : section.kinds()) {
-                if (kind.startsWith("minecraft:player_")) {
+                if (kind.startsWith("minecraft:player_") || kind.contains("_banner[")) {
                     return true;
                 }
             }
@@ -111,9 +111,9 @@ final class ChunkReader {
         return false;
     }
 
-    /** Those of the changed ones that the server has in memory, and in which heads of players may stand. */
-    @NotNull Set<ChunkPlace> withHeads() {
-        return this.withHeads;
+    /** Those of the changed ones that the server has in memory, and in which blocks may have a look of their own. */
+    @NotNull Set<ChunkPlace> withDetails() {
+        return this.withDetails;
     }
 
     /** Null when everything could be read. */

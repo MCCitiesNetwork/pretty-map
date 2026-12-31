@@ -89,31 +89,36 @@ public final class TestWorld {
         }
     }
 
-    /** The same with the heads of players that stand in the chunks. */
-    public static void writeWithHeads(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
-                                      @NotNull Map<ChunkPlace, List<PlacedHead>> heads) throws IOException {
+    /** The same with heads of players and banners in the chunks. */
+    public static void writeWithDetails(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
+                                      @NotNull Map<ChunkPlace, List<BlockDetail>> details) throws IOException {
         write(folder, savedAt, chunks.keySet(), chunk -> chunk(chunks.get(chunk).stream()
-                .map(section -> new LitSection(section, null)).toList(), heads.getOrDefault(chunk, List.of())));
+                .map(section -> new LitSection(section, null)).toList(), details.getOrDefault(chunk, List.of())));
     }
 
     /** As the server writes them, but for what the map steps over. */
-    private static void writeHeads(@NotNull DataOutputStream out, @NotNull List<PlacedHead> heads) throws IOException {
+    private static void writeDetails(@NotNull DataOutputStream out, @NotNull List<BlockDetail> details) throws IOException {
         out.writeByte(9);
         out.writeUTF("block_entities");
         out.writeByte(10);
-        out.writeInt(heads.size());
-        for (PlacedHead head : heads) {
+        out.writeInt(details.size());
+        for (BlockDetail head : details) {
             for (Map.Entry<String, Integer> place : Map.of("x", head.x(), "y", head.y(), "z", head.z()).entrySet()) {
                 out.writeByte(3);
                 out.writeUTF(place.getKey());
                 out.writeInt(place.getValue());
             }
+            if (head.look().startsWith(BlockDetail.BANNER)) {
+                writePatterns(out, BannerPattern.all(head.look().substring(BlockDetail.BANNER.length())));
+                out.writeByte(0);
+                continue;
+            }
             out.writeByte(10);
             out.writeUTF("profile");
-            if (head.skin().startsWith(PlacedHead.PLAYER)) {
+            if (head.look().startsWith(BlockDetail.PLAYER)) {
                 out.writeByte(8);
                 out.writeUTF("name");
-                out.writeUTF(head.skin().substring(PlacedHead.PLAYER.length()));
+                out.writeUTF(head.look().substring(BlockDetail.PLAYER.length()));
             } else {
                 out.writeByte(9);
                 out.writeUTF("properties");
@@ -124,10 +129,26 @@ public final class TestWorld {
                 out.writeUTF("textures");
                 out.writeByte(8);
                 out.writeUTF("value");
-                out.writeUTF(profileOf(head.skin().substring(PlacedHead.SKIN.length())));
+                out.writeUTF(profileOf(head.look().substring(BlockDetail.SKIN.length())));
                 out.writeByte(0);
             }
             out.writeByte(0);
+            out.writeByte(0);
+        }
+    }
+
+    private static void writePatterns(@NotNull DataOutputStream out, @NotNull List<BannerPattern> patterns) throws IOException {
+        out.writeByte(9);
+        out.writeUTF("patterns");
+        out.writeByte(10);
+        out.writeInt(patterns.size());
+        for (BannerPattern pattern : patterns) {
+            out.writeByte(8);
+            out.writeUTF("pattern");
+            out.writeUTF("minecraft:" + pattern.name());
+            out.writeByte(8);
+            out.writeUTF("color");
+            out.writeUTF(pattern.colour());
             out.writeByte(0);
         }
     }
@@ -138,7 +159,7 @@ public final class TestWorld {
                 .getBytes(StandardCharsets.UTF_8));
     }
 
-    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<PlacedHead> heads) throws IOException {
+    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<BlockDetail> details) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
             out.writeByte(10);
@@ -179,8 +200,8 @@ public final class TestWorld {
                 writeBiomes(out, section.biomes());
                 out.writeByte(0);
             }
-            if (!heads.isEmpty()) {
-                writeHeads(out, heads);
+            if (!details.isEmpty()) {
+                writeDetails(out, details);
             }
             out.writeByte(0);
         }

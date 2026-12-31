@@ -98,7 +98,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 - [Https and reverse proxies](docs/https.md)
 - [How it works](docs/how-it-works.md)
 
-It draws heights from -64 to 319. Patterns on banners and text on signs are not drawn yet.
+It draws heights from -64 to 319. Text on signs is not drawn yet.
 
 ## Licence
 

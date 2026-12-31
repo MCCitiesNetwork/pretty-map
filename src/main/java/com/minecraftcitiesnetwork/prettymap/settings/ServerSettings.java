@@ -1,9 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.objectmapping.ConfigSerializable;
@@ -16,6 +19,7 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param redrawSamePlaceEvery  in seconds
  * @param waitWhileNobodyLooks  in seconds
  * @param playerHeads           whether the heads of players show their skins
+ * @param bannerPatterns        whether banners show their patterns
  * @param headsFrom             the website that knows which skins players have, as in {@link SkinWebsites}
  * @param skinsFrom             the website that has the pictures of skins
  * @param hideBlocks            names of blocks, with their namespace
@@ -32,6 +36,7 @@ public record ServerSettings(
         @Setting("wait-while-nobody-looks") @Nullable Integer waitWhileNobodyLooks,
         @Setting("night") @Nullable Boolean night,
         @Setting("player-heads") @Nullable Boolean playerHeads,
+        @Setting("banner-patterns") @Nullable Boolean bannerPatterns,
         @Setting("heads-from") @Nullable String headsFrom,
         @Setting("skins-from") @Nullable String skinsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
@@ -66,6 +71,7 @@ public record ServerSettings(
         waitWhileNobodyLooks = waitWhileNobodyLooks == null ? DEFAULT_WAIT : Math.clamp(waitWhileNobodyLooks, 0, HOUR);
         night = night == null || night;
         playerHeads = playerHeads == null || playerHeads;
+        bannerPatterns = bannerPatterns == null || bannerPatterns;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
         headsFrom = websites.players();
         skinsFrom = websites.skins();
@@ -91,8 +97,15 @@ public record ServerSettings(
 
     /** For the thread that draws. */
     public @NotNull DrawingRules drawing() {
+        Set<BlockDetail.Kind> details = EnumSet.noneOf(BlockDetail.Kind.class);
+        if (this.playerHeads) {
+            details.add(BlockDetail.Kind.HEAD);
+        }
+        if (this.bannerPatterns) {
+            details.add(BlockDetail.Kind.BANNER);
+        }
         return new DrawingRules(this.corePercent, this.corePercentWhileBusy, Math.round(this.redrawSamePlaceEvery * MILLIS),
-                Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, this.playerHeads);
+                Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, details);
     }
 
     /** Who is asked for the skins of heads. */
@@ -103,7 +116,7 @@ public record ServerSettings(
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.headsFrom, this.skinsFrom, this.hideBlocks,
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.headsFrom, this.skinsFrom, this.hideBlocks,
                 this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

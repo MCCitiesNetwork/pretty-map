@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.city;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,10 +57,18 @@ public interface Looks {
     }
 
     /**
-     * How the head of a player stands in a block: where its middle is, seen from the corner of the block, and then its turn as
-     * {@link Prop#turn} has it. Null for every other kind of block.
+     * How the part of a block stands that has a look of its own, such as the cloth of a banner.
+     *
+     * @param kind   of what it is part
+     * @param colour of a banner, as the game calls it. Empty for others
+     * @param x      where its middle is, seen from the corner of the block, as the next two
+     * @param turn   as {@link Prop#turn}
      */
-    default float @Nullable [] head(int state) {
+    record Stand(@NotNull BlockDetail.Kind kind, @NotNull String colour, float x, float y, float z, float @NotNull [] turn) {
+    }
+
+    /** Null for blocks that all look the same. */
+    default @Nullable Stand stand(int state) {
         return null;
     }
 

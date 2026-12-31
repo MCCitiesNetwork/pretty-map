@@ -1,5 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.shape;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
+import com.minecraftcitiesnetwork.prettymap.city.Looks;
+import com.minecraftcitiesnetwork.prettymap.city.Prop;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,25 +48,44 @@ final class DrawnBlocks {
         return picture == null ? null : "entity/" + picture;
     }
 
-    /** How the head of a player stands in this block, as {@link com.minecraftcitiesnetwork.prettymap.city.Looks#head} says it, or null. */
-    static float @Nullable [] head(@NotNull String block, @NotNull Map<String, String> properties) {
-        boolean isOnWall = block.equals("player_wall_head");
-        if (!isOnWall && !block.equals("player_head")) {
+    /** The red, green and blue of a dye. Null when there is none of that name. */
+    static @Nullable Integer dye(@NotNull String name) {
+        return DYES.get(name);
+    }
+
+    /** How the part of this block stands that has a look of its own, or null when it has none. */
+    static Looks.@Nullable Stand stand(@NotNull String block, @NotNull Map<String, String> properties) {
+        double turn = turn(properties);
+        if (block.equals("player_wall_head")) {
+            return stand(BlockDetail.Kind.HEAD, "", 2 * HALF_HEAD, -HALF_HEAD, -turn, 180 - turn);
+        }
+        if (block.equals("player_head")) {
+            return stand(BlockDetail.Kind.HEAD, "", HALF_HEAD, 0, -turn, -turn);
+        }
+        Matcher banner = BANNER.matcher(block);
+        if (!banner.matches() || !DYES.containsKey(banner.group(1))) {
             return null;
         }
-        double turn = turn(properties);
-        double[][] middle = {{0, 0, isOnWall ? -HALF_HEAD : 0}};
+        double[] middle = hung(banner.group(2) != null ? DrawnModels.WALL_BANNER_CLOTH : DrawnModels.BANNER_CLOTH).middle();
+        return stand(BlockDetail.Kind.BANNER, banner.group(1), middle[1] / 16, middle[2] / 16 - .5, -turn, -turn);
+    }
+
+    /**
+     * @param south how far its middle is from that of the block, before it is turned
+     * @param turn  of the block, in degrees
+     * @param own   its own turn
+     */
+    private static Looks.@NotNull Stand stand(BlockDetail.@NotNull Kind kind, @NotNull String colour, double y, double south, double turn,
+                                              double own) {
+        double[][] middle = {{0, 0, south}};
         double[][] turned = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-        Geometry.rotate(middle, 1, -turn, new double[3]);
-        Geometry.rotate(turned, 1, isOnWall ? 180 - turn : -turn, new double[3]);
-        float[] all = new float[3 + 3 * 3];
-        all[0] = (float) (.5 + middle[0][0]);
-        all[1] = (float) (isOnWall ? 2 * HALF_HEAD : HALF_HEAD);
-        all[2] = (float) (.5 + middle[0][2]);
-        for (int i = 0; i < 3 * 3; i++) {
-            all[3 + i] = (float) turned[i / 3][i % 3];
+        Geometry.rotate(middle, 1, turn, new double[3]);
+        Geometry.rotate(turned, 1, own, new double[3]);
+        float[] all = new float[Prop.TURN];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = (float) turned[i / 3][i % 3];
         }
-        return all;
+        return new Looks.Stand(kind, colour, (float) (.5 + middle[0][0]), (float) y, (float) (.5 + middle[0][2]), all);
     }
 
     private static double turn(@NotNull Map<String, String> properties) {

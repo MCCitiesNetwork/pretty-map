@@ -2,8 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
-import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
+import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
@@ -11,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -49,9 +51,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Heads of players from the files of the world to those of the map. Skins come from a website on this computer. */
+/** Heads of players and banners from the files of the world to those of the map. Skins come from a website on this computer. */
 @Timeout(60)
-class HeadsOnMapTest {
+class DetailsOnMapTest {
 
     private static final long LATER = 1L << 42;
     private static final ChunkPlace CHUNK = new ChunkPlace(2, 3);
@@ -59,9 +61,10 @@ class HeadsOnMapTest {
     private static final int Z = CHUNK.z() * 16 + 6;
     /** On the floor that {@link #chunk} makes. */
     private static final int Y = 65;
-    private static final String KNOWN = PlacedHead.SKIN + "12ab";
-    private static final String OTHER = PlacedHead.SKIN + "34cd";
+    private static final String KNOWN = BlockDetail.SKIN + "12ab";
+    private static final String OTHER = BlockDetail.SKIN + "34cd";
     private static final int NUMBERS = 14;
+    private static final String PATTERNS = BlockDetail.BANNER + "red=creeper light_blue=border";
 
     @TempDir
     private Path folder;
@@ -80,9 +83,9 @@ class HeadsOnMapTest {
     private static final class Memory implements LiveChunks {
 
         private final Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
-        private final Map<ChunkPlace, List<PlacedHead>> standing = new HashMap<>();
+        private final Map<ChunkPlace, List<BlockDetail>> standing = new HashMap<>();
         private final Set<ChunkPlace> built = new HashSet<>();
-        private final Map<ChunkPlace, List<PlacedHead>> answers = new HashMap<>();
+        private final Map<ChunkPlace, List<BlockDetail>> answers = new HashMap<>();
 
         @Override
         public @NotNull Collection<ChunkPlace> changed() {
@@ -102,18 +105,18 @@ class HeadsOnMapTest {
         }
 
         @Override
-        public void askForHeads(@NotNull ChunkPlace chunk) {
+        public void askForDetails(@NotNull ChunkPlace chunk) {
             this.answers.put(chunk, this.standing.getOrDefault(chunk, List.of()));
         }
 
         @Override
-        public @NotNull Map<ChunkPlace, List<PlacedHead>> heads() {
-            Map<ChunkPlace, List<PlacedHead>> all = Map.copyOf(this.answers);
+        public @NotNull Map<ChunkPlace, List<BlockDetail>> details() {
+            Map<ChunkPlace, List<BlockDetail>> all = Map.copyOf(this.answers);
             this.answers.clear();
             return all;
         }
 
-        void build(@NotNull ChunkPlace chunk, @NotNull List<ChunkSection> sections, @NotNull List<PlacedHead> heads) {
+        void build(@NotNull ChunkPlace chunk, @NotNull List<ChunkSection> sections, @NotNull List<BlockDetail> heads) {
             this.chunks.put(chunk, sections);
             this.standing.put(chunk, heads);
             this.built.add(chunk);
@@ -125,7 +128,7 @@ class HeadsOnMapTest {
         Path pack = this.folder.resolve("pack/assets/minecraft");
         Files.createDirectories(pack.resolve("blockstates"));
         Files.createDirectories(pack.resolve("models"));
-        for (String block : new String[] {"stone", "player_head", "player_wall_head"}) {
+        for (String block : new String[] {"stone", "player_head", "player_wall_head", "white_banner", "lime_wall_banner"}) {
             Files.writeString(pack.resolve("blockstates/" + block + ".json"), "{\"variants\":{\"\":{\"model\":\"" + (block.equals("stone") ? "cube" : "none") + "\"}}}");
         }
         Files.writeString(pack.resolve("models/none.json"), "{}");
@@ -181,12 +184,17 @@ class HeadsOnMapTest {
         return List.of(new ChunkSection(4, new String[] {"minecraft:air", "minecraft:stone", thing == null ? "minecraft:air" : thing}, data));
     }
 
-    private void save(int savedAt, @Nullable String thing, PlacedHead... heads) throws IOException {
+    private void save(int savedAt, @Nullable String thing, BlockDetail... heads) throws IOException {
         for (int i = 0; i < 1024; i++) {
             this.chunks.put(new ChunkPlace(i % 32, i / 32), chunk(null));
         }
         this.chunks.put(CHUNK, chunk(thing));
-        TestWorld.writeWithHeads(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? savedAt : 100, this.chunks, Map.of(CHUNK, List.of(heads)));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? savedAt : 100, this.chunks, Map.of(CHUNK, List.of(heads)));
+    }
+
+    /** So that the map looks at the file again: it may be written twice within the smallest step of its time. */
+    private void touch(int seconds) throws IOException {
+        Files.setLastModifiedTime(this.folder.resolve("region/r.0.0.mca"), FileTime.fromMillis(seconds * 1000L));
     }
 
     private static String head(int rotation) {
@@ -199,7 +207,7 @@ class HeadsOnMapTest {
 
     private WorldDrawing map(@NotNull LiveChunks live, @NotNull String name) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(128, 128, 60, 63), WorldKind.LAND),
-                this.folder.resolve(name), live, () -> true, new PropFiles(this.folder), this.skins, this.threads, () -> false, Logger.getLogger("test"));
+                this.folder.resolve(name), live, () -> true, new PropFiles(this.folder), this.skins, new BannerFiles(this.folder), this.threads, () -> false, Logger.getLogger("test"));
         map.follow(this.rules, 0);
         map.showLooks(this.shapes);
         return map;
@@ -215,7 +223,7 @@ class HeadsOnMapTest {
                 Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
                 quiet = 0;
             }
-            while (map.lookForHeads(this.clock)) {
+            while (map.lookForDetails(this.clock)) {
                 quiet = 0;
             }
             TimeUnit.MILLISECONDS.sleep(20);
@@ -250,7 +258,7 @@ class HeadsOnMapTest {
 
     @Test
     void aHeadShowsWhereItsBlockStandsAndLooksTheSameWay() throws IOException, InterruptedException {
-        save(100, head(0), new PlacedHead(X, Y, Z, KNOWN));
+        save(100, head(0), new BlockDetail(X, Y, Z, KNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Map<Integer, List<Double>> shown = shown(map);
@@ -262,7 +270,7 @@ class HeadsOnMapTest {
 
     @Test
     void aStartFindsAllAsItWas() throws IOException, InterruptedException {
-        save(100, head(3), new PlacedHead(X, Y, Z, KNOWN));
+        save(100, head(3), new BlockDetail(X, Y, Z, KNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Map<Integer, List<Double>> before = shown(map);
@@ -286,12 +294,11 @@ class HeadsOnMapTest {
 
     @Test
     void anotherSkinOnTheSameBlockShowsOnceItIsSaved() throws IOException, InterruptedException {
-        save(100, head(3), new PlacedHead(X, Y, Z, KNOWN));
+        save(100, head(3), new BlockDetail(X, Y, Z, KNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
-        save(200, head(3), new PlacedHead(X, Y, Z, OTHER));
-        // Files may be written twice within the smallest step of their time
-        Files.setLastModifiedTime(this.folder.resolve("region/r.0.0.mca"), FileTime.fromMillis(5_000_000));
+        save(200, head(3), new BlockDetail(X, Y, Z, OTHER));
+        touch(5000);
         settle(map);
         Assertions.assertEquals(Set.of(HeadBook.numberOf(OTHER)), shown(map).keySet());
     }
@@ -302,9 +309,9 @@ class HeadsOnMapTest {
         WorldDrawing map = map(this.memory);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
-        this.memory.build(CHUNK, chunk(head(8)), List.of(new PlacedHead(X, Y, Z, PlacedHead.PLAYER + "Steve")));
+        this.memory.build(CHUNK, chunk(head(8)), List.of(new BlockDetail(X, Y, Z, BlockDetail.PLAYER + "Steve")));
         settle(map);
-        Assertions.assertEquals(Set.of(HeadBook.numberOf(PlacedHead.PLAYER + "Steve")), shown(map).keySet());
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(BlockDetail.PLAYER + "Steve")), shown(map).keySet());
         Assertions.assertTrue(this.asked.contains("/who/Steve"));
         this.memory.build(CHUNK, chunk(null), List.of());
         settle(map);
@@ -314,21 +321,21 @@ class HeadsOnMapTest {
     @Test
     void placedOneByOneTheyMakeTheSameFileAsAllAtOnce() throws IOException, InterruptedException {
         List<ChunkPlace> places = List.of(CHUNK, new ChunkPlace(CHUNK.x() + 1, CHUNK.z()), new ChunkPlace(CHUNK.x(), CHUNK.z() - 1));
-        List<String> skins = List.of(OTHER, KNOWN, OTHER);
+        List<String> looks = List.of(OTHER, PATTERNS, KNOWN);
         save(100, null);
         WorldDrawing map = map(this.memory);
         settle(map);
-        Map<ChunkPlace, List<PlacedHead>> heads = new HashMap<>();
+        Map<ChunkPlace, List<BlockDetail>> details = new HashMap<>();
         for (int i = 0; i < places.size(); i++) {
             ChunkPlace place = places.get(i);
-            heads.put(place, List.of(new PlacedHead(place.x() * 16 + (X & 15), Y, place.z() * 16 + (Z & 15), skins.get(i))));
-            this.chunks.put(place, chunk(head(i * 5)));
-            this.memory.build(place, this.chunks.get(place), heads.get(place));
+            details.put(place, List.of(new BlockDetail(place.x() * 16 + (X & 15), Y, place.z() * 16 + (Z & 15), looks.get(i))));
+            this.chunks.put(place, chunk(i == 1 ? "minecraft:white_banner[rotation=9]" : head(i * 5)));
+            this.memory.build(place, this.chunks.get(place), details.get(place));
             settle(map);
         }
         List<byte[]> built = filesOfProps(map);
         map.close(this.clock);
-        TestWorld.writeWithHeads(this.folder.resolve("region"), chunk -> 300, this.chunks, heads);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 300, this.chunks, details);
         WorldDrawing anew = map(LiveChunks.NONE, "anew");
         settle(anew);
         List<byte[]> drawn = filesOfProps(anew);
@@ -348,7 +355,7 @@ class HeadsOnMapTest {
 
     @Test
     void withoutItsSkinAHeadStaysAsItWas() throws IOException, InterruptedException {
-        save(100, head(0), new PlacedHead(X, Y, Z, PlacedHead.SKIN + "dead"));
+        save(100, head(0), new BlockDetail(X, Y, Z, BlockDetail.SKIN + "dead"));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertTrue(this.asked.contains("/skins/dead"));
@@ -357,8 +364,8 @@ class HeadsOnMapTest {
 
     @Test
     void nobodyIsAskedWhenTheOwnerDoesNotWantIt() throws IOException, InterruptedException {
-        save(100, head(0), new PlacedHead(X, Y, Z, KNOWN));
-        this.rules = new DrawingRules(50, 5, 400, 0, true, false);
+        save(100, head(0), new BlockDetail(X, Y, Z, KNOWN));
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.BANNER));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertEquals(Set.of(), this.asked);
@@ -371,24 +378,99 @@ class HeadsOnMapTest {
         Assertions.assertEquals(Map.of(), shown(map), "and they go again with a reload");
     }
 
+    private int banner(@NotNull String design) throws IOException {
+        List<String> lines = Files.readAllLines(this.folder.resolve("banners.txt"));
+        Assertions.assertTrue(lines.contains(design), design + " in " + lines);
+        return 1 << 30 | lines.indexOf(design) - 1;
+    }
+
+    @Test
+    void aBannerShowsItsPatternsOnTheClothOfItsBlock() throws IOException, InterruptedException {
+        save(100, "minecraft:white_banner[rotation=4]", new BlockDetail(X, Y, Z, PATTERNS));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        // Turned to the west, a little in front of its pole
+        Assertions.assertEquals(Map.of(banner("white red=creeper light_blue=border"), at(X + .5 - 1 / 16., Y + 1, Z + .5, 1, 0)), rounded(shown(map)));
+        Assertions.assertEquals(Set.of(), this.asked);
+        save(200, "minecraft:lime_wall_banner[facing=south]", new BlockDetail(X, Y, Z, PATTERNS));
+        touch(5000);
+        settle(map);
+        Assertions.assertEquals(Map.of(banner("lime red=creeper light_blue=border"), at(X + .5, Y + .0208, Z + .125, 0, -1)), rounded(shown(map)));
+        save(300, "minecraft:lime_wall_banner[facing=south]");
+        touch(6000);
+        settle(map);
+        Assertions.assertEquals(Map.of(), shown(map), "without patterns its block says all");
+        save(400, head(3), new BlockDetail(X, Y, Z, PATTERNS));
+        touch(7000);
+        settle(map);
+        Assertions.assertEquals(Map.of(), shown(map), "what is told of a banner does not count for a head that stands there now");
+    }
+
+    private static Map<Integer, List<Double>> rounded(@NotNull Map<Integer, List<Double>> shown) {
+        shown.replaceAll((number, place) -> place.stream().map(part -> Math.rint(part * 1e4) / 1e4 + 0.).toList());
+        return shown;
+    }
+
+    @Test
+    void theOwnerCanHaveHeadsWithoutBanners() throws IOException, InterruptedException {
+        save(100, "minecraft:white_banner[rotation=4]", new BlockDetail(X, Y, Z, PATTERNS));
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(Map.of(), shown(map));
+        map.follow(DrawingRules.USUAL, 0);
+        settle(map);
+        Assertions.assertEquals(1, shown(map).size());
+    }
+
+    @Test
+    void notesOfHeadsAloneAreKeptAndBannersFound() throws IOException, InterruptedException {
+        save(100, head(3));
+        ChunkPlace other = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
+        this.chunks.put(other, chunk("minecraft:white_banner[rotation=4]"));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 200 : 100, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)),
+                other, List.of(new BlockDetail(X + 16, Y, Z, PATTERNS))));
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(KNOWN)), shown(map).keySet());
+        map.close(this.clock);
+        this.rules = DrawingRules.USUAL;
+        long[] versions = map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray();
+        // As an older version of the map left them: it noted only which part of the region was on the map, here the first quarter
+        Path notes = this.folder.resolve("map/details.log");
+        DetailNotes now = new DetailNotes(this.folder.resolve("map"));
+        Map<ChunkPlace, DetailNotes.Note> old = new HashMap<>();
+        now.read(Logger.getLogger("test")).forEach((region, note) -> old.put(region, new DetailNotes.Note(1, note.readAt(),
+                note.details().stream().filter(detail -> detail.kind() == BlockDetail.Kind.HEAD).toList())));
+        now.write(old);
+        Files.move(notes, this.folder.resolve("map/heads.log"));
+        map = map(LiveChunks.NONE);
+        Assertions.assertNull(map.next(LATER * 2), "the head has not gone meanwhile");
+        settle(map);
+        Assertions.assertEquals(2, shown(map).size());
+        Assertions.assertArrayEquals(versions, map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray());
+        Assertions.assertFalse(Files.exists(this.folder.resolve("map/heads.log")));
+    }
+
     @Test
     void everyHeadLooksWhereItsBlockDoes() {
         // South, west, north and east, as the game has it: with rotation 0 a head looks north
         double[][] north = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (int i = 0; i < 4; i++) {
-            float[] stand = this.shapes.head(this.shapes.numberOf(head(i * 4)));
+            Looks.Stand stand = this.shapes.stand(this.shapes.numberOf(head(i * 4)));
             Assertions.assertEquals(at(.5, .25, .5, north[i][0], north[i][1]), looks(stand));
         }
         Map<String, List<Double>> onWalls = Map.of("south", at(.5, .5, .25, 0, 1), "north", at(.5, .5, .75, 0, -1),
                 "east", at(.25, .5, .5, 1, 0), "west", at(.75, .5, .5, -1, 0));
         onWalls.forEach((facing, wanted) -> Assertions.assertEquals(wanted,
-                looks(this.shapes.head(this.shapes.numberOf("minecraft:player_wall_head[facing=" + facing + ",powered=false]"))), facing));
-        Assertions.assertNull(this.shapes.head(this.shapes.numberOf("minecraft:stone")));
+                looks(this.shapes.stand(this.shapes.numberOf("minecraft:player_wall_head[facing=" + facing + ",powered=false]"))), facing));
+        Assertions.assertNull(this.shapes.stand(this.shapes.numberOf("minecraft:stone")));
     }
 
-    private static List<Double> looks(float[] stand) {
+    private static List<Double> looks(Looks.Stand stand) {
         List<Double> all = new ArrayList<>();
-        for (float number : new float[] {stand[0], stand[1], stand[2], -stand[9], -stand[11]}) {
+        for (float number : new float[] {stand.x(), stand.y(), stand.z(), -stand.turn()[6], -stand.turn()[8]}) {
             all.add(Math.rint(number * 100) / 100 + 0.);
         }
         return all;

@@ -228,9 +228,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   The files of level 7 say where they stand, `PropShapes` makes the models for `props.gz`, and `web/props.js`, which loads
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
 - Placed heads of players are props with the highest bit set in their number (`Prop.head`), which `web/heads.js` draws over the Steve that the block itself shows, a hair larger.
-  So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldHeads` knows which heads stand where: from the region files while there is nothing to draw, and for chunks
-  that change from `HeadReader`, on the main thread. Where a head stands and looks comes from its block alone (`Looks.head`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
+  So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
+  that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
+- Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.txt`,
+  and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
+  all kinds are read in one go for each chunk. Raise `WorldDetails.SOUGHT` when more is looked for, so that every world is searched again; nothing is drawn anew for that.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

@@ -1,12 +1,13 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
-import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,23 +20,29 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import org.jetbrains.annotations.NotNull;
 
-/** Which heads of players stand in a world, and up to when its region files were read for that. Only the thread of the map uses it. */
-public final class HeadNotes {
+/** Which blocks of a world have a look of their own, and up to when its region files were read for that. Only the thread of the map uses it. */
+public final class DetailNotes {
 
     /**
      * What is known of a region.
      *
-     * @param area    another number for each other part of it that is on the map
+     * @param area    another number for each other part of it that is on the map, and for each other kind of thing that was looked for
      * @param readAt  when the last of its chunks was saved that was read, in seconds
      */
-    public record Note(int area, int readAt, @NotNull List<PlacedHead> heads) {
+    public record Note(int area, int readAt, @NotNull List<BlockDetail> details) {
     }
 
     private final NoteFile file;
 
     /** @param map the folder in which the map of the world lies */
-    public HeadNotes(@NotNull Path map) throws IOException {
-        this.file = new NoteFile(map.resolve("heads.log"));
+    public DetailNotes(@NotNull Path map) throws IOException {
+        Path file = map.resolve("details.log");
+        // What it was called when it knew of nothing but heads
+        Path before = map.resolve("heads.log");
+        if (Files.exists(before) && Files.notExists(file)) {
+            Files.move(before, file);
+        }
+        this.file = new NoteFile(file);
     }
 
     /** All that can be read. A region without a note is read again. */
@@ -45,7 +52,7 @@ public final class HeadNotes {
             try {
                 all.put(region, note(this.file.note(region)));
             } catch (IOException | RuntimeException ex) {
-                logger.log(Level.FINE, "Looks for all heads in region " + region + " again", ex);
+                logger.log(Level.FINE, "Looks at all blocks of region " + region + " again", ex);
             }
         }
         return all;
@@ -55,15 +62,15 @@ public final class HeadNotes {
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int area = in.readInt();
             int readAt = in.readInt();
-            List<PlacedHead> heads = new ArrayList<>();
+            List<BlockDetail> details = new ArrayList<>();
             if (in.available() > 0) {
                 try (DataInputStream list = new DataInputStream(new InflaterInputStream(in))) {
                     for (int left = list.readInt(); left > 0; left--) {
-                        heads.add(new PlacedHead(list.readInt(), list.readInt(), list.readInt(), list.readUTF()));
+                        details.add(new BlockDetail(list.readInt(), list.readInt(), list.readInt(), list.readUTF()));
                     }
                 }
             }
-            return new Note(area, readAt, List.copyOf(heads));
+            return new Note(area, readAt, List.copyOf(details));
         }
     }
 
@@ -82,15 +89,15 @@ public final class HeadNotes {
             out.writeInt(note.readAt);
         }
         // Most regions have none, and then these few bytes are all there is
-        if (!note.heads.isEmpty()) {
+        if (!note.details.isEmpty()) {
             try (Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
                     DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes, deflater))) {
-                out.writeInt(note.heads.size());
-                for (PlacedHead head : note.heads) {
-                    out.writeInt(head.x());
-                    out.writeInt(head.y());
-                    out.writeInt(head.z());
-                    out.writeUTF(head.skin());
+                out.writeInt(note.details.size());
+                for (BlockDetail detail : note.details) {
+                    out.writeInt(detail.x());
+                    out.writeInt(detail.y());
+                    out.writeInt(detail.z());
+                    out.writeUTF(detail.look());
                 }
             }
         }

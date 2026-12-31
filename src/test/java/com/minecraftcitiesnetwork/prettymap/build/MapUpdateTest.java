@@ -115,7 +115,7 @@ class MapUpdateTest {
             this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
         }
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
-                WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins,
+                WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins, new BannerFiles(this.folder),
                 this.threads, () -> this.stopAfter <= 0, Logger.getLogger("test"));
         map.showOnly(this.land);
         map.showLooks(new RandomWorld.KnownLooks());

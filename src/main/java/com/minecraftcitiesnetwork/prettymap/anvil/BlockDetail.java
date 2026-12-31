@@ -7,18 +7,31 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The head of a player that stands in a world.
+ * What a world knows of a block besides its kind, as far as it can be seen: what the head of a player wears, or the patterns of a banner.
  *
- * @param x    where its block is, as the next two
- * @param skin what it wears: {@link #SKIN} and the id of a skin, or {@link #PLAYER} and the name or id of a player
+ * @param x    where the block is, as the next two
+ * @param look begins with {@link #SKIN}, {@link #PLAYER} or {@link #BANNER}, and what comes then depends on that
  */
-public record PlacedHead(int x, int y, int z, @NotNull String skin) {
+public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
+    /** Then the id of the skin that a head wears. */
     public static final String SKIN = "skin:";
+    /** Then the name or id of the player whose head it is. */
     public static final String PLAYER = "player:";
+    /** Then the patterns, as {@link BannerPattern} writes them. */
+    public static final String BANNER = "banner:";
     /** Ids of real players. Others only mean something on the server that made them. */
     private static final int RANDOM = 4;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+
+    /** What kind of block it belongs to. */
+    public enum Kind {
+        HEAD, BANNER
+    }
+
+    public @NotNull Kind kind() {
+        return this.look.startsWith(BANNER) ? Kind.BANNER : Kind.HEAD;
+    }
 
     /**
      * What a head wears, or null when it does not say.

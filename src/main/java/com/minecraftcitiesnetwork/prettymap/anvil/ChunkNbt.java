@@ -67,54 +67,56 @@ final class ChunkNbt {
         }
     }
 
-    /** The heads of players in a chunk that say whose they are. */
-    @NotNull List<PlacedHead> heads(@NotNull ByteBuffer nbt) {
+    /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. */
+    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt) {
         this.in = nbt;
         this.in.get();
         string();
-        List<PlacedHead> heads = new ArrayList<>();
+        List<BlockDetail> details = new ArrayList<>();
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             if (string().equals("block_entities") && type == LIST) {
                 int kind = this.in.get();
                 for (int left = this.in.getInt(); left > 0; left--) {
-                    PlacedHead head = null;
+                    BlockDetail detail = null;
                     if (kind == COMPOUND) {
-                        head = head();
+                        detail = detail();
                     } else {
                         skip(kind);
                     }
-                    if (head != null) {
-                        heads.add(head);
+                    if (detail != null) {
+                        details.add(detail);
                     }
                 }
             } else {
                 skip(type);
             }
         }
-        return heads;
+        return details;
     }
 
-    /** Null when the block is something else, or a head like all others. */
-    private @Nullable PlacedHead head() {
+    /** Null when nothing about the block can be seen that its kind does not say already. */
+    private @Nullable BlockDetail detail() {
         int[] place = new int[3];
-        String skin = null;
+        String look = null;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             String name = string();
             if (type == INT && PLACE.contains(name)) {
                 place[PLACE.indexOf(name)] = this.in.getInt();
             } else if (name.equals("profile") || name.equals("SkullOwner")) {
-                skin = skin(value(type));
+                look = skin(value(type));
+            } else if ((name.equals("patterns") || name.equals("Patterns")) && type == LIST) {
+                look = BannerPattern.look(((List<?>) value(type)).stream().map(BannerPattern::read).toList());
             } else {
                 skip(type);
             }
         }
-        return skin == null ? null : new PlacedHead(place[0], place[1], place[2], skin);
+        return look == null ? null : new BlockDetail(place[0], place[1], place[2], look);
     }
 
     /** Before Minecraft 1.20.5 most names began with a capital letter, and chunks stay as they are until somebody comes near. */
     private static @Nullable String skin(@NotNull Object profile) {
         if (!(profile instanceof Map<?, ?> all)) {
-            return PlacedHead.skin(null, String.valueOf(profile), null);
+            return BlockDetail.skin(null, String.valueOf(profile), null);
         }
         String textures = null;
         if (first(all, "properties", "Properties") instanceof Object properties) {
@@ -128,7 +130,7 @@ final class ChunkNbt {
         }
         UUID id = first(all, "id", "Id") instanceof int[] parts && parts.length == 4
                 ? new UUID(whole(parts[0], parts[1]), whole(parts[2], parts[3])) : null;
-        return PlacedHead.skin(textures, first(all, "name", "Name") instanceof String name ? name : null, id);
+        return BlockDetail.skin(textures, first(all, "name", "Name") instanceof String name ? name : null, id);
     }
 
     private static long whole(int high, int low) {

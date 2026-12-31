@@ -137,6 +137,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `player-heads` | With `false` all placed heads of players look like Steve. See below | `true` or `false`; usual `true` |
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
+| `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -153,6 +154,10 @@ When a plugin gives a head another skin without placing it anew, the map shows t
 **`heads-from` and `skins-from`:** most heads bring the id of their skin along, such as those that somebody dropped or that come from a website of heads. Then the server gets only the picture, once for each skin, from `skins-from`. A head that merely names a player is looked up at `heads-from` first, by the id or name of that player. Its answer has to hold the profile that Mojang gives, or the address of the skin.
 
 The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and `https://crafthead.net/skin/{skin}`, so the server asks Mojang for nothing here. To get the pictures from Mojang all the same, write `https://textures.minecraft.net/texture/{skin}`. With `heads-from: none` heads that only name a player look like Steve, and with `skins-from: none` all that have no skin yet. A head that was looked up keeps that skin, also when the player changes theirs.
+
+**`banner-patterns`:** banners that stand in the world or hang on walls show their patterns, also those of your resource packs. Those from before are found while there is nothing to draw, and the map is not drawn anew for them. The server asks nobody for anything here. Around what a visitor looks at up to 576 different banners show their patterns; with more, some there stay plain. From far away, where the map has no real blocks, a banner has the colour of its cloth.
+
+When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
 
 A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
 

@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz` and the files in `tops/` and `heads/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz` and the files in `tops/`, `heads/` and `banners/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -193,7 +193,7 @@ the ones outside. Props that nobody can see are left out.
 | --- | --- |
 | 12 | x and z from the corner of the piece, and the height above -64 between them: three floats |
 | 36 | how it is turned and sized: nine floats, where its x, y and z point to |
-| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set |
+| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set |
 | 4 | how light it is there: a float |
 
 ## props.gz
@@ -219,6 +219,15 @@ on every server, so browsers may keep these files. When one of the skins is not 
 Each skin is 64 dots wide and 16 high, with four bytes per dot: the upper quarter of a skin as the game has it, where the head and its hat are. A prop with
 such a number is a box half a block wide around its place, and the hat a slightly larger one. The piece of level 0 has a head of Steve in the same place, which
 shows until the skin is here.
+
+## banners/
+
+`banners/<number>,<number>.gz?v=<version>` holds the cloths of up to 32 banners, one after the other. `banners` in `map.json` is the version, and 0
+until the plugin has read the pictures of the game. Another resource pack makes another version. When it has no such banner the answer is 404.
+
+Each cloth is 48 dots wide and high, with four bytes per dot, and lies there unfolded. From left to right it has its narrow west (1 dot), its front (20), its narrow east (1) and its
+back (20), below one row for its upper and lower end; each is 40 dots high. What lies beside them repeats their last dots, so that nothing else shines in from afar.
+A prop with such a number is a box around its place, 20 dots of 1/24 of a block wide, 40 high and one thick. The piece of level 0 has a plain banner of the same colour in the same place.
 
 ## shapes.json.gz
 
@@ -316,7 +325,9 @@ eighth bit says that more follow.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
 - `heads.bin`, only in `map/` itself: the skins of heads for all worlds. It is a list of notes, as `light/saved.log` is, with the number of the skin instead of x, and 0 instead of z.
   Each note is the length of a name in two bytes, the name of the skin, and its dots, packed.
-- `heads.log`: which heads stand in the world, and up to when each region file was searched for them. This is such a list, too.
+- `details.log`: which heads and banners with patterns stand in the world, and up to when each region file was searched for them. This is such a list, too. Before there were banners it was `heads.log`.
+- `banners.txt`, only in `map/` itself: the designs of banners for all worlds. The first line is a number by chance that the version begins with, and each line after it a design:
+  the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
   its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
   At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another

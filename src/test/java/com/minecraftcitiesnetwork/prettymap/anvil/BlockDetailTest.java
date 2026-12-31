@@ -4,13 +4,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-class PlacedHeadTest {
+class BlockDetailTest {
 
     private static final UUID SOMEBODY = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     private static final String TEXTURES = TestWorld.profileOf("12ab");
@@ -52,22 +53,22 @@ class PlacedHeadTest {
         }
     }
 
-    private static List<PlacedHead> read(Object... blocks) throws IOException {
+    private static List<BlockDetail> read(Object... blocks) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         write(new DataOutputStream(bytes), "", Map.of("Status", "full", "block_entities", List.of(blocks), "sections", List.of()));
-        return new ChunkNbt().heads(ByteBuffer.wrap(bytes.toByteArray()));
+        return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()));
     }
 
     private static String skin(String name, Object profile) throws IOException {
-        List<PlacedHead> heads = read(Map.of("id", "minecraft:chest", "x", 1, "y", 2, "z", 3),
+        List<BlockDetail> heads = read(Map.of("id", "minecraft:chest", "x", 1, "y", 2, "z", 3),
                 Map.of("id", "minecraft:skull", "x", -5, "y", 70, "z", 9, name, profile));
         if (heads.isEmpty()) {
             return null;
         }
         Assertions.assertEquals(1, heads.size());
-        PlacedHead head = heads.getFirst();
+        BlockDetail head = heads.getFirst();
         Assertions.assertEquals(List.of(-5, 70, 9), List.of(head.x(), head.y(), head.z()));
-        return head.skin();
+        return head.look();
     }
 
     private static int[] parts(UUID id) {
@@ -91,6 +92,32 @@ class PlacedHeadTest {
         Assertions.assertEquals("player:Steve", skin("SkullOwner", Map.of("Name", "Steve")));
     }
 
+    private static String patterns(String name, Object... patterns) throws IOException {
+        List<BlockDetail> found = read(Map.of("id", "minecraft:banner", "x", -5, "y", 70, "z", 9, name, List.of(patterns)));
+        return found.isEmpty() ? null : found.getFirst().look();
+    }
+
+    @Test
+    void bannersSayTheirPatternsInEveryVersionOfTheGame() throws IOException {
+        Assertions.assertEquals("banner:red=creeper light_blue=own:some/sign", patterns("patterns",
+                Map.of("pattern", "minecraft:creeper", "color", "red"), Map.of("pattern", "own:some/sign", "color", "light_blue")));
+        Assertions.assertEquals("banner:red=own:sign", patterns("patterns",
+                Map.of("pattern", Map.of("asset_id", "own:sign", "translation_key", "any"), "color", "red")));
+        Assertions.assertEquals("banner:red=creeper white=stripe_bottom", patterns("Patterns",
+                Map.of("Pattern", "cre", "Color", 14), Map.of("Pattern", "bs", "Color", 0)));
+        Assertions.assertEquals("banner:black=gradient", patterns("Patterns", Map.of("Pattern", "gra", "Color", 99)));
+    }
+
+    @Test
+    void whatCannotBeAPatternIsLeftOut() throws IOException {
+        Assertions.assertNull(patterns("patterns"));
+        Assertions.assertNull(patterns("Patterns", Map.of("Pattern", "nothing", "Color", 3)));
+        Assertions.assertEquals("banner:red=circle", patterns("patterns", Map.of("pattern", "Two Words", "color", "red"),
+                Map.of("pattern", "creeper", "color", "octarine"), Map.of("color", "red"), Map.of("pattern", "circle", "color", "red")));
+        Object[] many = Collections.nCopies(40, Map.of("pattern", "circle", "color", "red")).toArray();
+        Assertions.assertEquals(16, BannerPattern.all(patterns("patterns", many).substring(BlockDetail.BANNER.length())).size());
+    }
+
     @Test
     void whoSaysNothingUsefulIsLeftOut() throws IOException {
         Assertions.assertNull(skin("rotation", 3));
@@ -98,6 +125,6 @@ class PlacedHeadTest {
         Assertions.assertNull(skin("profile", Map.of("name", "../../etc")));
         Assertions.assertNull(skin("profile", Map.of("name", "Steve", "properties", List.of(Map.of("name", "textures", "value", "nonsense")))));
         Assertions.assertEquals(List.of(), read());
-        Assertions.assertNull(PlacedHead.skin(null, null, new UUID(1, 2)), "an id that only one server knows");
+        Assertions.assertNull(BlockDetail.skin(null, null, new UUID(1, 2)), "an id that only one server knows");
     }
 }

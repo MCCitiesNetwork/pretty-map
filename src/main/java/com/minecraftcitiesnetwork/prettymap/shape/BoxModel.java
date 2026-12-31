@@ -1,6 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.shape;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import org.jetbrains.annotations.NotNull;
 
@@ -115,6 +117,18 @@ final class BoxModel {
                 }
             }
         });
+    }
+
+    /** The point in the middle between its outermost corners. */
+    double @NotNull [] middle() {
+        double[] middle = new double[3];
+        for (int i = 0; i < 3; i++) {
+            int axis = i;
+            DoubleSummaryStatistics all = this.sides.stream().flatMap(side -> Arrays.stream(side.corners))
+                    .mapToDouble(corner -> corner[axis]).summaryStatistics();
+            middle[i] = (all.getMin() + all.getMax()) / 2;
+        }
+        return middle;
     }
 
     /** As seen in a mirror, with west and east swapped. */

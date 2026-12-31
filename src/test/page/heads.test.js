@@ -1,7 +1,7 @@
 // Which skins of heads the page has, and the shape of a head. Without a browser: node --test src/test/page/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Slots } from '../../main/resources/web/head-slots.js';
+import { Slots } from '../../main/resources/web/slots.js';
 import { cornersOfHead } from '../../main/resources/web/heads.js';
 
 const until = () => new Promise(resolve => setTimeout(resolve, 5));

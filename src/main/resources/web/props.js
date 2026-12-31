@@ -80,13 +80,23 @@ export async function makeProps(gl, city) {
 
 const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round(eye[2] / STRIDE) * STRIDE];
 
-/** Heads of players have the highest bit where others have the number of a model. The rest of it names their skin. */
-function headsIn(models) {
-	const heads = [];
+/**
+ * What has a picture of its own. Such things have the number of that where others have the number of a model, from `from` on.
+ * `version` says when the same numbers have other pictures.
+ */
+const OWN_LOOKS = [
+	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
+	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
+];
+
+/** For each kind of {@link OWN_LOOKS} those in a file: where their numbers begin, and which picture they have. */
+function ownIn(models) {
+	const all = OWN_LOOKS.map(() => []);
 	for (let at = 0; at < models.length; at += NUMBERS) {
-		if (models[at + 12] >= 2 ** 31) heads.push({ at, name: models[at + 12] - 2 ** 31 });
+		const model = models[at + 12], kind = OWN_LOOKS.findIndex(({ from }) => model >= from);
+		if (kind >= 0) all[kind].push({ at, name: model - OWN_LOOKS[kind].from });
 	}
-	return heads;
+	return all;
 }
 
 class Props {
@@ -109,8 +119,8 @@ class Props {
 	#files = new Map();
 	#frame = 0;
 	#comingFiles = 0;
-	/** Draws the heads of players, once there are any. Null while it is on its way. */
-	#heads;
+	/** What draws each kind of {@link OWN_LOOKS}, once there are any. Null while it is on its way. */
+	#own = OWN_LOOKS.map(() => undefined);
 
 	constructor(gl, city, program) {
 		this.#gl = gl;
@@ -121,7 +131,7 @@ class Props {
 
 	/** Files on their way. */
 	get coming() {
-		return this.#comingFiles + (this.#heads === null ? 1 : this.#heads?.coming ?? 0);
+		return this.#comingFiles + this.#own.reduce((sum, one) => sum + (one === null ? 1 : one?.coming ?? 0), 0);
 	}
 
 	/**
@@ -133,23 +143,21 @@ class Props {
 		this.#frame++;
 		this.#refreshModels();
 		const parts = items.map(item => this.#partOf(item)).filter(Boolean).slice(0, MOST_PIECES);
-		return this.#drawModels(parts, camera, use) + this.#drawHeads(parts.filter(part => part.heads.length), camera, use);
+		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { version }, kind) => {
+			const own = parts.filter(part => part.owns[kind].length).map(part => ({ ...part, own: part.owns[kind] }));
+			if (own.length && this.#own[kind] === undefined) this.#loadOwn(kind);
+			return faces + (this.#own[kind]?.draw(own, camera, use, originFor(camera), version(this.#city.about)) ?? 0);
+		}, 0);
 	}
 
-	#drawHeads(parts, camera, use) {
-		if (parts.length && this.#heads === undefined) this.#loadHeads();
-		return this.#heads?.draw(parts, camera, use, originFor(camera)) ?? 0;
-	}
-
-	async #loadHeads() {
-		this.#heads = null;
+	async #loadOwn(kind) {
+		this.#own[kind] = null;
 		try {
-			const { makeHeads } = await import('./heads.js');
-			this.#heads = await makeHeads(this.#gl);
+			this.#own[kind] = await OWN_LOOKS[kind].load(this.#gl);
 		} catch (error) {
 			console.warn(error);
 			await new Promise(done => setTimeout(done, TRY_AGAIN));
-			this.#heads = undefined;
+			this.#own[kind] = undefined;
 		}
 		touch();
 	}
@@ -179,7 +187,7 @@ class Props {
 		return faces;
 	}
 
-	/** What stands in a piece, as { id, x, z, amount, reach, end, numbers, models, outside, heads }. Those in rooms come last in the list. */
+	/** What stands in a piece, as { id, x, z, amount, reach, end, numbers, models, outside, owns }. Those in rooms come last in the list. */
 	#partOf({ piece: { x, z }, distance, amount }) {
 		if (!this.#city.has(PROPS, x, z)) return null;
 		const url = this.#city.address(PROPS, x >> 1, z >> 1), path = url.split('?')[0];
@@ -207,7 +215,7 @@ class Props {
 				if (!length) return null;
 				const models = new Uint32Array(whole, start + 8, (length - 8) / 4);
 				return { outside: new Uint32Array(whole, start, 1)[0], numbers: new Float32Array(whole, start + 8, (length - 8) / 4), models,
-					heads: headsIn(models) };
+					owns: ownIn(models) };
 			});
 			file.url = url;
 			file.isComing = false;
