@@ -66,12 +66,29 @@ public final class SettingsLoader {
         }
         List<WorldSettings> worlds;
         try {
+            for (ConfigurationNode world : written.childrenList()) {
+                countInBlocks(world);
+            }
             worlds = written.getList(WorldSettings.class, List.of());
         } catch (SerializationException ex) {
             throw mistake(WORLDS, ex);
         }
         return new PrettyMapSettings(worlds, read(PAGE, PageSettings.class), read(WEB, WebSettings.class),
                 read(SERVER, ServerSettings.class), Messages.of(file(MESSAGES).read(), file(MESSAGES).bundledNode()), readStyle());
+    }
+
+    /** The map knows only whole blocks. A place such as 0.5 is the middle of one, and the border of a world can lie there. */
+    private static void countInBlocks(@NotNull ConfigurationNode world) throws SerializationException {
+        for (ConfigurationNode place : List.of(world.node("middle-x"), world.node("middle-z"), world.node("start", "x"), world.node("start", "z"))) {
+            if (place.raw() instanceof Double number) {
+                place.set((int) Math.floor(number));
+            }
+        }
+        for (ConfigurationNode reach : List.of(world.node("radius"), world.node("radius-z"))) {
+            if (reach.raw() instanceof Double number) {
+                reach.set((int) Math.ceil(number));
+            }
+        }
     }
 
     /** The same for a start or a reload, after which the map follows all of it. {@link #changedFiles} compares with these files. */

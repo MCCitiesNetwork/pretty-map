@@ -43,6 +43,23 @@ class SettingsLoaderTest {
     }
 
     @Test
+    void placesMayLieInTheMiddleOfABlock() throws IOException {
+        SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
+        loader.load();
+        Files.writeString(this.folder.resolve("settings/worlds.yml"), """
+                worlds:
+                  - {world: a, middle-x: 0.5, middle-z: -0.5, radius: 1000.5, radius-z: 500.5, start: {x: 7.5, z: -7.5}}
+                  - {world: b, middle-x: 12.0, middle-z: -3, radius: 200}
+                """);
+        List<WorldSettings> worlds = loader.load().worlds();
+        Assertions.assertEquals(new WorldSettings("a", null, 0, -1, 1001, 501, null, new StartSettings(7, -8, 0, null)), worlds.getFirst(),
+                "the block it lies in, and no less land than asked for");
+        Assertions.assertEquals(new WorldSettings("b", null, 12, -3, 200, 0, null, null), worlds.getLast());
+        Files.writeString(this.folder.resolve("settings/worlds.yml"), "worlds: [{world: a, middle-x: east}]");
+        Assertions.assertThrows(IOException.class, loader::load);
+    }
+
+    @Test
     void theCommandHasTheNamesTheOwnerWants() throws IOException {
         Assertions.assertEquals(List.of("karte", "worldmap"), aliases("['/Karte', world map, karte, '']"));
         Assertions.assertEquals(List.of(), aliases("[]"));
