@@ -113,7 +113,7 @@ const early = {}, earlyPieces = {};
 let earlyTops;
 // So many blocks wide is a file of the coarsest level
 const STROKES = 8192;
-// ?at=x,z,distance,pitch,turn on the first world, and ?at=name/x,z,... on another. Older links have a # instead of ?at=
+// ?at=x,z,distance,pitch,turn on the first world, and ?at=name/x,z,... on another. Free flight adds the height of the camera. Older links have a # instead of ?at=
 /** From how far away so many blocks fit across the shorter side of the window. The lens takes in .42 radians to each side */
 const distanceFor = blocks => blocks / 2 / Math.tan(.42) / Math.min(1, innerWidth / innerHeight);
 /** How a world looks at first: x, z, distance, pitch, turn. camera.js takes it from here */
@@ -128,7 +128,8 @@ if (world?.sky) document.documentElement.style.setProperty('--sky', world.sky);
 if (world) {
 	const place = address.slice(slash + 1).split(',').map(Number), isPlace = place.length > 2 && place.every(Number.isFinite);
 	const [x, z, d, p = 0, r = 0] = isPlace ? place : homeOf(world);
-	const back = d * Math.sin(p * Math.PI / 180), turn = r * Math.PI / 180;
+	// In free flight the camera itself is there
+	const back = isPlace && place.length > 5 ? 0 : d * Math.sin(p * Math.PI / 180), turn = r * Math.PI / 180;
 	// The camera needs to know exactly how high it is at two places, as namesFor in heights.js says
 	const inside = (at, from) => (from >> 9) + Math.min((world.size >> 6) - 1, Math.max(0, (at >> 9) - (from >> 9)));
 	earlyTops = [...new Set([[x, z], [x - back * Math.sin(turn), z + back * Math.cos(turn)]]
@@ -252,6 +253,7 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 	<button type="button" id="ruler" aria-label="Measure" title="Measure" data-say="aria-label:measure title:measure" hidden></button>
 	<button type="button" id="flat">2D</button>
 	<button type="button" id="solid">3D</button>
+	<button type="button" id="fly" title="Free flight" data-say="text:fly title:free-flight">Fly</button>
 	<button type="button" id="globe" aria-label="Globe" title="Globe" data-say="aria-label:globe title:globe" hidden></button>
 	<button type="button" data-zoom="2" aria-label="Zoom out" data-say="aria-label:zoom-out"></button>
 	<button type="button" data-zoom=".5" aria-label="Zoom in" data-say="aria-label:zoom-in"></button>

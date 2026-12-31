@@ -189,6 +189,10 @@ class SettingsLoaderTest {
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, world.start().numbers(world), "all of it from above");
         Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, new StartSettings(0, 7, 600, "3D").numbers(world));
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, new StartSettings(null, null, -1, "odd").numbers(world));
+        StartSettings flying = new StartSettings(0, 7, 600, "Free-flight");
+        Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, flying.numbers(world), "from where 3D would be");
+        Assertions.assertTrue(flying.isFlying());
+        Assertions.assertFalse(new StartSettings(0, 7, 600, "3D").isFlying());
     }
 
     @Test

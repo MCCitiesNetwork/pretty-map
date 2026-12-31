@@ -67,10 +67,10 @@ export class Blocks {
 	}
 
 	/** Where a line into this direction meets the first block after some air. Undefined and null as above, and null when there is none for a while. */
-	firstOn(from, direction) {
+	firstOn(from, direction, begin = CLOSE) {
 		const length = Math.hypot(...direction);
 		let wasOpen = false;
-		for (let far = CLOSE; far < FAR; far += STEP) {
+		for (let far = begin; far < FAR; far += STEP) {
 			const place = from.map((v, i) => v + direction[i] / length * far), kind = this.at(...place);
 			if (kind === undefined || kind === null) return kind;
 			if (isBlock(kind) && wasOpen) return place;

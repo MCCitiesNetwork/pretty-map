@@ -34,7 +34,7 @@ The file has an example of a world with most of what it can have. These are abou
 |---|---|---|
 | `start.x`, `start.z` | The place in the middle when somebody opens the world | Blocks. Without them the middle of the world |
 | `start.blocks` | How many blocks fit across the shorter side of the window | Without it the whole world |
-| `start.view` | How the camera leans | `flat`, `angled`, `3d` |
+| `start.view` | How the camera leans | `flat`, `angled`, `3d`, or `free-flight` to [fly](using.md#free-flight) from where the camera would be in 3D |
 | `start.turn` | Which way is up, to the right from north. With `only-flat: true` it is always north | Degrees: `90` for east |
 | `sky` | The colour around the world and far away | `'#rrggbb'` |
 | `brightness` | How light the world is by day | 50 to 150 percent |
@@ -56,7 +56,7 @@ The file has the settings that most people want. The others can be added to it. 
 | `theme` | The colours of the page | `device`, `light`, `dark` |
 | `accent-colour` | Buttons, links, ticks, the chosen marker, the ruler, and the pin in pictures of links | Colour |
 | `accent-colour-dark` | The same on the dark page. Without it a lighter one is worked out | Colour |
-| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day` |
+| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day`, `free-flight` |
 | `layers` | Changes [layers](#layers) | |
 | `only-flat` | Nobody can tilt or turn the map | `true`, `false` |
 | `steepest` | How far the map can be tilted | 30 to 86 degrees |

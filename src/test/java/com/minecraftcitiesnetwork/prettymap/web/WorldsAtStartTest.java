@@ -162,7 +162,7 @@ class WorldsAtStartTest {
                     + "/map.json")).build(), HttpResponse.BodyHandlers.ofString()).body());
             return StreamSupport.stream(about.getAsJsonObject().getAsJsonArray("worlds").spliterator(), false).map(JsonElement::getAsJsonObject)
                     .map(world -> world.get("id").getAsString() + " " + world.get("name").getAsString() + " " + world.get("start").getAsJsonArray().get(0)
-                            + " " + world.get("globe")).toList().toString();
+                            + " " + world.get("globe") + (world.has("startsFlying") ? " flying" : "")).toList().toString();
         }
     }
 
@@ -172,10 +172,10 @@ class WorldsAtStartTest {
         add("city", 0);
         add("nether", 1);
         waitFor(List.of("city", "nether"));
-        StartSettings start = new StartSettings(7, 0, 10, null);
+        StartSettings start = new StartSettings(7, 0, 10, "free-flight");
         this.map.showSettings(Map.of("nether", new PrettyMap.Wish(0, new WorldSettings("nether", "Below", 0, 0, RADIUS, 0, "whole", start)),
                 "city", new PrettyMap.Wish(1, wanted("city")), "gone", new PrettyMap.Wish(2, wanted("gone"))));
-        Assertions.assertEquals("[nether Below 7 \"whole\", city city 0 null]", names());
+        Assertions.assertEquals("[nether Below 7 \"whole\" flying, city city 0 null]", names());
     }
 
     @Test

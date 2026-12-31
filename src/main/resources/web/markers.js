@@ -202,7 +202,8 @@ function click(x, y, slack) {
 	const next = isAgain ? found[(found.indexOf(card.marker) + 1) % found.length] : found[0];
 	lastClick = [x, y];
 	const ground = view.ground(x, y) ?? [camera.x, camera.z];
-	open(next, [ground[0], camera.y, ground[1]]);
+	// Who flies freely may be so low that the height of the camera's ground says nothing
+	open(next, camera.flight && groundAt(x, y) || [ground[0], camera.y, ground[1]]);
 	return true;
 }
 

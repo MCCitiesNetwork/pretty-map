@@ -8,6 +8,9 @@ const HIGHEST = 320;
 /** So many looks along the line from the eye find the land it meets first, and so many more find where. */
 const LOOKS = 200, CLOSER = 10;
 
+/** In free flight whatever is so close is known to the block, and everything else only as well as heights are. */
+const CLOSE = 200;
+
 /** A hand that moved further, or stayed longer, did not click. In pixels and milliseconds. */
 const STILL = 6, BRIEF = 500;
 const TRY_AGAIN = 5000;
@@ -41,11 +44,15 @@ function landNow() {
 }
 
 /** The x and z of the land under a point of the window, also on hills. Buildings do not count, unless the
- * camera is under a roof itself. Null in the sky. */
+ * camera is under a roof itself or flies freely close to them. Null in the sky. */
 export function placeAt(clientX, clientY) {
-	const ground = view.ground(clientX, clientY);
 	// Around a planet one comes back to the same places
 	const onMap = ([x, z]) => [view.cam.nearest(x, view.about.middle[0]), z];
+	if (view.cam.flight && view.cam.d < CLOSE) {
+		const [x, y, z] = view.eye(), met = view.cam.blocks.firstOn([onMap([x, z])[0], y + BOTTOM, z], view.ray(clientX, clientY), 0);
+		if (met) return onMap([met[0], met[2]]);
+	}
+	const ground = view.ground(clientX, clientY);
 	// From so far away that the world is a ball hills do not matter
 	if (!ground || view.cam.ball) return ground && onMap(ground);
 	const isInLand = landNow(), eye = view.eye(), to = [ground[0], view.cam.y - BOTTOM, ground[1]];

@@ -18,7 +18,8 @@ export function lookOf({ kind, sky, brightness = 100 }) {
 }
 
 /**
- * What an address says: ?at=x,z,distance,pitch,turn on the first world, and ?at=world/x,z,... on any other. Servers do not hear
+ * What an address says: ?at=x,z,distance,pitch,turn on the first world, and ?at=world/x,z,... on any other. In free flight the height of
+ * the camera comes last, and x and z are where it is itself. Servers do not hear
  * what comes after a #, so chats could not show the place. Older links have it there, and it counts more.
  */
 export function readAddress(worlds, { hash, search } = location) {
@@ -30,10 +31,14 @@ export function readAddress(worlds, { hash, search } = location) {
 	return { world: world ?? worlds[0], place: isPlace ? numbers : null };
 }
 
+/** So exact is an address in free flight: in a room one block is a long way. */
+const EXACT = 10;
+
 /** The other way round. The first world needs no name, so that addresses stay short, and those from before still work. */
 export function addressOf(worlds, id, numbers) {
 	const others = location.search.slice(1).split('&').filter(part => part && !part.startsWith('at='));
-	return `?${[...others, `at=${id === worlds[0].id ? '' : `${id}/`}${numbers.map(Math.round)}`].join('&')}`;
+	const exact = numbers.length > 5 ? EXACT : 1, written = numbers.map(number => Math.round(number * exact) / exact);
+	return `?${[...others, `at=${id === worlds[0].id ? '' : `${id}/`}${written}`].join('&')}`;
 }
 
 /** Fills the list of worlds. Returns a function that marks the open one. */
