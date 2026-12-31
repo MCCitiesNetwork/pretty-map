@@ -19,6 +19,7 @@ import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
@@ -86,7 +87,7 @@ class MountWatchTest {
         Map<String, Object> answers = new HashMap<>(Map.of("getUniqueId", new UUID(0, seat), "getName", "P" + seat, "getWorld", this.world,
                 "getGameMode", GameMode.SURVIVAL, "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes, "getPassengers", List.of()));
-        answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false,
+        answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false, "getPose", Pose.STANDING,
                 "getLocation", new Location(this.world, seat, 63, 2)));
         this.answers.add(answers);
         return PlayerWatchTest.standIn(Player.class, name -> given -> answer(answers, name));

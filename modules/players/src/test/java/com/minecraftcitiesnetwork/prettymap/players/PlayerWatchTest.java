@@ -15,7 +15,11 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
@@ -34,6 +38,8 @@ class PlayerWatchTest {
     private final List<Player> here = new ArrayList<>();
     private final LiveFeed feed = new LiveFeed();
     private final FeedPage page = new FeedPage(this.feed);
+    /** The head of somebody who sleeps in it lies to the east. */
+    private final Block bed = standIn(Block.class, name -> given -> standIn(Bed.class, inBed -> also -> BlockFace.EAST));
     private MapChoices choices;
     private Player player;
     private PlayerSettings settings;
@@ -57,6 +63,7 @@ class PlayerWatchTest {
             case "getPlayers" -> this.here;
             case "hasCeiling" -> false;
             case "getHighestBlockYAt" -> 70;
+            case "getBlockAt" -> this.bed;
             default -> throw new AssertionError(name);
         });
         PersistentDataContainer notes = standIn(PersistentDataContainer.class, name -> given -> switch (name) {
@@ -68,7 +75,7 @@ class PlayerWatchTest {
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
                 "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes));
-        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true));
+        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "getPose", Pose.STANDING));
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
             Assertions.assertTrue(this.ann.containsKey(name), name);
@@ -108,6 +115,20 @@ class PlayerWatchTest {
         Assertions.assertTrue(hear().contains("{\"all\":[]}"));
         this.choices.choose(this.player, Share.FULL);
         Assertions.assertTrue(hear().contains(FULL));
+    }
+
+    @Test
+    void whoSneaksSwimsOrSleepsIsToldUnlessTheyWantOnlyAPin() {
+        this.ann.put("isFlying", false);
+        for (Map.Entry<Pose, String> pose : Map.of(Pose.SNEAKING, "0,5]", Pose.SWIMMING, "0,6]", Pose.SLEEPING, "90,7]").entrySet()) {
+            use(Share.FULL, Share.FULL, Set.of(), 1);
+            this.ann.put("getPose", pose.getKey());
+            hear();
+            Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains("\"Ann\",10,900,0," + pose.getValue()), pose.toString());
+            use(Share.FULL, Share.PIN, Set.of(), 1);
+            hear();
+            Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains(PIN), pose.toString());
+        }
     }
 
     @Test

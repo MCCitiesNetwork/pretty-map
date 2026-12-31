@@ -57,7 +57,10 @@ final class PlayerAnswers {
             one.addProperty("z", spot.z() / TENTHS);
             if (spot.doing() != Doing.UNTOLD) {
                 one.addProperty("turn", spot.turn());
-                one.addProperty("doing", spot.doing().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+                one.addProperty("doing", word(spot.doing().isPose() ? Doing.ON_FOOT : spot.doing()));
+                if (spot.doing().isPose()) {
+                    one.addProperty("pose", word(spot.doing()));
+                }
             }
             if (ridden.containsKey(spot.id())) {
                 one.addProperty("mount", ridden.get(spot.id()));
@@ -68,5 +71,9 @@ final class PlayerAnswers {
             all.add(one);
         }
         return all;
+    }
+
+    private static @NotNull String word(@NotNull Doing doing) {
+        return doing.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 }

@@ -13,8 +13,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 /** Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only while somebody looks. */
@@ -132,8 +134,18 @@ final class PlayerWatch implements Runnable {
         if (share == Share.PIN) {
             return Spot.pin(player.getUniqueId(), player.getName(), face, at.getX(), top(at), at.getZ());
         }
-        return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(),
-                Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying()));
+        Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.getPose());
+        return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(),
+                doing == Doing.SLEEPING ? towardsFeet(at) : at.getYaw(), doing);
+    }
+
+    /** Whoever lies in a bed may look anywhere, so the bed says how they lie. */
+    private static float towardsFeet(@NotNull Location at) {
+        if (!(at.getBlock().getBlockData() instanceof Bed bed)) {
+            return at.getYaw();
+        }
+        Vector way = bed.getFacing().getOppositeFace().getDirection();
+        return new Location(null, 0, 0, 0).setDirection(way).getYaw();
     }
 
     /** The height of the ground or roof there, and under a ceiling that of the floor below. */

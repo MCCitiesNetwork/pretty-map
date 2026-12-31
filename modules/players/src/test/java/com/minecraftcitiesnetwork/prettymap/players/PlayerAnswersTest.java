@@ -51,6 +51,14 @@ class PlayerAnswersTest {
         }
     }
 
+    /** Websites know only the first words for what somebody is doing. */
+    @Test
+    void whoSneaksIsStillOnFoot() throws Exception {
+        CompletableFuture<JsonElement> asked = this.answers.ask();
+        this.answers.tell(List.of(Spot.of(A, "Ann", null, 1, 64, 0, 0, Doing.SNEAKING)), List.of());
+        Assertions.assertTrue(asked.get(5, TimeUnit.SECONDS).toString().endsWith("\"doing\":\"on-foot\",\"pose\":\"sneaking\"}]"));
+    }
+
     /** The main thread tells, and must not write anything down itself. */
     @Test
     void theAnswerIsWrittenOnAnotherThread() throws Exception {

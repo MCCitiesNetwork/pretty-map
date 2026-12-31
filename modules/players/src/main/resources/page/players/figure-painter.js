@@ -43,7 +43,7 @@ uniform mat4 matrix;
 uniform vec3 at;       // the feet, relative to the eye
 uniform vec3 pose;     // the sine and cosine of the way they look, and how far the legs are apart
 uniform vec4 limbs;    // how far arms and legs go back, the legs apart, and the head down, in radians
-uniform vec3 lean;     // the sine and cosine of how far all of it leans forward, and how much lower it is
+uniform vec4 lean;     // the sine and cosine of how far all of it leans forward, and how much lower and farther ahead it is
 uniform vec2 wings;    // how open they are, and how far they stand off the back
 uniform float dot_;    // the size of a dot of the skin in blocks
 uniform float glance;  // how far the head is turned to the side, in radians
@@ -88,7 +88,7 @@ void main() {
 	// Arms hang a little away from the body
 	if (i == 1 || i == 2) p.x += (i == 1 ? -.05 : .05) * (joint.y - p.y);
 	mat3 all = mat3(1, 0, 0, 0, lean.y, lean.x, 0, -lean.x, lean.y);
-	p = all * (p - vec3(0, MIDDLE, 0)) + vec3(0, MIDDLE - lean.z, 0);
+	p = all * (p - vec3(0, MIDDLE, 0)) + vec3(0, MIDDLE - lean.z, lean.w);
 	gl_Position = matrix * vec4(turned(p) * dot_ + at, 1);
 	light = lightOf(turned(all * bend * normal));
 	// The picture of the wings is half as high as a skin
@@ -179,8 +179,7 @@ class FigurePainter {
 	draw(figures, camera, depth) {
 		if (!figures.length) return;
 		const gl = this.#gl, places = figures.map(({ at }) => camera.from(...at));
-		// As much closer as what they sit on
-		const closer = figures.map(({ ride }) => ride ? ride.closer(camera.from(...ride.at)) : 1), feet = places.map((at, i) => at.map(value => value * closer[i]));
+		const closer = figures.map(figure => figure.closer(camera)), feet = places.map((at, i) => at.map(value => value * closer[i]));
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.disable(gl.CULL_FACE);
@@ -221,7 +220,7 @@ class FigurePainter {
 			gl.uniform3f(at.pose, Math.sin(figure.turn), Math.cos(figure.turn), figure.swing);
 			const { pose } = figure, body = count - WING_CORNERS;
 			gl.uniform4f(at.limbs, pose.arms, pose.legs, pose.apart, pose.head);
-			gl.uniform3f(at.lean, Math.sin(pose.lean), Math.cos(pose.lean), pose.lower);
+			gl.uniform4f(at.lean, Math.sin(pose.lean), Math.cos(pose.lean), pose.lower, pose.ahead);
 			gl.uniform1f(at.dot_, figure.height / HEIGHT * closer[i]);
 			gl.uniform1f(at.glance, figure.glance);
 			this.#drawPart(figure, at, 0, body, 1);

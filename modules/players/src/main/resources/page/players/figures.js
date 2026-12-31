@@ -1,7 +1,7 @@
 // Players near enough are little people who stand and walk in the city. Here is how each of them looks at the moment;
 // figure-painter.js draws them, poses.js says how they hold themselves, and names.js when.
 import { DOING, headOf, poseOf, topOf, towards } from './poses.js';
-import { between } from './rides.js';
+import { between, closerBy } from './rides.js';
 import { roster } from './roster.js';
 
 /** How high a player is in blocks, and how far the bottom of the world lies below 0. */
@@ -20,6 +20,10 @@ const FASTEST = 9, STANDING = .2;
 const WALKING = 4, WIDEST = .8;
 /** How far a leg swings for each block. */
 const STRIDE = 1.9;
+/** Who swims moves arms and legs in the same way. */
+const WALKS = [DOING.FOOT, DOING.SNEAKING, DOING.SWIMMING];
+/** So many blocks below the water one still sees who swims. */
+const SHALLOW = .7;
 /** Turning, and beginning and ending to walk, takes about this long, in milliseconds. */
 const SOFT = 120;
 /** Who goes behind a tree for less than this many milliseconds does not get a pin. */
@@ -118,7 +122,7 @@ export class Figure {
 			this.pose = this.#goal = this.#findPose(0);
 		} else if (passed > 0) {
 			const share = 1 - Math.exp(-passed / SOFT), way = Math.hypot(dx, dz);
-			const speed = way / passed * 1000, isWalking = this.player.doing === DOING.FOOT && speed > STANDING && speed < FASTEST;
+			const speed = way / passed * 1000, isWalking = WALKS.includes(this.player.doing) && speed > STANDING && speed < FASTEST;
 			this.#goal = this.#findPose(speed);
 			if (this.pose !== this.#goal) this.pose = towards(this.pose, this.#goal, passed);
 			this.#reach += ((isWalking ? Math.min(1, speed / WALKING) * WIDEST : 0) - this.#reach) * share;
@@ -146,6 +150,12 @@ export class Figure {
 	/** Where the middle of the head is, from the feet, in dots of the skin. */
 	get head() {
 		return headOf(this.pose, this.turn);
+	}
+
+	/** How many times closer to the eye they are drawn, as rides.js explains. @param camera with the picture to be drawn */
+	closer(camera) {
+		if (this.ride) return this.ride.closer(camera);
+		return this.player.doing === DOING.SWIMMING ? closerBy(SHALLOW * this.height / HEIGHT, camera.from(...this.at)) : 1;
 	}
 
 	/** How high their highest part is drawn, as a share of `height`. */

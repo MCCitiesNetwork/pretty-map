@@ -84,6 +84,13 @@ export const KINDS = {
 /** Turns something from its own directions into those of the world. */
 const turned = ([x, y, z], turn) => [x * Math.cos(turn) + z * Math.sin(turn), y, z * Math.cos(turn) - x * Math.sin(turn)];
 
+/**
+ * What swims is drawn a little closer to the eye than it is, and as much smaller, so that it looks the same and the water is behind it.
+ *
+ * @param blocks how deep it may lie, @param feet where it is from the eye. Returns how many times closer
+ */
+export const closerBy = (blocks, feet) => 1 - blocks / Math.max(1, blocks, Math.hypot(...feet));
+
 /** The shortest way from one direction to another, in radians. */
 export const between = (from, to) => {
 	const way = to - from;
@@ -157,12 +164,9 @@ export class Ride {
 		return turned([x, y - FEET, z], this.turn).map((value, i) => this.at[i] + value * this.scale);
 	}
 
-	/**
-	 * What swims is drawn a little closer to the eye than it is, and as much smaller, so that it looks the same and the water is
-	 * behind it. @param feet where it is from the eye. Returns how many times closer
-	 */
-	closer(feet) {
-		return 1 - (this.kind.afloat ?? 0) * this.scale / Math.max(1, Math.hypot(...feet));
+	/** How many times closer it is drawn. @param camera with the picture to be drawn */
+	closer(camera) {
+		return this.kind.afloat ? closerBy(this.kind.afloat * this.scale, camera.from(...this.at)) : 1;
 	}
 
 	/** How its parts are turned, see mount-models.js. */
