@@ -92,7 +92,7 @@ const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round
 const OWN_LOOKS = [
 	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
 	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
-	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.texts },
+	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.displayTexts },
 	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
 	{ from: Infinity, load: async gl => (await import('./signs.js')).makeSigns(gl), version: about => about.signs },
 ];

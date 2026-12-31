@@ -253,7 +253,7 @@ dots to a block, and on hanging signs 71. The board itself is in the piece of le
 ## texts/
 
 `texts/<x>_<z>,<number>,<number>.gz?v=<version>` holds pictures of up to 32 text displays of a piece of level 7, one after the other. The numbers are those in the piece without the third highest bit.
-`texts` in `map.json` is the version. It is another number when letters look different, and 0 while `display-text` is off. For any other version, and for texts that are not in the piece, the answer is 404.
+`displayTexts` in `map.json` is the version. It is another number when letters look different, and 0 while `display-text` is off. For any other version, and for texts that are not in the piece, the answer is 404.
 
 | Bytes | What |
 | --- | --- |

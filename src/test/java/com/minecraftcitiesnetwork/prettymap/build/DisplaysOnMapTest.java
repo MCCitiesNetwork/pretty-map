@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.SavedEntity;
+import com.minecraftcitiesnetwork.prettymap.anvil.Standing;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.Prop;
@@ -385,6 +386,31 @@ class DisplaysOnMapTest {
         this.files.follow(false, null);
         Assertions.assertEquals(0, this.files.version());
         Assertions.assertNull(picture(map, texts(map).getFirst()));
+    }
+
+    @Test
+    void aTextInAClosedRoomNeverLeavesTheServer() throws IOException {
+        // Stone up to y 79 in all chunks around, with one empty block at 40 70 50
+        long[] data = new long[256];
+        Arrays.fill(data, 0x1111111111111111L);
+        int at = 6 * 256 + 2 * 16 + 8;
+        data[at / 16] &= ~(15L << at % 16 * 4);
+        ChunkSection room = new ChunkSection(4, new String[] {"minecraft:air", "minecraft:stone"}, data);
+        Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
+        for (int i = 0; i < 1024; i++) {
+            chunks.put(new ChunkPlace(i % 32, i / 32), List.of(room));
+        }
+        TestWorld.write(this.folder.resolve("region"), 100, chunks.keySet(), chunks::get);
+        save(100, Map.of(PLACES.getFirst(), List.of(text(1, 40.5, 70.2, 50.5, "secret"), text(2, 40.5, 82, 50.5, "street"))));
+        WorldDrawing map = map("map");
+        settle(map);
+        this.files.open(map.store(), map.texts());
+        List<Integer> numbers = texts(map);
+        Assertions.assertEquals(1, numbers.size(), "only the one in the open");
+        int hidden = DetailNotes.ofEntities(this.folder.resolve("map")).read(Logger.getLogger("test")).values().stream().flatMap(note -> note.details().stream())
+                .map(detail -> DisplayTexts.numberIn(Standing.of(detail))).filter(number -> !numbers.contains(number)).findFirst().orElseThrow();
+        Assertions.assertNotNull(picture(map, numbers.getFirst()));
+        Assertions.assertNull(picture(map, hidden), "also when somebody knows its number");
     }
 
     /** Such as after the server was killed before it saved what it had told. */

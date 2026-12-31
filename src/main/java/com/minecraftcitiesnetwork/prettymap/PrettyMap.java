@@ -507,7 +507,7 @@ public final class PrettyMap implements AutoCloseable {
             json.addProperty("props", this.props.version());
             json.addProperty("banners", this.banners.version());
             json.addProperty("signs", this.signs.version());
-            json.addProperty("texts", this.texts.version());
+            json.addProperty("displayTexts", this.texts.version());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
