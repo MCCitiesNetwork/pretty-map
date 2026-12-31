@@ -42,7 +42,7 @@ layout(location = 0) in vec3 corner;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec3 tint;
 layout(location = 3) in vec2 place;
-out vec2 uv;
+centroid out vec2 uv;
 flat out vec4 kind;   // the light on it, and how much of it is shown
 
 ${LIGHT}
@@ -64,14 +64,16 @@ void main() {
 }`,
 	fragment: FRAGMENT_START + FADE.replace('uniform float amount;', '') + `
 uniform sampler2D sheet;
-in vec2 uv;
+centroid in vec2 uv;   // never beyond an edge, where another picture begins on the sheet
 flat in vec4 kind;
 
 void main() {
 	if (grain() >= kind.w) discard;
 	vec4 colour = texture(sheet, uv);
-	colour.a = clamp((colour.a - .4) / max(fwidth(colour.a), .001) + .5, 0., 1.);
-	if (colour.a <= 0.) discard;
+	// What is empty stays so next to a full dot, or a thin dotted line would run around every item
+	float full = clamp((colour.a - .4) / max(fwidth(colour.a), .001) + .5, 0., 1.);
+	if (colour.a * full <= 0.) discard;
+	colour.a = full;
 	result = vec4(fog(colour.rgb * kind.rgb), colour.a);
 }`,
 };
