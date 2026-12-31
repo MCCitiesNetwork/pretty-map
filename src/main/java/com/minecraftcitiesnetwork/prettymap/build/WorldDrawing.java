@@ -584,6 +584,7 @@ final class WorldDrawing {
         this.live.seekDetails(rules.details());
         this.details.seek(kinds(rules, false)).forEach(this.live::askForDetails);
         this.entities.seek(kinds(rules, true)).forEach(this.live::askForEntities);
+        this.readAhead.seek(kinds(rules, false));
         this.rules = rules;
         this.waiting.setRest(rules.rest(), now);
     }
@@ -655,7 +656,7 @@ final class WorldDrawing {
         if (patchesAround(chunk.x(), chunk.z()).stream().noneMatch(this::isShown)) {
             return false;
         }
-        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger);
+        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger, Set.of());
         reader.read(chunk.x(), chunk.z());
         letGoOfFiles();
         if (reader.failure() != null) {
@@ -849,7 +850,7 @@ final class WorldDrawing {
     @Nullable Flight takeOff(@NotNull Task task, int more) {
         ChunkLedger.Place place = task.place;
         ReadAhead ahead = startReading(place, more) ? this.readAhead : null;
-        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger);
+        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger, kinds(this.rules, false));
         Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
         Set<ChunkPlace> built = this.waiting.take(place);
         try {
@@ -873,7 +874,7 @@ final class WorldDrawing {
             return null;
         }
         Flight flight = new Flight(this, place, new PatchView(place.x(), place.z(), this.world.sight(),
-                this.ledger.cut(place) == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())), built, chunks);
+                this.ledger.cut(place) == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())), built, chunks, reader.found());
         this.flights.put(place, flight);
         return flight;
     }
@@ -898,7 +899,7 @@ final class WorldDrawing {
             if (failure != null) {
                 throw failure;
             }
-            isDrawn = store(place, flight.view(), patch, flight.packed(), flight.built(), false, shapes);
+            isDrawn = store(place, flight.view(), patch, flight.packed(), flight.built(), flight.found(), false, shapes);
         } catch (RuntimeException ex) {
             leaveOut(place, ex);
         }
@@ -917,7 +918,7 @@ final class WorldDrawing {
                               @Nullable ReadAhead ahead, @NotNull PatchBuilder builder, @NotNull Shapes shapes) {
         // Threads that read ahead keep what the next patches need themselves
         ChunkReader chunks = new ChunkReader(this.regions, ahead, isChange || ahead != null ? null : this.shared, this.live,
-                this.ledger);
+                this.ledger, isChange ? Set.of() : kinds(this.rules, false));
         // Taken away, so that a view that is only half up to date is never used again
         PatchView known = isChange ? this.views.take(place) : null;
         int cut = this.ledger.cut(place);
@@ -943,7 +944,7 @@ final class WorldDrawing {
             wait(chunk, known == null || built.contains(chunk) ? place : null, now);
         }
         askForDetails(chunks);
-        return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, isChange, shapes);
+        return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, chunks.found(), isChange, shapes);
     }
 
     /** Returns how often it has failed by now. */
@@ -969,10 +970,14 @@ final class WorldDrawing {
      * Writes a patch down as it was built. Returns whether that worked.
      *
      * @param packed those of its files that are packed already
+     * @param found  as {@link ChunkReader#found}
      */
     private boolean store(@NotNull ChunkLedger.Place place, @NotNull PatchView view, @NotNull Patch patch,
-                          @NotNull Map<PieceStore.Key, byte[]> packed, @NotNull Set<ChunkPlace> built, boolean isChange, @NotNull Shapes shapes) {
+                          @NotNull Map<PieceStore.Key, byte[]> packed, @NotNull Set<ChunkPlace> built, @NotNull Map<ChunkPlace, WorldDetails.Found> found, boolean isChange, @NotNull Shapes shapes) {
         try {
+            if (!isChange) {
+                findDetails(place, found);
+            }
             List<Piece> stands = drawProps(place, view);
             this.ledger.noteLooks(shapes.noteNames());
             this.models.noteNames();
@@ -1000,6 +1005,19 @@ final class WorldDrawing {
             fail(place);
             this.logger.log(Level.WARNING, "Could not write a piece of the map. Trying again later.", ex);
             return false;
+        }
+    }
+
+    /** Brings together what stands in new land before it shows, or it would be drawn once more for that. */
+    private void findDetails(@NotNull ChunkLedger.Place place, @NotNull Map<ChunkPlace, WorldDetails.Found> found) {
+        if (this.rules.details().isEmpty()) {
+            return;
+        }
+        this.details.find(found);
+        this.entities.findAround(new ChunkPlace(place.x() * CHUNKS, place.z() * CHUNKS));
+        for (int i = 0; i < CHUNKS * CHUNKS; i++) {
+            ChunkPlace chunk = new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS);
+            this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), numberOf(chunk));
         }
     }
 
@@ -1234,6 +1252,9 @@ final class WorldDrawing {
             // Nobody would know after a restart which of the files from afar are behind
             drawFromAfar();
             this.store.save();
+            // A start without them would draw patches again that show them
+            this.details.save(now);
+            this.entities.save(now);
             // Last, so that nothing counts as drawn that is not on disk yet
             this.ledger.save(this.waiting.patches());
             this.ahead.clear();

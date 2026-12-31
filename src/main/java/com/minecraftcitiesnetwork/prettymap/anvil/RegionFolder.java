@@ -85,6 +85,28 @@ public final class RegionFolder implements DetailSource {
         return read(chunkX, chunkZ, nbt -> reader().sections(nbt));
     }
 
+    /**
+     * The blocks of a chunk, and what it knows of them besides their kinds.
+     *
+     * @param details null when nothing was sought, or it cannot be read
+     */
+    public record Detailed(@NotNull List<ChunkSection> sections, @Nullable List<BlockDetail> details) {
+    }
+
+    /** {@link #chunk} and {@link #details} in one go, as unpacking a chunk takes most of the time. */
+    public @Nullable Detailed detailedChunk(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
+        return read(chunkX, chunkZ, nbt -> {
+            List<ChunkSection> sections = reader().sections(nbt.duplicate());
+            List<BlockDetail> details = null;
+            try {
+                details = sought.isEmpty() ? null : reader().details(nbt, sought);
+            } catch (RuntimeException ex) {
+                // The map does well without them. Whoever looks for them alone will say what is wrong
+            }
+            return new Detailed(sections, details);
+        });
+    }
+
     /** The same with the light of lamps. */
     public @Nullable List<LitSection> litChunk(int chunkX, int chunkZ) throws IOException {
         return read(chunkX, chunkZ, nbt -> reader().litSections(nbt));

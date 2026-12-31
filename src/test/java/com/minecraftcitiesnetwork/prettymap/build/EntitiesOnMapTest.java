@@ -232,7 +232,7 @@ class EntitiesOnMapTest {
     void whatHangsInTheFilesShows() throws IOException {
         save(100, painting(), frame("minecraft:diamond_sword"));
         WorldDrawing map = map("map");
-        Assertions.assertTrue(settle(map) > 0);
+        Assertions.assertEquals(1, settle(map), "with the blocks around it, and never again for that");
         List<String> all = List.of("#block:minecraft:item_frame[map=false] 37.5 65.5", "#painting:2:2:minecraft:match 38.0 66.0", "minecraft:diamond_sword 37.5 65.5");
         Assertions.assertEquals(all, shown(map));
         map.close(this.clock);

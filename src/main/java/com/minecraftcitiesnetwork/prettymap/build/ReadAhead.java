@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
@@ -11,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -23,6 +25,8 @@ import org.jetbrains.annotations.Nullable;
  */
 final class ReadAhead {
 
+    private static final int SECOND = 1000;
+
     /** @param savedAt when it was saved, in seconds. What is in it is as new as that, or newer */
     private record Coming(int savedAt, @NotNull Future<Saved> chunk) {
     }
@@ -30,8 +34,9 @@ final class ReadAhead {
     /**
      * @param sections    null when it is not saved any more
      * @param fingerprint of the sections, as working it out takes longer than all else that is done with them on the thread that draws
+     * @param found       null when that cannot be read
      */
-    record Saved(int savedAt, @Nullable List<ChunkSection> sections, int fingerprint) {
+    record Saved(int savedAt, @Nullable List<ChunkSection> sections, int fingerprint, @Nullable WorldDetails.Found found) {
     }
 
     private final Path folder;
@@ -40,12 +45,21 @@ final class ReadAhead {
     /** Each reads one chunk at a time, and keeps its room for the next. */
     private final Queue<RegionFolder> readers = new ConcurrentLinkedQueue<>();
     private final Map<ChunkPlace, Coming> coming = new HashMap<>();
+    private Set<BlockDetail.Kind> sought = Set.of();
 
     /** @param folder with the region files */
     ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads) {
         this.folder = folder;
         this.times = new RegionFolder(folder);
         this.threads = threads;
+    }
+
+    /** Which blocks with a look of their own to look for in the same go. */
+    void seek(@NotNull Set<BlockDetail.Kind> kinds) {
+        if (!kinds.equals(this.sought)) {
+            this.sought = kinds;
+            clear();
+        }
     }
 
     /**
@@ -60,6 +74,7 @@ final class ReadAhead {
             }
             return isLeft;
         });
+        Set<BlockDetail.Kind> kinds = this.sought;
         Map<ChunkPlace, int[]> regions = new HashMap<>();
         for (ChunkPlace place : new HashSet<>(chunks.stream().map(ReadAhead::regionOf).toList())) {
             regions.put(place, this.times.savedAt(place.x(), place.z()));
@@ -72,7 +87,7 @@ final class ReadAhead {
                 this.coming.remove(chunk);
             } else if (before == null || before.savedAt != now) {
                 // The time was looked up before the chunk is read, or nobody would notice a change in between
-                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk, now))));
+                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk, now, kinds))));
             }
         }
     }
@@ -81,12 +96,14 @@ final class ReadAhead {
         return new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
     }
 
-    private @NotNull Saved read(@NotNull ChunkPlace chunk, int savedAt) throws IOException {
+    private @NotNull Saved read(@NotNull ChunkPlace chunk, int savedAt, @NotNull Set<BlockDetail.Kind> kinds) throws IOException {
         RegionFolder spare = this.readers.poll();
         RegionFolder reader = spare == null ? new RegionFolder(this.folder) : spare;
         try {
-            List<ChunkSection> sections = reader.chunk(chunk.x(), chunk.z());
-            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections));
+            int now = (int) (System.currentTimeMillis() / SECOND);
+            RegionFolder.Detailed all = reader.detailedChunk(chunk.x(), chunk.z(), kinds);
+            List<ChunkSection> sections = all == null ? null : all.sections();
+            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections), WorldDetails.Found.in(all, savedAt, now));
         } finally {
             this.readers.add(reader);
         }

@@ -28,16 +28,18 @@ final class Flight {
     private final Set<ChunkPlace> built;
     /** What was built after that, which this drawing does not show. */
     private final Set<ChunkPlace> late = new HashSet<>();
+    private final Map<ChunkPlace, WorldDetails.Found> found;
     private Map<ChunkPlace, List<ChunkSection>> chunks;
     private Map<PieceStore.Key, byte[]> packed = Map.of();
 
     Flight(@NotNull WorldDrawing world, @NotNull ChunkLedger.Place place, @NotNull PatchView view,
-           @NotNull Set<ChunkPlace> built, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks) {
+           @NotNull Set<ChunkPlace> built, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks, @NotNull Map<ChunkPlace, WorldDetails.Found> found) {
         this.world = world;
         this.place = place;
         this.view = view;
         this.built = built;
         this.chunks = chunks;
+        this.found = found;
     }
 
     @NotNull Patch build(@NotNull PatchBuilder builder, @NotNull EarlyPacker packer) {
@@ -72,6 +74,11 @@ final class Flight {
 
     @NotNull Set<ChunkPlace> built() {
         return this.built;
+    }
+
+    /** As {@link ChunkReader#found}. */
+    @NotNull Map<ChunkPlace, WorldDetails.Found> found() {
+        return this.found;
     }
 
     @NotNull Set<ChunkPlace> late() {

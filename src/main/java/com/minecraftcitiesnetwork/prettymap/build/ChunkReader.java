@@ -28,6 +28,8 @@ final class ChunkReader {
     private final SharedChunks shared;
     private final LiveChunks live;
     private final ChunkLedger ledger;
+    private final Set<BlockDetail.Kind> sought;
+    private final Map<ChunkPlace, WorldDetails.Found> found = new HashMap<>();
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
     private final Set<ChunkPlace> changed = new HashSet<>();
@@ -37,14 +39,16 @@ final class ChunkReader {
     /**
      * @param ahead  has some chunks already. Null: there is nothing like that
      * @param shared keeps chunks for the next drawing. Null: there is no use in that
+     * @param sought which blocks with a look of their own to look for in the same go, as {@link #found} gives them
      */
     ChunkReader(@NotNull RegionFolder regions, @Nullable ReadAhead ahead, @Nullable SharedChunks shared,
-                @NotNull LiveChunks live, @NotNull ChunkLedger ledger) {
+                @NotNull LiveChunks live, @NotNull ChunkLedger ledger, @NotNull Set<BlockDetail.Kind> sought) {
         this.regions = regions;
         this.ahead = ahead;
         this.shared = shared;
         this.live = live;
         this.ledger = ledger;
+        this.sought = sought;
     }
 
     /** Empty when there is no such chunk, or when it cannot be read. */
@@ -60,8 +64,20 @@ final class ChunkReader {
                 saved = this.ahead == null ? null : this.ahead.take(chunk);
                 savedAt = saved == null ? savedAt(x, z) : saved.savedAt();
                 known = this.shared == null ? null : this.shared.at(chunk, savedAt);
-                sections = saved != null ? saved.sections() : known != null ? known.sections()
-                        : savedAt == 0 ? null : this.regions.chunk(x, z);
+                WorldDetails.Found details = null;
+                if (saved != null) {
+                    sections = saved.sections();
+                    details = saved.found();
+                } else if (known != null) {
+                    sections = known.sections();
+                } else if (savedAt != 0) {
+                    RegionFolder.Detailed all = this.regions.detailedChunk(x, z, this.sought);
+                    sections = all == null ? null : all.sections();
+                    details = WorldDetails.Found.in(all, savedAt, now);
+                }
+                if (details != null) {
+                    this.found.put(chunk, details);
+                }
             }
             int fingerprint = saved != null ? saved.fingerprint() : known != null ? known.fingerprint() : fingerprint(sections);
             if (this.shared != null && known == null && savedAt > 0 && sections != null) {
@@ -97,6 +113,11 @@ final class ChunkReader {
             }
         }
         return sum;
+    }
+
+    /** What the saved chunks know of their blocks besides their kinds. Chunks that nobody had to read for this are not in it. */
+    @NotNull Map<ChunkPlace, WorldDetails.Found> found() {
+        return this.found;
     }
 
     /** The chunks that are others than the ledger said. */

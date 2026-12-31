@@ -356,7 +356,8 @@ class MapWorkerTest {
                         new BlockDetail(22, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
         this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
         Path props = this.folder.resolve("map/props.log");
-        run(worker -> waitFor(() -> Files.exists(props)));
+        // Also until it has looked through the files, as the notes say up to when
+        run(worker -> waitFor(() -> Files.exists(props) && this.turns.get() > 20));
         Assertions.assertEquals(2, DetailNotes.ofBlocks(this.folder.resolve("map")).read(this.log.logger()).values().stream().mapToInt(note -> note.details().size()).sum());
         byte[] notes = Files.readAllBytes(this.folder.resolve("map/details.log"));
         Files.setLastModifiedTime(props, FileTime.fromMillis(5000));

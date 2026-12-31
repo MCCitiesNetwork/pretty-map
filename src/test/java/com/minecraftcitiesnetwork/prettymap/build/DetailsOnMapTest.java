@@ -58,6 +58,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Heads of players, banners and signs from the files of the world to those of the map. Skins come from a website on this computer. */
 @Timeout(60)
@@ -465,6 +467,27 @@ class DetailsOnMapTest {
         touch(7000);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map), "what is told of a banner does not count for a head that stands there now");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void newLandIsDrawnWithAllThatStandsThere(boolean isReadAhead) throws IOException {
+        save(100, "minecraft:white_banner[rotation=4]", new BlockDetail(X, Y, Z, PATTERNS));
+        WorldDrawing map = map(LiveChunks.NONE);
+        map.look(this.clock);
+        map.notice(this.clock);
+        Assertions.assertTrue(map.draw(map.next(LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
+        Assertions.assertEquals(1, shown(map).size());
+        map.notice(this.clock += 100_000);
+        Assertions.assertNull(map.next(LATER * 2), "nothing is drawn twice");
+        // Nobody has looked through the file yet, and only what was saved after the drawing is news
+        save((int) (System.currentTimeMillis() / 1000) + 10, "minecraft:white_banner[rotation=4]", new BlockDetail(X, Y, Z, BlockDetail.BANNER + "red=creeper"));
+        boolean isLooking = true;
+        while (isLooking) {
+            isLooking = map.lookForDetails(this.clock);
+        }
+        map.close(this.clock);
+        Assertions.assertEquals(Set.of(BlockDetail.BANNER + "red=creeper"), noted("map"));
     }
 
     private static Map<Integer, List<Double>> rounded(@NotNull Map<Integer, List<Double>> shown) {

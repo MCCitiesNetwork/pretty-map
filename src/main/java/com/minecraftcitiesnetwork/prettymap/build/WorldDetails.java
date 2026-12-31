@@ -3,12 +3,14 @@ package com.minecraftcitiesnetwork.prettymap.build;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.DetailSource;
+import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
@@ -64,6 +66,28 @@ final class WorldDetails {
         }
     }
 
+    /**
+     * What somebody found in a chunk who had to read it anyway.
+     *
+     * @param savedAt when the chunk was saved, in seconds
+     * @param readAt  when it was read
+     */
+    record Found(int savedAt, int readAt, @NotNull List<BlockDetail> details) {
+
+        /** @param chunk null when there is none */
+        static @Nullable Found in(RegionFolder.@Nullable Detailed chunk, int savedAt, int readAt) {
+            return chunk == null || chunk.details() == null ? null : new Found(savedAt, readAt, chunk.details());
+        }
+    }
+
+    /**
+     * The chunks of a region that need not be read for this, unless they were saved again since then.
+     *
+     * @param since when the first of them was read, in seconds
+     */
+    private record Known(int since, @NotNull BitSet chunks) {
+    }
+
     /** Up to when a region was read, and for which part of it. */
     private record Read(int area, int at) {
     }
@@ -79,6 +103,7 @@ final class WorldDetails {
     private final Map<ChunkPlace, Long> patches = new TreeMap<>(Comparator.comparingInt(ChunkPlace::z).thenComparingInt(ChunkPlace::x));
     private final Map<ChunkPlace, List<BlockDetail>> details = new HashMap<>();
     private final Map<ChunkPlace, Read> read = new HashMap<>();
+    private final Map<ChunkPlace, Known> known = new HashMap<>();
     /** When the server told of a chunk, in seconds. What was saved before that knows less. */
     private final Map<ChunkPlace, Integer> toldAt = new HashMap<>();
     private final Map<ChunkPlace, Long> lastTouched = new HashMap<>();
@@ -183,6 +208,7 @@ final class WorldDetails {
         }
         // Whatever is being read was begun for others
         this.work = null;
+        this.known.clear();
         this.lastTouched.clear();
         this.lastLook = -LOOK_EVERY;
         this.read.replaceAll((region, read) -> knowsEnough(region, read) ? new Read(areaOf(region), read.at) : read);
@@ -264,6 +290,27 @@ final class WorldDetails {
     private @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
         Map<Boolean, List<BlockDetail>> parts = all.stream().collect(Collectors.partitioningBy(detail -> detail.kind() == BlockDetail.Kind.SIGN));
         return Stream.concat(parts.get(false).stream().map(this.texts::withoutText), this.signs.withoutText(parts.get(true)).stream()).toList();
+    }
+
+    /** Whoever draws new land has read these chunks. What is in them shows at once, so nothing has to be drawn twice. */
+    void find(@NotNull Map<ChunkPlace, Found> all) {
+        all.forEach((chunk, found) -> {
+            ChunkPlace region = new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
+            Read before = this.read.get(region);
+            // The same as whoever looks through the regions leaves out
+            if (!isOnMap(chunk) || found.savedAt < this.toldAt.getOrDefault(chunk, 0) || before != null && before.area == areaOf(region) && found.savedAt < before.at) {
+                return;
+            }
+            note(chunk, found.details);
+            if (before == null) {
+                BitSet chunks = new BitSet();
+                chunks.set((chunk.x() & 31) + (chunk.z() & 31) * REGION);
+                this.known.merge(region, new Known(found.readAt, chunks), (known, one) -> {
+                    known.chunks.or(one.chunks);
+                    return new Known(Math.min(known.since, one.since), known.chunks);
+                });
+            }
+        });
     }
 
     private void set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
@@ -367,8 +414,8 @@ final class WorldDetails {
             if (this.work == null) {
                 this.work = start(region);
             }
-            if (this.work != null) {
-                read(this.work);
+            if (this.work != null && read(this.work)) {
+                this.work = null;
             }
         } catch (IOException | RuntimeException ex) {
             // The next look finds it again
@@ -378,6 +425,29 @@ final class WorldDetails {
             letGoOfFiles();
         }
         return true;
+    }
+
+    /**
+     * Reads all of the region with this chunk, if nobody has done so yet. For entities in new land, which would be drawn twice otherwise: there are
+     * so few that it takes far less than drawing.
+     */
+    void findAround(@NotNull ChunkPlace chunk) {
+        ChunkPlace region = new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
+        if (this.sought == null || this.sought.isEmpty() || this.read.containsKey(region) || this.work != null && this.work.region.equals(region)) {
+            return;
+        }
+        try {
+            Work all = start(region);
+            boolean isDone = all == null;
+            while (!isDone) {
+                isDone = read(all);
+            }
+        } catch (IOException | RuntimeException ex) {
+            // The next look finds it again
+            this.logger.log(Level.FINE, "Will look at region " + region + " again later", ex);
+        } finally {
+            letGoOfFiles();
+        }
     }
 
     private void look() {
@@ -408,10 +478,12 @@ final class WorldDetails {
         Read before = this.read.get(region);
         // All again when another part of the region is on the map now, or other things are looked for. One that is older than it was comes from a backup
         int from = before == null || before.area != areaOf(region) || newest < before.at ? 0 : before.at;
+        Known known = this.known.remove(region);
         Work work = new Work(region, touched, savedAt, newest);
         for (int i = 0; i < savedAt.length; i++) {
             // Another chunk may have been saved in the same second, but after the file was read
-            if (savedAt[i] != 0 && savedAt[i] >= from && isOnMap(chunkOf(region, i))) {
+            boolean isKnown = known != null && known.chunks.get(i) && savedAt[i] < known.since;
+            if (savedAt[i] != 0 && savedAt[i] >= from && !isKnown && isOnMap(chunkOf(region, i))) {
                 work.chunks.add(i);
             }
         }
@@ -424,7 +496,12 @@ final class WorldDetails {
 
     private void readFile(@NotNull ChunkPlace chunk) throws IOException {
         List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
-        set(chunk, all == null ? List.of() : withoutText(all));
+        note(chunk, all == null ? List.of() : all);
+    }
+
+    /** @param all what is saved of the chunk */
+    private void note(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
+        set(chunk, withoutText(all));
         this.toldAt.remove(chunk);
         this.signs.forget(chunk);
         this.texts.forget(chunk);
@@ -454,7 +531,8 @@ final class WorldDetails {
         return this.texts;
     }
 
-    private void read(@NotNull Work work) {
+    /** Goes on for a moment. Returns whether that was the last chunk. */
+    private boolean read(@NotNull Work work) {
         long until = System.nanoTime() + AT_ONCE;
         while (!work.chunks.isEmpty()) {
             int place = work.chunks.poll();
@@ -470,7 +548,7 @@ final class WorldDetails {
                 this.logger.log(Level.FINE, "Could not look at the blocks of chunk " + chunk, ex);
             }
             if (System.nanoTime() - until >= 0 && !work.chunks.isEmpty()) {
-                return;
+                return false;
             }
         }
         if (work.isWhole) {
@@ -481,7 +559,7 @@ final class WorldDetails {
             }
         }
         this.lastTouched.put(work.region, work.touched);
-        this.work = null;
+        return true;
     }
 
     /** Writes down what is only in memory. */
