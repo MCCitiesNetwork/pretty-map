@@ -197,6 +197,11 @@ public final class PrettyMap implements AutoCloseable {
         return this.packs.texture(id);
     }
 
+    /** Where all looks come from. */
+    public @NotNull Packs packs() {
+        return this.packs;
+    }
+
     /** From now on the page has these parts of modules. Pages that are open load anew. */
     public void showParts(@NotNull Collection<PagePart> parts) {
         tellPage(this.server.show(parts));

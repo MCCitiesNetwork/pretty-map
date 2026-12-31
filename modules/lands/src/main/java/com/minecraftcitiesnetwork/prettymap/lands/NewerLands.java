@@ -9,6 +9,7 @@ import me.angeschossen.lands.api.flags.type.Flags;
 import me.angeschossen.lands.api.flags.type.NaturalFlag;
 import me.angeschossen.lands.api.land.Land;
 import me.angeschossen.lands.api.memberholder.MemberHolder;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,11 +24,13 @@ final class NewerLands {
 
     private final @Nullable Method id;
     private final @Nullable Method hasUnlock;
+    private final @Nullable Method icon;
     private final @Nullable NaturalFlag listed;
 
-    private NewerLands(@Nullable Method id, @Nullable Method hasUnlock, @Nullable NaturalFlag listed) {
+    private NewerLands(@Nullable Method id, @Nullable Method hasUnlock, @Nullable Method icon, @Nullable NaturalFlag listed) {
         this.id = id;
         this.hasUnlock = hasUnlock;
+        this.icon = icon;
         this.listed = listed;
     }
 
@@ -37,7 +40,7 @@ final class NewerLands {
 
     /** @param listed the flag of admin lands that players find in the list of lands */
     static @NotNull NewerLands find(@Nullable NaturalFlag listed) {
-        return new NewerLands(method("getULID"), method("hasUnlock", String.class), listed);
+        return new NewerLands(method("getULID"), method("hasUnlock", String.class), method("getIcon"), listed);
     }
 
     private static @Nullable Method method(@NotNull String name, @NotNull Class<?>... of) {
@@ -57,6 +60,11 @@ final class NewerLands {
     /** Whether the level of a land is high enough for visitors. */
     boolean hasPublicSpawn(@NotNull Land land) {
         return Boolean.TRUE.equals(ask(this.hasUnlock, land, PUBLIC_SPAWN));
+    }
+
+    /** The item that a land has as its icon, or null. */
+    @Nullable ItemStack icon(@NotNull MemberHolder of) {
+        return ask(this.icon, of) instanceof ItemStack item ? item : null;
     }
 
     /** Whether players find this admin land in the list of lands. */

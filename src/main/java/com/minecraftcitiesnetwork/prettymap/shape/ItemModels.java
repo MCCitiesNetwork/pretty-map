@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,16 +15,22 @@ final class ItemModels {
     private static final int WHITE = 0xffffff;
 
     private final Assets assets;
+    /** The game's own maps of colours, once somebody needs them. */
+    private @Nullable BiomePaints paints;
 
-    /** @param tints the colour for each {@code tintindex} of the model */
-    record Part(@NotNull String model, @NotNull List<Integer> tints) {
+    /**
+     * @param model what it looks like, or for what the game draws by code only how that is held
+     * @param tints the colour for each {@code tintindex} of the model
+     * @param drawn what the game draws by code, or null
+     */
+    record Part(@NotNull String model, @NotNull List<Integer> tints, @Nullable JsonObject drawn) {
     }
 
     ItemModels(@NotNull Assets assets) {
         this.assets = assets;
     }
 
-    /** Empty when the packs know nothing of the item, or when the game draws it by itself. */
+    /** Empty when the packs know nothing of the item. */
     @NotNull List<Part> of(@NotNull ItemLook look) {
         JsonObject file = this.assets.item(look.item());
         List<Part> found = new ArrayList<>();
@@ -33,12 +40,13 @@ final class ItemModels {
         return found;
     }
 
-    private static void collect(@Nullable JsonObject model, @NotNull ItemLook look, @NotNull List<Part> found) {
+    private void collect(@Nullable JsonObject model, @NotNull ItemLook look, @NotNull List<Part> found) {
         if (model == null || !model.has("type")) {
             return;
         }
         switch (text(model, "type")) {
-            case "model" -> found.add(new Part(model.get("model").getAsString(), tints(model, look)));
+            case "model" -> found.add(new Part(model.get("model").getAsString(), tints(model, look), null));
+            case "special" -> found.add(new Part(model.get("base").getAsString(), List.of(), model.getAsJsonObject("model")));
             case "composite" -> model.getAsJsonArray("models")
                     .forEach(part -> collect(part.getAsJsonObject(), look, found));
             case "condition" -> collect(model.getAsJsonObject(isMet(model, look) ? "on_true" : "on_false"), look, found);
@@ -85,16 +93,27 @@ final class ItemModels {
         return best;
     }
 
-    private static @NotNull List<Integer> tints(@NotNull JsonObject model, @NotNull ItemLook look) {
+    private @NotNull List<Integer> tints(@NotNull JsonObject model, @NotNull ItemLook look) {
         List<Integer> tints = new ArrayList<>();
         JsonArray all = model.has("tints") ? model.getAsJsonArray("tints") : new JsonArray();
         for (JsonElement element : all) {
             JsonObject tint = element.getAsJsonObject();
+            if (text(tint, "type").equals("grass")) {
+                tints.add(grass(tint));
+                continue;
+            }
             boolean isDye = text(tint, "type").equals("dye");
             JsonElement own = tint.get(tint.has("value") ? "value" : "default");
             tints.add(isDye && look.dye() >= 0 ? look.dye() : own == null ? WHITE : colour(own));
         }
         return tints;
+    }
+
+    private int grass(@NotNull JsonObject tint) {
+        if (this.paints == null) {
+            this.paints = new BiomePaints(this.assets, Map.of());
+        }
+        return this.paints.grass(tint.get("temperature").getAsFloat(), tint.get("downfall").getAsFloat());
     }
 
     /** Colours stand there as one number, or as three from 0 to 1. */

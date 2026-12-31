@@ -12,11 +12,13 @@ import org.jetbrains.annotations.Nullable;
  * @param spawn    where everybody can go with a command, or null
  * @param category empty for none
  * @param title    what it says to whoever enters, or empty
+ * @param icon     the item it has as its icon, or null when it is not told or there is none
  * @param upkeep   null when it is not told or there is none
  * @param chunks   by the names of worlds: a number for each chunk as in {@code Blocks.at}, in any order
  */
 record LandFacts(@NotNull Facts facts, @NotNull Kind kind, boolean isListed, @Nullable String nation, @Nullable Spot spawn,
-                 @NotNull String category, @NotNull String title, @Nullable Double upkeep, @NotNull Map<String, long[]> chunks) {
+                 @NotNull String category, @NotNull String title, @Nullable Icon icon,
+                 @Nullable Double upkeep, @NotNull Map<String, long[]> chunks) {
 
     boolean isPublic() {
         return this.spawn != null;

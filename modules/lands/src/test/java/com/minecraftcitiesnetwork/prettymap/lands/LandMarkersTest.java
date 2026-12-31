@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
@@ -43,7 +44,7 @@ class LandMarkersTest {
 
     private static LandFacts land(Facts facts, LandFacts.Kind kind, String nation, boolean isPublic, Map<String, long[]> chunks) {
         return new LandFacts(facts, kind, kind != LandFacts.Kind.ADMIN, nation,
-                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), 20.0, chunks);
+                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), new Icon(new ItemLook("minecraft:" + facts.id(), "gui", 0, -1), ""), 20.0, chunks);
     }
 
     private static long[] chunks(int x, int z, int wide, int high) {
@@ -69,7 +70,7 @@ class LandMarkersTest {
             new NationFacts(facts("empire", "Empire", 0x010101, null, 6, List.of()), "arena"));
 
     private static LandFacts listed(LandFacts land) {
-        return new LandFacts(land.facts(), land.kind(), true, land.nation(), land.spawn(), land.category(), land.title(), land.upkeep(),
+        return new LandFacts(land.facts(), land.kind(), true, land.nation(), land.spawn(), land.category(), land.title(), land.icon(), land.upkeep(),
                 land.chunks());
     }
 
@@ -85,7 +86,8 @@ class LandMarkersTest {
     private static LandMarkers markers(String... lines) throws ConfigurateException {
         List<String> problems = new ArrayList<>();
         LandMarkers markers = new LandMarkers(settings(problems, lines), Map.of("land", "own:land", "capital", "own:capital",
-                "admin-land", "own:admin-land", "camp", "own:camp"), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80,
+                "admin-land", "own:admin-land", "camp", "own:camp"),
+                (icon, kind) -> icon.look().item().endsWith("hill") ? null : kind + " with " + icon.look().item(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80,
                 new Names(PLAYERS));
         Assertions.assertEquals(List.of(), problems);
         return markers;
@@ -108,6 +110,29 @@ class LandMarkersTest {
     }
 
     @Test
+    void eachKindOfLandHasTheIconThatTheOwnerWants() throws ConfigurateException {
+        Map<String, Marker> all = layer(LandLayer.LANDS, "{camps: true, admin-lands: all, icons: {land: land, camp: from-lands, capital: '#102030'}}");
+        Assertions.assertEquals("own:land", all.get("lonely").icon());
+        Assertions.assertEquals("camp with minecraft:camp", all.get("camp").icon());
+        Assertions.assertEquals("dot", all.get("oak").icon());
+        Assertions.assertEquals("capital with minecraft:arena", layer(LandLayer.LANDS, "admin-lands: all").get("arena").icon());
+    }
+
+    @Test
+    void whoIsAskedForSkinsIsUpToTheOwner() throws ConfigurateException {
+        List<String> problems = new ArrayList<>();
+        String usual = "https://playerdb.co/api/player/minecraft/{player}";
+        Assertions.assertEquals(usual, settings(problems).headsFrom());
+        Assertions.assertEquals("http://127.0.0.1:80/{player}?a=b", settings(problems, "heads-from: 'http://127.0.0.1:80/{player}?a=b'").headsFrom());
+        Assertions.assertEquals("", settings(problems, "heads-from: none").headsFrom());
+        Assertions.assertEquals(List.of(), problems);
+        for (String wrong : List.of("https://example.org/", "file:///{player}", "https://exa mple.org/{player}", "{player}")) {
+            Assertions.assertEquals(usual, settings(problems, "heads-from: '" + wrong + "'").headsFrom());
+        }
+        Assertions.assertEquals(4, problems.size());
+    }
+
+    @Test
     void aLandHasItsAreasItsIconAndItsCard() throws ConfigurateException {
         Map<String, Marker> lands = layer(LandLayer.LANDS);
         Marker area = lands.get("oak/0,0");
@@ -117,7 +142,7 @@ class LandMarkersTest {
                 Set.copyOf(((Shape.Ground) area.shape()).corners()), "a chunk is 16 blocks wide");
         Assertions.assertTrue(lands.containsKey("oak/40,40"), "land that lies apart");
         Assertions.assertEquals(0x112233, area.colour());
-        Assertions.assertEquals("own:capital", icon.icon());
+        Assertions.assertEquals("capital with minecraft:oak", icon.icon());
         Assertions.assertEquals("Oakford", icon.label());
         Assertions.assertEquals("""
                 Home of \\*old\\* trees
@@ -134,7 +159,7 @@ class LandMarkersTest {
         Assertions.assertEquals(icon.detail(), area.detail(), "so that the search lists the land only once");
         Assertions.assertEquals(12, icon.importance());
         Assertions.assertEquals(5000, icon.farthest());
-        Assertions.assertEquals("own:land", lands.get("hill").icon());
+        Assertions.assertEquals("own:land", lands.get("hill").icon(), "nobody can draw that one");
         Assertions.assertTrue(lands.get("hill").detail().startsWith("**"), "a title that is only the name says nothing");
     }
 
@@ -237,7 +262,7 @@ class LandMarkersTest {
         Marker camp = layer(LandLayer.LANDS, "camps: true").get("camp");
         Assertions.assertEquals("own:camp", camp.icon());
         LandFacts alone = land(ARENA.facts(), LandFacts.Kind.ADMIN, null, false, ARENA.chunks());
-        Assertions.assertEquals("own:admin-land", show(List.of(alone), "admin-lands: all").get("world").get(LandLayer.LANDS).get("arena").icon());
+        Assertions.assertEquals("admin-land with minecraft:arena", show(List.of(alone), "admin-lands: all").get("world").get(LandLayer.LANDS).get("arena").icon());
     }
 
     @Test
@@ -249,7 +274,7 @@ class LandMarkersTest {
         Assertions.assertEquals(without.keySet(), layer(LandLayer.NATIONS, "hide: ['land:hill']").keySet(), "by its id as well");
         Assertions.assertFalse(everything("hide: ['nation:northern_isles']").matches("(?s).*(Northern|Oakford|Pine).*"));
         Assertions.assertEquals(Set.of("Oakford"), labels(layer(LandLayer.LANDS, "only: ['land:OAKFORD']")));
-        Assertions.assertEquals("own:land", layer(LandLayer.LANDS, "only: ['land:oakford']").get("oak").icon(), "nothing tells of its nation");
+        Assertions.assertEquals("land with minecraft:oak", layer(LandLayer.LANDS, "only: ['land:oakford']").get("oak").icon(), "nothing tells of its nation");
         Assertions.assertEquals(Set.of("Oakford", "Northern Isles"), labels(layer(LandLayer.LANDS, "only: [steve]")));
         Assertions.assertEquals(Set.of("Pine Hill", "Rome", "Lonely"), labels(layer(LandLayer.LANDS, "hide: ['" + STEVE + "']")));
         Assertions.assertFalse(everything("hide: [Steve]").matches("(?s).*(Steve|Oakford|Northern).*"));

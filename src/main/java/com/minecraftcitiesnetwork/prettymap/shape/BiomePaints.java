@@ -70,9 +70,18 @@ final class BiomePaints {
                 .map(one -> this.all.computeIfAbsent(one, UnaryOperator.identity())).toArray(BiomeColours[]::new);
     }
 
+    /** The grass of items, which are in no biome. */
+    int grass(float temperature, float downfall) {
+        return of(this.grassMap, temperature, downfall);
+    }
+
     private static int of(int @NotNull [] map, @NotNull Climate climate) {
-        double warm = Math.clamp(climate.temperature(), 0f, 1f);
-        double wet = Math.clamp(climate.downfall(), 0f, 1f) * warm;
+        return of(map, climate.temperature(), climate.downfall());
+    }
+
+    private static int of(int @NotNull [] map, float temperature, float downfall) {
+        double warm = Math.clamp(temperature, 0f, 1f);
+        double wet = Math.clamp(downfall, 0f, 1f) * warm;
         return map[(int) ((1 - wet) * (MAP - 1)) * MAP + (int) ((1 - warm) * (MAP - 1))];
     }
 

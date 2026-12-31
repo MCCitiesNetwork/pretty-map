@@ -42,6 +42,11 @@ final class Held {
         return isLess ? new Found(List.of(left), this.shown.nations()) : null;
     }
 
+    /** What pages know, or null while they know nothing. */
+    @Nullable Found shown() {
+        return this.shown;
+    }
+
     /** Say so only once pages have it. Otherwise what became private would stay when something went wrong on the way. */
     void hasShown(@NotNull Found found) {
         this.shown = found;
@@ -54,6 +59,6 @@ final class Held {
     /** A land that is not listed any more may have become one of the server just now, and only those can be left out for that. */
     private static @NotNull LandFacts without(@NotNull LandFacts shown, @NotNull LandFacts now) {
         return new LandFacts(shown.facts(), now.isListed() ? shown.kind() : now.kind(), shown.isListed() && now.isListed(), shown.nation(),
-                now.isPublic() ? shown.spawn() : null, shown.category(), shown.title(), shown.upkeep(), shown.chunks());
+                now.isPublic() ? shown.spawn() : null, shown.category(), shown.title(), shown.icon(), shown.upkeep(), shown.chunks());
     }
 }

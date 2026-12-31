@@ -260,7 +260,8 @@ texts:
 | `admin-lands` | Which lands of the server are there: `all`, `none`, or `listed` for those that players find in `/lands list`. A nation goes with its capital | `listed` |
 | `only`, `hide` | Also `land:Oakford` and `nation:Northern_Isles`, by name or by the id that `%lands_land_ulid%` gives | Lists |
 | `colours` | With `of-lands` lands and nations have the colour of their name in Lands, such as blue for `<blue>Oakford`. Those without one have the colour that Lands gives them for web maps (`web.yml` there). Without that, or with `false`, they get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
-| `icons` | `land`, `capital`, `admin-land`, `camp` | Icons. The module has these four |
+| `icons` | For `land`, `capital`, `admin-land` and `camp`. With `from-lands` each has the item that is its icon in Lands, on a pin: green for lands, gold with a crown for capitals of nations, purple for lands of the server, brown for camps | `from-lands`, and `camp` for camps. Icons. The module has these four |
+| `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `icon-names` | When the names at icons show, whatever `page.yml` says: `always`, where there is room, or `hover` | `always` |
 | `width`, `opacity`, `size` | See above | `2`, `0.25`, `1` |
 | `farthest` | See above, for icons. The land itself always shows | `5000` |
@@ -273,6 +274,10 @@ texts:
 With `show-changes-every` the map, the cards, the search and [the web API](api.md) all know only what showed last. Land that was given up stays until the next time as well. Only what became private goes at once: a spawn that visitors may no longer go to, and an admin land that is no longer listed. After a start everything shows as it is then. So it does after `/prettymap reload` when you have changed the settings of this module; any other reload leaves the changes waiting. This has nothing to do with `read-again-after`, which finds changes that Lands does not tell of.
 
 With `only: ["land:Oakford"]` nothing names its nation. Add `nation:Northern_Isles` for that, which also brings all its lands.
+
+Items look as in an inventory, also with [your resource packs](#packs), and only those that lands use are drawn. The module's own icon shows instead for the few items that the map cannot draw, such as banners and shields, for a head whose skin is not here yet, and with Lands before 9.8, which does not tell the icon.
+
+Most heads bring their skin along, such as those from a website of heads. The server gets that from `textures.minecraft.net`, where the game gets it too, and asks nobody else. A head that only names a player is looked up at `heads-from`, so that website learns the id or name of the player, and the address of your server. Mojang can be asked instead, with ids only: `https://sessionserver.mojang.com/session/minecraft/profile/{player}`. Any other website will do that answers with JSON in which the skin stands as Mojang writes it, or as an address on `textures.minecraft.net` under a name with `skin` in it. Skins stay in `generated/lands/heads` for 60 days. Visitors of the map ask none of these websites.
 
 Words for lands: `{land}` `{title}` `{tag}` `{nation}` `{capital}` `{owner}` `{members}` `{size}` `{area}` `{level}` `{category}` `{founded}` `{public}` `{spawn}` `{allies}` `{enemies}` `{world}`. With `members` also `{names}`, and with `money` also `{bank}` `{upkeep}`.
 

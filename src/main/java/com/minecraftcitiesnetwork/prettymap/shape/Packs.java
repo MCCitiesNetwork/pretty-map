@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -27,6 +28,7 @@ public final class Packs {
     private Set<String> hidden = Set.of();
     private List<Path> added = List.of();
     private boolean isOther = true;
+    private int edition;
     /** Files of textures that were asked for, empty for those that no pack has. */
     private final Map<String, Optional<byte[]>> textures = new HashMap<>();
 
@@ -47,6 +49,7 @@ public final class Packs {
     public synchronized void add(@NotNull List<Path> packs) {
         this.added = List.copyOf(packs);
         this.isOther = true;
+        this.edition++;
         this.textures.clear();
     }
 
@@ -61,6 +64,7 @@ public final class Packs {
         if (own != null) {
             this.own = List.copyOf(own);
             this.textures.clear();
+            this.edition++;
         }
         this.isOther |= own != null || !names.equals(this.hidden);
         this.hidden = names;
@@ -81,6 +85,24 @@ public final class Packs {
             this.textures.put(id, found);
         }
         return found.orElse(null);
+    }
+
+    /** Is another number once the packs may be others. */
+    public synchronized int edition() {
+        return this.edition;
+    }
+
+    /** Items as they look with these packs. From any thread, which does all the work itself. */
+    public void drawItems(@NotNull Consumer<ItemPictures> use) throws IOException {
+        List<Path> first;
+        List<Path> last;
+        synchronized (this) {
+            first = this.added;
+            last = this.own;
+        }
+        try (Assets assets = open(first, last)) {
+            use.accept(new ItemPictures(assets));
+        }
     }
 
     public @NotNull Assets open() throws IOException {

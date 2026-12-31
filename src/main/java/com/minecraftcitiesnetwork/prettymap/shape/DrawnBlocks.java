@@ -37,6 +37,12 @@ final class DrawnBlocks {
     private DrawnBlocks() {
     }
 
+    /** The picture of a head, such as that of a creeper. Null for a kind that is not known. */
+    static @Nullable String skullPicture(@NotNull String kind) {
+        String picture = SKULL_PICTURES.get(kind);
+        return picture == null ? null : "entity/" + picture;
+    }
+
     /** Empty when the files of the game say all about the block. */
     static @NotNull List<Face> faces(@NotNull String block, @NotNull Map<String, String> properties, @NotNull ShapeTable table) {
         double turn = properties.containsKey("rotation")

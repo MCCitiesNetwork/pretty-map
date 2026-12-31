@@ -38,12 +38,12 @@ class HeldTest {
 
     private static LandFacts land(String name, int x, boolean isPublic, LandFacts.Kind kind, boolean isListed) {
         return new LandFacts(new Facts(name, name, "", 1, null, 1, 0, "", null, List.of(), List.of(), List.of()), kind, isListed, null,
-                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", "", null, Map.of("world", new long[] {Blocks.at(x, 0)}));
+                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", "", null, null, Map.of("world", new long[] {Blocks.at(x, 0)}));
     }
 
     private void use(String... lines) throws ConfigurateException {
         this.settings = LandMarkersTest.settings(new ArrayList<>(), lines);
-        this.markers = new LandMarkers(this.settings, Map.of("land", "land", "capital", "land", "admin-land", "land", "camp", "land"),
+        this.markers = new LandMarkers(this.settings, Map.of("land", "land", "capital", "land", "admin-land", "land", "camp", "land"), (icon, kind) -> null,
                 ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80, new Names(id -> null));
         this.looks.showAtOnce();
     }
