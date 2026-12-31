@@ -396,7 +396,9 @@ void main() {
 	vec2 s = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
 	place = vec3(s.x * 60000., at.y, -s.y * 60000.);
 	gl_Position = matrix * vec4(place, 1);
-	if (isBehind) gl_Position.z = gl_Position.w * .999999;
+	// Its far end must not be cut off, and the painter says how far away it is. This must never be w itself or a share of it:
+	// chips then cut the sea where w is 0, which lies nowhere on the screen, and at some angles the whole picture flashes
+	if (isBehind) gl_Position.z = gl_Position.w - 1.;
 }`,
 	fragment: FRAGMENT_START + LIGHT + `
 uniform vec2 middle;

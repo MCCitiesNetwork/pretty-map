@@ -25,6 +25,8 @@ const PATCH_FROM = .915, PATCH_SOLID = .945;
 const PATCH_FADES = .55, PATCH_THERE = .85;
 /** The open sea, until the page knows the map's own. */
 const WATER = [.17, .32, .58];
+/** The depth of the sea where nobody has been yet: behind all land, and in front of the sky. `isOpenSea` in city-depth.js knows it by that. */
+const BEHIND = .9999995;
 /** Where the colours of grass, leaves and water lie among the tints. */
 const FIRST_PAINT = 3, LAST_PAINT = 12;
 /** So many blocks wide is the place of one biome. */
@@ -288,7 +290,9 @@ export class Painter {
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		// And where nobody has been yet, but never over a valley that lies lower than the sea
 		gl.uniform1i(at.isBehind, 1);
+		gl.depthRange(BEHIND, BEHIND);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		gl.depthRange(0, 1);
 	}
 
 	#drawBall(camera) {
