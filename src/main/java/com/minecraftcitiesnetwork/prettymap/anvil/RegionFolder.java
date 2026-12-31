@@ -40,9 +40,10 @@ public final class RegionFolder implements DetailSource {
     private static final int MOST_KEPT = 1 << 22;
 
     private final Path folder;
-    private final ChunkNbt reader = new ChunkNbt();
-    private byte[] packed = new byte[PACKED];
-    private byte[] unpacked = new byte[UNPACKED];
+    // Large, so they are here only from the first chunk until relax
+    private @Nullable ChunkNbt reader;
+    private byte[] packed;
+    private byte[] unpacked;
     private final ByteBuffer entry = ByteBuffer.allocateDirect(4);
     private Inflater inflater;
     private Path openPath;
@@ -81,23 +82,30 @@ public final class RegionFolder implements DetailSource {
 
     /** The blocks of a chunk, or null when it has not been saved yet. */
     public @Nullable List<ChunkSection> chunk(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::sections);
+        return read(chunkX, chunkZ, nbt -> reader().sections(nbt));
     }
 
     /** The same with the light of lamps. */
     public @Nullable List<LitSection> litChunk(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::litSections);
+        return read(chunkX, chunkZ, nbt -> reader().litSections(nbt));
     }
 
     /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
     @Override
     public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
-        return read(chunkX, chunkZ, nbt -> this.reader.details(nbt, sought));
+        return read(chunkX, chunkZ, nbt -> reader().details(nbt, sought));
     }
 
     /** The entities of a chunk in a folder of those, or null when there are none. */
     @Nullable List<SavedEntity> entities(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::entities);
+        return read(chunkX, chunkZ, nbt -> reader().entities(nbt));
+    }
+
+    private @NotNull ChunkNbt reader() {
+        if (this.reader == null) {
+            this.reader = new ChunkNbt();
+        }
+        return this.reader;
     }
 
     /**
@@ -126,17 +134,25 @@ public final class RegionFolder implements DetailSource {
             this.inflater.end();
             this.inflater = null;
         }
-        if (this.packed.length > MOST_KEPT) {
-            this.packed = new byte[PACKED];
+        if (this.packed != null && this.packed.length > MOST_KEPT) {
+            this.packed = null;
         }
-        if (this.unpacked.length > MOST_KEPT) {
-            this.unpacked = new byte[UNPACKED];
+        if (this.unpacked != null && this.unpacked.length > MOST_KEPT) {
+            this.unpacked = null;
         }
         FileChannel last = this.open;
         this.open = null;
         if (last != null) {
             last.close();
         }
+    }
+
+    /** Gives back the room for reading chunks. The next one brings it again. */
+    @Override
+    public void relax() {
+        this.reader = null;
+        this.packed = null;
+        this.unpacked = null;
     }
 
     private <T> @Nullable T read(@NotNull FileChannel file, int chunkX, int chunkZ,
@@ -171,9 +187,10 @@ public final class RegionFolder implements DetailSource {
     /** @param room how many bytes the file sets aside for the chunk */
     private @Nullable ByteBuffer content(@NotNull FileChannel file, long from, int room, int chunkX, int chunkZ)
             throws IOException {
-        if (room > this.packed.length) {
-            this.packed = new byte[room * 2];
+        if (this.packed == null || room > this.packed.length) {
+            this.packed = new byte[Math.max(PACKED, room * 2)];
         }
+        this.unpacked = this.unpacked == null ? new byte[UNPACKED] : this.unpacked;
         // All in one go. The last chunk of a file may end before its room does
         ByteBuffer all = ByteBuffer.wrap(this.packed, 0, room);
         read(file, from, all);

@@ -93,6 +93,11 @@ final class EntityDetails implements DetailSource {
     }
 
     @Override
+    public void relax() {
+        this.files.relax();
+    }
+
+    @Override
     public void close() throws IOException {
         this.files.close();
     }

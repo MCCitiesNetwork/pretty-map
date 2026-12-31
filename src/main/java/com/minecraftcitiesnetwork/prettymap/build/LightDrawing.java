@@ -313,6 +313,11 @@ final class LightDrawing {
         }
     }
 
+    /** Gives back the memory that only reading needs. */
+    void relax() {
+        this.regions.relax();
+    }
+
     void close() {
         try {
             this.regions.close();

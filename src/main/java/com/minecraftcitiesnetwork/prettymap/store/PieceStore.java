@@ -85,6 +85,10 @@ public final class PieceStore {
     private record Entry(int pieces, int version, boolean isWritten) {
     }
 
+    /** What packs and unpacks files. */
+    private record Tools(@NotNull Packer packer, @NotNull Dense dense, @NotNull Guesser guesser) {
+    }
+
     private static final ByteBuffer NOTHING = ByteBuffer.allocate(0);
 
     /** A piece of a file, or nothing when it has no length. */
@@ -108,9 +112,8 @@ public final class PieceStore {
     private volatile int version;
     /** The same, but only once the file is really there: what the list may promise. */
     private volatile int settled;
-    private final Packer packer = new Packer();
-    private final Dense dense = new Dense();
-    private final Guesser guesser = new Guesser();
+    /** Large, so they are here only from the first file until {@link #relax}. */
+    private @Nullable Tools tools;
     /** The file that is being packed as {@link Guesser} writes it, or null when it cannot. */
     private byte[] guessed;
     /** Files that are not as small as they get. */
@@ -211,6 +214,24 @@ public final class PieceStore {
         Files.deleteIfExists(looseFile());
         forgetList();
         this.journal.clear();
+    }
+
+    private @NotNull Tools tools() {
+        if (this.tools == null) {
+            this.tools = new Tools(new Packer(), new Dense(), new Guesser());
+        }
+        return this.tools;
+    }
+
+    /** Gives back the memory that only reading and writing files needs. The next file brings it again. */
+    public void relax() {
+        if (this.tools != null) {
+            this.tools.packer.close();
+            this.tools = null;
+        }
+        this.old = NOTHING;
+        this.fresh = NOTHING;
+        this.unzipped = NOTHING;
     }
 
     /**
@@ -449,7 +470,7 @@ public final class PieceStore {
             return false;
         }
         Entry now = new Entry(pieces, this.version + 1, true);
-        byte[] zipped = packed == null ? this.packer.zip(content, true) : packed;
+        byte[] zipped = packed == null ? tools().packer.zip(content, true) : packed;
         if (was != null && isThere) {
             this.steps.add(key, was.version, now.version, this.old, content);
             this.entries.put(key, new Entry(was.pieces, was.version, false));
@@ -495,13 +516,13 @@ public final class PieceStore {
         if (Packer.isPacked(zipped, isSqueezed ? Packer.SQUEEZED : Packer.SMALL)) {
             return null;
         }
-        this.unzipped = this.packer.unzip(zipped, this.unzipped);
+        this.unzipped = tools().packer.unzip(zipped, this.unzipped);
         if (!isSqueezed) {
             // Quick enough to do at once
-            write(key, this.packer.zip(this.unzipped, false));
+            write(key, tools().packer.zip(this.unzipped, false));
             return null;
         }
-        return Dense.isFor(key.level) ? this.dense.shrink(this.unzipped) : this.unzipped;
+        return Dense.isFor(key.level) ? tools().dense.shrink(this.unzipped) : this.unzipped;
     }
 
     /** The same for real blocks, which may take less room without gzip. */
@@ -509,14 +530,14 @@ public final class PieceStore {
         if (Guesser.isGuessed(zipped) || Packer.isPacked(zipped, Packer.SMALLEST)) {
             return null;
         }
-        this.unzipped = this.packer.unzip(zipped, this.unzipped);
-        this.guessed = this.guesser.pack(this.dense.widen(this.unzipped));
+        this.unzipped = tools().packer.unzip(zipped, this.unzipped);
+        this.guessed = tools().guesser.pack(tools().dense.widen(this.unzipped));
         if (Packer.isPacked(zipped, Packer.SQUEEZED)) {
             write(key, better(zipped));
             return null;
         }
-        ByteBuffer small = this.dense.shrink(this.unzipped);
-        if (this.guessed != null && blocks(this.guessed.length) < blocks(this.packer.zip(small, false).length * SMALLEST)) {
+        ByteBuffer small = tools().dense.shrink(this.unzipped);
+        if (this.guessed != null && blocks(this.guessed.length) < blocks(tools().packer.zip(small, false).length * SMALLEST)) {
             // Hardly any gzip can be as small, and looking for it takes ten times as long as all of this
             write(key, this.guessed);
             return null;
@@ -544,12 +565,12 @@ public final class PieceStore {
             return false;
         }
         if (Guesser.isGuessed(file)) {
-            this.old = this.guesser.unpack(file, this.unzipped);
+            this.old = tools().guesser.unpack(file, this.unzipped);
             this.unzipped = this.old;
             return true;
         }
-        this.unzipped = this.packer.unzip(file, this.unzipped);
-        this.old = Dense.isFor(key.level) ? this.dense.widen(this.unzipped) : this.unzipped;
+        this.unzipped = tools().packer.unzip(file, this.unzipped);
+        this.old = Dense.isFor(key.level) ? tools().dense.widen(this.unzipped) : this.unzipped;
         return true;
     }
 

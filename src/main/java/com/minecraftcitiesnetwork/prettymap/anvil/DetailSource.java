@@ -18,4 +18,7 @@ public interface DetailSource extends Closeable {
 
     /** What a chunk holds of these kinds. Null when it holds nothing at all. */
     @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException;
+
+    /** Gives back memory that only reading needs. Whoever reads again gets it anew. */
+    void relax();
 }

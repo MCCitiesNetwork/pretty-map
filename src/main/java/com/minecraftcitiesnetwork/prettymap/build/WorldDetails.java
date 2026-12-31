@@ -511,6 +511,11 @@ final class WorldDetails {
         }
     }
 
+    /** Gives back the memory that only reading needs. */
+    void relax() {
+        this.regions.relax();
+    }
+
     void close(long now) {
         save(now);
         letGoOfFiles();

@@ -46,6 +46,8 @@ public final class MapWorker implements Runnable {
     private static final long TRY_AGAIN = 1_000;
     /** The builder's large working memory goes when there was nothing to draw for so long. */
     private static final long KEEP_BUILDER = 60_000;
+    /** The same for what reads the world and packs files while there is nothing to draw, as that is quicker to get again. */
+    private static final long KEEP_ROOM = 5_000;
 
     /**
      * What open pages have to hear.
@@ -123,9 +125,8 @@ public final class MapWorker implements Runnable {
     private long lastLook;
     private long lastNotice;
     private long lastDraw;
+    private long lastTidy;
     private PatchBuilder builder;
-    /** Whether anybody still has the large working memory that drawing needs. */
-    private boolean hasMemory;
 
     /** @param rules what the owner has set. Asked again and again, as that may change */
     public MapWorker(@NotNull Packs packs, @NotNull ShapeFiles shapeFiles, @NotNull PropFiles propFiles, @NotNull HeadSkins headSkins, @NotNull BannerFiles bannerFiles,
@@ -394,16 +395,19 @@ public final class MapWorker implements Runnable {
         if (!isIdle || hasTidied) {
             this.pace.add(start, this.clock.getCurrentThreadCpuTime() - worked, percent);
         }
-        if (isIdle && this.hasMemory && this.builders.busy() == 0 && now - this.lastDraw > KEEP_BUILDER) {
-            this.hasMemory = false;
+        if (hasTidied) {
+            this.lastTidy = now;
+        }
+        if (isIdle && this.builders.busy() == 0 && now - this.lastDraw > KEEP_BUILDER && now - this.lastTidy > KEEP_ROOM) {
+            // Again in each turn, as whoever looks for changes may have some of it by now
             this.builder = null;
             this.builders.relax();
             this.worlds.forEach(WorldDrawing::relax);
+            this.assets.relax();
         }
         long due = Math.min(this.lastNotice + NOTICE_EVERY,
                 this.worlds.stream().mapToLong(WorldDrawing::newsDue).min().orElse(Long.MAX_VALUE));
         if (!isIdle) {
-            this.assets.relax();
             due = Math.min(due, now + Math.ceilDiv(wait, NANOS));
         } else if (hasTidied) {
             long end = System.nanoTime();
@@ -446,7 +450,6 @@ public final class MapWorker implements Runnable {
         long worked = this.clock.getCurrentThreadCpuTime();
         if (this.builder == null) {
             this.builder = new PatchBuilder(this.shapes);
-            this.hasMemory = true;
         }
         if (task.world().draw(task, this.builder, () -> this.shapeFiles.noteNames(this.shapes),
                 percent > ONE_CORE)) {
@@ -468,7 +471,6 @@ public final class MapWorker implements Runnable {
         this.readers.keepAheadOf(count);
         Flight flight = task.world().takeOff(task, count);
         if (flight != null) {
-            this.hasMemory = true;
             this.builders.submit(flight, this.shapes, count);
         }
         this.lastDraw = System.currentTimeMillis();

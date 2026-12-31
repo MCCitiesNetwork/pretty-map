@@ -1019,9 +1019,16 @@ final class WorldDrawing {
         this.flights.clear();
     }
 
-    /** Gives back the memory that only drawing needs. */
+    /** Gives back the memory that only reading, drawing and packing need. */
     void relax() {
         this.readAhead.clear();
+        this.regions.relax();
+        this.details.relax();
+        this.entities.relax();
+        this.store.relax();
+        if (this.light != null) {
+            this.light.relax();
+        }
     }
 
     /** Writes down what is only in memory, and lets go of all files. Nobody may use it after that. */
