@@ -23,6 +23,7 @@ import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Shows players on the map, and lets them stay off it. */
 public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
@@ -30,6 +31,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
     private static final String HIDE = "prettymap.hide";
     /** Pages add a number that is another one every day, as they keep each picture for good and packs may change. */
     private static final String ELYTRA = "elytra-";
+    private static final String MOUNT = "mount-";
 
     private ModuleSettings<PlayerSettings> settings;
     private PlayerMap shown;
@@ -44,7 +46,7 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
         PlayerMap map = new PlayerMap(plugin, dataFolder.resolve("faces"), this.settings::now);
         try {
             plugin.addPart(new PagePart(PlayerNews.PART, PlayersModule.class,
-                    key -> key.startsWith(ELYTRA) ? plugin.texture("entity/equipment/wings/elytra") : map.face(key)), map::open);
+                    key -> isOfGame(key) ? texture(plugin, key) : map.face(key)), map::open);
         } catch (IOException ex) {
             map.close();
             throw new UncheckedIOException("Could not add players to the page", ex);
@@ -62,6 +64,20 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
             permissions.addPermission(new Permission(PlayerRules.SHOWN, "Players without it are never on the web map, whatever they choose",
                     PermissionDefault.TRUE));
         }
+    }
+
+    private static boolean isOfGame(@NotNull String key) {
+        return key.startsWith(ELYTRA) || key.startsWith(MOUNT);
+    }
+
+    /** @param key ends with the number of the day */
+    private static byte @Nullable [] texture(@NotNull PrettyMapPlugin plugin, @NotNull String key) throws IOException {
+        if (key.startsWith(ELYTRA)) {
+            return plugin.texture("entity/equipment/wings/elytra");
+        }
+        int end = key.lastIndexOf('-');
+        String texture = end < MOUNT.length() ? null : MountPictures.texture(key.substring(MOUNT.length(), end));
+        return texture == null ? null : plugin.texture(texture);
     }
 
     @Override

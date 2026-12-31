@@ -391,6 +391,7 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
 | `invisible` | With `true` players also show while they are invisible in the game, such as by a potion | `false` |
 | `people` | Little people close up. With `false` all are pins | `true` |
+| `mounts` | Whether what little people ride is drawn too. It never is while somebody sits on it whom the map does not show, or only as a pin | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 

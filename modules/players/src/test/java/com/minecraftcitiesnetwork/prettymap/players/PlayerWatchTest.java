@@ -39,7 +39,7 @@ class PlayerWatchTest {
     private PlayerSettings settings;
     private PlayerWatch watch;
 
-    private static <T> @NotNull T standIn(@NotNull Class<T> type, @NotNull Function<String, Function<Object[], Object>> answers) {
+    static <T> @NotNull T standIn(@NotNull Class<T> type, @NotNull Function<String, Function<Object[], Object>> answers) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, given) ->
                 switch (method.getName()) {
                     case "hashCode" -> System.identityHashCode(self);
@@ -87,7 +87,7 @@ class PlayerWatchTest {
     }
 
     private void use(Share atFirst, Share atMost, Set<String> hide, int every) {
-        this.settings = new PlayerSettings(false, "", atFirst, atMost, hide, false, true, false, every);
+        this.settings = new PlayerSettings(false, "", atFirst, atMost, hide, false, true, false, true, every);
     }
 
     /** What pages hear after a second. */
@@ -136,7 +136,7 @@ class PlayerWatchTest {
     void invisiblePlayersShowWhenTheOwnerWantsThatButNeverThoseWhoVanished() {
         this.ann.put("isInvisible", true);
         Assertions.assertEquals("", hear());
-        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), true, true, false, 1);
+        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), true, true, false, true, 1);
         Assertions.assertTrue(hear().contains(FULL));
         this.ann.put("getMetadata", List.of(standIn(MetadataValue.class, name -> given -> true)));
         Assertions.assertTrue(hear().contains("{\"all\":[]}"), "a vanish plugin hides them");
@@ -173,12 +173,12 @@ class PlayerWatchTest {
     @Test
     void aChangedLookIsToldToOpenPagesAndToThoseThatCome() {
         hear();
-        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, false, true, 1);
+        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, false, true, true, 1);
         String look = "\"look\":{\"people\":false,\"names\":\"always\"}";
         Assertions.assertTrue(hear().contains(FULL + "]," + look));
         Assertions.assertEquals("", hear());
         Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains(look));
-        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
+        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, true, false, true, 1);
         Assertions.assertTrue(hear().contains(FULL + "]}"));
     }
 }

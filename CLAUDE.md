@@ -163,6 +163,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Showing less counts within a second, however seldom `every` tells places. The news carry `look` only when a setting of the page is not the usual one.
 - `figures.js` is how each little person stands and walks, and `figure-painter.js`, which loads once somebody is near, draws them. It
   also asks the graphics chip who is hidden; the answer comes with a later picture. `Skin` turns every skin into one kind.
+- What players ride is told only while all who sit on it, also on each other, show in full (`MountReader`): a mount that is there gives away whoever is in a seat,
+  and one that turns alone, too. A new kind needs its look in `MountReader`, the names of its pictures in `MountPictures`, its boxes in `mount-models.js` and its seats and steps in
+  `rides.js`. Those numbers are the game's own, so compare them on a server when the game changes. A page leaves out kinds and pictures it does not know, and riders then look as without a mount.
+  Every message to pages without `all` has `movedBy`, or pages of older versions fail. `rides.js` places riders from the mount and draws both larger by the same amount, so nobody slides:
+  never place a rider by their own coordinates while the mount is drawn. Legs move only while the mount does, or the page never sleeps.
 - What moves in front of the city goes into `view.moving` and calls `stir()`, not `touch()`: `film.js` then keeps the picture of the
   city and its depth, and only what moves is drawn again. The next `touch()` ends that.
 - A module adds to the page with a `PagePart` (`PrettyMapPlugin.addPart`): scripts, styles, pictures, and news through
