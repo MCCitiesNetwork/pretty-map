@@ -18,7 +18,7 @@ final class GroundTops {
     /** The bytes of a place: all roofs, and then the ground. */
     static final int BYTES = 2 * PackedTops.SPOTS;
     /** So many spots of the exact heights are one of rough.gz, to each side. */
-    private static final int ROUGH = WIDE / PackedTops.BLOCKS;
+    private static final int ROUGH = 8;
 
     private final int size;
     private final int wide;
@@ -56,13 +56,26 @@ final class GroundTops {
     void writeRoughTo(@NotNull OutputStream out) throws IOException {
         int wide = this.size / ROUGH;
         byte[] rough = new byte[wide * wide * 2];
+        byte[] heights = new byte[BYTES];
         for (int i = 0; i < this.places.length(); i++) {
             byte[] place = this.places.getAcquire(i);
-            int corner = i / this.wide * PackedTops.BLOCKS * wide + i % this.wide * PackedTops.BLOCKS;
-            for (int block = 0; block < PackedTops.BLOCKS * PackedTops.BLOCKS && place != null; block++) {
-                int at = corner + block / PackedTops.BLOCKS * wide + block % PackedTops.BLOCKS;
-                rough[at] = (byte) PackedTops.highest(place, block);
-                rough[wide * wide + at] = (byte) PackedTops.lowest(place, block);
+            if (place == null) {
+                continue;
+            }
+            PackedTops.unpack(place, heights, 0);
+            int corner = i / this.wide * (WIDE / ROUGH) * wide + i % this.wide * (WIDE / ROUGH);
+            for (int k = 0; k < WIDE / ROUGH * (WIDE / ROUGH); k++) {
+                int at = corner + k / (WIDE / ROUGH) * wide + k % (WIDE / ROUGH);
+                int from = k / (WIDE / ROUGH) * ROUGH * WIDE + k % (WIDE / ROUGH) * ROUGH;
+                int highest = 0;
+                int lowest = 255;
+                for (int spot = 0; spot < ROUGH * ROUGH; spot++) {
+                    int height = from + spot / ROUGH * WIDE + spot % ROUGH;
+                    highest = Math.max(highest, heights[height] & 255);
+                    lowest = Math.min(lowest, heights[PackedTops.SPOTS + height] & 255);
+                }
+                rough[at] = (byte) highest;
+                rough[wide * wide + at] = (byte) lowest;
             }
         }
         out.write(rough);

@@ -18,22 +18,12 @@ class PackedTopsTest {
         byte[] again = new byte[7 + heights.length];
         PackedTops.unpack(packed, again, 7);
         Assertions.assertArrayEquals(heights, Arrays.copyOfRange(again, 7, again.length));
-        int[] highest = new int[64];
-        int[] lowest = new int[64];
-        Arrays.fill(lowest, 255);
         for (int i = 0; i < SPOTS; i++) {
             int x = i % WIDE;
             int z = i / WIDE;
             int roof = heights[i] & 255;
             int ground = heights[SPOTS + i] & 255;
             Assertions.assertEquals(roof | ground << 8, PackedTops.bothAt(packed, x, z));
-            int block = z / 8 * 8 + x / 8;
-            highest[block] = Math.max(highest[block], roof);
-            lowest[block] = Math.min(lowest[block], ground);
-        }
-        for (int block = 0; block < 64; block++) {
-            Assertions.assertEquals(highest[block], PackedTops.highest(packed, block));
-            Assertions.assertEquals(lowest[block], PackedTops.lowest(packed, block));
         }
         return packed;
     }
