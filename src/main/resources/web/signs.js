@@ -116,9 +116,12 @@ export function readSigns(piece) {
  * @param isSeen whether something is in the picture that is so many blocks from the eye, as x, y and z
  */
 export function nearest(parts, eye, version, isSeen = () => true, most = ACROSS * ACROSS) {
-	const all = [];
+	const all = [], far = REACH + STRIDE + 1;
 	for (const { x, z, areRoomsSeen, signs, folder } of parts) {
+		const east = eye[0] - x * 64, south = eye[2] - z * 64;
 		for (let i = 0; i < (areRoomsSeen ? signs.count : signs.outside); i++) {
+			// Most of a town is too far away, and this happens in each picture while somebody moves
+			if (Math.abs(signs.x[i] - east) > far || Math.abs(signs.z[i] - south) > far || Math.abs(signs.y[i] - eye[1]) > far) continue;
 			const place = placeOfSign(signs.stand[i]);
 			const at = [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]];
 			const way = at.map((part, k) => part - eye[k]), distance = Math.hypot(...way);
