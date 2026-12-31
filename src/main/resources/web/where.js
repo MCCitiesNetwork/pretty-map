@@ -12,8 +12,6 @@ import './view.js';
 const STILL = 6;
 /** Space between what is offered and the edge of the window. */
 const EDGE = 12;
-/** So many milliseconds lie between two numbers while the map moves. The browser lays out and paints the page anew for each. */
-const SELDOM = 100;
 
 const box = document.querySelector('#where'), height = box.querySelector('b'), spot = document.querySelector('#spot');
 const fields = [...box.querySelectorAll('input')];
@@ -137,13 +135,7 @@ if (canCopy) {
 		event.stopPropagation();
 	}, true);
 }
-let nextTime = 0;
-view.afterPicture.push(() => {
-	nextTime ||= setTimeout(() => {
-		nextTime = 0;
-		later();
-	}, SELDOM);
-});
+view.afterPicture.push(later);
 renew();
 box.hidden = false;
 // Only once the map is there, as nothing waits for it
