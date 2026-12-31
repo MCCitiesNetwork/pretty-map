@@ -364,10 +364,11 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
 | `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
+| `invisible` | With `true` players also show while they are invisible in the game, such as by a potion | `false` |
 | `people` | Little people close up. With `false` all are pins | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 
 - `underground` means that no light of the sky reaches a player and that there is stone, earth or sand above. So caves and cellars count, and rooms without a window do not.
-- Spectators and invisible or vanished players never show, and no setting changes that. The same goes for whoever has the permission `prettymap.shown` set to `false`, such as with `/lp user Steve permission set prettymap.shown false`. Everybody has it at first.
+- Spectators and players hidden by a vanish plugin never show, and no setting changes that. A vanish plugin has to mark its players as `vanished`, as most do: with `invisible: true` the map could show those of one that only makes them invisible. Whoever has the permission `prettymap.shown` set to `false`, such as with `/lp user Steve permission set prettymap.shown false`, never shows either. Everybody has it at first.
 - Players who used `/prettymap show` before the version that brought `at-first` count as never having chosen.

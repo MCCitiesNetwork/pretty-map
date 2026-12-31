@@ -16,6 +16,7 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
@@ -86,7 +87,7 @@ class PlayerWatchTest {
     }
 
     private void use(Share atFirst, Share atMost, Set<String> hide, int every) {
-        this.settings = new PlayerSettings(false, atFirst, atMost, hide, true, false, every);
+        this.settings = new PlayerSettings(false, atFirst, atMost, hide, false, true, false, every);
     }
 
     /** What pages hear after a second. */
@@ -132,6 +133,19 @@ class PlayerWatchTest {
     }
 
     @Test
+    void invisiblePlayersShowWhenTheOwnerWantsThatButNeverThoseWhoVanished() {
+        this.ann.put("isInvisible", true);
+        Assertions.assertEquals("", hear());
+        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), true, true, false, 1);
+        Assertions.assertTrue(hear().contains(FULL));
+        this.ann.put("getMetadata", List.of(standIn(MetadataValue.class, name -> given -> true)));
+        Assertions.assertTrue(hear().contains("{\"all\":[]}"), "a vanish plugin hides them");
+        this.ann.put("getMetadata", List.of());
+        this.ann.put("getGameMode", GameMode.SPECTATOR);
+        Assertions.assertEquals("", hear());
+    }
+
+    @Test
     void placesAreToldAsSeldomAsAskedFor() {
         use(Share.FULL, Share.FULL, Set.of(), 3);
         Assertions.assertTrue(hear().contains(FULL + "],\"look\":{\"every\":3}"));
@@ -159,12 +173,12 @@ class PlayerWatchTest {
     @Test
     void aChangedLookIsToldToOpenPagesAndToThoseThatCome() {
         hear();
-        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), false, true, 1);
+        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), false, false, true, 1);
         String look = "\"look\":{\"people\":false,\"names\":\"always\"}";
         Assertions.assertTrue(hear().contains(FULL + "]," + look));
         Assertions.assertEquals("", hear());
         Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains(look));
-        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), true, false, 1);
+        this.settings = new PlayerSettings(false, Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
         Assertions.assertTrue(hear().contains(FULL + "]}"));
     }
 }
