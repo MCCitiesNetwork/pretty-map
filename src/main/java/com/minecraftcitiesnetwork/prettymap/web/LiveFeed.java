@@ -30,6 +30,7 @@ public final class LiveFeed {
     private String markers;
     /** The highest version of any file that pages were told about. */
     private int version;
+    private boolean isClosed;
 
     /**
      * Tells every page something for a part that a module added.
@@ -40,13 +41,15 @@ public final class LiveFeed {
      *                 thread. Pages that lost the connection hear it too
      */
     public synchronized void send(@NotNull String part, @NotNull String news, @NotNull Supplier<String> greeting) {
-        this.greetings.put(part, greeting);
+        greet(part, greeting);
         send("part", about(part, news));
     }
 
     /** The same, but only pages that come from now on hear something. */
     public synchronized void greet(@NotNull String part, @NotNull Supplier<String> greeting) {
-        this.greetings.put(part, greeting);
+        if (!this.isClosed) {
+            this.greetings.put(part, greeting);
+        }
     }
 
     /**
@@ -55,8 +58,10 @@ public final class LiveFeed {
      * @param answer is called from any thread, about once a second at most and only while somebody asks. It must not wait,
      *               and promises JSON. That must not say more than pages hear, as anybody can read it
      */
-    public void answer(@NotNull String part, @NotNull Supplier<CompletableFuture<JsonElement>> answer) {
-        this.answers.put(part, answer);
+    public synchronized void answer(@NotNull String part, @NotNull Supplier<CompletableFuture<JsonElement>> answer) {
+        if (!this.isClosed) {
+            this.answers.put(part, answer);
+        }
     }
 
     boolean hasAnswer(@NotNull String part) {
@@ -145,9 +150,9 @@ public final class LiveFeed {
         return open(WebRules.USUAL.livePages());
     }
 
-    /** Null when there are so many pages already. */
+    /** Null when there are so many pages already, or none may come any more. */
     synchronized @Nullable BlockingQueue<String> open(int most) {
-        if (this.pages.size() >= most) {
+        if (this.isClosed || this.pages.size() >= most) {
             return null;
         }
         BlockingQueue<String> page = new ArrayBlockingQueue<>(WAITING);
@@ -172,7 +177,14 @@ public final class LiveFeed {
         page.add(END);
     }
 
-    public void closeAll() {
+    /**
+     * Ends all pages for good, and lets go of whoever had something to say to them. Modules and other plugins may keep this
+     * for as long as the server runs, and through a greeting they would keep the whole map.
+     */
+    public synchronized void closeAll() {
+        this.isClosed = true;
         this.pages.forEach(this::close);
+        this.greetings.clear();
+        this.answers.clear();
     }
 }

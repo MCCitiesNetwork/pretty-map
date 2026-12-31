@@ -12,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.StartSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -81,7 +82,9 @@ class WorldsAtStartTest {
 
     @AfterEach
     void stop() {
-        this.map.close();
+        if (this.map != null) {
+            this.map.close();
+        }
     }
 
     private static @NotNull WorldSettings wanted(@NotNull String name) {
@@ -186,5 +189,21 @@ class WorldsAtStartTest {
         add("city", 0);
         add("nether", 1);
         waitFor(List.of("nether"));
+    }
+
+    /** Paper never lets go of a plugin that somebody reloads, and other plugins may keep a feed. Neither may keep the whole map. */
+    @Test
+    void aClosedMapIsGoneThoughSomebodyStillHasItsFeed() throws IOException, InterruptedException {
+        LiveFeed feed = this.map.add(world("city", RADIUS), new PrettyMap.Wish(0, wanted("city")), LiveChunks.NONE);
+        waitUntilOpen("city");
+        this.map.showSettings(Map.of("city", new PrettyMap.Wish(0, wanted("city"))));
+        WeakReference<PrettyMap> closed = new WeakReference<>(this.map);
+        this.map.close();
+        this.map = null;
+        while (closed.get() != null) {
+            System.gc();
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        Assertions.assertFalse(feed.isWatched());
     }
 }
