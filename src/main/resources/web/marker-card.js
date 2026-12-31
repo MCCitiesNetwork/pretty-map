@@ -50,8 +50,8 @@ export class Card {
 
 	/** Makes the map move if the panel lies over the place. */
 	uncover(camera) {
-		// Whoever follows somebody keeps them in the middle
-		if (lead.isTaken) return;
+		// Whoever follows somebody keeps them in the middle, and free flight would end
+		if (lead.isTaken || camera.flight) return;
 		const { left, top, depth } = camera.toScreen(this.place[0], this.place[1] + ZERO, this.place[2]);
 		if (depth <= 0) return;
 		const over = box.getBoundingClientRect();

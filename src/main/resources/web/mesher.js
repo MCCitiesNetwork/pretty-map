@@ -27,6 +27,7 @@ expectShapes();
  * whether it has cells as well, before each picture.
  * And takes { ids, kind, url, base, isWorn }: the names of the four pieces of a file, null for those nobody needs, where the file
  * is, and where it was when it was loaded before, if it was. `packed` is the file itself when the page has it already.
+ * And takes { runs, url, base }, a file of level 0 and a number for it, and answers with the runs of its four pieces.
  */
 onmessage = async ({ data: message }) => {
 	if (message.expectShapes) return expectShapes();
@@ -40,14 +41,14 @@ onmessage = async ({ data: message }) => {
 	}
 	if (message.tables) return learn(message.tables);
 	if (message.picture) return loadPicture(message);
+	if (message.runs) return loadRuns(message);
 	const left = new Set(message.ids.filter(Boolean));
 	let size = 0, times = [0, 0], isLost = false;
 	try {
 		const file = await (message.base
 			? loadChange(message.url, message.base, message.kind === 'far' ? undefined : widen) : load(message.url, message.packed));
 		({ size, times } = file);
-		const known = message.kind === 'near' && await shapes;
-		const pieces = known && isGuessed(file.bytes) && readQuickly(file.bytes, known) || piecesOf(file.bytes);
+		const known = message.kind === 'near' && await shapes, pieces = readPieces(file.bytes, known);
 		for (const [i, piece] of pieces.entries()) {
 			const id = message.ids[i];
 			if (!id || !piece) continue;
@@ -90,6 +91,24 @@ async function loadPicture({ picture, url, base, isInCells }) {
 	} catch (error) {
 		console.warn(error);
 		postMessage({ picture });
+	}
+}
+
+/** @param known the shapes of blocks, if they are here: with them a guessed file is read quickly */
+const readPieces = (bytes, known) => known && isGuessed(bytes) && readQuickly(bytes, known) || piecesOf(bytes);
+
+async function loadRuns({ runs, url, base }) {
+	try {
+		const { bytes } = await (base ? loadChange(url, base, widen) : load(url));
+		const pieces = readPieces(bytes, shapes instanceof Promise ? null : shapes).map(piece => {
+			if (!piece) return null;
+			const { lowest, height, counts, kinds, lengths } = readRuns(piece);
+			return { lowest, height, counts, kinds, lengths };
+		});
+		postMessage({ runs, pieces });
+	} catch (error) {
+		console.warn(error);
+		postMessage({ runs, pieces: null });
 	}
 }
 

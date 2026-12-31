@@ -1,12 +1,15 @@
 // Finds the land under a point of the window, and tells modules where the map was clicked.
 //
 // It must not import view.js, as index.html loads it early. The view is there before anybody can call this.
-import { BOTTOM, GROUND } from './heights.js';
+import { BOTTOM, GROUND, ROOFS } from './heights.js';
 
 /** No land is higher than this. */
 const HIGHEST = 320;
 /** So many looks along the line from the eye find the land it meets first, and so many more find where. */
 const LOOKS = 200, CLOSER = 10;
+
+/** In free flight whatever is so close is known to the block, and everything else only as well as heights are. */
+const CLOSE = 200;
 
 /** A hand that moved further, or stayed longer, did not click. In pixels and milliseconds. */
 const STILL = 6, BRIEF = 500;
@@ -40,16 +43,27 @@ function landNow() {
 	return land;
 }
 
-/** The x and z of the land under a point of the window, also on hills. Buildings do not count. Null in the sky. */
+/** The x and z of the land under a point of the window, also on hills. Buildings do not count, unless the
+ * camera is under a roof itself or flies freely close to them. Null in the sky. */
 export function placeAt(clientX, clientY) {
-	const ground = view.ground(clientX, clientY);
 	// Around a planet one comes back to the same places
 	const onMap = ([x, z]) => [view.cam.nearest(x, view.about.middle[0]), z];
+	if (view.cam.flight && view.cam.d < CLOSE) {
+		const [x, y, z] = view.eye(), met = view.cam.blocks.firstOn([onMap([x, z])[0], y + BOTTOM, z], view.ray(clientX, clientY), 0);
+		if (met) return onMap([met[0], met[2]]);
+	}
+	const ground = view.ground(clientX, clientY);
 	// From so far away that the world is a ball hills do not matter
 	if (!ground || view.cam.ball) return ground && onMap(ground);
 	const isInLand = landNow(), eye = view.eye(), to = [ground[0], view.cam.y - BOTTOM, ground[1]];
 	const at = share => eye.map((from, i) => from + (to[i] - from) * share);
 	const shareAt = height => (height - BOTTOM - eye[1]) / (to[1] - eye[1]);
+	// Under a roof the heights of the land are of no use, as it counts as higher than the floor
+	const [eastOfEye, southOfEye] = onMap([eye[0], eye[2]]);
+	if (eye[1] + BOTTOM < view.heightAt(eastOfEye, southOfEye, ROOFS)) {
+		const direction = to.map((v, i) => v - eye[i]), met = view.cam.blocks.firstOn([eastOfEye, eye[1] + BOTTOM, southOfEye], direction);
+		if (met) return onMap([met[0], met[2]]);
+	}
 	const isInside = share => {
 		const [x, y, z] = at(share);
 		const [east, south] = onMap([x, z]);

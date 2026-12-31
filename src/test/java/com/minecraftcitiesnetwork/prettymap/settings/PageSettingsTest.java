@@ -51,7 +51,7 @@ class PageSettingsTest {
         Assertions.assertEquals(JsonParser.parseString("""
                 {"title": "Map", "onlyFlat": false, "timeOfDay": "day", "iconNames": "hover", "iconNamesSide": "above",
                 "copyCoordinatesAs": "{x} ~ {z}", "copyHeightsAs": "/tp {x} {y} {z}", "theme": "dark", "accent": "#ff6600",
-                "accentDark": "#ffaa77", "website": "https://example.com/map", "logo": "town", "hide": ["clock", "time-of-day"],
+                "accentDark": "#ffaa77", "website": "https://example.com/map", "logo": "town", "hide": ["clock", "time-of-day", "free-flight"],
                 "layers": {":lines": {"show": "never"}, ":players": {"name": "People", "order": 3, "show": "on-click"}},
                 "nightBrightness": 150, "lampColour": "#ffffff", "contourStep": 10,
                 "heightColours": ["#000001", "#000002", "#000003", "#000004", "#000005"], "heightRange": 100,
@@ -62,7 +62,7 @@ class PageSettingsTest {
                 accent-colour-dark: '#ffaa77'
                 website: example.com/map
                 logo: town.png
-                hide: [clock, Time-of-day, clock, everything]
+                hide: [clock, Time-of-day, clock, everything, free-flight]
                 layers:
                   ':lines': {show: never}
                   :players: {name: People, order: 3, show: on-click}

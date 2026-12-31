@@ -8,6 +8,7 @@ import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.store.EarlyPacker;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -64,6 +65,7 @@ class MapUpdateTest {
     private final RandomWorld world = new RandomWorld(this.random, new ChunkPlace(-EDGE, -EDGE),
             new ChunkPlace(EDGE - 1, EDGE - 1));
     private final PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
+    private final EarlyPacker packer = new EarlyPacker();
     /** What every version of a file that was ever shown held. */
     private final Map<PieceStore.State, String> given = new HashMap<>();
     /** What a page has loaded. */
@@ -674,7 +676,7 @@ class MapUpdateTest {
                     // Whichever is finished first
                     Flight flight = flights.remove(this.random.nextInt(flights.size()));
                     late += flight.late().size();
-                    map.land(flight, flight.build(this.builder), null, 0, NO_NAMES);
+                    map.land(flight, flight.build(this.builder, this.packer), null, 0, NO_NAMES);
                 }
                 if (this.random.nextInt(4) == 0) {
                     this.world.change(this.random.nextInt(-300, 300), this.random.nextInt(-300, 300));
@@ -732,7 +734,7 @@ class MapUpdateTest {
         Assertions.assertNotNull(old);
         map.forgetFlights();
         Assertions.assertEquals(old.place(), map.next(LATER).place());
-        Assertions.assertFalse(map.land(old, old.build(this.builder), null, 0, NO_NAMES));
+        Assertions.assertFalse(map.land(old, old.build(this.builder, this.packer), null, 0, NO_NAMES));
         Flight failed = map.takeOff(map.next(LATER), 1);
         Assertions.assertNotNull(failed);
         Assertions.assertFalse(map.land(failed, null, new IllegalStateException("made up by a test"), 0, NO_NAMES));

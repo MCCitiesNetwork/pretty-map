@@ -34,7 +34,7 @@ The file has an example of a world with most of what it can have. These are abou
 |---|---|---|
 | `start.x`, `start.z` | The place in the middle when somebody opens the world | Blocks. Without them the middle of the world |
 | `start.blocks` | How many blocks fit across the shorter side of the window | Without it the whole world |
-| `start.view` | How the camera leans | `flat`, `angled`, `3d` |
+| `start.view` | How the camera leans | `flat`, `angled`, `3d`, or `free-flight` to [fly](using.md#free-flight) from where the camera would be in 3D |
 | `start.turn` | Which way is up, to the right from north. With `only-flat: true` it is always north | Degrees: `90` for east |
 | `sky` | The colour around the world and far away | `'#rrggbb'` |
 | `brightness` | How light the world is by day | 50 to 150 percent |
@@ -56,7 +56,7 @@ The file has the settings that most people want. The others can be added to it. 
 | `theme` | The colours of the page | `device`, `light`, `dark` |
 | `accent-colour` | Buttons, links, ticks, the chosen marker, the ruler, and the pin in pictures of links | Colour |
 | `accent-colour-dark` | The same on the dark page. Without it a lighter one is worked out | Colour |
-| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day` |
+| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day`, `free-flight` |
 | `layers` | Changes [layers](#layers) | |
 | `only-flat` | Nobody can tilt or turn the map | `true`, `false` |
 | `steepest` | How far the map can be tilted | 30 to 86 degrees |
@@ -128,7 +128,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | Setting | What it does | Values |
 |---|---|---|
 | `accept-mojang-download` | Agrees that the server downloads Minecraft's textures from Mojang. `/prettymap accept` does the same | `true` or `false`; usual `false` |
-| `core-percent` | How much of one processor core drawing may use | 1 to 800; usual 50 |
+| `core-percent` | How much of one processor core drawing may use | From 1; usual 50. 100 is one whole core, 1000 is ten |
 | `core-percent-while-busy` | The same while the server is busy | 1 to `core-percent`; usual 5 |
 | `pause-above-mspt` | The server counts as busy while a tick takes more milliseconds than this. New land and pictures below links then wait | 10 to 50; usual 45 |
 | `redraw-same-place-every` | So many seconds pass before the same place is drawn again | From 0.4; usual 0.4 |
@@ -404,10 +404,11 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `faces` | Skins and faces, which your server gets for the page | `true` |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. It never learns whose skin it is. For those of Mojang write `https://textures.minecraft.net/texture/{skin}` | Crafthead |
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
-| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
+| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly, ride, sneak or sleep | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
 | `invisible` | With `true` players also show while they are invisible in the game, such as by a potion | `false` |
 | `people` | Little people close up. With `false` all are pins | `true` |
+| `mounts` | Whether what little people ride is drawn too. It never is while somebody sits on it whom the map does not show, or only as a pin | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 

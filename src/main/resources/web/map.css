@@ -84,6 +84,7 @@ canvas:active {
 :root[data-hide~=coordinates] :is(#where, #spot, #place),
 :root[data-hide~=clock] #clock,
 :root[data-hide~=ruler] #ruler,
+:root[data-hide~=free-flight] #fly,
 :root[data-hide~=globe] #globe,
 :root[data-hide~=zoom] [data-zoom],
 :root[data-hide~=time-of-day] #time {
@@ -676,11 +677,12 @@ button,
 	#camera {
 		--for-ruler: auto;
 		--for-lean: auto auto;
+		--for-flight: auto;
 		--for-globe: ;
 		--for-zoom: auto auto;
 		display: grid;
 		/* A column for each button that is there, or a gap stays at the end */
-		grid-template-columns: var(--for-ruler) var(--for-lean) var(--for-globe) var(--for-zoom);
+		grid-template-columns: var(--for-ruler) var(--for-lean) var(--for-flight) var(--for-globe) var(--for-zoom);
 	}
 
 	:root[data-hide~=ruler] #camera {
@@ -693,6 +695,10 @@ button,
 
 	#camera:has(#flat[hidden]) {
 		--for-lean: ;
+	}
+
+	#camera:has(#fly[hidden]) {
+		--for-flight: ;
 	}
 
 	/* Nothing stands below it */

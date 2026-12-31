@@ -55,14 +55,15 @@ final class ChunkReader {
             int now = (int) (System.currentTimeMillis() / SECOND);
             int savedAt = -now;
             SharedChunks.Shared known = null;
+            ReadAhead.Saved saved = null;
             if (sections == null) {
-                ReadAhead.Saved saved = this.ahead == null ? null : this.ahead.take(chunk);
+                saved = this.ahead == null ? null : this.ahead.take(chunk);
                 savedAt = saved == null ? savedAt(x, z) : saved.savedAt();
                 known = this.shared == null ? null : this.shared.at(chunk, savedAt);
                 sections = saved != null ? saved.sections() : known != null ? known.sections()
                         : savedAt == 0 ? null : this.regions.chunk(x, z);
             }
-            int fingerprint = known != null ? known.fingerprint() : fingerprint(sections);
+            int fingerprint = saved != null ? saved.fingerprint() : known != null ? known.fingerprint() : fingerprint(sections);
             if (this.shared != null && known == null && savedAt > 0 && sections != null) {
                 this.shared.add(chunk, new SharedChunks.Shared(savedAt, sections, fingerprint), now);
             }

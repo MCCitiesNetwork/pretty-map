@@ -615,6 +615,9 @@ public final class PrettyMap implements AutoCloseable {
             json.addProperty("globe", wanted.globe());
         }
         json.add("start", new Gson().toJsonTree(startOf(shown, wanted)));
+        if (wanted.start().isFlying()) {
+            json.addProperty("startsFlying", true);
+        }
         PageNews.add(json, wanted);
         return json;
     }

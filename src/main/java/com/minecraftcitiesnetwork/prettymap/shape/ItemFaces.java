@@ -22,8 +22,9 @@ final class ItemFaces {
     /** Half of a block, and half of how thick a painting is, in sixteenths of a block. */
     private static final double HALF = 8;
     private static final double THICK = .5;
-    /** The number of that side. */
+    /** The numbers of these sides. */
     private static final int NORTH = 4;
+    private static final int SOUTH = 5;
 
     private final Assets assets;
     private final ModelReader reader;
@@ -108,7 +109,7 @@ final class ItemFaces {
         return colour;
     }
 
-    /** A picture that looks north, with wood around its edge. Nobody can see its back. @param parts how wide and high it is, and its name */
+    /** A picture that looks north, with wood around its edge and on its back, which shows through glass. @param parts how wide and high it is, and its name */
     private @NotNull List<Quad> painting(@NotNull String @NotNull [] parts) {
         double wide = Integer.parseInt(parts[0]) * HALF;
         double high = Integer.parseInt(parts[1]) * HALF;
@@ -122,6 +123,9 @@ final class ItemFaces {
         }
         if (picture != null) {
             quads.add(new Quad(Geometry.corners(NORTH, from, to), Geometry.uv(new double[] {0, 0, 16, 16}, 0), picture, WHITE));
+        }
+        if (picture != null && wood != null) {
+            quads.add(new Quad(Geometry.corners(SOUTH, from, to), Geometry.uv(new double[] {0, 0, 16, 16}, 0), wood, WHITE));
         }
         centre(quads);
         return quads;

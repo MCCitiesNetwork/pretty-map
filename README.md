@@ -60,7 +60,7 @@ PrettyMap was allowed one processor core here, and BlueMap had its default of on
 
 | | PrettyMap | BlueMap | squaremap | Pl3xMap | dynmap |
 | --- | --- | --- | --- | --- | --- |
-| View | 3D, angled, flat, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
+| View | 3D, angled, flat, free flight, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
 | A changed block shows | In less than a second | Each region file at most once a minute, by default | About a second after its picture is saved | Not checked | Live, no time stated |
 | Players with faces | Yes, a module | Yes | Yes | Yes | Yes |
 | Follow a player | Yes | Yes | Yes | Yes | Not checked |

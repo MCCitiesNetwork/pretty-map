@@ -130,6 +130,10 @@ class PropShapesTest {
         Assertions.assertEquals(1, out.getInt(4), "without the wood of the game there is only the picture");
         Assertions.assertEquals(List.of(-8192, -4096, -128, 8192, 4096, -128), reach(out, 1));
         Assertions.assertArrayEquals(new byte[] {0, 0, -127}, new byte[] {out.get(HEAD + 16 + 6), out.get(HEAD + 16 + 7), out.get(HEAD + 16 + 8)});
+        picture("../../minecraft/textures/painting/back", 16, 16);
+        out = content(ItemLook.painting("test:city", 4, 2));
+        Assertions.assertEquals(6, out.getInt(4), "with it, wood is all around and behind");
+        Assertions.assertEquals(List.of(-8192, -4096, -128, 8192, 4096, 128), reach(out, 6));
     }
 
     @Test

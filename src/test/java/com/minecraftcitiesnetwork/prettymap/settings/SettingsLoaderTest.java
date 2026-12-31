@@ -194,6 +194,10 @@ class SettingsLoaderTest {
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, world.start().numbers(world), "all of it from above");
         Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, new StartSettings(0, 7, 600, "3D").numbers(world));
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, new StartSettings(null, null, -1, "odd").numbers(world));
+        StartSettings flying = new StartSettings(0, 7, 600, "Free-flight");
+        Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, flying.numbers(world), "from where 3D would be");
+        Assertions.assertTrue(flying.isFlying());
+        Assertions.assertFalse(new StartSettings(0, 7, 600, "3D").isFlying());
     }
 
     @Test
@@ -284,6 +288,12 @@ class SettingsLoaderTest {
         Assertions.assertEquals(50, high.pauseAboveMspt());
         Assertions.assertTrue(high.accepted().acceptMojangDownload());
         Assertions.assertEquals(high, withoutConsent(high.accepted()), "nothing else is another one");
+    }
+
+    @Test
+    void drawingMayUseAsManyCoresAsTheOwnerSays() throws IOException {
+        Assertions.assertEquals(1000, with("server", "core-percent: 1000").server().corePercent());
+        Assertions.assertEquals(6400, with("server", "core-percent: 6400").server().corePercent());
     }
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {

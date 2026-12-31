@@ -838,7 +838,7 @@ final class WorldDrawing {
             if (failure != null) {
                 throw failure;
             }
-            isDrawn = store(place, flight.view(), patch, flight.built(), false, shapes);
+            isDrawn = store(place, flight.view(), patch, flight.packed(), flight.built(), false, shapes);
         } catch (RuntimeException ex) {
             leaveOut(place, ex);
         }
@@ -883,7 +883,7 @@ final class WorldDrawing {
             wait(chunk, known == null || built.contains(chunk) ? place : null, now);
         }
         askForDetails(chunks);
-        return !isTriedAgain(place, chunks) && store(place, view, patch, built, isChange, shapes);
+        return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, isChange, shapes);
     }
 
     /** Whether something could not be read, but may be when the patch has its next turn. */
@@ -898,16 +898,20 @@ final class WorldDrawing {
         return false;
     }
 
-    /** Writes a patch down as it was built. Returns whether that worked. */
+    /**
+     * Writes a patch down as it was built. Returns whether that worked.
+     *
+     * @param packed those of its files that are packed already
+     */
     private boolean store(@NotNull ChunkLedger.Place place, @NotNull PatchView view, @NotNull Patch patch,
-                          @NotNull Set<ChunkPlace> built, boolean isChange, @NotNull Shapes shapes) {
+                          @NotNull Map<PieceStore.Key, byte[]> packed, @NotNull Set<ChunkPlace> built, boolean isChange, @NotNull Shapes shapes) {
         try {
             List<Piece> stands = drawProps(place, view);
             this.ledger.noteLooks(shapes.noteNames());
             this.models.noteNames();
             this.banners.noteDesigns();
             note(built);
-            Collection<PieceStore.Key> changed = this.store.put(patch.pieces());
+            Collection<PieceStore.Key> changed = this.store.put(patch.pieces(), packed);
             this.pictures.note(changed);
             changed.addAll(this.store.put(stands));
             this.unsent.addAll(changed);

@@ -57,6 +57,8 @@ const flight = new Flight(PACE);
 let goal = null, lastDistance;
 
 export const travel = {
+	/** Called before it begins to move the camera. */
+	onStart: () => {},
 	/** Called when the camera is there. */
 	onRest: () => {},
 	/** Called when it is about to change how far away the camera is. */
@@ -64,6 +66,7 @@ export const travel = {
 
 	/** @param distance how far the camera ends up from the place. Without one it stays as far as it is */
 	to(x, z, distance = null) {
+		this.onStart();
 		// On the way already, it only takes a turn
 		if (!goal) flight.stop();
 		if (distance !== null) this.onZoom();

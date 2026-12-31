@@ -150,7 +150,7 @@ class LinkPreviewsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"nowhere", "nowhere/1,2,3", "../secret", "1,2", "1,2,3,4,5,6", "1,2,x", "1e9,2,3", "999999999,0,5",
+    @ValueSource(strings = {"nowhere", "nowhere/1,2,3", "../secret", "1,2", "1,2,3,4,5,6,7", "1,2,x", "1e9,2,3", "999999999,0,5",
         "1,2,-3", "\"><script>", "the_end/1", "/1,2,3"})
     void otherAddressesHaveNone(@NotNull String address) {
         Assertions.assertNull(this.previews.find(address));
