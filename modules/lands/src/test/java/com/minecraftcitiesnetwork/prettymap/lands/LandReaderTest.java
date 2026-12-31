@@ -52,6 +52,8 @@ class LandReaderTest {
                 "getOwnerUID", STEVE, "getPlayersAmount", 3, "getCreationTime", 5L, "getLevel", StandIn.of(Level.class, Map.of("getName", "&6Village")),
                 "getLandType", LandType.LAND, "getDefaultArea", area(true)));
         this.land.put("getNation", null);
+        this.land.put("getTag", "OAK");
+        this.land.put("getTitleMessage", "<gray>Home of &lold trees");
         this.land.put("getCategory", null);
         this.land.put("getSpawn", SPAWN);
         this.land.put("getContainers", List.of(container("world", List.of(chunk(1, -2), chunk(0, 0))), container("hidden", null)));
@@ -98,12 +100,13 @@ class LandReaderTest {
     @Test
     void onlyWhatIsShownIsAskedFor() throws ConfigurateException {
         LandFacts read = read();
-        Assertions.assertEquals(new Facts("01HZY3V5R8QK2M4N6P7S9T0VWX", "Oak ford", 0x112233, STEVE, 3, 5, "Village", null, List.of(), List.of(),
+        Assertions.assertEquals(new Facts("01HZY3V5R8QK2M4N6P7S9T0VWX", "Oak ford", "OAK", 0x112233, STEVE, 3, 5, "Village", null, List.of(), List.of(),
                 List.of()), read.facts());
         Assertions.assertEquals(LandFacts.Kind.LAND, read.kind());
         Assertions.assertTrue(read.isListed());
         Assertions.assertNull(read.nation());
         Assertions.assertEquals("", read.category());
+        Assertions.assertEquals("Home of old trees", read.title());
         Assertions.assertNull(read.upkeep());
         Assertions.assertEquals(Set.of("world"), read.chunks().keySet(), "the other world does not show");
         Assertions.assertEquals(Blocks.of(Blocks.at(1, -2), Blocks.at(0, 0)), Blocks.of(read.chunks().get("world")));
@@ -157,6 +160,15 @@ class LandReaderTest {
     }
 
     @Test
+    void titlesAndTagsAreNotAskedForWhenNoTextWantsThem() throws ConfigurateException {
+        this.land.remove("getTag");
+        this.land.remove("getTitleMessage");
+        LandFacts read = read("texts: {land-details: ['{size}'], nation-details: ['{size}']}");
+        Assertions.assertEquals("", read.title());
+        Assertions.assertEquals("", read.facts().tag());
+    }
+
+    @Test
     void theColourIsThatOfTheNameAndOtherwiseTheOneForWebMaps() throws ConfigurateException {
         this.land.put("getColorName", "<dark_aqua>Old_Mill");
         Assertions.assertEquals(0x00AAAA, read().facts().colour(), "whatever Lands has for all of them");
@@ -201,9 +213,11 @@ class LandReaderTest {
     void aNationKnowsItsCapital() throws ConfigurateException {
         this.land.put("getCategory", StandIn.of(LandCategory.class, Map.of("getName", "&cShops")));
         Land capital = StandIn.of(Land.class, this.land);
-        Nation nation = StandIn.of(Nation.class, new HashMap<>(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0AAA"), "getName", "Isles", "getColorName", "Isles",
+        Map<String, Object> answers = new HashMap<>(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0AAA"), "getName", "Isles", "getColorName", "Isles",
                 "getOwnerUID", STEVE, "getPlayersAmount", 7, "getCreationTime", 5L, "getLevel", StandIn.of(Level.class, Map.of("getName", "One")),
-                "getWebMapFillColor", 1, "getCapital", capital)));
+                "getWebMapFillColor", 1, "getCapital", capital));
+        answers.put("getTag", null);
+        Nation nation = StandIn.of(Nation.class, answers);
         this.land.put("getNation", nation);
         LandFacts read = read();
         Assertions.assertEquals("01HZY3V5R8QK2M4N6P7S9T0AAA", read.nation());

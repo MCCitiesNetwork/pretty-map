@@ -54,6 +54,6 @@ final class Held {
     /** A land that is not listed any more may have become one of the server just now, and only those can be left out for that. */
     private static @NotNull LandFacts without(@NotNull LandFacts shown, @NotNull LandFacts now) {
         return new LandFacts(shown.facts(), now.isListed() ? shown.kind() : now.kind(), shown.isListed() && now.isListed(), shown.nation(),
-                now.isPublic() ? shown.spawn() : null, shown.category(), shown.upkeep(), shown.chunks());
+                now.isPublic() ? shown.spawn() : null, shown.category(), shown.title(), shown.upkeep(), shown.chunks());
     }
 }
