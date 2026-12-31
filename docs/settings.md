@@ -128,7 +128,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | Setting | What it does | Values |
 |---|---|---|
 | `accept-mojang-download` | Agrees that the server downloads Minecraft's textures from Mojang. `/prettymap accept` does the same | `true` or `false`; usual `false` |
-| `core-percent` | How much of one processor core drawing may use | 1 to 800; usual 50 |
+| `core-percent` | How much of one processor core drawing may use | From 1; usual 50. 100 is one whole core, 1000 is ten |
 | `core-percent-while-busy` | The same while the server is busy | 1 to `core-percent`; usual 5 |
 | `pause-above-mspt` | The server counts as busy while a tick takes more milliseconds than this. New land and pictures below links then wait | 10 to 50; usual 45 |
 | `redraw-same-place-every` | So many seconds pass before the same place is drawn again | From 0.4; usual 0.4 |
