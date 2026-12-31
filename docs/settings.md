@@ -167,7 +167,7 @@ When a command or a plugin gives a banner other patterns without placing it anew
 - Letters come from the game and your resource packs. Those that neither has as a picture are left out, such as Chinese ones and most emoji. Scrambled text is left out as well, and so is text that depends on the language of a player.
 - Up to 256 signs show their text at once: the closest ones in the picture first.
 - Signs from before are found while there is nothing to draw, and the map is not drawn anew for them. What players write shows at once. Dye, glow ink and what commands or plugins write show about a minute after the server has saved the chunk.
-- A city with 82,000 written signs took about 1.1 MB more, 2 percent of its map.
+- In a city with 82,000 written signs they took about 0.5 MB on the disk, 0.8 percent of its map.
 
 The files of the map say where signs are, but never what stands on them: the server reads that from the world when somebody comes near. With `false` and `/prettymap reload` the text goes from open pages, and all about signs from the files of the map.
 
