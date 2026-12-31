@@ -50,7 +50,7 @@ public final class BlockShapes implements Looks {
             new float[0], new float[0]);
 
     private final NumberRows shadeRows = new NumberRows(Tints.SHADES.length);
-    private final NumberRows quadRows = new NumberRows(ShapeTable.NUMBERS);
+    private NumberRows quadRows = new NumberRows(ShapeTable.NUMBERS);
     private final NumberRows entryRows = new NumberRows(ENTRY_ROWS.size());
     private int writtenQuads;
     private int lastQuad;
@@ -487,6 +487,14 @@ public final class BlockShapes implements Looks {
         }
         this.textLength = out.length();
         return out.append('}').toString();
+    }
+
+    /** Gives back the text of the faces, which takes a moment to write again once there is a new kind of block. */
+    public synchronized void relax() {
+        if (this.writtenQuads > 0) {
+            this.quadRows = new NumberRows(ShapeTable.NUMBERS);
+            this.writtenQuads = 0;
+        }
     }
 
     private void writeNew() {

@@ -403,6 +403,7 @@ public final class MapWorker implements Runnable {
             this.builder = null;
             this.builders.relax();
             this.worlds.forEach(WorldDrawing::relax);
+            this.shapes.relax();
             this.assets.relax();
         }
         long due = Math.min(this.lastNotice + NOTICE_EVERY,
