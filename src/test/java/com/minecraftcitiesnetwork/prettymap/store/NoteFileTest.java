@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.store;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -50,6 +51,22 @@ class NoteFileTest {
         notes.clear();
         Assertions.assertTrue(new NoteFile(this.file).isThere());
         Assertions.assertEquals(Map.of(), all(new NoteFile(this.file)));
+    }
+
+    @Test
+    void nothingOfOldNotesIsLeftInAShortenedFile() throws IOException {
+        NoteFile notes = new NoteFile(this.file);
+        Assertions.assertFalse(notes.shorten());
+        Assertions.assertFalse(notes.isThere());
+        notes.put(HERE, "one".getBytes());
+        Assertions.assertFalse(notes.shorten());
+        notes.put(HERE, "three".getBytes());
+        Assertions.assertTrue(Files.readString(this.file, StandardCharsets.ISO_8859_1).contains("one"));
+        Assertions.assertTrue(notes.shorten());
+        Assertions.assertFalse(Files.readString(this.file, StandardCharsets.ISO_8859_1).contains("one"));
+        Assertions.assertEquals(Map.of(HERE, "three"), all(new NoteFile(this.file)));
+        notes.put(THERE, "two".getBytes());
+        Assertions.assertEquals(Map.of(HERE, "three", THERE, "two"), all(new NoteFile(this.file)));
     }
 
     /** Wherever a kill or a power cut ends the file, all that came before is there, and what comes afterwards is found as well. */

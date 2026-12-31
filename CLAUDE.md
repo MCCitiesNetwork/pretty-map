@@ -111,6 +111,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces
   of level 0 to 2 in fewer bytes, and `Squeezer` finds the smallest gzip. What they show and the version stay.
+  Files of level 7 are so small that all lie in one (`props.log`, a `NoteFile`). Nobody else may notice: ask `content`, `write` and `delete`, never for their path.
   A file takes it many short steps (`LooseFiles`), as a change must not wait: whoever writes or deletes a file has to tell `LooseFiles`, or what it made of the old one takes its place.
   Levels 9 to 11 keep the gzip of Java, with `Cuts` to say where it should use other codes, as browsers unpack that quicker.
   A file of level 0 becomes a guessed one instead (`Guesser`) when that saves a block of the disk (`PieceStore.better`), as gzip is quicker to read.
@@ -242,9 +243,22 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   The files of level 7 say where they stand, `PropShapes` makes the models for `props.gz`, and `web/props.js`, which loads
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
 - Placed heads of players are props with the highest bit set in their number (`Prop.head`), which `web/heads.js` draws over the Steve that the block itself shows, a hair larger.
-  So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldHeads` knows which heads stand where: from the region files while there is nothing to draw, and for chunks
-  that change from `HeadReader`, on the main thread. Where a head stands and looks comes from its block alone (`Looks.head`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
+  So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
+  that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
+- Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.log` (`BannerBook`),
+  and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
+  all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is
+  searched again; nothing is drawn anew for that.
+- When the owner switches off the text on signs (`sign-text`), signs are not even read. Players write it, so it never reaches a page as text: `SignText` keeps only letters and styles, `Letters`
+  reads the fonts of the packs, and `SignPictures` paints both sides when a page asks (`SignFiles`). A piece of level 7 says behind its props where signs are (`SeenSigns`, `readSigns` in `web/signs.js`), and in one number whether any
+  says something else. The text is nowhere in the files of the map: `SignTexts` notes one number for all signs of a chunk, made with a secret, and reads the region file again when a page asks. What it reads has to
+  add up to the number in the piece, or the answer is 404 and the chunk is looked at once more: browsers keep each answer for good. `web/signs.js` shows those close to the eye.
+- What hangs or stands in a world without being a block goes the same way as details of blocks, through a second `WorldDetails` with files of its own: `EntityDetails` reads `entities/` of the world while there is nothing to
+  draw, and `EntityReader` asks the main thread where an event says that something came, went or changed. It is no `Props`, so what plugins show with `showProps` stays apart. Each is a `Standing`: a model and how it stands. A new
+  kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
+  letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
+- `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

@@ -1,8 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
+import com.minecraftcitiesnetwork.prettymap.anvil.Standing;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
@@ -13,6 +15,7 @@ import com.minecraftcitiesnetwork.prettymap.city.Prop;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
+import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
@@ -38,7 +41,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -49,6 +54,8 @@ import org.jetbrains.annotations.Nullable;
 final class WorldDrawing {
 
     private static final int CHUNKS = Patch.SIZE / 16;
+    /** So many pieces of props lie next to each other in a patch. */
+    private static final int PIECES = Patch.SIZE / Piece.CELLS;
     private static final int MARGIN = PatchBuilder.MARGIN / 16;
     /** What says which chunks are drawn is written as a whole. After a kill, new land since then is drawn again. */
     private static final long SAVE_LAND_EVERY = 60_000;
@@ -122,7 +129,12 @@ final class WorldDrawing {
     /** Whether nobody has looked yet what is different in all of them. */
     private boolean arePropsNew = true;
     private PropWriter propWriter;
-    private final WorldHeads heads;
+    private final WorldDetails details;
+    /** What hangs or stands there without being a block, and is not from another plugin. */
+    private final WorldDetails entities;
+    private final EntityDetails entityFiles;
+    private final HeadSkins skins;
+    private final BannerFiles banners;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
     private boolean areLooksUnsent;
     private int left;
@@ -139,7 +151,7 @@ final class WorldDrawing {
      * @param isStopped whether to leave everything as it is now, and only write it down
      */
     WorldDrawing(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull ReadThreads threads,
+                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull BannerFiles banners, @NotNull ReadThreads threads,
                  @NotNull BooleanSupplier isStopped, @NotNull Logger logger) throws IOException {
         this.world = world;
         this.area = world.area();
@@ -155,7 +167,11 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
-        this.heads = new WorldHeads(world.regions(), folder, this.patches, skins, logger);
+        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, logger);
+        this.entityFiles = new EntityDetails(world.regions(), live::paintings);
+        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, logger);
+        this.skins = skins;
+        this.banners = banners;
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
 
             @Override
@@ -195,7 +211,12 @@ final class WorldDrawing {
     }
 
     private void drawLostLand() {
-        List<ChunkLedger.Place> lost = this.ledger.drawn().stream().filter(patch -> this.ground.isLost(patch.x(), patch.z())).toList();
+        Set<ChunkLedger.Place> withoutProps = new HashSet<>();
+        for (PieceStore.Key file : this.store.lostProps()) {
+            withoutProps.add(new ChunkLedger.Place(Math.floorDiv(file.x() * 2 * Piece.CELLS, Patch.SIZE), Math.floorDiv(file.z() * 2 * Piece.CELLS, Patch.SIZE)));
+        }
+        List<ChunkLedger.Place> lost = this.ledger.drawn().stream()
+                .filter(patch -> withoutProps.contains(patch) || this.ground.isLost(patch.x(), patch.z())).toList();
         if (!lost.isEmpty()) {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
             lost.forEach(this.ledger.drawn()::remove);
@@ -301,8 +322,9 @@ final class WorldDrawing {
         this.props.changed();
         Set<ChunkLedger.Place> chunks = new HashSet<>(this.ledger.withProps());
         this.props.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
-        if (this.rules.hasHeads()) {
-            this.heads.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
+        if (!this.rules.details().isEmpty()) {
+            this.details.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
+            this.entities.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
         }
         boolean isOther = false;
         for (ChunkLedger.Place chunk : chunks) {
@@ -322,12 +344,11 @@ final class WorldDrawing {
         }
     }
 
-    /** Stays the same as long as the same things and heads stand at the same places, in whatever order they are named. */
+    /** Stays the same as long as the same things stand at the same places and look the same, in whatever order they are named. */
     private int numberOf(@NotNull ChunkPlace chunk) {
         List<Object> all = new ArrayList<>(this.props.in(chunk));
-        if (this.rules.hasHeads()) {
-            all.addAll(this.heads.in(chunk).keySet());
-        }
+        all.addAll(this.details.in(chunk, this.rules.details()));
+        all.addAll(this.entities.in(chunk, this.rules.details()));
         int number = 0;
         for (Object one : all) {
             int own = one.hashCode() * 0x9e3779b9;
@@ -341,9 +362,13 @@ final class WorldDrawing {
             return;
         }
         Set<ChunkPlace> changed = new LinkedHashSet<>(this.props.changed());
-        if (this.rules.hasHeads()) {
-            this.heads.hear(this.live.heads(), now);
-            changed.addAll(this.heads.changed(now));
+        if (!this.rules.details().isEmpty()) {
+            this.details.hear(this.live.details(), now);
+            changed.addAll(this.details.changed(now, this.rules.details()));
+            Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
+            this.live.entities().forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
+            this.entities.hear(told, now);
+            changed.addAll(this.entities.changed(now, this.rules.details()));
         }
         for (ChunkPlace chunk : changed) {
             int number = numberOf(chunk);
@@ -360,25 +385,55 @@ final class WorldDrawing {
 
     private @NotNull List<Piece> drawProps(@NotNull ChunkLedger.Place place, @NotNull PatchView view) {
         List<Prop> all = new ArrayList<>();
+        List<PropWriter.Sign> signs = new ArrayList<>();
+        List<List<BlockDetail>> texts = Stream.<List<BlockDetail>>generate(ArrayList::new).limit(PIECES * PIECES).toList();
         for (int i = 0; i < CHUNKS * CHUNKS && this.ledger.cut(place) != LandCut.NOTHING; i++) {
             ChunkPlace chunk = new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS);
-            if (this.rules.hasHeads()) {
-                this.heads.in(chunk).forEach((head, number) -> {
-                    Prop prop = this.propWriter.head(view, number, head.x(), head.y(), head.z());
-                    if (prop != null) {
-                        all.add(prop);
+            for (BlockDetail detail : this.details.in(chunk, this.rules.details())) {
+                if (detail.kind() == BlockDetail.Kind.SIGN) {
+                    // Also those that nobody can see, as there is one number for all signs of a chunk
+                    texts.get(i / CHUNKS * PIECES / CHUNKS * PIECES + i % CHUNKS * PIECES / CHUNKS).add(detail);
+                    int stand = this.propWriter.signAt(view, detail.x(), detail.y(), detail.z());
+                    if (stand >= 0) {
+                        signs.add(new PropWriter.Sign(detail.x(), detail.y(), detail.z(), stand, SignTexts.glowOf(detail.look())));
                     }
-                });
+                    continue;
+                }
+                Prop prop = propOf(detail, view);
+                if (prop != null) {
+                    all.add(prop);
+                }
+            }
+            for (BlockDetail detail : this.entities.in(chunk, this.rules.details())) {
+                Standing one = Standing.of(detail);
+                all.add(prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
             }
             for (Props.Placed prop : this.props.in(chunk)) {
-                float[] turn = new float[Prop.TURN];
-                for (int k = 0; k < turn.length; k++) {
-                    turn[k] = prop.turn().get(k);
-                }
-                all.add(new Prop(this.models.numberOf(prop.model()), prop.x(), prop.y(), prop.z(), turn));
+                all.add(prop(prop.model(), prop.x(), prop.y(), prop.z(), prop.turn()));
             }
         }
-        return this.propWriter.write(view, all);
+        return this.propWriter.write(view, all, signs, texts.stream().mapToLong(SignTexts::sum).toArray());
+    }
+
+    private @NotNull Prop prop(@NotNull String model, double x, double y, double z, @NotNull List<Float> turn) {
+        float[] numbers = new float[Prop.TURN];
+        for (int i = 0; i < numbers.length; i++) {
+            numbers[i] = turn.get(i);
+        }
+        return new Prop(this.models.numberOf(model), x, y, z, numbers);
+    }
+
+    /** Null when its block is another one now, or cannot be seen. */
+    private @Nullable Prop propOf(@NotNull BlockDetail detail, @NotNull PatchView view) {
+        Looks.Stand stand = this.propWriter.standAt(view, detail.x(), detail.y(), detail.z());
+        if (stand == null || stand.kind() != detail.kind()) {
+            return null;
+        }
+        boolean isHead = detail.kind() == BlockDetail.Kind.HEAD;
+        Integer number = isHead ? this.skins.number(detail.look())
+                : this.banners.numberOf(stand.colour(), detail.look().substring(BlockDetail.BANNER.length()));
+        return number == null ? null : new Prop(isHead ? Prop.head(number) : Prop.banner(number), detail.x() + (double) stand.x(), detail.y() + (double) stand.y(),
+                detail.z() + (double) stand.z(), stand.turn());
     }
 
     /** Blocks or props look different from now on. */
@@ -459,14 +514,28 @@ final class WorldDrawing {
         return built == null ? Long.MAX_VALUE : this.waiting.dueAt(built) + leisure();
     }
 
+    /** What stands on its signs. Any thread may ask that. */
+    @NotNull SignTexts signs() {
+        return this.details.signs();
+    }
+
     /** What the owner has set is another thing now. */
     void follow(@NotNull DrawingRules rules, long now) {
-        if (rules.hasHeads() != this.rules.hasHeads()) {
+        if (!rules.details().equals(this.rules.details())) {
+            this.details.lookAgain();
+            this.entities.lookAgain();
             this.arePropsNew = true;
             this.flights.clear();
         }
+        this.live.seekDetails(rules.details());
+        this.details.seek(kinds(rules, false)).forEach(this.live::askForDetails);
+        this.entities.seek(kinds(rules, true)).forEach(this.live::askForEntities);
         this.rules = rules;
         this.waiting.setRest(rules.rest(), now);
+    }
+
+    private static @NotNull Set<BlockDetail.Kind> kinds(@NotNull DrawingRules rules, boolean areEntities) {
+        return rules.details().stream().filter(kind -> kind.isEntity() == areEntities).collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -539,16 +608,16 @@ final class WorldDrawing {
             this.logger.log(Level.FINE, "Will look at " + chunk + " again later", reader.failure());
         }
         reader.changed().forEach(changed -> wait(changed, null, now));
-        askForHeads(reader);
+        askForDetails(reader);
         this.isUnsaved = true;
         return !reader.changed().isEmpty();
     }
 
-    /** Blocks alone do not say whose head one is. */
-    private void askForHeads(@NotNull ChunkReader reader) {
-        if (this.rules.hasHeads()) {
-            reader.changed().stream().filter(chunk -> reader.withHeads().contains(chunk) || this.heads.holds(chunk))
-                    .forEach(this.live::askForHeads);
+    /** The kind of a block alone does not say whose head it is, or which patterns a banner has. */
+    private void askForDetails(@NotNull ChunkReader reader) {
+        if (!this.rules.details().isEmpty()) {
+            reader.changed().stream().filter(chunk -> reader.mayHaveDetails(chunk, this.rules.details()) || this.details.holds(chunk))
+                    .forEach(this.live::askForDetails);
         }
     }
 
@@ -738,7 +807,7 @@ final class WorldDrawing {
             // The ledger knows these as they are now, so others that show them otherwise have to be drawn again
             long now = System.currentTimeMillis();
             reader.changed().forEach(chunk -> wait(chunk, place, now));
-            askForHeads(reader);
+            askForDetails(reader);
         }
         if (isTriedAgain(place, reader)) {
             return null;
@@ -805,7 +874,7 @@ final class WorldDrawing {
         } catch (CancellationException ex) {
             // The ledger knows these as they are now, but no patch shows them
             chunks.changed().forEach(chunk -> wait(chunk, null, System.currentTimeMillis()));
-            askForHeads(chunks);
+            askForDetails(chunks);
             throw ex;
         }
         long now = System.currentTimeMillis();
@@ -813,7 +882,7 @@ final class WorldDrawing {
             // With a view, only what was built is drawn: something else that is different is up next
             wait(chunk, known == null || built.contains(chunk) ? place : null, now);
         }
-        askForHeads(chunks);
+        askForDetails(chunks);
         return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, isChange, shapes);
     }
 
@@ -840,6 +909,7 @@ final class WorldDrawing {
             List<Piece> stands = drawProps(place, view);
             this.ledger.noteLooks(shapes.noteNames());
             this.models.noteNames();
+            this.banners.noteDesigns();
             note(built);
             Collection<PieceStore.Key> changed = this.store.put(patch.pieces(), packed);
             this.pictures.note(changed);
@@ -913,7 +983,8 @@ final class WorldDrawing {
         if (this.light != null) {
             this.light.close();
         }
-        this.heads.close(now);
+        this.details.close(now);
+        this.entities.close(now);
     }
 
     /** Drawing may end wherever this is called. */
@@ -1052,9 +1123,9 @@ final class WorldDrawing {
         return this.light != null && this.rules.hasNight() && this.light.goOn(now);
     }
 
-    /** Looks for heads of players for a moment. Returns whether there was still something to look at. */
-    boolean lookForHeads(long now) {
-        return this.rules.hasHeads() && this.heads.goOn(now);
+    /** Looks for blocks with a look of their own, and for what stands there without being a block, for a moment. Returns whether there was still something to look at. */
+    boolean lookForDetails(long now) {
+        return this.details.goOn(now) || this.entities.goOn(now);
     }
 
     /** Goes on for a moment to make files smaller that were written in a hurry. Returns whether there was one. */

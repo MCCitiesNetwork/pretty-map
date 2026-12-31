@@ -42,7 +42,8 @@ public final class BlockShapes implements Looks {
     /** A number is in here only once all facts about it are, so whoever finds one needs no lock. */
     private final Map<String, Integer> numbers = new ConcurrentHashMap<>();
     private final List<Entry> entries = new ArrayList<>();
-    private final Map<Integer, float[]> heads = new ConcurrentHashMap<>();
+    private final Map<Integer, Stand> stands = new ConcurrentHashMap<>();
+    private final Map<Integer, Integer> signs = new ConcurrentHashMap<>();
     // Read from other threads without a lock, so they are swapped whole when they grow
     private volatile Facts facts = new Facts(new byte[0], new int[0], new int[0], new int[0], new int[0], new float[0],
             new float[0], new float[0]);
@@ -137,8 +138,13 @@ public final class BlockShapes implements Looks {
     }
 
     @Override
-    public float @Nullable [] head(int state) {
-        return this.heads.get(state);
+    public @Nullable Stand stand(int state) {
+        return this.stands.get(state);
+    }
+
+    @Override
+    public int sign(int state) {
+        return this.signs.getOrDefault(state, -1);
     }
 
     private synchronized int learn(@NotNull String state) {
@@ -160,9 +166,13 @@ public final class BlockShapes implements Looks {
         Entry entry = isHidden ? hidden(plain, properties(name, state)) : read(name, plain, properties(name, state));
         this.names.add(state);
         this.entries.add(entry);
-        float[] head = isHidden ? null : DrawnBlocks.head(plain, properties(name, state));
-        if (head != null) {
-            this.heads.put(number, head);
+        Stand stand = isHidden ? null : DrawnBlocks.stand(plain, properties(name, state));
+        if (stand != null) {
+            this.stands.put(number, stand);
+        }
+        int sign = isHidden ? -1 : DrawnBlocks.sign(plain, properties(name, state));
+        if (sign >= 0) {
+            this.signs.put(number, sign);
         }
         remember(number, isHidden ? "" : name, !isHidden && FLAT.matcher(state).matches(), entry);
         this.numbers.put(state, number);

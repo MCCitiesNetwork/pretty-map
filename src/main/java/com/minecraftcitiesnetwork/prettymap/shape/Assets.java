@@ -126,6 +126,11 @@ public final class Assets implements AutoCloseable {
         return null;
     }
 
+    /** All versions of a font, the winning one first. What the first one lacks comes from the others. */
+    @NotNull List<JsonObject> fonts(@NotNull String id) {
+        return this.roots.stream().map(root -> json(root.resolve(path("font", id, ".json")))).filter(Objects::nonNull).toList();
+    }
+
     /** The PNG file of a texture as it is, or null when there is none. */
     byte @Nullable [] textureFile(@NotNull String id) throws IOException {
         for (Path root : this.roots) {

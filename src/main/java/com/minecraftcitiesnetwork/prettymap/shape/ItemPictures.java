@@ -1,6 +1,5 @@
 package com.minecraftcitiesnetwork.prettymap.shape;
 
-import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -53,44 +52,11 @@ public final class ItemPictures {
         List<Lit> all = new ArrayList<>();
         for (ItemModels.Part part : this.faces.parts(look)) {
             List<ItemFaces.Quad> quads = part.drawn() == null ? this.faces.of(part, look.place())
-                    : drawn(part.model(), part.drawn(), look.place(), skin != null);
+                    : this.faces.drawn(part, look.place(), skin == null ? null : OWN_SKIN);
             boolean isShaded = part.drawn() != null || this.faces.isShaded(part.model());
             quads.forEach(quad -> light(quad, isShaded, all));
         }
         return all.isEmpty() ? null : draw(all, size);
-    }
-
-    /** What the game draws by code. Empty for what is not known here. */
-    private @NotNull List<ItemFaces.Quad> drawn(@NotNull String base, @NotNull JsonObject what, @NotNull String place, boolean hasSkin) {
-        String kind = text(what, "type");
-        String picture = text(what, "texture");
-        BoxModel model = switch (kind) {
-            case "player_head" -> DrawnModels.skull("player").turned(0, 180, 0).moved(8, 0, 8);
-            case "head" -> DrawnModels.skull(text(what, "kind")).turned(0, 180, 0).moved(8, 0, 8);
-            case "chest" -> DrawnModels.CHEST;
-            case "shulker_box" -> DrawnModels.SHULKER_BOX.moved(8, 8, 8);
-            default -> null;
-        };
-        String wanted = switch (kind) {
-            case "player_head" -> hasSkin ? OWN_SKIN : DrawnBlocks.skullPicture("player");
-            case "head" -> DrawnBlocks.skullPicture(text(what, "kind"));
-            case "chest" -> "entity/chest/" + picture;
-            default -> "entity/shulker/" + picture;
-        };
-        if (model == null || !hasPicture(wanted)) {
-            return List.of();
-        }
-        List<ItemFaces.Quad> quads = model.quads(wanted);
-        this.faces.hold(quads, base, place);
-        return quads;
-    }
-
-    private boolean hasPicture(@Nullable String name) {
-        return name != null && (this.faces.pictures().containsKey(name) || this.faces.picture(name) != null);
-    }
-
-    private static @NotNull String text(@NotNull JsonObject from, @NotNull String name) {
-        return from.has(name) ? from.get(name).getAsString().replace("minecraft:", "") : "";
     }
 
     /** A skin as it is now, whenever it was made. */

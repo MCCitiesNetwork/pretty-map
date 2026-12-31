@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -27,6 +28,9 @@ final class ChunkNbt {
     private static final int INT_ARRAY = 11;
     private static final int LONG_ARRAY = 12;
     private static final List<String> PLACE = List.of("x", "y", "z");
+    private static final Set<String> SIGN = Set.of("front_text", "back_text", "Text1", "Text2", "Text3", "Text4", "Color", "GlowingText");
+    /** Since this version of the data, which came with Minecraft 1.21.5, lines of signs are no JSON any more. */
+    private static final int WITHOUT_JSON = 4290;
 
     private final KnownTexts names = new KnownTexts();
     private final KnownTexts states = new KnownTexts();
@@ -67,54 +71,80 @@ final class ChunkNbt {
         }
     }
 
-    /** The heads of players in a chunk that say whose they are. */
-    @NotNull List<PlacedHead> heads(@NotNull ByteBuffer nbt) {
+    /** A sign whose text can only be read once the version of its chunk is known. */
+    private record Written(int x, int y, int z, @NotNull Map<String, Object> facts) {
+    }
+
+    /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. @param sought only blocks of these kinds */
+    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt, @NotNull Set<BlockDetail.Kind> sought) {
         this.in = nbt;
         this.in.get();
         string();
-        List<PlacedHead> heads = new ArrayList<>();
+        List<BlockDetail> details = new ArrayList<>();
+        List<Written> signs = new ArrayList<>();
+        int version = 0;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
-            if (string().equals("block_entities") && type == LIST) {
+            String name = string();
+            if (name.equals("DataVersion") && type == INT) {
+                version = this.in.getInt();
+            } else if (name.equals("block_entities") && type == LIST) {
                 int kind = this.in.get();
                 for (int left = this.in.getInt(); left > 0; left--) {
-                    PlacedHead head = null;
+                    BlockDetail detail = null;
                     if (kind == COMPOUND) {
-                        head = head();
+                        detail = detail(sought, signs);
                     } else {
                         skip(kind);
                     }
-                    if (head != null) {
-                        heads.add(head);
+                    if (detail != null) {
+                        details.add(detail);
                     }
                 }
             } else {
                 skip(type);
             }
         }
-        return heads;
+        for (Written sign : signs) {
+            String look = sign.facts.containsKey("Text1") ? SignText.look(SignText.readOld(sign.facts), null)
+                    : SignText.look(SignText.read(sign.facts.get("front_text"), version < WITHOUT_JSON), SignText.read(sign.facts.get("back_text"), version < WITHOUT_JSON));
+            if (look != null) {
+                details.add(new BlockDetail(sign.x, sign.y, sign.z, look));
+            }
+        }
+        return details;
     }
 
-    /** Null when the block is something else, or a head like all others. */
-    private @Nullable PlacedHead head() {
+    /** Null when nothing about the block can be seen that its kind does not say already, or when it is a sign, which goes to the others. */
+    private @Nullable BlockDetail detail(@NotNull Set<BlockDetail.Kind> sought, @NotNull List<Written> signs) {
         int[] place = new int[3];
-        String skin = null;
+        String look = null;
+        Map<String, Object> written = null;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             String name = string();
             if (type == INT && PLACE.contains(name)) {
                 place[PLACE.indexOf(name)] = this.in.getInt();
-            } else if (name.equals("profile") || name.equals("SkullOwner")) {
-                skin = skin(value(type));
+            } else if (sought.contains(BlockDetail.Kind.HEAD) && (name.equals("profile") || name.equals("SkullOwner"))) {
+                look = skin(value(type));
+            } else if (sought.contains(BlockDetail.Kind.BANNER) && type == LIST && (name.equals("patterns") || name.equals("Patterns"))) {
+                look = BannerPattern.look(((List<?>) value(type)).stream().map(BannerPattern::read).toList());
+            } else if (SIGN.contains(name) && sought.contains(BlockDetail.Kind.SIGN)) {
+                written = written == null ? new HashMap<>() : written;
+                written.put(name, value(type));
             } else {
                 skip(type);
             }
         }
-        return skin == null ? null : new PlacedHead(place[0], place[1], place[2], skin);
+        // Others have a colour as well
+        if (written != null && (written.containsKey("front_text") || written.containsKey("Text1"))) {
+            signs.add(new Written(place[0], place[1], place[2], written));
+        }
+        return look == null ? null : new BlockDetail(place[0], place[1], place[2], look);
     }
 
     /** Before Minecraft 1.20.5 most names began with a capital letter, and chunks stay as they are until somebody comes near. */
     private static @Nullable String skin(@NotNull Object profile) {
         if (!(profile instanceof Map<?, ?> all)) {
-            return PlacedHead.skin(null, String.valueOf(profile), null);
+            return BlockDetail.skin(null, String.valueOf(profile), null);
         }
         String textures = null;
         if (first(all, "properties", "Properties") instanceof Object properties) {
@@ -128,7 +158,7 @@ final class ChunkNbt {
         }
         UUID id = first(all, "id", "Id") instanceof int[] parts && parts.length == 4
                 ? new UUID(whole(parts[0], parts[1]), whole(parts[2], parts[3])) : null;
-        return PlacedHead.skin(textures, first(all, "name", "Name") instanceof String name ? name : null, id);
+        return BlockDetail.skin(textures, first(all, "name", "Name") instanceof String name ? name : null, id);
     }
 
     private static long whole(int high, int low) {
@@ -286,7 +316,7 @@ final class ChunkNbt {
     }
 
     /** The block's name with its properties in alphabetical order, as {@code name[a=1,b=2]}. */
-    private static @NotNull String stateName(@Nullable Object kind) {
+    static @NotNull String stateName(@Nullable Object kind) {
         if (!(kind instanceof Map<?, ?> map)) {
             return String.valueOf(kind);
         }

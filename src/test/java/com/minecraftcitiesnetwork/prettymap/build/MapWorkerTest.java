@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -102,7 +104,7 @@ class MapWorkerTest {
         Path pack = this.folder.resolve("pack/assets/minecraft");
         Files.createDirectories(pack.resolve("blockstates"));
         Files.createDirectories(pack.resolve("models"));
-        for (String block : new String[] {"stone", "gold_block", "black_concrete"}) {
+        for (String block : new String[] {"stone", "gold_block", "black_concrete", "red_banner", "oak_sign"}) {
             Files.writeString(pack.resolve("blockstates/" + block + ".json"),
                     "{\"variants\":{\"\":{\"model\":\"cube\"}}}");
         }
@@ -125,7 +127,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new SignFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
@@ -296,7 +298,7 @@ class MapWorkerTest {
     void nothingIsDrawnDuringAPauseAndAllOfItAfterwards() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         Memory live = new Memory();
-        this.rules = new DrawingRules(100, 5, 400, 0, true, true);
+        this.rules = new DrawingRules(100, 5, 400, 0, true, DrawingRules.USUAL.details());
         run(world("one", "region"), live, 100, worker -> {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
             Thread.sleep(4500);
@@ -324,7 +326,7 @@ class MapWorkerTest {
     @Test
     void nobodyLooksForLampsWithoutANight() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
-        this.rules = new DrawingRules(100, 5, 400, 0, false, true);
+        this.rules = new DrawingRules(100, 5, 400, 0, false, DrawingRules.USUAL.details());
         Path light = this.folder.resolve("map/light");
         run(worker -> {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
@@ -333,6 +335,23 @@ class MapWorkerTest {
             this.rules = DrawingRules.USUAL;
             waitFor(() -> Files.exists(light));
         });
+    }
+
+    @Test
+    void bannersAndSignsStayAsTheyAreWithAStart() throws IOException, InterruptedException {
+        ChunkPlace chunk = new ChunkPlace(1, 2);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null)),
+                new ChunkPlace(2, 2), List.of(new ChunkSection(4, new String[] {"minecraft:oak_sign[rotation=0]"}, null))),
+                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper")),
+                        new ChunkPlace(2, 2), List.of(new BlockDetail(36, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
+        this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
+        Path props = this.folder.resolve("map/props.log");
+        run(worker -> waitFor(() -> Files.exists(props)));
+        byte[] notes = Files.readAllBytes(this.folder.resolve("map/details.log"));
+        Files.setLastModifiedTime(props, FileTime.fromMillis(5000));
+        run(worker -> waitFor(() -> this.turns.get() > 20));
+        Assertions.assertEquals(5000, Files.getLastModifiedTime(props).toMillis(), "the piece has not been written again");
+        Assertions.assertArrayEquals(notes, Files.readAllBytes(this.folder.resolve("map/details.log")));
     }
 
     @Test

@@ -18,6 +18,8 @@ const MOST_PIECES = IN_ROW * PIXELS;
 const ROOMS_UNTIL = 150, SMALL_UNTIL = 220;
 /** What reaches less than this from its middle counts as small, in blocks. */
 const SMALL = .7;
+/** Nobody can read signs in pieces that are farther away than this, in blocks. */
+const SIGNS_UNTIL = 48;
 /** The places are relative to a point near the eye, which moves on after so many blocks. */
 const STRIDE = 512;
 const FILES_KEPT = 128;
@@ -40,7 +42,7 @@ layout(location = 0) in vec3 corner;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec3 tint;
 layout(location = 3) in vec2 place;
-out vec2 uv;
+centroid out vec2 uv;
 flat out vec4 kind;   // the light on it, and how much of it is shown
 
 ${LIGHT}
@@ -61,14 +63,16 @@ void main() {
 }`,
 	fragment: FRAGMENT_START + FADE.replace('uniform float amount;', '') + `
 uniform sampler2D sheet;
-in vec2 uv;
+centroid in vec2 uv;   // never beyond an edge, where another picture begins on the sheet
 flat in vec4 kind;
 
 void main() {
 	if (grain() >= kind.w) discard;
 	vec4 colour = texture(sheet, uv);
-	colour.a = clamp((colour.a - .4) / max(fwidth(colour.a), .001) + .5, 0., 1.);
-	if (colour.a <= 0.) discard;
+	// What is empty stays so next to a full dot, or a thin dotted line would run around every item
+	float full = clamp((colour.a - .4) / max(fwidth(colour.a), .001) + .5, 0., 1.);
+	if (colour.a * full <= 0.) discard;
+	colour.a = full;
 	result = vec4(fog(colour.rgb * kind.rgb), colour.a);
 }`,
 };
@@ -80,13 +84,31 @@ export async function makeProps(gl, city) {
 
 const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round(eye[2] / STRIDE) * STRIDE];
 
-/** Heads of players have the highest bit where others have the number of a model. The rest of it names their skin. */
-function headsIn(models) {
-	const heads = [];
+/**
+ * What has a picture of its own. Such things have the number of that where others have the number of a model, from `from` on.
+ * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet.
+ */
+const OWN_LOOKS = [
+	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
+	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
+	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
+	{ from: Infinity, load: async gl => (await import('./signs.js')).makeSigns(gl), version: about => about.signs },
+];
+
+/** For each kind of {@link OWN_LOOKS} those in a file: where their numbers begin, and which picture they have. */
+function ownIn(models) {
+	const all = OWN_LOOKS.map(() => []);
 	for (let at = 0; at < models.length; at += NUMBERS) {
-		if (models[at + 12] >= 2 ** 31) heads.push({ at, name: models[at + 12] - 2 ** 31 });
+		const model = models[at + 12], kind = OWN_LOOKS.findIndex(({ from }) => model >= from);
+		if (kind >= 0) all[kind].push({ at, name: model - OWN_LOOKS[kind].from });
 	}
-	return heads;
+	return all;
+}
+
+/** Pieces with signs that somebody could read, once those are there as a whole. */
+function closeSigns(parts) {
+	return parts.filter(part => part.signs.length && part.distance < SIGNS_UNTIL && part.amount > .99)
+		.map(part => ({ ...part, areRoomsSeen: part.reach === 2 }));
 }
 
 class Props {
@@ -109,8 +131,8 @@ class Props {
 	#files = new Map();
 	#frame = 0;
 	#comingFiles = 0;
-	/** Draws the heads of players, once there are any. Null while it is on its way. */
-	#heads;
+	/** What draws each kind of {@link OWN_LOOKS}, once there are any. Null while it is on its way. */
+	#own = OWN_LOOKS.map(() => undefined);
 
 	constructor(gl, city, program) {
 		this.#gl = gl;
@@ -121,7 +143,7 @@ class Props {
 
 	/** Files on their way. */
 	get coming() {
-		return this.#comingFiles + (this.#heads === null ? 1 : this.#heads?.coming ?? 0);
+		return this.#comingFiles + this.#own.reduce((sum, one) => sum + (one === null ? 1 : one?.coming ?? 0), 0);
 	}
 
 	/**
@@ -133,23 +155,23 @@ class Props {
 		this.#frame++;
 		this.#refreshModels();
 		const parts = items.map(item => this.#partOf(item)).filter(Boolean).slice(0, MOST_PIECES);
-		return this.#drawModels(parts, camera, use) + this.#drawHeads(parts.filter(part => part.heads.length), camera, use);
+		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { from, version }, kind) => {
+			const now = version(this.#city.about), own = now === 0 || now === undefined ? [] : from === Infinity ? closeSigns(parts)
+				: parts.filter(part => part.owns[kind].length).map(part => ({ ...part, own: part.owns[kind] }));
+			if (!own.length) return faces;
+			if (this.#own[kind] === undefined) this.#loadOwn(kind);
+			return faces + (this.#own[kind]?.draw(own, camera, use, originFor(camera), now) ?? 0);
+		}, 0);
 	}
 
-	#drawHeads(parts, camera, use) {
-		if (parts.length && this.#heads === undefined) this.#loadHeads();
-		return this.#heads?.draw(parts, camera, use, originFor(camera)) ?? 0;
-	}
-
-	async #loadHeads() {
-		this.#heads = null;
+	async #loadOwn(kind) {
+		this.#own[kind] = null;
 		try {
-			const { makeHeads } = await import('./heads.js');
-			this.#heads = await makeHeads(this.#gl);
+			this.#own[kind] = await OWN_LOOKS[kind].load(this.#gl);
 		} catch (error) {
 			console.warn(error);
 			await new Promise(done => setTimeout(done, TRY_AGAIN));
-			this.#heads = undefined;
+			this.#own[kind] = undefined;
 		}
 		touch();
 	}
@@ -179,7 +201,7 @@ class Props {
 		return faces;
 	}
 
-	/** What stands in a piece, as { id, x, z, amount, reach, end, numbers, models, outside, heads }. Those in rooms come last in the list. */
+	/** What stands in a piece, as { id, folder, x, z, distance, amount, reach, end, numbers, models, outside, owns, signs }. Those in rooms come last in the list. */
 	#partOf({ piece: { x, z }, distance, amount }) {
 		if (!this.#city.has(PROPS, x, z)) return null;
 		const url = this.#city.address(PROPS, x >> 1, z >> 1), path = url.split('?')[0];
@@ -189,7 +211,7 @@ class Props {
 		if (file.url !== url && !file.isComing) this.#fetch(file, url);
 		const numbers = file.parts[x & 1 | (z & 1) << 1];
 		const reach = distance < ROOMS_UNTIL ? 2 : distance < SMALL_UNTIL ? 1 : 0;
-		return numbers && { id: `${file.url} ${x} ${z} ${reach}`, x, z, amount, reach, ...numbers,
+		return numbers && { id: `${file.url} ${x} ${z} ${reach}`, folder: path.replace(/7\/[^/]*$/, ''), x, z, distance, amount, reach, ...numbers,
 			end: reach === 2 ? numbers.numbers.length : numbers.outside * NUMBERS };
 	}
 
@@ -205,9 +227,10 @@ class Props {
 				const start = from;
 				from += length;
 				if (!length) return null;
-				const models = new Uint32Array(whole, start + 8, (length - 8) / 4);
-				return { outside: new Uint32Array(whole, start, 1)[0], numbers: new Float32Array(whole, start + 8, (length - 8) / 4), models,
-					heads: headsIn(models) };
+				const [outside, inside] = new Uint32Array(whole, start, 2), count = (outside + inside) * NUMBERS;
+				const models = new Uint32Array(whole, start + 8, count);
+				return { outside, numbers: new Float32Array(whole, start + 8, count), models, owns: ownIn(models),
+					signs: new Uint8Array(whole, start + 8 + count * 4, length - 8 - count * 4) };
 			});
 			file.url = url;
 			file.isComing = false;

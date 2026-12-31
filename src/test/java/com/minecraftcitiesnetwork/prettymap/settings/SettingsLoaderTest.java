@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.minecraftcitiesnetwork.prettymap.web.WebRules;
@@ -9,7 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -18,6 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class SettingsLoaderTest {
+
+    private static final Set<BlockDetail.Kind> ALL = DrawingRules.USUAL.details();
 
     @TempDir
     private Path folder;
@@ -275,11 +280,11 @@ class SettingsLoaderTest {
     void wrongNumbersForDrawingBreakNothing() throws IOException {
         ServerSettings low = with("server", "core-percent: 3\npause-above-mspt: 1\ncore-percent-while-busy: 90\nredraw-same-place-every: 0.01\n"
                 + "wait-while-nobody-looks: -5\nnight: false").server();
-        Assertions.assertEquals(new DrawingRules(3, 3, 400, 0, false, true), low.drawing());
+        Assertions.assertEquals(new DrawingRules(3, 3, 400, 0, false, ALL), low.drawing());
         Assertions.assertEquals(10, low.pauseAboveMspt());
         ServerSettings high = with("server", "core-percent: 200\npause-above-mspt: 90\ncore-percent-while-busy: 90\nredraw-same-place-every: 2.5\n"
                 + "wait-while-nobody-looks: 600").server();
-        Assertions.assertEquals(new DrawingRules(200, 90, 2500, 600_000, true, true), high.drawing());
+        Assertions.assertEquals(new DrawingRules(200, 90, 2500, 600_000, true, ALL), high.drawing());
         Assertions.assertEquals(50, high.pauseAboveMspt());
         Assertions.assertTrue(high.accepted().acceptMojangDownload());
         Assertions.assertEquals(high, withoutConsent(high.accepted()), "nothing else is another one");
@@ -293,7 +298,17 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+    }
+
+    @Test
+    void blocksShowOnlyWhatTheOwnerWants() throws IOException {
+        Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "sign-text", BlockDetail.Kind.SIGN, "paintings", BlockDetail.Kind.PAINTING,
+                "item-frames", BlockDetail.Kind.FRAME);
+        for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
+            Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
+            Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
+        }
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
-import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
@@ -58,7 +58,7 @@ public final class HeadSkins implements AutoCloseable {
         return this.news;
     }
 
-    /** The number of a skin, or null while it is not here. Then it is sent for. @param skin as in {@link PlacedHead#skin} */
+    /** The number of a skin, or null while it is not here. Then it is sent for. @param skin as in {@link BlockDetail#skin} */
     @Nullable Integer number(@NotNull String skin) {
         if (this.book.holds(skin)) {
             return HeadBook.numberOf(skin);
@@ -66,7 +66,7 @@ public final class HeadSkins implements AutoCloseable {
         SkinWebsites sites = this.websites.get();
         String wanted = wanted(skin, sites);
         Instant until = this.notBefore.get(wanted);
-        boolean canCome = !this.isFull && sites.canTell(skin.startsWith(PlacedHead.PLAYER));
+        boolean canCome = !this.isFull && sites.canTell(skin.startsWith(BlockDetail.PLAYER));
         if (canCome && (until == null || Instant.now().isAfter(until))) {
             this.notBefore.put(wanted, Instant.MAX);
             this.threads.execute(() -> fetch(skin, wanted, sites));
@@ -87,8 +87,8 @@ public final class HeadSkins implements AutoCloseable {
         try {
             this.free.acquire();
             try {
-                String id = skin.startsWith(PlacedHead.PLAYER) ? this.download.skinOf(skin.substring(PlacedHead.PLAYER.length()), sites)
-                        : skin.substring(PlacedHead.SKIN.length());
+                String id = skin.startsWith(BlockDetail.PLAYER) ? this.download.skinOf(skin.substring(BlockDetail.PLAYER.length()), sites)
+                        : skin.substring(BlockDetail.SKIN.length());
                 keep(skin, HeadSkin.of(this.download.skin(id, sites)));
             } finally {
                 this.free.release();
