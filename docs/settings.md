@@ -345,7 +345,7 @@ Words: `{plot}` `{world}` `{price}` `{time}` `{listing}`.
 
 | Setting | What it does | Values |
 |---|---|---|
-| `show-beyond` | Whether the map goes on beyond the borders | `false`, `true`, or a list of the worlds where it does |
+| `show-beyond` | Whether the map goes on beyond the borders, as far as `radius` in `worlds.yml`. With `false` it is trimmed at the border: nothing outside is drawn or takes space | `true`, `false`, or a list of the worlds where it goes on while all others are trimmed; usual `true` |
 
 The name, colour and width of the border and whether it is on at first are in `map-options` in ChunkyBorder's `config.yml`. After a change there use `/chunky reload` first and then `/prettymap reload`.
 

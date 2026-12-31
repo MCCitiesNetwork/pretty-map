@@ -1,2 +1,3 @@
-# Whether the map goes on beyond the borders: true, false, or a list of the worlds where it does.
-show-beyond: false
+# Whether the map goes on beyond the borders. With false it is trimmed there, which also saves space on the disk. Or a list of the
+# worlds where it goes on; all others are trimmed.
+show-beyond: true

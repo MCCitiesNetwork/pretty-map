@@ -5,7 +5,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.configurate.ConfigurateException;
-import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 class BorderSettingsTest {
@@ -15,13 +14,16 @@ class BorderSettingsTest {
     }
 
     @Test
-    void theMapEndsAtTheBorderUnlessAskedOtherwise() throws ConfigurateException {
-        for (String name : List.of("/config.yml", "/config-0.1.4.yml")) {
-            ConfigurationNode file = YamlConfigurationLoader.builder().url(BorderSettingsTest.class.getResource(name)).build().load();
-            Assertions.assertEquals(new BorderSettings(false, Set.of()), BorderSettings.read(file));
-        }
-        Assertions.assertEquals(new BorderSettings(false, Set.of()), read(""));
-        Assertions.assertTrue(read("show-beyond: true").showsBeyond(List.of("world")));
+    void theMapIsTrimmedAtTheBorderOnlyWhenAskedTo() throws ConfigurateException {
+        Assertions.assertEquals(new BorderSettings(true, Set.of()), file("/config.yml"));
+        Assertions.assertEquals(new BorderSettings(true, Set.of()), read(""));
+        Assertions.assertFalse(read("show-beyond: false").showsBeyond(List.of("world")));
+        // Whoever has a file from before keeps what it says
+        Assertions.assertEquals(new BorderSettings(false, Set.of()), file("/config-0.1.4.yml"));
+    }
+
+    private static BorderSettings file(String name) throws ConfigurateException {
+        return BorderSettings.read(YamlConfigurationLoader.builder().url(BorderSettingsTest.class.getResource(name)).build().load());
     }
 
     @Test
