@@ -9,7 +9,7 @@ logo: ''
 theme: device
 accent-colour: '#0063c0'
 
-# Parts to leave out: search, worlds, layers, coordinates, clock, ruler, globe, zoom, time-of-day.
+# Parts to leave out: search, worlds, layers, coordinates, clock, ruler, globe, zoom, time-of-day, free-flight.
 hide: []
 
 # With true nobody can tilt or turn the map.

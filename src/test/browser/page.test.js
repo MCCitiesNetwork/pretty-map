@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, open, openEmpty, page, settle } from './open-page.js';
+import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, open, openEmpty, page, rest, settle } from './open-page.js';
 
 test('buttons zoom and tilt', async () => {
 	await open();
@@ -69,6 +69,36 @@ test('typed coordinates bring the map there', async () => {
 	await saysAgain();
 	await isThere(12, -30);
 	assert.deepEqual(errors, []);
+});
+
+test('somebody flies freely, shows others the very same picture, and comes back', async () => {
+	await open('0,0,150,60,0');
+	const { distance } = await camera();
+	await page.getByRole('button', { name: 'Fly' }).click();
+	await page.waitForFunction(() => view.cam.flight && location.search.split(',').length === 6);
+	const typed = page.getByRole('textbox', { name: 'X' }), height = () => page.evaluate(() => view.cam.flight.height), before = await height();
+	await page.keyboard.down('Shift');
+	await page.waitForFunction(before => view.cam.flight.height < before - 10, before);
+	await page.keyboard.up('Shift');
+	// With the last key the address says where that ended
+	await page.waitForFunction(() => Math.abs(location.search.split(',').at(-1) - view.cam.flight.height) < .06);
+	const { x, z } = await camera(), low = await height();
+	await typed.click();
+	await page.keyboard.type('w');
+	await rest();
+	assert.deepEqual([(await camera()).z, await height()], [z, low]);
+	await typed.press('Escape');
+	await page.goto('about:blank');
+	await page.goBack();
+	await settle();
+	const again = await camera();
+	assert.ok(Math.hypot(again.x - x, again.z - z, await height() - low) < .2, 'the link leads elsewhere');
+	await isFine();
+	await page.getByRole('button', { name: '3D' }).click();
+	await page.waitForFunction(() => !view.cam.flight);
+	const back = await camera();
+	assert.ok(Math.hypot(back.x, back.z) < distance, `it ends far away from there: ${back.x}, ${back.z}`);
+	await isFine();
 });
 
 test('a search finds a marker and shows what it is', async () => {

@@ -4,5 +4,7 @@
   { "at": "the_end/", "world": "the_end", "place": null },
   { "at": "12,-34,500", "world": "overworld", "place": [12, -34, 500] },
   { "at": "12,-34,500,60,-20", "world": "overworld", "place": [12, -34, 500] },
+  { "at": "12,-34,9.4,95.5,-20.1,71.6", "world": "overworld", "place": [12, -34, 9.4] },
+  { "at": "the_end/12,-34,9,95,-20,71", "world": "the_end", "place": [12, -34, 9] },
   { "at": "the_end/-29999984,29999984,1,48,0", "world": "the_end", "place": [-29999984, 29999984, 1] }
 ]

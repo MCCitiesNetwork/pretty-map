@@ -22,7 +22,7 @@ One world, a circle of 6 km across with a large city, drawn from nothing on the 
 
 | | PrettyMap | BlueMap | squaremap | Pl3xMap | dynmap |
 | --- | --- | --- | --- | --- | --- |
-| View | 3D, angled, flat, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
+| View | 3D, angled, flat, free flight, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
 | A changed block shows | In less than a second | Each region file at most once a minute, by default | About a second after its picture is saved | Not checked | Live, no time stated |
 | Players with faces | Yes, a module | Yes | Yes | Yes | Yes |
 | Follow a player | Yes | Yes | Yes | Yes | Not checked |

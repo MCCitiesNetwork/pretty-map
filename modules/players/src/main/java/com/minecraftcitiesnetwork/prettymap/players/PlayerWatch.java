@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.data.type.Bed;
@@ -147,12 +148,12 @@ final class PlayerWatch implements Runnable {
         return new Location(null, 0, 0, 0).setDirection(way).getYaw();
     }
 
-    /** The height of the ground or roof there, and under a ceiling that of the floor below. */
+    /** The height of the ground or roof there, and under a ceiling that of the floor below. Not of trees, or whoever follows them goes up and down with each. */
     private int top(@NotNull Location at) {
         int x = at.getBlockX();
         int z = at.getBlockZ();
         if (!this.world.hasCeiling()) {
-            return this.world.getHighestBlockYAt(x, z) + 1;
+            return this.world.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES) + 1;
         }
         int y = Math.min(at.getBlockY(), this.world.getMaxHeight());
         while (y > this.world.getMinHeight() && this.world.getBlockAt(x, y - 1, z).isPassable()) {

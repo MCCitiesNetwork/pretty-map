@@ -18,7 +18,12 @@ const fields = [...box.querySelectorAll('input')];
 const ruler = document.querySelector('#ruler');
 let mouse = null, waiting = 0, pressed = null, ground = null;
 
-const shown = () => (mouse && placeAt(...mouse) || [view.cam.x, view.cam.z]).map(Math.floor);
+/** In free flight the camera itself is nowhere in the picture, but looks at something. Before the first picture nobody knows at what. */
+const inTheMiddle = () => view.cam.flight && view.eye() ? [innerWidth / 2, innerHeight / 2] : null;
+const shown = () => {
+	const point = mouse ?? inTheMiddle();
+	return (point && placeAt(...point) || [view.cam.x, view.cam.z]).map(Math.floor);
+};
 
 /** How high the ground is. Null as long as that is not known: it is on its way then, and brings a new picture. */
 function heightOf(x, z) {

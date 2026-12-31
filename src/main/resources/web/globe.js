@@ -51,6 +51,10 @@ export function roundness(camera, about) {
 	return smooth(0, 1, Math.log(share / flat) / Math.log(round / flat));
 }
 
+/** Up to this distance it is as flat as any other world. */
+export const flatUntil = (camera, about) => !isBall(about) ? Infinity
+	: about.globe === 'whole' ? PLANET_FLAT_UNTIL * radiusOf(about) : FLAT_UNTIL * camera.farthest;
+
 const smooth = (from, to, value) => {
 	const share = Math.min(1, Math.max(0, (value - from) / (to - from)));
 	return share * share * (3 - 2 * share);
