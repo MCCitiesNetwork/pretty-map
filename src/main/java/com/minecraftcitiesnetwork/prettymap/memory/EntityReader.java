@@ -256,7 +256,7 @@ final class EntityReader implements Listener {
             }
             Entity entity = now.entities[now.next];
             // It may have gone since the first of these ticks
-            if (isSought(entity) && entity.isValid() && entity.isPersistent() && !entity.getPersistentDataContainer().has(FURNITURE)) {
+            if (isSought(entity) && entity.isValid() && entity.isPersistent() && entity.isVisibleByDefault() && !entity.getPersistentDataContainer().has(FURNITURE)) {
                 Supplier<List<BlockDetail>> looks = looks(entity);
                 if (looks != null) {
                     now.found.add(new Seen(entity.getUniqueId(), looks));

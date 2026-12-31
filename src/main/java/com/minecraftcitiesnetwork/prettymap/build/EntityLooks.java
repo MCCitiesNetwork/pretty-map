@@ -36,7 +36,8 @@ public final class EntityLooks {
             case "text_display" -> BlockDetail.Kind.TEXT;
             default -> null;
         };
-        if (kind == null || !sought.contains(kind) || place.length != 3 || new String(entity.values(), StandardCharsets.UTF_8).contains(FURNITURE)) {
+        if (kind == null || !sought.contains(kind) || place.length != 3 || new String(entity.values(), StandardCharsets.UTF_8).contains(FURNITURE)
+                || isForSome(entity)) {
             return List.of();
         }
         Vector3d at = new Vector3d(place);
@@ -61,6 +62,11 @@ public final class EntityLooks {
         Object number = !(saved instanceof Map<?, ?> item) ? null : item.get("components") instanceof Map<?, ?> parts ? parts.get("minecraft:map_id")
                 : item.get("tag") instanceof Map<?, ?> tag ? tag.get("map") : null;
         return number instanceof Number map ? HangingLooks.map(map.intValue(), glows) : null;
+    }
+
+    /** Whether a plugin shows it only to some players, so it is not for everybody who opens the map. */
+    private static boolean isForSome(@NotNull SavedEntity entity) {
+        return entity.facts().containsKey("Bukkit.visibleByDefault") && entity.number("Bukkit.visibleByDefault") == 0;
     }
 
     private static @NotNull String named(@NotNull String name) {

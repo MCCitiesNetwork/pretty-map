@@ -157,6 +157,17 @@ class EntityLooksTest {
         Assertions.assertEquals(List.of(), EntityLooks.of(new SavedEntity(frame(), new byte[0]), Set.of(BlockDetail.Kind.PAINTING), PAINTINGS));
     }
 
+    /** Plugins show some to one player only, such as staff. The map is for everybody. */
+    @Test
+    void whatOnlySomePlayersSeeIsLeftOut() {
+        Assertions.assertEquals(List.of(), read(frame("Bukkit.visibleByDefault", (byte) 0), ""));
+        Assertions.assertEquals(2, read(frame("Bukkit.visibleByDefault", (byte) 1), "").size());
+        Map<String, Object> painting = new HashMap<>(Map.of("id", "minecraft:painting", "variant", "minecraft:match", "Pos", List.of(21., -57., -40.), "Rotation", List.of(180f, 0f)));
+        Assertions.assertEquals(1, read(painting, "").size());
+        painting.put("Bukkit.visibleByDefault", (byte) 0);
+        Assertions.assertEquals(List.of(), read(painting, ""));
+    }
+
     @Test
     void impossibleNumbersAreLeftOut() {
         Vector3d at = new Vector3d(1, 2, 3);
