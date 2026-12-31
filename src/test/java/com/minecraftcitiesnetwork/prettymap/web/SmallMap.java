@@ -9,6 +9,8 @@ import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
+import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
@@ -169,6 +171,10 @@ public final class SmallMap {
                 new PrettyMap.Wish(0, town), new Memory(blocks)));
         book.layer("test:places", "Places").put(Key.key("town"), "hall",
                 Marker.point(0, 20, 0).label("Town Hall").detail("Open every day").build());
+        MarkerLayer claims = book.layer("test:claims", "Claims");
+        claims.setShownAtFirst(false);
+        claims.put(Key.key("town"), "mill", Marker.ground(List.of(new Shape.Corner(-110, -10), new Shape.Corner(-80, -10), new Shape.Corner(-80, 20), new Shape.Corner(-110, 20)))
+                .label("Old Mill").colour(0xFF0000).fill(0xFF0000, .5).build());
         ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
         clock.scheduleWithFixedDelay(news, 0, 200, TimeUnit.MILLISECONDS);
         while (map.heightsAt("town", 0, 0) == null || map.heightsAt("town", BLOCKS - 1, 0) == null || map.heightsAt("town", 1 - BLOCKS, 0) == null) {

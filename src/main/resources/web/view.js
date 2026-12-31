@@ -254,6 +254,7 @@ async function take({ shapes, props, files, version, tops, places }, id) {
 	else if (places) await city.heights.renew(places);
 	else await city.refreshHeights();
 	if (city.about.id !== id) return;
+	window.view.overlay?.measureAgain();
 	pieces.renew(files);
 	city.version = version;
 	chooser.findRoots(city);
@@ -312,8 +313,9 @@ function draw(dt, now, isKept) {
 	if (pieces.frame % LOOK_AHEAD_EVERY === 0) lookAhead();
 	film.begin(sharpness.detail.points);
 	const near = painter.draw(items, camera);
-	window.view.relief?.draw(camera, film, painter);
-	window.view.overlay?.draw(camera, dt);
+	// Both need to know how far away everything is, and copying that once is enough
+	const depths = window.view.relief?.draw(camera, film, painter) ?? null;
+	window.view.overlay?.draw(camera, dt, { film, city: painter, depths });
 	if (isKept) film.keep();
 	window.view.moving?.draw(camera, now, null);
 	film.end();
@@ -386,6 +388,8 @@ window.view = {
 	stop: () => controls.stop(),
 	/** Lower than it is where the heights are not here yet. `whenHeights` waits for them. */
 	heightAt: (x, z, plane) => city.heights.atLeast(x, z, plane),
+	/** From the lowest ground to the highest roof of a rectangle, counted from the bottom of the world. Knows nothing of single masts. */
+	rangeIn: (west, north, east, south) => city.heights.rangeIn(west, north, east, south),
 	whenHeights: (blocks, use) => city.heights.when(blocks, use),
 	eye: () => camera.eye,
 	busy: () => pieces.coming + painter.coming,

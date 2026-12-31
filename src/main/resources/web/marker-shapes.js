@@ -1,9 +1,20 @@
 // Turns lines, areas and circles into what the graphics chip draws: triangles, and pieces of line.
-import { blocksAround, blocksUnder, cutForGround, layOnGround } from './marker-ground.js';
+import { convexParts, inSquares } from './convex.js';
+import { BOTTOM } from './heights.js';
 import { triangles } from './triangles.js';
 
 /** Numbers for each piece of line: from 3, to 3, colour 1, width 1, reach 4, limits 2. */
 export const LINE = 14;
+/** Numbers for each part of an area on the ground: its corners 8, from which height to which 2, colour 1, reach 4, limits 2. */
+export const AREA = 17;
+/** The same for each piece of its outline: from 2, to 2, heights 2, colour 1, width 1, reach 4, limits 2. */
+export const EDGE = 14;
+/** The heights that the page knows leave out single masts and small holes. */
+const MAST = 24, PIT = 8;
+/** An endless side is not cut into more parts than this. */
+const MOST_PARTS = 64;
+/** On a flat world parts may be as long as they like. */
+export const LONGEST = Infinity;
 const ANY_DISTANCE = 1e9;
 
 let room = new Float32Array(1 << 14), bits = new Uint32Array(room.buffer), used = 0;
@@ -31,32 +42,80 @@ function take() {
 }
 
 /**
- * Cuts a marker into parts. Returns `blocks`, x and z of all whose height has to be known, and `build`, which gets a
- * function that tells the height at x and z. That returns `corners`, three numbers each, and the `order` in which they
- * make triangles; `lines`; `reach`, the ball around it; and `about`, what every corner has to know as well: colour 1,
- * reach 4, limits 2.
+ * Makes what the chip draws of a marker. A line, a circle or an area with its own `heights` has `corners`, three numbers each, and the
+ * `order` in which they make triangles; `lines`; and `about`, what every corner has to know as well: colour 1, reach 4, limits 2.
+ * An area on the ground has `rings`, and its `areas` and `edges` are painted onto whatever stands there: marker-paint.js does that.
+ * Each has `reach`, the ball around it.
  *
  * All places are counted from the middle of the world, as the graphics chip has few digits.
  *
- * @param radius how far from the middle there is ground
+ * @param land where it lies: `middle`, `radius` around that, `rangeIn` as in heights.js, the height of the `sea`, and how long any part may be
  */
-export function cutShape(marker, middle, radius) {
-	if (marker.line || marker.circle || marker.heights) {
-		return { blocks: [], build: () => writeShape(marker, marker.line ? lineParts(marker.line, middle) : areaParts(marker, middle)) };
+export function makeShape(marker, land) {
+	const { middle } = land;
+	if (marker.line) return writeShape(marker, lineParts(marker.line, middle));
+	return marker.circle || marker.heights ? writeShape(marker, areaParts(marker, middle)) : layOnGround(marker, land);
+}
+
+function layOnGround(marker, land) {
+	const { middle, longest, radius } = land, rings = ringsOf(marker, middle), within = Math.min(radius, longest * MOST_PARTS);
+	const [outline] = rings, sides = [0, 1].map(axis => outline.reduce(([least, most], corner) => [Math.min(least, corner[axis]), Math.max(most, corner[axis])], [Infinity, -Infinity]));
+	const [[west, east], [north, south]] = sides, [low, high] = rangeOf(land, west, north, east, south);
+	const reach = [(west + east) / 2, (low + high) / 2, (north + south) / 2, Math.hypot(east - west, high - low, south - north) / 2];
+	const end = [...reach, marker.nearest ?? 0, marker.farthest ?? ANY_DISTANCE], isLong = Math.max(east - west, south - north) > longest;
+	if (marker.opacity) {
+		const parts = convexParts(outline, rings.slice(1));
+		for (const corners of isLong ? inSquares(parts, longest, within) : parts) {
+			write(...corners.flat(), 0, 0);
+			writeColour(marker.fill, marker.opacity);
+			write(...end);
+		}
 	}
-	const cut = () => {
-		const rings = ringsOf(marker, middle), lines = rings.flatMap(ring => ring.map(([x, z], i) => {
-			const [nextX, nextZ] = ring[(i + 1) % ring.length];
-			return [[x, 0, z], [nextX, 0, nextZ]];
-		}));
-		return cutForGround({ rings: marker.opacity ? rings : [], lines }, radius, middle);
+	const areas = take();
+	for (const ring of marker.width ? rings : []) {
+		ring.forEach((from, i) => {
+			const to = ring[(i + 1) % ring.length], long = Math.hypot(to[0] - from[0], to[1] - from[1]), parts = Math.min(MOST_PARTS, Math.max(1, Math.ceil(long / longest)));
+			const at = share => from.map((start, axis) => start + (to[axis] - start) * share);
+			for (let part = 0; part < parts; part++) {
+				write(...at(part / parts), ...at((part + 1) / parts), 0, 0);
+				writeColour(marker.colour, 1);
+				write(marker.width, ...end);
+			}
+		});
+	}
+	const shape = { rings, areas, edges: take(), reach };
+	standOn(shape, land);
+	return shape;
+}
+
+/** From below the lowest ground to above the highest roof, so that all that can be seen there lies in between. */
+function rangeOf({ middle: [x, z], radius, rangeIn, sea }, west, north, east, south) {
+	const inside = at => Math.max(-radius, Math.min(radius, at));
+	const [low, high] = rangeIn(inside(west) + x, inside(north) + z, inside(east) + x, inside(south) + z);
+	return [low + BOTTOM - PIT, Math.max(high + BOTTOM, sea) + MAST];
+}
+
+/** Makes the boxes of an area as high as what stands there now. Returns whether that is anything new. */
+export function standOn({ areas, edges }, land) {
+	let isNew = false;
+	const stand = (list, size, places) => {
+		for (let i = 0; i < list.length; i += size) {
+			let west = Infinity, north = Infinity, east = -Infinity, south = -Infinity;
+			for (let k = i; k < i + places; k += 2) {
+				west = Math.min(west, list[k]);
+				east = Math.max(east, list[k]);
+				north = Math.min(north, list[k + 1]);
+				south = Math.max(south, list[k + 1]);
+			}
+			const [low, high] = rangeOf(land, west, north, east, south);
+			isNew ||= low !== list[i + places] || high !== list[i + places + 1];
+			list[i + places] = low;
+			list[i + places + 1] = high;
+		}
 	};
-	const lift = (parts, heightAt) => writeShape(marker, layOnGround(parts, (x, z) => heightAt(x + middle[0], z + middle[1])));
-	// Nearly all are small, and there can be thousands of them
-	const blocks = blocksAround(marker.area[0]);
-	if (blocks) return { blocks, build: heightAt => lift(cut(), heightAt) };
-	const parts = cut();
-	return { blocks: blocksUnder(parts, middle), build: heightAt => lift(parts, heightAt) };
+	stand(areas, AREA, 8);
+	stand(edges, EDGE, 4);
+	return isNew;
 }
 
 function writeShape(marker, parts) {

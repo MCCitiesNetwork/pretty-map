@@ -1,10 +1,11 @@
-// How areas are cut before they lie on the ground. Without a browser: node --test src/test/page/
+// How areas are cut into parts without bays, and what the chip gets of them. Without a browser: node --test src/test/page/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cutForGround } from '../../main/resources/web/marker-ground.js';
+import { convexParts, inSquares } from '../../main/resources/web/convex.js';
+import { BOTTOM } from '../../main/resources/web/heights.js';
+import { AREA, EDGE, makeShape, standOn } from '../../main/resources/web/marker-shapes.js';
 import { areaOf } from '../../main/resources/web/triangles.js';
 
-const SPOT = 8, RADIUS = 3000;
 let seed = 3;
 const random = most => (seed = seed * 48_271 % 2_147_483_647) / 2_147_483_647 * most;
 
@@ -18,11 +19,6 @@ function ragged(count, size, x = 0, z = 0) {
 }
 
 const round = ring => ring.map(place => place.map(Math.round));
-const trianglesOf = ({ corners, order }) => Array.from({ length: order.length / 3 }, (_, i) => [0, 1, 2].map(k => {
-	const [x, , z] = corners[order[i * 3 + k]];
-	return [x, z];
-}));
-
 function isInside(ring, x, z) {
 	let is = false;
 	ring.forEach(([aX, aZ], i) => {
@@ -46,15 +42,29 @@ const SHAPES = {
 	'with holes': [ragged(80, 300), ragged(20, 60, 100, 0), ragged(9, 50, -90, 20), [[0, 60], [30, 60], [30, 90], [0, 90]]],
 };
 
+const size = ring => Math.abs(areaOf(ring)), isConvex = ring => {
+	const turns = ring.map(([x, z], i) => {
+		const [nextX, nextZ] = ring[(i + 1) % 4], [lastX, lastZ] = ring[(i + 2) % 4];
+		return (nextX - x) * (lastZ - nextZ) - (nextZ - z) * (lastX - nextX);
+	});
+	return turns.every(turn => turn >= -1e-6) || turns.every(turn => turn <= 1e-6);
+};
+
+/** The parts of an area as the page cuts it on a flat world, and on one that becomes a ball. */
+const WAYS = {
+	'in one go': ([outline, ...holes]) => convexParts(outline, holes),
+	'in squares': ([outline, ...holes]) => inSquares(convexParts(outline, holes), 50, 3000),
+};
+
 for (const [name, rings] of Object.entries(SHAPES)) {
-	for (const middle of [[0, 0], [3000, -2997]]) {
-		test(`${name}, counted from ${middle}: all of it is covered once`, () => {
-			const all = trianglesOf(cutForGround({ rings, lines: [] }, RADIUS, middle));
-			const [outline, ...holes] = rings, size = ring => Math.abs(areaOf(ring));
-			const wanted = size(outline) - holes.reduce((sum, hole) => sum + size(hole), 0), got = all.reduce((sum, triangle) => sum + size(triangle), 0);
+	for (const [way, cut] of Object.entries(WAYS)) {
+		test(`${name}, ${way}: all of it is covered once`, () => {
+			const all = cut(rings), [outline, ...holes] = rings;
+			const wanted = size(outline) - holes.reduce((sum, hole) => sum + size(hole), 0), got = all.reduce((sum, part) => sum + size(part), 0);
 			assert.ok(Math.abs(got - wanted) < wanted * 1e-6 + 1e-3, `${got} instead of ${wanted}`);
+			for (const part of all) assert.ok(part.length === 4 && isConvex(part), part.join(' '));
 			for (let i = 0; i < 400; i++) {
-				const x = random(800) - 400, z = random(800) - 400, times = all.filter(triangle => isInside(triangle, x, z)).length;
+				const x = random(800) - 400, z = random(800) - 400, times = all.filter(part => isInside(part, x, z)).length;
 				assert.equal(times, isInside(outline, x, z) && !holes.some(hole => isInside(hole, x, z)) ? 1 : 0, `${x}, ${z}`);
 			}
 		});
@@ -92,55 +102,67 @@ test('land of squares with any gaps is covered once, and its gaps are not', () =
 			const [x, z] = [...squares][Math.floor(random(squares.size))].split(',').map(Number), [right, down] = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(random(4))];
 			squares.add(`${x + right},${z + down}`);
 		}
-		const all = trianglesOf(cutForGround({ rings: ringsOf(squares, size), lines: [] }, RADIUS, [5, -11]));
+		const [outline, ...holes] = ringsOf(squares, size), all = convexParts(outline, holes);
 		for (let i = 0; i < 300; i++) {
-			const x = random(16) - 8, z = random(16) - 8, times = all.filter(triangle => isInside(triangle, x * size, z * size)).length;
+			const x = random(16) - 8, z = random(16) - 8, times = all.filter(part => isInside(part, x * size, z * size)).length;
 			assert.equal(times, squares.has(`${Math.floor(x)},${Math.floor(z)}`) ? 1 : 0, `round ${round}: ${x}, ${z}`);
 		}
 	}
 });
 
-test('no triangle reaches over a middle of a spot, where the page knows another height', () => {
-	for (const middle of [[0, 0], [5, -11]]) {
-		for (const triangle of trianglesOf(cutForGround({ rings: SHAPES['with holes'], lines: [] }, RADIUS, middle))) {
+const LAND = { middle: [1000, -500], radius: 3000, sea: 63, longest: Infinity, rangeIn: () => [100, 180] };
+const pairs = rings => rings.map(ring => ring.flatMap(([x, z]) => [x + 1000, z - 500]));
+const claim = (rings, more) => ({ area: pairs(rings), fill: 0xF08C00, opacity: .25, colour: 0xF08C00, width: 2, ...more });
+
+test('a claim is a single part and four pieces of outline, however large it is', () => {
+	const { areas, edges, reach } = makeShape(claim([[[-400, -300], [400, -300], [400, 300], [-400, 300]]]), LAND);
+	assert.equal(areas.length, AREA);
+	assert.equal(edges.length, EDGE * 4);
+	assert.deepEqual([...areas.slice(0, 8)], [-400, -300, 400, -300, 400, 300, -400, 300]);
+	assert.ok(reach[3] >= 500, 'it reaches to its corners');
+});
+
+test('chunks side by side need few parts', () => {
+	const squares = new Set(Array.from({ length: 400 }, (_, i) => `${i % 20},${i / 20 | 0}`).filter((_, i) => i !== 210)), [outline, ...holes] = ringsOf(squares, 16);
+	assert.equal(convexParts(outline, holes).length, 4);
+});
+
+test('the boxes hold all that stands there, and follow what is built', () => {
+	let ranges = () => [100, 180];
+	const land = { ...LAND, rangeIn: (...where) => ranges(...where) }, shape = makeShape(claim(SHAPES.stairs), land);
+	const heights = () => [[shape.areas, AREA, 8], [shape.edges, EDGE, 4]].flatMap(([list, size, at]) => Array.from({ length: list.length / size }, (_, i) => [list[i * size + at], list[i * size + at + 1]]));
+	assert.ok(heights().every(([low, high]) => low < 100 + BOTTOM && high > 180 + BOTTOM));
+	assert.equal(standOn(shape, land), false);
+	ranges = (west, north, east) => [100, east > 1100 ? 300 : 180];
+	assert.equal(standOn(shape, land), true);
+	assert.ok(heights().some(([, high]) => high > 300 + BOTTOM) && heights().some(([, high]) => high < 300 + BOTTOM));
+	ranges = () => [0, 0];
+	standOn(shape, land);
+	assert.ok(heights().every(([low, high]) => low < BOTTOM && high > 63), 'where nothing is drawn there is the sea');
+});
+
+test('it asks for heights only where there is a map', () => {
+	const asked = [], far = 29_000_000, square = [[-far, -far], [far, -far], [far, far], [-far, far]];
+	makeShape(claim([square]), { ...LAND, rangeIn: (...where) => asked.push(where) && [0, 0] });
+	assert.ok(asked.length && asked.every(([west, north, east, south]) => west >= -2000 && east <= 4000 && north >= -3500 && south <= 2500), asked.join(' '));
+});
+
+test('an endless area does not take endless work on a ball either', () => {
+	const far = 29_000_000, square = [[-far, -far], [far, -far], [far, far], [-far, far]], { areas, edges } = makeShape(claim([square]), { ...LAND, longest: 100 });
+	assert.ok(areas.length / AREA < 4500 && edges.length / EDGE < 300, `${areas.length / AREA} parts, ${edges.length / EDGE} pieces`);
+	assert.ok(areas.includes(far), 'it still reaches as far');
+});
+
+test('on a ball no part is long, as it is flat', () => {
+	const { areas, edges } = makeShape(claim([ragged(40, 900)]), { ...LAND, longest: 100 });
+	for (const [list, step, places] of [[areas, AREA, 8], [edges, EDGE, 4]]) {
+		for (let i = 0; i < list.length; i += step) {
 			for (const k of [0, 1]) {
-				const places = triangle.map(place => (place[k] + middle[k] - SPOT / 2) / SPOT);
-				assert.ok(Math.max(...places) - Math.floor(Math.min(...places) + 1e-6) < 1 + 1e-6, triangle.join(' '));
+				const all = [...list.slice(i, i + places)].filter((_, at) => at % 2 === k);
+				assert.ok(Math.max(...all) - Math.min(...all) <= 100.01);
 			}
 		}
 	}
 });
 
-test('what lies side by side shares its corners, so that no gap opens on a slope', () => {
-	const { corners, order } = cutForGround({ rings: [ragged(200, 300)], lines: [] }, RADIUS, [0, 0]);
-	const sides = new Map(), at = i => corners[i];
-	for (let i = 0; i < order.length; i += 3) {
-		for (const [a, b] of [[0, 1], [1, 2], [2, 0]].map(ends => ends.map(end => order[i + end]))) {
-			const key = [Math.min(a, b), Math.max(a, b)].join();
-			sides.set(key, (sides.get(key) ?? 0) + 1);
-		}
-	}
-	// A line of the grid inside the area has land on both sides
-	for (const [key, times] of sides) {
-		const [a, b] = key.split(',').map(i => at(+i)), isOnGrid = [0, 2].some(k => a[k] === b[k] && (a[k] - SPOT / 2) % SPOT === 0);
-		if (isOnGrid && Math.hypot(a[0] - b[0], a[2] - b[2]) > 1e-6) assert.equal(times, 2, `${a} to ${b}`);
-	}
-});
-
-test('an endless area does not take endless work', () => {
-	const far = 29_000_000, { corners, order } = cutForGround({ rings: [[[-far, -far], [far, -far], [far, far], [-far, far]]], lines: [] }, 100, [0, 0]);
-	assert.ok(order.length / 3 < 3000);
-	assert.ok(corners.some(([x]) => x === far), 'it still reaches as far');
-});
-
-test('there are no more triangles than the land needs', () => {
-	const square = [[-1000, -1000], [1000, -1000], [1000, 1000], [-1000, 1000]], count = ring => cutForGround({ rings: [ring], lines: [] }, RADIUS, [0, 0]).order.length / 3;
-	const spots = (2000 / SPOT) ** 2;
-	assert.ok(count(square) < spots * 2 * 1.05);
-	// 5000 corners along the same sides cost a few triangles each, and nothing in the middle
-	const many = square.flatMap(([x, z], i) => Array.from({ length: 1250 }, (_, k) => {
-		const [toX, toZ] = square[(i + 1) % 4], share = k / 1250, off = k % 2;
-		return [x + (toX - x) * share + off * Math.sign(z - toZ), z + (toZ - z) * share + off * Math.sign(toX - x)];
-	}));
-	assert.ok(count(many) < spots * 2 * 1.05 + 5000 * 4, String(count(many)));
-});
+test('nothing is filled where nobody could see it', () => assert.equal(makeShape(claim(SHAPES.square, { opacity: 0 }), LAND).areas.length, 0));

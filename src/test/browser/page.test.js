@@ -369,7 +369,7 @@ test('open pages follow the limits and layers of the owner', async () => {
 	await page.waitForFunction(() => view.cam.p === 40);
 	await page.getByRole('button', { name: 'Layers' }).click();
 	await page.waitForFunction(() => [...document.querySelectorAll('#layers button[data-id]')].map(button => button.textContent).join()
-		=== 'Steps,Sights,Grid of in-game maps,Height colours');
+		=== 'Steps,Claims,Sights,Grid of in-game maps,Height colours');
 	await page.getByRole('button', { name: '2D' }).click();
 	await page.waitForFunction(() => view.cam.p === 0);
 	await page.getByRole('button', { name: '3D' }).click();
@@ -471,6 +471,33 @@ test('what is built shows at once', async () => {
 	await open('30,60,150,50,0');
 	await rest();
 	await seeTower(60, 60);
+});
+
+test('a claim is painted onto whatever stands there, however high it is', async () => {
+	map.build(-100, 0);
+	// Straight down onto the roof
+	await open('-94,6,60,0,0');
+	await page.waitForFunction(() => view.heightAt(-94, 6, 0) > 20);
+	await rest();
+	const roof = () => page.evaluate(() => new Promise(done => {
+		const { gl, canvas, afterPicture } = view, read = () => {
+			afterPicture.splice(afterPicture.indexOf(read), 1);
+			const pixel = new Uint8Array(4);
+			gl.readPixels(canvas.width / 2 + 20, canvas.height / 2 + 20, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+			done([...pixel].slice(0, 3));
+		};
+		afterPicture.push(read);
+		view.touch();
+	}));
+	const bare = await roof(), wanted = bare.map((part, i) => part / 2 + (i ? 0 : 127.5));
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.getByRole('button', { name: 'Claims' }).click();
+	const until = Date.now() + PATIENCE;
+	for (let now = bare; now.some((part, i) => Math.abs(part - wanted[i]) > 6); now = await roof()) assert.ok(Date.now() < until, `the roof is ${now} instead of ${wanted}`);
+	await page.keyboard.press('Escape');
+	await page.mouse.click(520, 330);
+	await page.locator('#card', { hasText: 'Old Mill' }).waitFor();
+	await isFine();
 });
 
 test('the page goes on after the server was killed', async () => {

@@ -53,8 +53,8 @@ public record Marker(@NotNull Shape shape, @NotNull String label, @NotNull Strin
     }
 
     /**
-     * A flat area that lies on the ground, wherever that is, and follows it up and down in steps of 8 blocks. For land
-     * that belongs to somebody from the bottom of the world to the sky.
+     * An area that is painted onto whatever stands there: the ground, however steep, and also roofs and trees. For land that
+     * belongs to somebody from the bottom of the world to the sky.
      */
     public static @NotNull Builder ground(@NotNull List<Shape.Corner> corners) {
         return new Builder(new Shape.Ground(corners));

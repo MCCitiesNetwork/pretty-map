@@ -4,26 +4,40 @@ const LINE = 14;
 /** Above everything. */
 const HIGH = 5000;
 
-/** All markers under a point of the screen, the best first. `slack` is how far off a finger or mouse may be. */
-export function pick(x, y, slack, { signs, shapes, camera, middle, canvas }) {
+/**
+ * All markers under a point of the screen, the best first. `slack` is how far off a finger or mouse may be, and `ground` the place on the
+ * land there, or null in the sky.
+ */
+export function pick(x, y, slack, { signs, shapes, camera, middle, canvas, ground }) {
 	const { clientWidth: width, clientHeight: height } = canvas, lens = camera.d / camera.reach;
 	const at = [middle[0] - camera.eye[0], ZERO - camera.eye[1], middle[1] - camera.eye[2]];
 	const points = signs.map(marker => [marker, distanceToSign(marker.sign, x, y)]).filter(([, off]) => off <= slack);
 	const [ray, over] = lookFrom(camera, at, x, y, width, height);
-	const lines = [], areas = [];
+	const lines = [], filled = [];
 	for (const marker of shapes) {
-		const { shape: { reach: [cx, cy, cz, r], lines: parts, corners, order }, line, nearest = 0, farthest = Infinity } = marker;
+		const { shape: { reach: [cx, cy, cz, r], lines: parts, corners, order, rings, areas }, line, nearest = 0, farthest = Infinity } = marker;
 		const far = Math.max(0, Math.hypot(...bent(camera, cx + at[0], cy + at[1], cz + at[2])) - r) * lens;
 		if (far < nearest || far > farthest) continue;
-		if (line || !corners.length) {
+		if (rings) {
+			if (!ground) continue;
+			// On a planet the same place comes again on its other side
+			const place = [camera.nearest(ground[0], cx + middle[0]) - middle[0], ground[2] - middle[1]];
+			if (areas.length) {
+				if (isInside(rings, place)) filled.push([marker, r]);
+				continue;
+			}
+			if (Math.hypot(place[0] - cx, place[1] - cz) > r * 2 + slack * camera.blocksPerPixel * 4 + 1) continue;
+			const off = distanceToRings(rings, place, ground[1], middle, camera, x, y, width, height) - (marker.width ?? 0) / 2;
+			if (off <= slack) lines.push([marker, off]);
+		} else if (line || !corners.length) {
 			if (isFarFrom([cx + at[0], cy + at[1], cz + at[2]], r, slack + (marker.width ?? 0) / 2, camera, x, y, width, height)) continue;
 			const off = distanceToLine(parts, at, camera, x, y, width, height) - (marker.width ?? 0) / 2;
 			if (off <= slack) lines.push([marker, off]);
 		} else if (corners.length && ray && isHit(corners, order, camera.ball ? over : [camera.westOf(cx + middle[0], 0) - cx, at[1], at[2]], ray)) {
-			areas.push([marker, r]);
+			filled.push([marker, r]);
 		}
 	}
-	return [points, lines, areas].flatMap(found => found.sort((a, b) => a[1] - b[1]).map(([marker]) => marker));
+	return [points, lines, filled].flatMap(found => found.sort((a, b) => a[1] - b[1]).map(([marker]) => marker));
 }
 
 function distanceToSign({ picture, label, box, labelBox }, x, y) {
@@ -102,6 +116,33 @@ function distanceToLine(parts, [atX, atY, atZ], camera, x, y, width, height) {
 		least = Math.min(least, (x - ax - dx * share) ** 2 + (y - ay - dy * share) ** 2);
 	}
 	return Math.sqrt(least);
+}
+
+/** Holes count as outside. */
+function isInside(rings, [x, z]) {
+	let is = false;
+	for (const ring of rings) {
+		for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+			const [aX, aZ] = ring[k], [bX, bZ] = ring[i];
+			if (aZ > z !== bZ > z && x < aX + (z - aZ) / (bZ - aZ) * (bX - aX)) is = !is;
+		}
+	}
+	return is;
+}
+
+/** How far an outline is from a point of the screen, where it runs on land as high as at that point. */
+function distanceToRings(rings, [x, z], y, [middleX, middleZ], camera, left, top, width, height) {
+	let least = Infinity, closest = null;
+	for (const ring of rings) {
+		for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+			const [aX, aZ] = ring[k], dx = ring[i][0] - aX, dz = ring[i][1] - aZ;
+			const share = Math.min(1, Math.max(0, ((x - aX) * dx + (z - aZ) * dz) / (dx * dx + dz * dz || 1))), at = [aX + dx * share, aZ + dz * share];
+			const away = Math.hypot(at[0] - x, at[1] - z);
+			if (away < least) [least, closest] = [away, at];
+		}
+	}
+	const { matrix: m } = camera, [a, b, c] = camera.from(closest[0] + middleX, y + ZERO, closest[1] + middleZ), along = axis => m[axis] * a + m[axis + 4] * b + m[axis + 8] * c + m[axis + 12];
+	return along(3) < NEAR ? Infinity : Math.hypot((along(0) / along(3) + 1) / 2 * width - left, (1 - along(1) / along(3)) / 2 * height - top);
 }
 
 /** Whether a ray from the eye goes through any of the triangles. */
