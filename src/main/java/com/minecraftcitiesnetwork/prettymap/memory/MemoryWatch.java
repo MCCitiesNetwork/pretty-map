@@ -100,6 +100,8 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     public void stop() {
         HandlerList.unregisterAll(this);
         this.details.stop();
+        // They hold on to chunks of the server, and somebody may still hold on to this
+        this.chunks.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

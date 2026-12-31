@@ -6,16 +6,19 @@ import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -209,6 +212,124 @@ class GroundMapTest {
             }
             Assertions.assertEquals(1, different.size(), "packed once");
         }
+    }
+
+    /** Land that is read from its files again has to be the same as if it had stayed in memory. */
+    @Test
+    void withLittleInMemoryAllFilesAreTheSame() throws IOException {
+        Random random = new Random(3);
+        Path other = this.folder.resolve("other");
+        PieceStore stores = new PieceStore(other);
+        GroundMap all = open(2);
+        GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        for (int round = 0; round < 40; round++) {
+            for (int i = 0; i < 6; i++) {
+                // Close together, so that many lie where files meet
+                int x = random.nextInt(12) - 6;
+                int z = random.nextInt(12) - 6;
+                if (random.nextInt(5) == 0) {
+                    all.remove(x, z);
+                    few.remove(x, z);
+                } else {
+                    Patch.Ground land = hills(random);
+                    all.put(x, z, land);
+                    few.put(x, z, land);
+                }
+            }
+            if (random.nextInt(3) > 0) {
+                GroundMap.Drawn drawn = few.draw();
+                Assertions.assertEquals(all.draw().files(), drawn.files());
+                Assertions.assertTrue(few.filesHere() <= 1, "what is written need not stay");
+            }
+            Assertions.assertArrayEquals(tops(all), tops(few));
+            if (round % 15 == 14) {
+                all.draw();
+                few.draw();
+                this.store.save();
+                stores.save();
+                few = new GroundMap(new PieceStore(other), -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+                Assertions.assertArrayEquals(tops(all), tops(few), "after a start");
+                stores = new PieceStore(other);
+                few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+            }
+        }
+        all.draw();
+        few.draw();
+        for (int level = 3; level <= 6; level++) {
+            Assertions.assertFalse(this.store.filesOf(level).isEmpty());
+            Assertions.assertEquals(this.store.filesOf(level).stream().map(PieceStore.State::key).toList(),
+                    stores.filesOf(level).stream().map(PieceStore.State::key).toList());
+            for (PieceStore.State file : this.store.filesOf(level)) {
+                String name = level + "/" + file.key().x() + "_" + file.key().z() + ".gz";
+                Assertions.assertArrayEquals(Pack.unzip(Files.readAllBytes(this.folder.resolve(name))), Pack.unzip(Files.readAllBytes(other.resolve(name))), name);
+            }
+        }
+    }
+
+    @Test
+    void whatIsNotWrittenYetStaysInMemory() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        for (int i = 0; i < 5; i++) {
+            ground.put(i * 4, 0, land());
+        }
+        Assertions.assertEquals(5, ground.filesHere());
+        ground.draw();
+        Assertions.assertEquals(1, ground.filesHere());
+    }
+
+    @Test
+    void aFileThatBreaksLaterIsLostLandAndNotEmptyLand() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        ground.put(0, 0, land());
+        ground.put(8, 8, land());
+        ground.draw();
+        Path file = this.folder.resolve("3/0_0.gz");
+        Assertions.assertFalse(ground.hasLost());
+        Files.write(file, new byte[] {1, 2, 3});
+        ground.put(1, 0, land());
+        Assertions.assertTrue(ground.hasLost());
+        Assertions.assertTrue(ground.isLost(0, 0));
+        Assertions.assertFalse(ground.isLost(8, 8));
+        ground.forgetLost();
+        Assertions.assertFalse(ground.isLost(0, 0));
+        // As whoever draws the map does then
+        ground.put(0, 0, land());
+        ground.draw();
+        Assertions.assertFalse(open(2).hasLost());
+    }
+
+    @Test
+    void aFileThatCannotBeOpenedForAMomentIsKept() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        ground.put(0, 0, land());
+        ground.put(8, 8, land());
+        ground.draw();
+        Path file = this.folder.resolve("3/0_0.gz");
+        Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Files.setPosixFilePermissions(file, Set.of());
+        Assumptions.assumeFalse(Files.isReadable(file), "somebody who may read everything");
+        Assertions.assertThrows(IOException.class, () -> ground.put(1, 0, land()));
+        Assertions.assertFalse(ground.hasLost());
+        Assertions.assertFalse(ground.isChanged());
+        Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        ground.put(1, 0, land());
+        ground.draw();
+        Assertions.assertNotNull(open(2).heightsAt(0, 0));
+        Assertions.assertNotNull(open(2).heightsAt(256, 0));
+    }
+
+    private static Patch.Ground hills(Random random) {
+        Patch.Ground land = land();
+        for (int i = 0; i < land.heights().length; i++) {
+            boolean isThere = random.nextInt(20) > 0;
+            land.heights()[i] = (short) (isThere ? HIGH + random.nextInt(60) : 0);
+            land.colours()[i] = isThere ? random.nextInt(1 << 24) : 0;
+            land.floating()[i] = isThere && random.nextInt(8) == 0 ? Floating.of(300, 280 + random.nextInt(10), random.nextInt(1 << 24)) : 0;
+        }
+        return land;
     }
 
     /** The exact heights of all places, row by row: first the roofs, then the ground. */
