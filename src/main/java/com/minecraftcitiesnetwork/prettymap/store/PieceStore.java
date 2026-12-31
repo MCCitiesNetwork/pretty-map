@@ -229,6 +229,7 @@ public final class PieceStore {
             this.tools.packer.close();
             this.tools = null;
         }
+        this.steps.relax();
         this.old = NOTHING;
         this.fresh = NOTHING;
         this.unzipped = NOTHING;

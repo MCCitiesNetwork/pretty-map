@@ -37,7 +37,8 @@ final class Steps<K> {
     /** Those that changed last stand last. */
     private final Map<K, List<Step>> files = new LinkedHashMap<>(16, .75f, true);
     private int bytes;
-    private final Difference difference = new Difference();
+    /** Large, so it is here only from the first step until {@link #relax}. */
+    private @Nullable Difference difference;
     /** Many pages ask for the same at the same time. */
     private Asked lastAsked;
     private byte[] lastAnswer;
@@ -46,6 +47,9 @@ final class Steps<K> {
     void add(@NotNull K key, long from, long to, @NotNull ByteBuffer old, @NotNull ByteBuffer now) {
         CRC32 sum = new CRC32();
         sum.update(now.array(), 0, now.limit());
+        if (this.difference == null) {
+            this.difference = new Difference();
+        }
         byte[] difference = this.difference.between(old, now);
         synchronized (this) {
             List<Step> steps = this.files.computeIfAbsent(key, name -> new ArrayList<>());
@@ -63,6 +67,11 @@ final class Steps<K> {
                 oldest.remove();
             }
         }
+    }
+
+    /** Gives back the memory that only {@link #add} needs. From the same thread as that. */
+    void relax() {
+        this.difference = null;
     }
 
     private void forget(@NotNull List<Step> steps) {
