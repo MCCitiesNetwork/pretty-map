@@ -107,6 +107,8 @@ final class WorldDetails {
     private final Map<ChunkPlace, Known> known = new HashMap<>();
     /** When the server told of a chunk, in seconds. What was saved before that knows less. */
     private final Map<ChunkPlace, Integer> toldAt = new HashMap<>();
+    /** Chunks that are known only as the server told of them, maybe before the last start. When it was killed, it may have lost that. */
+    private final Set<ChunkPlace> ahead = new HashSet<>();
     private final Map<ChunkPlace, Long> lastTouched = new HashMap<>();
     private final Deque<ChunkPlace> open = new ArrayDeque<>();
     private final Set<ChunkPlace> unsaved = new HashSet<>();
@@ -152,6 +154,7 @@ final class WorldDetails {
                     this.details.computeIfAbsent(chunk, place -> new ArrayList<>()).add(shared(detail));
                 }
             }
+            note.ahead().stream().mapToObj(place -> chunkOf(region, place)).filter(this::isOnMap).forEach(this.ahead::add);
         });
         lookAgain();
     }
@@ -196,7 +199,7 @@ final class WorldDetails {
     }
 
     private boolean isOnMap(@NotNull ChunkPlace chunk) {
-        Long there = this.patches.get(new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5));
+        Long there = this.patches.get(regionOf(chunk));
         return there != null && (there & bit(Math.floorDiv(chunk.x(), PATCH), Math.floorDiv(chunk.z(), PATCH))) != 0;
     }
 
@@ -239,7 +242,11 @@ final class WorldDetails {
             // At once
             this.lastSave = 0;
         }
-        return before == null || before.containsAll(kinds) ? List.of() : List.copyOf(this.toldAt.keySet());
+        if (before == null) {
+            // When only the plugin was loaded anew, the server still has them in memory
+            return List.copyOf(this.ahead);
+        }
+        return before.containsAll(kinds) ? List.of() : List.copyOf(this.toldAt.keySet());
     }
 
     /** Whether a region was searched for all that is looked for now, and maybe for more. */
@@ -298,7 +305,9 @@ final class WorldDetails {
                 if (this.sought.contains(BlockDetail.Kind.TEXT)) {
                     this.texts.hear(chunk, wanted.stream().filter(detail -> detail.kind() == BlockDetail.Kind.TEXT).toList());
                 }
-                set(chunk, withoutText(wanted));
+                if (set(chunk, withoutText(wanted))) {
+                    this.ahead.add(chunk);
+                }
             }
         });
     }
@@ -312,7 +321,7 @@ final class WorldDetails {
     /** Whoever draws new land has read these chunks. What is in them shows at once, so nothing has to be drawn twice. */
     void find(@NotNull Map<ChunkPlace, Found> all) {
         all.forEach((chunk, found) -> {
-            ChunkPlace region = new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
+            ChunkPlace region = regionOf(chunk);
             Read before = this.read.get(region);
             // The same as whoever looks through the regions leaves out
             if (!isOnMap(chunk) || found.savedAt < this.toldAt.getOrDefault(chunk, 0) || before != null && before.area == areaOf(region) && found.savedAt < before.at) {
@@ -321,7 +330,7 @@ final class WorldDetails {
             note(chunk, found.details);
             if (before == null) {
                 BitSet chunks = new BitSet();
-                chunks.set((chunk.x() & 31) + (chunk.z() & 31) * REGION);
+                chunks.set(placeOf(chunk));
                 this.known.merge(region, new Known(found.readAt, chunks), (known, one) -> {
                     known.chunks.or(one.chunks);
                     return new Known(Math.min(known.since, one.since), known.chunks);
@@ -330,10 +339,11 @@ final class WorldDetails {
         });
     }
 
-    private void set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
+    /** Returns whether something is different now. */
+    private boolean set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
         List<BlockDetail> before = this.details.getOrDefault(chunk, List.of());
         if (before.size() == all.size() && new HashSet<>(before).equals(new HashSet<>(all))) {
-            return;
+            return false;
         }
         if (all.isEmpty()) {
             this.details.remove(chunk);
@@ -342,7 +352,8 @@ final class WorldDetails {
         }
         all.stream().filter(detail -> detail.kind() == BlockDetail.Kind.MAP).forEach(detail -> this.maps.need(HangingLooks.mapIn(detail)));
         this.changed.add(chunk);
-        this.unsaved.add(new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5));
+        this.unsaved.add(regionOf(chunk));
+        return true;
     }
 
     /**
@@ -460,7 +471,7 @@ final class WorldDetails {
             int now = (int) (System.currentTimeMillis() / SECOND);
             int[] savedAt = this.regions.savedAt(region.x(), region.z());
             for (ChunkPlace chunk : savedAt == null ? List.<ChunkPlace>of() : chunks) {
-                int saved = savedAt[(chunk.x() & 31) + (chunk.z() & 31) * REGION];
+                int saved = savedAt[placeOf(chunk)];
                 if (saved != 0 && !isStopped.getAsBoolean()) {
                     List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
                     found.put(chunk, new Found(saved, now, all == null ? List.of() : all));
@@ -477,8 +488,9 @@ final class WorldDetails {
 
     private void look() {
         this.open.clear();
+        Set<ChunkPlace> doubtful = this.ahead.stream().filter(this::mayBeLost).map(WorldDetails::regionOf).collect(Collectors.toSet());
         for (ChunkPlace region : this.patches.keySet()) {
-            if ((this.work == null || !region.equals(this.work.region)) && touchedAt(region) != this.lastTouched.getOrDefault(region, 0L)) {
+            if ((this.work == null || !region.equals(this.work.region)) && (doubtful.contains(region) || touchedAt(region) != this.lastTouched.getOrDefault(region, 0L))) {
                 this.open.add(region);
             }
         }
@@ -493,6 +505,12 @@ final class WorldDetails {
         // Before the file is read, so that whatever is saved meanwhile counts as new
         long touched = touchedAt(region);
         int[] savedAt = this.regions.savedAt(region.x(), region.z());
+        for (ChunkPlace chunk : this.ahead.stream().filter(chunk -> regionOf(chunk).equals(region) && mayBeLost(chunk)).toList()) {
+            if (savedAt == null || savedAt[placeOf(chunk)] == 0) {
+                // It was never saved
+                note(chunk, List.of());
+            }
+        }
         if (savedAt == null) {
             return null;
         }
@@ -508,11 +526,26 @@ final class WorldDetails {
         for (int i = 0; i < savedAt.length; i++) {
             // Another chunk may have been saved in the same second, but after the file was read
             boolean isKnown = known != null && known.chunks.get(i) && savedAt[i] < known.since;
-            if (savedAt[i] != 0 && savedAt[i] >= from && !isKnown && isOnMap(chunkOf(region, i))) {
+            ChunkPlace chunk = chunkOf(region, i);
+            if (savedAt[i] != 0 && (savedAt[i] >= from && !isKnown || this.ahead.contains(chunk) && mayBeLost(chunk)) && isOnMap(chunk)) {
                 work.chunks.add(i);
             }
         }
         return work;
+    }
+
+    /** Of a chunk that was told of. If this server has done so itself, it still has it in memory or has saved it. */
+    private boolean mayBeLost(@NotNull ChunkPlace chunk) {
+        return !this.toldAt.containsKey(chunk);
+    }
+
+    private static @NotNull ChunkPlace regionOf(@NotNull ChunkPlace chunk) {
+        return new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
+    }
+
+    /** Which one of its region it is, row by row. */
+    private static int placeOf(@NotNull ChunkPlace chunk) {
+        return (chunk.x() & 31) + (chunk.z() & 31) * REGION;
     }
 
     private static @NotNull ChunkPlace chunkOf(@NotNull ChunkPlace region, int place) {
@@ -527,6 +560,9 @@ final class WorldDetails {
     /** @param all what is saved of the chunk */
     private void note(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
         set(chunk, withoutText(all));
+        if (this.ahead.remove(chunk)) {
+            this.unsaved.add(regionOf(chunk));
+        }
         this.toldAt.remove(chunk);
         this.signs.forget(chunk);
         this.texts.forget(chunk);
@@ -610,16 +646,18 @@ final class WorldDetails {
         Map<ChunkPlace, List<BlockDetail>> all = new HashMap<>();
         this.unsaved.forEach(region -> all.put(region, new ArrayList<>()));
         this.details.forEach((chunk, some) -> {
-            List<BlockDetail> of = all.get(new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5));
+            List<BlockDetail> of = all.get(regionOf(chunk));
             if (of != null) {
                 of.addAll(some);
             }
         });
+        Map<ChunkPlace, BitSet> ahead = new HashMap<>();
+        this.ahead.forEach(chunk -> ahead.computeIfAbsent(regionOf(chunk), region -> new BitSet()).set(placeOf(chunk)));
         Map<ChunkPlace, DetailNotes.Note> fresh = new HashMap<>();
         all.forEach((region, some) -> {
-            Read read = this.read.get(region);
             // Without a time everything is read again
-            fresh.put(region, read == null ? new DetailNotes.Note(areaOf(region), 0, some) : new DetailNotes.Note(read.area, read.at, some));
+            Read read = this.read.getOrDefault(region, new Read(areaOf(region), 0));
+            fresh.put(region, new DetailNotes.Note(read.area, read.at, some, ahead.getOrDefault(region, new BitSet())));
         });
         return fresh;
     }

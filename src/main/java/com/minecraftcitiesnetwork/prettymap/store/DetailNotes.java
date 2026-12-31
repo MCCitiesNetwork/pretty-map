@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,8 +35,13 @@ public final class DetailNotes {
      *
      * @param area    another number for each other part of it that is on the map, and for each other kind of thing that was looked for
      * @param readAt  when the last of its chunks was saved that was read, in seconds
+     * @param ahead   the chunks, row by row, that are noted as the server told of them, without having read since then that it saved them
      */
-    public record Note(int area, int readAt, @NotNull List<BlockDetail> details) {
+    public record Note(int area, int readAt, @NotNull List<BlockDetail> details, @NotNull BitSet ahead) {
+
+        public Note(int area, int readAt, @NotNull List<BlockDetail> details) {
+            this(area, readAt, details, new BitSet());
+        }
     }
 
     private static final int SEVEN_BITS = 127;
@@ -102,6 +108,7 @@ public final class DetailNotes {
             int area = in.readInt();
             int readAt = in.readInt();
             List<BlockDetail> details = new ArrayList<>();
+            BitSet ahead = new BitSet();
             if (in.available() > 0) {
                 try (DataInputStream list = new DataInputStream(new InflaterInputStream(in))) {
                     int count = list.readInt();
@@ -112,9 +119,11 @@ public final class DetailNotes {
                     for (int left = count; left > 0; left--) {
                         details.add(new BlockDetail(list.readInt(), list.readInt(), list.readInt(), list.readUTF()));
                     }
+                    // Notes of older versions end here
+                    ahead = BitSet.valueOf(list.readAllBytes());
                 }
             }
-            return new Note(area, readAt, List.copyOf(details));
+            return new Note(area, readAt, List.copyOf(details), ahead);
         }
     }
 
@@ -147,7 +156,7 @@ public final class DetailNotes {
             out.writeInt(note.readAt);
         }
         // Most regions have none, and then these few bytes are all there is
-        if (!note.details.isEmpty()) {
+        if (!note.details.isEmpty() || !note.ahead.isEmpty()) {
             try (Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
                     DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes, deflater))) {
                 // Those next to each other look alike and stand on the same height, so all of this packs to three quarters
@@ -163,6 +172,7 @@ public final class DetailNotes {
                 for (BlockDetail detail : all) {
                     out.writeUTF(detail.look());
                 }
+                out.write(note.ahead.toByteArray());
             }
         }
         return bytes.toByteArray();

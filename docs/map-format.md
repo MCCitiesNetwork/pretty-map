@@ -376,6 +376,7 @@ eighth bit says that more follow.
   Only what the owner wants to see is in there. Each note is a number for what was searched and a time, and then, packed, how many there are (as a
   number below 0), all x, all y and all z, each as the difference from the one before, and what each looks like. Of signs that is only which sides glow, and for the first one in each chunk
   a number made of all their texts there with 16 bytes by chance, which are the note at the lowest x and z that there can be. No text of a sign is in any file of the map. A number above 0 is the older way: x, y, z and look by turns.
+  At the end come up to 128 bytes with one bit for each chunk of the region: those that the server told of and that were not read since then from what it saved. The next start reads them again, as a server that was killed may have lost them.
 - `props.log`: the files of level 7, as another such list, with x and z of the file. Each takes only some hundred bytes, and as a file of its own a whole block of the disk.
   Up to version 0.1.5 they lay in the folder `7/`. The plugin moves them here at its start.
 - `entities.log`: the same as `details.log` for what hangs or stands there without being a block, from the files in `entities/` of the world. What each looks like begins with `painting:`,
