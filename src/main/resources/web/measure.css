@@ -43,6 +43,7 @@
 }
 
 #measure {
+	min-height: 0;
 	overflow-y: auto;
 }
 

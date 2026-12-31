@@ -6,7 +6,7 @@ In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the pl
 
 ## Links to a place
 
-The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. In [free flight](#free-flight) x and z are where the camera itself is, and a sixth number is its height. Copy the address to show somebody the place. Older links with a `#` still work.
+The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. In [free flight](#free-flight) x and z are where the camera itself is, and a sixth number is its height. Copy the address to show somebody the place, or press "Copy link" about anything that was clicked: such a link also opens what the panel says about it. Older links with a `#` still work.
 
 Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms, or what `pause-above-mspt` in `server.yml` says. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
 
@@ -24,7 +24,7 @@ The app has the name in `title` of `page.yml`. For your own icon, put a square P
 
 ## Several worlds
 
-`worlds.yml` lists what is on the map. The page then has a switch between them, and opens with the first one. The Nether is drawn without its roof.
+`worlds.yml` lists what is on the map. The name of the open world then stands beside the search, with the others behind it. The page opens with the first one. The Nether is drawn without its roof.
 
 A file from before there was a list still works, and its map stays as it is. When you change to the list, put the world you already have first.
 
@@ -50,11 +50,11 @@ worlds:
 
 With `whole`, everything runs together in one point at the top and bottom of the ball. A round patch in the colour of the land or sea around it covers that, and hides what is built there until one zooms in.
 
-Visitors who prefer a flat map can switch the globe off with the button beside 2D and 3D. Their browser remembers it.
+Visitors who prefer a flat map can switch the globe off under "Map look", the upper button at the right. Their browser remembers it.
 
 ## Free flight
 
-In 2D and 3D the camera looks at a place on the land and stays above roofs and trees. The button "Fly" beside them lets go of that: people fly the camera itself, into houses, under bridges and airships, and look in any direction, also up. Nothing stands in the way, as it goes through walls.
+In 2D and 3D the camera looks at a place on the land and stays above roofs and trees. "Free flight" under "Map look" lets go of that: people fly the camera itself, into houses, under bridges and airships, and look in any direction, also up. Nothing stands in the way, as it goes through walls.
 
 | | |
 |---|---|
@@ -67,7 +67,7 @@ In 2D and 3D the camera looks at a place on the land and stays above roofs and t
 
 Close to the ground it goes slowly, and high up fast. It ends 1000 blocks beside the world and a little below the ground. Rooms and halls that no daylight reaches are not on the map, so there one sees through the walls.
 
-2D and 3D bring people back to the land they look at. A search, typed coordinates and following a player end free flight as well. A link made in it opens the very same picture.
+"Leave flight" at the top, 2D and 3D bring people back to the land they look at. A search, typed coordinates and following a player end free flight as well. A link made in it opens the very same picture.
 
 With `start.view: free-flight` in `worlds.yml` a world opens that way. `hide: [free-flight]` in `page.yml` takes the button away, and links made in free flight then open in 3D. There is no free flight with `only-flat: true` either, nor in a world with `nearest` or where `steepest` is set, as it would lead past those limits.
 
@@ -77,23 +77,25 @@ With `only-flat: true` in `page.yml` nobody can tilt or turn the map, and its bu
 
 ## Search
 
-People can search for players, for the names of markers in all layers of the open world, also in those that are switched off, and for coordinates such as `120 -40`. From three letters on they also find icons by what the panel says about them, such as a town by its mayor.
+People can search for players, for the names of markers in all layers of the open world, also in those that are switched off, and for coordinates such as `120 -40`. From three letters on they also find icons by what the panel says about them, such as a town by its mayor. Coordinates can also be pasted as the map copies them, `2814 ~ 4152`.
 
-The clock beside the coordinates tells the time in the world: a day there lasts 20 minutes, and begins at 06:00.
+## What the panel tells
 
-The map shows the coordinates under the mouse and how high the ground is there, and on a phone those in the middle of the map. Type others into the fields and press Enter to go there. Both can also be pasted into one field, as `2814 ~ 4152`.
+A click on anything opens what the map knows about it, in place of what the panel shows otherwise: markers and players, and also bare ground, with its height. "Look closer" flies there, "Copy link" copies a link that opens the same again, and a click on the coordinates copies them as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `page.yml` it is the numbers alone. Commands in the text of a marker are copied by a click as well. The arrow, Escape and the browser's own way back lead out of it.
 
-A right-click on the map offers the coordinates of that place, and a click copies them, as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `page.yml` it is the numbers alone. A click on a player or a marker shows theirs, to be copied as well.
+"List what is in view" lists the markers and players in the picture by kind, with how many blocks each is from the middle. Below the mouse each one is marked on the map.
+
+At the bottom right stand the coordinates under the mouse, x, height and z, and the time in the world: a day there lasts 20 minutes, and begins at 06:00. A right-click offers the coordinates of a place without opening the panel. On a phone the panel is at the bottom and can be pulled up, and there is no room for the coordinates and the clock.
 
 ## Measuring
 
-The ruler beside the coordinates starts it. Each click or tap on the map adds a point, and a click on the first point closes the line. The panel shows how long the line is, the height difference between its ends or the area it goes around, the steepest slope, and how high the ground is along it. With the keyboard, move the map and press Enter for a point in the middle. Escape ends it; the points are still there when it is opened again, until Clear or another world.
+"Measure" under "Map look" starts it, or beside "Copy link" after a click on bare ground, with that place as the first point. Each click or tap on the map adds a point, and a click on the first point closes the line. The panel shows how long the line is, the height difference between its ends or the area it goes around, the steepest slope, and how high the ground is along it. With the keyboard, move the map and press Enter for a point in the middle. Escape ends it; the points are still there when it is opened again, until Clear or another world.
 
 Heights are not exact: the map knows one for each 8 x 8 blocks, in steps of 2 blocks. In a test on one world the height was within 5 blocks for 9 of 10 places with grass or a road, but on steep rock it was often 10 blocks off, and sometimes 30. Slopes are measured over 16 blocks. A line longer than 16,000 blocks shows no slope and no heights along the way. On a map of a whole planet a line never crosses the edge in the west or east, so it can go the long way round.
 
 ## Night, heights and the sea
 
-The end of the list of layers has what paints over the map.
+"Map look", the upper button at the right, has what paints over the map.
 
 - **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `page.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night, and with `night: false` in `server.yml` no world has one. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
 - **Height colours** go from violet for low land over green to yellow for what is high. The sea keeps its own colour.
@@ -109,7 +111,7 @@ With the module players, players are on the map of the world they are in. Near t
 
 [Its settings](settings.md#players) say how much the map shows of players at first and at most, and can leave out worlds, sneaking players or those underground, or show invisible ones. Whoever has the permission `prettymap.shown` set to `false` never shows.
 
-People can switch the players off for themselves under Layers. A player they follow stays on the map. While somebody is followed, the camera also goes under what floats above them. It goes up only when something other than their own roof hides them.
+The panel shows who is on the map. A click on somebody there or on the map follows them, and "Following" and their name stand at the top until the cross beside it is pressed. Whoever moves the map meanwhile lets go, and "Follow again" goes back. People can switch the players off for themselves in the panel. A player they follow stays on the map. While somebody is followed, the camera also goes under what floats above them. It goes up only when something other than their own roof hides them.
 
 For this your server gets the skins of players on the map from `crafthead.net`, or from the website in `skins-from`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
 

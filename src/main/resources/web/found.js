@@ -3,7 +3,8 @@
 /** Shorter texts are found only where a word begins, or nearly everything would match. */
 const INSIDE_FROM = 3;
 /** What stands in a card is found from this length on, below all names. */
-const CARD_FROM = 3, IN_CARD = 4;
+const CARD_FROM = 3;
+export const IN_CARD = 4;
 /** A line of a card such as **Mayor:** Steve. */
 const LINE = /^\*\*(.+?):?\*\*:?\s+(.+)$/;
 /** The id of a plot, such as 3;4. Its card tells it when the plot has a name of its own. Then all of it has to match, and it counts as much as the name. */

@@ -2,11 +2,12 @@
 //
 // Whoever shows something hands over itself, as { closed(next) }. That is called when the card closes, or says something
 // about somebody else's thing. `next` is what is open instead, or null.
-import { canCopy, clear, copyFrom, tell } from './coordinates.js';
+import { clear, copyFrom, tell, written } from './coordinates.js';
 import { panel } from './panel.js';
 
-const box = document.querySelector('#card'), name = box.querySelector('strong'), detail = box.querySelector('p');
-const place = box.querySelector('#place');
+const box = document.querySelector('#card'), name = box.querySelector('strong'), about = box.querySelector('#about'), detail = box.querySelector('#details');
+const place = box.querySelector('#place'), actions = box.querySelector('#actions');
+const [closer, link, ruler] = actions.children;
 let owner = null, numbers = null;
 
 export const card = {
@@ -16,17 +17,31 @@ export const card = {
 	 * @param title  a text, or a list of nodes
 	 * @param more   nodes, or null
 	 * @param where  the coordinates to be shown and copied, or null
+	 * @param kind   what sort of thing it is, below its name
+	 * @param measures whether one can measure from there
+	 * @param from   the part of the panel that the way back leads to
 	 */
-	show(who, title, more, where) {
+	show(who, title, more, where, { kind = '', measures = false, from = null } = {}) {
 		const last = owner;
 		owner = who;
 		if (last && last !== who) last.closed(box);
 		name.replaceChildren(...[title].flat());
 		detail.replaceChildren(...more ? [more] : []);
 		detail.hidden = !more;
+		this.say(who, kind);
+		ruler.hidden = !measures;
+		actions.hidden = !where;
 		clear(place);
 		this.move(who, where);
-		panel.open(box);
+		panel.open(box, from);
+		box.scrollTop = 0;
+	},
+
+	/** Says something else below the name. */
+	say(who, kind) {
+		if (who !== owner) return;
+		about.textContent = kind;
+		about.hidden = !kind;
 	},
 
 	/** Shows other coordinates. */
@@ -50,6 +65,19 @@ panel.listeners.push(open => {
 	owner = null;
 	last.closed(open);
 });
-box.querySelector('#close').onclick = () => panel.close();
-place.disabled = !canCopy;
-place.onclick = () => copyFrom(place, numbers);
+
+/** The x and z of what the card is about, in the middle of the block. */
+const spot = () => [numbers[0] + .5, numbers.at(-1) + .5];
+
+box.querySelector('#close').onclick = () => panel.back();
+place.onclick = () => copyFrom(place, written(numbers));
+closer.onclick = () => view.lookAt(spot());
+link.onclick = async () => {
+	const text = link.lastElementChild;
+	const copying = copyFrom(link, view.linkTo(spot()), isCopied => {
+		text.textContent = isCopied ? say('copied', 'Copied') : say('not-copied', 'Not copied');
+	});
+	if (await copying) text.textContent = say('copy-link', 'Copy link');
+};
+// It needs the view, and is here long before anybody can press this
+ruler.onclick = () => import('./where.js').then(({ measure }) => measure(spot()));

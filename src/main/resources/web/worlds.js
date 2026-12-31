@@ -34,9 +34,18 @@ export function readAddress(worlds, { hash, search } = location) {
 /** So exact is an address in free flight: in a room one block is a long way. */
 const EXACT = 10;
 
-/** The other way round. The first world needs no name, so that addresses stay short, and those from before still work. */
+/** The place whose card a link opens, as x and z, or null. */
+export function readShown({ search } = location) {
+	const place = new URLSearchParams(search).get('show')?.split(',').map(Number);
+	return place?.length === 2 && place.every(Number.isFinite) ? place : null;
+}
+
+/**
+ * The other way round. The first world needs no name, so that addresses stay short, and those from before still work. What a link
+ * showed at first is left out, as it is over once somebody has moved on.
+ */
 export function addressOf(worlds, id, numbers) {
-	const others = location.search.slice(1).split('&').filter(part => part && !part.startsWith('at='));
+	const others = location.search.slice(1).split('&').filter(part => part && !/^(?:at|show)=/.test(part));
 	const exact = numbers.length > 5 ? EXACT : 1, written = numbers.map(number => Math.round(number * exact) / exact);
 	return `?${[...others, `at=${id === worlds[0].id ? '' : `${id}/`}${written}`].join('&')}`;
 }
@@ -57,9 +66,11 @@ export function listWorlds(worlds, onChoose) {
 		return link;
 	});
 	list.replaceChildren(...links);
-	document.querySelector('[aria-controls=worlds]').hidden = worlds.length < 2;
+	const opener = document.querySelector('[aria-controls=worlds]');
+	opener.hidden = worlds.length < 2;
 	return id => links.forEach((link, i) => {
-		if (worlds[i].id === id) link.setAttribute('aria-current', 'true');
-		else link.removeAttribute('aria-current');
+		if (worlds[i].id !== id) return link.removeAttribute('aria-current');
+		link.setAttribute('aria-current', 'true');
+		opener.textContent = worlds[i].name;
 	});
 }

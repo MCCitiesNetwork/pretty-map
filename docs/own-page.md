@@ -86,8 +86,8 @@ Your script can load everything that the page itself loads, but most of that may
 | `view.enter(world, [x, z, distance, lean, turn])` | Everywhere | Opens a world at a place. The numbers are those in the address |
 | `travel.to(x, z, distance)` | `travel.js` | Glides there. Without a distance it stays as far away |
 | `onClick(({ x, y, z }) => { })` | `land.js` | Hears of [clicks on the land](modules.md#hearing-clicks-on-the-map). Return `true` to keep a click for yourself |
-| `panel.add(name, element)`, `panel.open(element)`, `panel.close()` | `panel.js` | Adds a button beside the search and what opens below it. The element needs an `id` |
-| `listLayers(group, layers, onSwitch)`, `isShown(layer)` | `layers.js` | Adds switches to the layers. The browser remembers what was chosen |
+| `panel.add(name, element)`, `panel.open(element)`, `panel.close()` | `panel.js` | Adds a button to the start of the panel. The element opens in place of that, with its name and a way back, and needs an `id` |
+| `listLayers(group, layers, onSwitch)`, `isShown(layer)` | `layers.js` | Adds switches to the layers in the panel, or with `over: true` in a layer to those under "Map look". The browser remembers what was chosen |
 
 In styles the colours stay: `--box`, `--text`, `--quiet`, `--fill`, `--line`, `--action` and `--chosen`. `:root[data-theme=dark]` says that the page is dark.
 

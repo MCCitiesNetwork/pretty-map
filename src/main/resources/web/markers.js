@@ -1,5 +1,4 @@
 // Points, lines and areas on the map. Loaded once there are any.
-import { BOTTOM, GROUND } from './heights.js';
 import { radiusOf } from './globe.js';
 import { isShown, listLayers } from './layers.js';
 import { heightAt, knowLand, placeAt } from './land.js';
@@ -13,9 +12,11 @@ import { inTurns } from './turns.js';
 import { touch } from './redraw.js';
 import { lead } from './lead.js';
 import { parts } from './parts.js';
+import { isOpen as isPlaceOpen } from './place-card.js';
 import { travel } from './travel.js';
 import './view.js';
 
+const ZERO = 64;
 /** A hand that moved further, or stayed longer, did not click. In points of the screen, and milliseconds. */
 const STILL = 5, BRIEF = 500;
 /** How far off a click may be. */
@@ -23,7 +24,9 @@ const MOUSE = 4, FINGER = 12;
 /** From where something that was searched for is looked at: a point at most this far away, and a shape this many times its size. */
 const NEAR = 250, AROUND = 3, LEAST = 120;
 /** Something found is on the map while its card is open, also when its layer is switched off. This is its own layer. */
-const GUEST = 'found', SPOT = 'spot';
+const GUEST = 'found';
+/** So near the place of a link a point is what the link is about, in blocks. */
+const AT_PLACE = 2;
 
 const { canvas, gl } = view;
 const painter = new MarkerPainter(gl), signs = new Signs(gl, () => view.about);
@@ -37,8 +40,10 @@ const card = new Card(() => {
 /** Ids of layers whose lines and areas have to be made before they can be seen. */
 const unmade = new Set();
 let shownLayers = [], camera, hand, lastClick, guest = null;
-/** The guest that the camera goes to as soon as its shape is made. */
-let coming = null;
+/** The guest that the camera goes to as soon as its shape is made, and the part of the panel that the way back from its card leads to. */
+let coming = null, cameFrom = null;
+/** The place of a link, until it is known what stands there. */
+let { toShow } = view;
 
 const middle = () => view.about.middle;
 /** Where areas on the ground lie, as marker-shapes.js wants to know it. */
@@ -56,16 +61,25 @@ function take(changes) {
 	if (!changes) {
 		painter.clear();
 		making.clear();
-		// Coordinates mean another place in another world
-		if (card.layer === SPOT) card.hide();
 	}
 	for (const [id, haveShapes] of changes ?? [...book.layers.keys()].map(id => [id, true])) {
 		const layer = book.layers.get(id);
 		if (!layer) forget(id);
 		else if (haveShapes) unmade.add(id);
 	}
+	for (const layer of book.layers.values()) layer.sign = signOf(layer);
 	listLayers('markers', book.layers.values(), showLayers);
 	showLayers();
+}
+
+/** What a layer looks like in a list: as its first marker with an icon, or else as its first one. */
+function signOf({ markers }) {
+	let first = null;
+	for (const { icon, colour } of markers.values()) {
+		if (icon && icon !== 'none' && icon !== 'dot') return { icon };
+		first ??= { colour };
+	}
+	return first ?? {};
 }
 
 function forget(id) {
@@ -126,7 +140,7 @@ function showLayers() {
 /** The marker of the open card may be another one now, or gone. */
 function refreshCard() {
 	const { marker } = card;
-	if (!marker || card.layer === SPOT) return;
+	if (!marker) return;
 	const layer = book.layers.get(card.layer), now = (guest || layer && isShown(layer)) && layer?.markers.get(marker.id);
 	if (!now) return card.hide();
 	if (now === marker) return;
@@ -137,29 +151,19 @@ function refreshCard() {
 /** The x and z that a card tells. */
 const spotOf = ({ point, line }, place) => line ? null : point ? [point[0], point[2]] : [place[0], place[2]];
 
-function show(marker, place) {
-	card.show(marker, place, card.layer === SPOT ? say('coordinates', 'Coordinates') : book.layers.get(card.layer)?.name ?? '', spotOf(marker, place));
+function show(marker, place, from = null) {
+	card.show(marker, place, book.layers.get(card.layer)?.name ?? '', spotOf(marker, place), from);
 }
 
-/** Shows a marker of any layer that somebody searched for, and goes there. */
-export function showFound(layer, id) {
+/** Shows a marker of any layer that somebody searched for or chose from the part `from` of the panel, and goes there. */
+export function showFound(layer, id, from = null) {
 	const marker = book.layers.get(layer)?.markers.get(id);
-	if (marker) goTo(layer, marker);
+	if (marker) goTo(layer, marker, from);
 }
 
-/** Shows a place of which only the coordinates are known. */
-export function showSpot(x, z) {
-	const { id } = view.about;
-	view.whenHeights([[x, z]], heights => {
-		if (id !== view.about.id) return;
-		const ground = heights.at(x, z, GROUND);
-		// Where nothing is drawn, as around the round piece of a world, the sea goes on
-		goTo(SPOT, { id: SPOT, colour: parseInt(view.about.accent?.slice(1) ?? '0063c0', 16), point: [x + .5, (ground > BOTTOM ? ground : view.about.sea) + 1, z + .5] });
-	});
-}
-
-function goTo(layer, marker) {
+function goTo(layer, marker, from) {
 	guest = marker;
+	cameFrom = from;
 	card.layer = layer;
 	showLayers();
 	// Shapes know their size only once they are made
@@ -171,7 +175,7 @@ function arrive(marker) {
 	const { point, shape, nearest = 0, farthest = Infinity } = marker, now = view.cam;
 	const [x, y, z, size] = point ?? [shape.reach[0] + middle()[0], shape.reach[1], shape.reach[2] + middle()[1], shape.reach[3]];
 	const wanted = point ? Math.min(now.d, NEAR) : Math.max(LEAST, size * AROUND);
-	show(marker, [x, y, z]);
+	show(marker, [x, y, z], cameFrom);
 	card.focus();
 	lead.stop();
 	travel.to(x, z, Math.max(nearest * 1.2, Math.min(farthest * .6, wanted)));
@@ -185,7 +189,7 @@ function open(marker, place) {
 		card.layer = shownLayers.find(({ markers }) => markers.get(marker.id) === marker).id;
 	}
 	show(marker, marker.point ?? place);
-	card.uncover(camera);
+	card.uncover();
 	touch();
 }
 
@@ -254,6 +258,23 @@ function groundAt(x, y) {
 	return place && [place[0], heightAt(...place.map(Math.floor)), place[1]];
 }
 
+/** A link names only a place. What stands there says more than the place itself. */
+function showLinked() {
+	if (!isPlaceOpen()) {
+		// Somebody has gone on
+		toShow = null;
+		return;
+	}
+	if (making.size || !view.isComplete()) return;
+	const [x, z] = toShow.map(at => at + .5), [east, south] = view.about.middle;
+	toShow = null;
+	const points = shownLayers.flatMap(({ markers }) => [...markers.values()]).filter(({ point }) => point && Math.hypot(point[0] - x, point[2] - z) < AT_PLACE);
+	const { left, top } = camera.toScreen(x, heightAt(Math.floor(x), Math.floor(z)) + ZERO, z);
+	const areas = pick(left, top, 0, { signs: [], shapes: shapesShown(), camera, middle: [east, south], canvas, ground: [x, heightAt(Math.floor(x), Math.floor(z)), z] });
+	const marker = [...points, ...areas].find(hasSomethingToSay);
+	if (marker) open(marker, [x, heightAt(Math.floor(x), Math.floor(z)), z]);
+}
+
 view.overlay = {
 	measureAgain,
 	draw(now, dt, picture) {
@@ -262,6 +283,7 @@ view.overlay = {
 		signs.place(camera, middle(), canvas, dt, card.marker);
 		painter.draw(camera, middle(), shownLayers.map(({ id }) => id), signs, card.marker, picture);
 		card.mark();
+		if (toShow) showLinked();
 	},
 };
 // A click has to find the land itself

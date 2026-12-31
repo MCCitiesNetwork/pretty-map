@@ -8,7 +8,7 @@ import { settings } from './settings.js';
 
 const KEY = 'time-of-day', KINDS = { day: say('day', 'Day'), night: say('night', 'Night'), world: say('world-time', 'World time') };
 /** The row of these buttons in the list of layers. No layer of markers can have this id. */
-export const TIME = { id: ':time', name: say('world-time', 'World time'), order: Infinity };
+export const TIME = { id: ':time', name: say('world-time', 'World time'), order: Infinity, over: true };
 const TICK_MS = 50, DAY = 24_000;
 /** However fast or slow time goes, the page looks at its clock no more and no less often than this. Browsers know no longer waits than weeks. */
 const SHORTEST = 1000, LONGEST = 3_600_000;
@@ -25,6 +25,7 @@ const buttons = Object.entries(KINDS).map(([kind, name]) => {
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.textContent = name;
+	button.dataset.kind = kind;
 	button.addEventListener('click', () => {
 		chosen = kind;
 		forGood.set(KEY, kind);

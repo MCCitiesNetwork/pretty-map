@@ -211,4 +211,11 @@ clear.onclick = () => {
 close.onclick = () => panel.close();
 renew();
 
-export const start = () => isReady.then(() => panel.open(box));
+/** @param from the x and z of the first point, if nobody has set any yet */
+export async function start(from) {
+	await isReady;
+	panel.open(box);
+	if (!from || points.length) return;
+	points.push(from);
+	renew();
+}

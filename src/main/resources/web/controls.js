@@ -1,8 +1,9 @@
 // Mouse, fingers, keys and buttons.
+import { lead } from './lead.js';
 import { touch, wake } from './redraw.js';
 import { settings } from './settings.js';
 import { shareOf, Spring } from './spring.js';
-import { leadOf, nextDistance } from './travel.js';
+import { leadOf, nextDistance, travel } from './travel.js';
 import { TwoFingers } from './two-fingers.js';
 
 const DEGREES_PER_PIXEL = .3;
@@ -25,10 +26,12 @@ const SLIP = 6;
 const GLIDE = 160, BALL_GLIDE = 440;
 /** A ball glides on by no more than this share of the window, or a quick flick would spin it all the way around. */
 const FARTHEST_GLIDE = .5;
-/** How far the camera leans, in degrees: 3D begins ANGLED, and the same button again goes down to LOW. */
-const ANGLED = 48, LOW = 72;
-/** Up to so many degrees it is flat, and up to so many more or less ANGLED. */
-const FLAT_TO = 15, ANGLED_TO = 60;
+/** How far the camera leans in 3D, and to look at one place, in degrees. Up to FLAT_TO it is flat. */
+const ANGLED = 55, LOW = 66, FLAT_TO = 15;
+/** From farther away than FAR nobody sees that anything is 3D, so it comes as near as NEAR. One place is looked at from CLOSE. In blocks. */
+const FAR = 900, NEAR = 420, CLOSE = 200;
+/** How much more the compass turns and leans the map than a hand on the map does. */
+const COMPASS_TURNS = 2.7, COMPASS_LEANS = 1.7;
 const between = (value, least, most) => Math.min(most, Math.max(least, value));
 
 /** Gets going and comes to rest, instead of starting and stopping at once. */
@@ -57,6 +60,10 @@ export class Controls {
 	#flat = document.querySelector('#flat');
 	#solid = document.querySelector('#solid');
 	#fly = document.querySelector('#fly');
+	#compass = document.querySelector('#compass');
+	#needle = this.#compass.firstElementChild;
+	/** How the needle stands. */
+	#pointed = '';
 	/** Somebody wants to fly freely, and it begins with the next frame in which nothing else moves the camera: its class, see free-flight.js. */
 	#takesOff = null;
 	#keys = new Set();
@@ -93,19 +100,17 @@ export class Controls {
 		this.#camera = camera;
 		this.#onPan = onPan;
 		this.#onRest = onRest;
-		const lean = (p, r) => {
-			this.#goal = { p, r };
-			touch();
-		};
 		this.#flat.onclick = () => {
 			this.land();
-			lean(0, 0);
+			this.#lean(0, 0);
 		};
 		this.#solid.onclick = () => {
 			if (this.land()) return;
-			const now = this.#goal?.p ?? camera.p;
-			lean(now >= FLAT_TO && now < ANGLED_TO ? LOW : ANGLED, camera.r || 30);
+			this.#lean(ANGLED, camera.r || 30);
+			if (camera.d > FAR) this.#zoomBy(NEAR / camera.d);
 		};
+		document.querySelector('#leave').onclick = () => this.land();
+		this.#listenToCompass();
 		this.#fly.onclick = () => {
 			// So that the address hears of it as soon as the camera is up there
 			this.#wasGoing = true;
@@ -153,10 +158,64 @@ export class Controls {
 		this.showButtons();
 	}
 
+	#lean(p, r) {
+		this.#goal = { p, r };
+		touch();
+	}
+
+	/** Glides to a place and leans and turns on the way: x, z, distance, pitch and turn, as in addresses. */
+	goTo([x, z, d, p, r]) {
+		travel.to(x, z, d);
+		this.#lean(p, r);
+	}
+
+	/** Looks at one place from close by. Whoever is followed stays in the middle. */
+	lookAt([x, z]) {
+		const camera = this.#camera, d = Math.min(camera.d, CLOSE);
+		if (!lead.isTaken) return this.goTo([x, z, d, LOW, camera.r || 30]);
+		this.#lean(LOW, camera.r || 30);
+		this.#zoomBy(d / camera.d);
+	}
+
+	/** A click turns the map north, and when it is there, flat. Dragged, the compass turns and leans the map: that takes only one hand. */
+	#listenToCompass() {
+		const compass = this.#compass, camera = this.#camera;
+		let from = null, isDragged = false;
+		compass.onpointerdown = event => {
+			from = [event.clientX, event.clientY];
+			isDragged = false;
+			compass.setPointerCapture(event.pointerId);
+		};
+		compass.onpointermove = ({ clientX, clientY }) => {
+			if (!from) return;
+			const dx = clientX - from[0], dy = clientY - from[1];
+			if (!isDragged && Math.hypot(dx, dy) < SLIP) return;
+			isDragged = true;
+			from = [clientX, clientY];
+			this.#swing(dx * COMPASS_TURNS, dy * COMPASS_LEANS);
+		};
+		compass.onpointerup = compass.onpointercancel = () => {
+			from = null;
+			if (isDragged) this.#onRest();
+		};
+		compass.onclick = event => {
+			// The keyboard clicks too, and drags nothing
+			if (isDragged && event.detail) return;
+			const isNorth = Math.abs((camera.r % 360 + 540) % 360 - 180) < 1;
+			this.#lean(isNorth ? 0 : camera.p, 0);
+		};
+	}
+
+	#showNeedle() {
+		const { p, r } = this.#camera, now = `rotateX(${Math.min(60, p * .8).toFixed(1)}deg) rotate(${r.toFixed(1)}deg)`;
+		if (now === this.#pointed) return;
+		this.#pointed = this.#needle.style.transform = now;
+	}
+
 	/** Not every world has all of them. */
 	showButtons() {
 		const camera = this.#camera;
-		this.#flat.hidden = this.#solid.hidden = camera.isOnlyFlat;
+		this.#flat.hidden = this.#solid.hidden = this.#compass.hidden = camera.isOnlyFlat;
 		this.#fly.hidden = !camera.mayFly;
 		if (!camera.mayFly) this.land();
 		if (camera.isOnlyFlat) this.#stopLeaning();
@@ -167,6 +226,8 @@ export class Controls {
 	showPitch() {
 		const { flight, p } = this.#camera, now = flight ? this.#fly : p < FLAT_TO ? this.#flat : this.#solid;
 		if (now.ariaPressed === 'true') return;
+		// Then it says how to steer, and the compass, which leans the usual view, is not there
+		document.documentElement.classList.toggle('flying', Boolean(flight));
 		for (const button of [this.#flat, this.#solid, this.#fly]) button.ariaPressed = button === now;
 	}
 
@@ -235,6 +296,7 @@ export class Controls {
 
 	/** Goes on with whatever is moving. */
 	move(dt) {
+		this.#showNeedle();
 		if (this.#goal) this.#approach(dt);
 		if (this.#zoom) this.#comeCloser(dt);
 		if (typeof this.#takesOff === 'function') this.#takeOff();

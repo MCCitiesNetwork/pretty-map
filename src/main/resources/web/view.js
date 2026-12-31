@@ -19,7 +19,7 @@ import { redraw, run, touch, wake } from './redraw.js';
 import { settings } from './settings.js';
 import { Sharpness } from './sharpness.js';
 import { travel } from './travel.js';
-import { addressOf, listWorlds, lookOf, readAddress } from './worlds.js';
+import { addressOf, listWorlds, lookOf, readAddress, readShown } from './worlds.js';
 
 /** A page around the view may set this: it is told before and after each picture, and keeps its own address. */
 const app = window.embedded;
@@ -82,6 +82,16 @@ function writeAddress() {
 	if (!app) history.replaceState(null, '', address);
 }
 
+/** A link names a place from at most so far away. */
+const LINKED_FROM = 300;
+
+/** A link that opens the card of a place. */
+function linkTo([x, z]) {
+	const { d, p, r } = camera;
+	return `${location.origin}${location.pathname}${addressOf(city.worlds, city.about.id, [x, z, Math.min(d, LINKED_FROM), Math.min(p, camera.steepest), r])}&show=${Math.floor(x)},${Math.floor(z)}`;
+}
+
+const toShow = readShown();
 const { place } = readAddress(city.worlds);
 if (!app && place) goTo(place);
 const back = takeBack();
@@ -145,6 +155,7 @@ function showLook() {
 	globeButton.ariaPressed = isShown(GLOBE);
 }
 
+document.querySelector('#home').onclick = () => view.goHome();
 globeButton.onclick = () => {
 	// Whoever sees all of the world goes on seeing all of it
 	const isAllSeen = camera.d >= camera.farthest * .9;
@@ -399,6 +410,15 @@ window.view = {
 	moving: null,
 	/** Called after each picture, with the time of its frame. */
 	afterPicture: [],
+	/** The place whose card a link wants to open, or null. */
+	toShow,
+	linkTo, writeAddress,
+	goHome() {
+		lead.stop();
+		controls.goTo(homeOf(city.about));
+	},
+	/** Looks at a place from close by. */
+	lookAt: place => controls.lookAt(place),
 	back, enter, cam: camera, canvas, gl, bench, renew, touch,
 	P: Object.defineProperties(measuring, {
 		only: { get: () => painter.only, set: value => { painter.only = value; } },
