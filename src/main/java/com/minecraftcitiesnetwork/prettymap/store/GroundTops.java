@@ -2,94 +2,81 @@ package com.minecraftcitiesnetwork.prettymap.store;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What the files in tops/ hold, and rough.gz for larger spots: how high everything reaches at each spot, and then how high
- * the ground around it is. Both are halved to fit into a byte. As in {@link GroundLevel}, empty parts take no memory.
+ * the ground around it is. Both are halved to fit into a byte. All of it is in memory, as plugins may ask for thousands of heights in one tick, but
+ * packed ({@link PackedTops}). One thread writes, and any may read: what is packed never changes, so nobody sees half of a change.
  */
 final class GroundTops {
 
-    private static final int BITS = 6;
-    static final int WIDE = 1 << BITS;
-    private static final int ROUGH = 8;
+    static final int WIDE = PackedTops.WIDE;
+    /** The bytes of a place: all roofs, and then the ground. */
+    static final int BYTES = 2 * PackedTops.SPOTS;
+    /** So many spots of the exact heights are one of rough.gz, to each side. */
+    private static final int ROUGH = WIDE / PackedTops.BLOCKS;
 
     private final int size;
-    private final int tiles;
-    private final byte[][] highest;
-    private final byte[][] ground;
+    private final int wide;
+    /** Null where there is nothing. */
+    private final AtomicReferenceArray<byte @Nullable []> places;
+    private final PackedTops packer = new PackedTops();
 
+    /** @param size how many spots wide and long, a multiple of 64 */
     GroundTops(int size) {
         this.size = size;
-        this.tiles = size >> BITS;
-        this.highest = new byte[this.tiles * this.tiles][];
-        this.ground = new byte[this.tiles * this.tiles][];
+        this.wide = size / WIDE;
+        this.places = new AtomicReferenceArray<>(this.wide * this.wide);
     }
 
-    /** Returns whether it was another one before. */
-    boolean setHighest(int x, int z, int height) {
-        return set(this.highest, x, z, (byte) (height / 2));
+    private byte @Nullable [] placeAt(int x, int z) {
+        return x >= 0 && z >= 0 && x < this.size && z < this.size ? this.places.getAcquire(z / WIDE * this.wide + x / WIDE) : null;
     }
 
-    /** Returns whether it was another one before. */
-    boolean setGround(int x, int z, int height) {
-        return set(this.ground, x, z, (byte) (height / 2));
+    /** Has all heights of a place from now on: 64 x 64 roofs, and then as much ground. */
+    void put(int x, int z, byte @NotNull [] heights) {
+        this.places.setRelease(z * this.wide + x, this.packer.pack(heights));
     }
 
-    private boolean set(byte @NotNull [][] layer, int x, int z, byte height) {
-        int at = (z >> BITS) * this.tiles + (x >> BITS);
-        int spot = (z & WIDE - 1) << BITS | x & WIDE - 1;
-        if ((layer[at] == null ? 0 : layer[at][spot]) == height) {
-            return false;
+    /** Writes both heights of a place into an array. Where there is no map, all of them are 0. */
+    void read(int x, int z, byte @NotNull [] into, int offset) {
+        byte[] place = x >= 0 && z >= 0 && x < this.wide && z < this.wide ? this.places.getAcquire(z * this.wide + x) : null;
+        if (place == null) {
+            Arrays.fill(into, offset, offset + BYTES, (byte) 0);
+        } else {
+            PackedTops.unpack(place, into, offset);
         }
-        if (layer[at] == null) {
-            layer[at] = new byte[WIDE * WIDE];
-        }
-        layer[at][spot] = height;
-        return true;
     }
 
     /** For each 8 x 8 spots the highest of all, and then the lowest ground. */
     void writeRoughTo(@NotNull OutputStream out) throws IOException {
         int wide = this.size / ROUGH;
         byte[] rough = new byte[wide * wide * 2];
-        for (int i = 0; i < wide * wide; i++) {
-            int x = i % wide * ROUGH;
-            int z = i / wide * ROUGH;
-            int highest = 0;
-            int lowest = 255;
-            for (int k = 0; k < ROUGH * ROUGH; k++) {
-                highest = Math.max(highest, get(this.highest, x + k % ROUGH, z + k / ROUGH));
-                lowest = Math.min(lowest, get(this.ground, x + k % ROUGH, z + k / ROUGH));
+        for (int i = 0; i < this.places.length(); i++) {
+            byte[] place = this.places.getAcquire(i);
+            int corner = i / this.wide * PackedTops.BLOCKS * wide + i % this.wide * PackedTops.BLOCKS;
+            for (int block = 0; block < PackedTops.BLOCKS * PackedTops.BLOCKS && place != null; block++) {
+                int at = corner + block / PackedTops.BLOCKS * wide + block % PackedTops.BLOCKS;
+                rough[at] = (byte) PackedTops.highest(place, block);
+                rough[wide * wide + at] = (byte) PackedTops.lowest(place, block);
             }
-            rough[i] = (byte) highest;
-            rough[wide * wide + i] = (byte) lowest;
         }
         out.write(rough);
     }
 
     /** Half of how high everything reaches at a spot, and 0 where there is nothing or no map. */
     int highestAt(int x, int z) {
-        return x >= 0 && z >= 0 && x < this.size && z < this.size ? get(this.highest, x, z) : 0;
+        byte[] place = placeAt(x, z);
+        return place == null ? 0 : PackedTops.roofAt(place, x % WIDE, z % WIDE);
     }
 
-    /** Half of how high the ground around a spot of the map is. */
-    int groundAt(int x, int z) {
-        return get(this.ground, x, z);
-    }
-
-    private int get(byte @NotNull [][] layer, int x, int z) {
-        byte[] tile = layer[(z >> BITS) * this.tiles + (x >> BITS)];
-        return tile == null ? 0 : tile[(z & WIDE - 1) << BITS | x & WIDE - 1] & 255;
-    }
-
-    /** Appends both heights of 64 x 64 spots. Where there is no map, all of them are 0. */
-    void writeTile(int x, int z, @NotNull ByteBuffer out) {
-        boolean isOnMap = x >= 0 && z >= 0 && x < this.tiles && z < this.tiles;
-        for (byte[][] layer : new byte[][][] {this.highest, this.ground}) {
-            byte[] tile = isOnMap ? layer[z * this.tiles + x] : null;
-            out.put(tile == null ? new byte[WIDE * WIDE] : tile);
-        }
+    /** The same, and 256 times half of how high the ground around the spot is. Both are from the same moment. */
+    int bothAt(int x, int z) {
+        byte[] place = placeAt(x, z);
+        return place == null ? 0 : PackedTops.roofAt(place, x % WIDE, z % WIDE) | PackedTops.groundAt(place, x % WIDE, z % WIDE) << 8;
     }
 }

@@ -7,16 +7,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -236,6 +240,59 @@ class GroundMapTest {
                 different.add(one.get());
             }
             Assertions.assertEquals(1, different.size(), "packed once");
+        }
+    }
+
+    /** Plugins ask at any time. They may get the land from before or after a change, but nothing in between. */
+    @Test
+    void whoAsksWhileTheLandChangesGetsWhatThereWasOrWhatThereIs() throws Exception {
+        GroundMap ground = open(2);
+        Patch.Ground low = hills(new Random(5));
+        Patch.Ground high = hills(new Random(6));
+        List<byte[]> tops = new ArrayList<>();
+        List<List<Heights>> heights = new ArrayList<>();
+        List<byte[]> rough = new ArrayList<>();
+        List<GroundMap.Place> place = List.of(new GroundMap.Place(0, 0));
+        for (Patch.Ground each : List.of(low, high)) {
+            ground.put(0, 0, each);
+            ground.draw();
+            tops.add(Pack.unzip(ground.topsAt(place)));
+            rough.add(Pack.unzip(ground.rough()));
+            heights.add(IntStream.range(0, 1024).mapToObj(i -> ground.heightsAt(i % 32 * 8, i / 32 * 8)).toList());
+        }
+        AtomicBoolean isDone = new AtomicBoolean();
+        try (ExecutorService threads = Executors.newFixedThreadPool(3)) {
+            List<Future<Integer>> readers = new ArrayList<>();
+            for (int k = 0; k < 3; k++) {
+                int kind = k;
+                readers.add(threads.submit(() -> {
+                    int asked = 0;
+                    while (!isDone.get() || asked == 0) {
+                        // Away from the edge, where a height comes from many others
+                        int spot = 32 * (12 + asked / 8 % 8) + 12 + asked % 8;
+                        if (kind == 0) {
+                            Heights now = ground.heightsAt(spot % 32 * 8, spot / 32 * 8);
+                            Assertions.assertTrue(heights.stream().anyMatch(one -> Objects.equals(one.get(spot), now)), "a height");
+                        } else {
+                            byte[] now = Pack.unzip(kind == 1 ? ground.topsAt(place) : ground.rough());
+                            Assertions.assertTrue((kind == 1 ? tops : rough).stream().anyMatch(one -> Arrays.equals(one, now)), "a file");
+                        }
+                        asked++;
+                    }
+                    return asked;
+                }));
+            }
+            try {
+                for (int i = 0; i < 300; i++) {
+                    ground.put(0, 0, i % 2 == 0 ? low : high);
+                    ground.draw();
+                }
+            } finally {
+                isDone.set(true);
+            }
+            for (Future<Integer> reader : readers) {
+                Assertions.assertTrue(reader.get() > 0);
+            }
         }
     }
 

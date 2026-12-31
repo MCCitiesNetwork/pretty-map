@@ -33,7 +33,6 @@ public final class GroundMap {
     private static final int WIDE = Piece.CELLS + 2;
     private static final int NEAR = 4;
     private static final int LOW = 8;
-    private static final int TALLEST = 512;
     /** How many bytes tell of something that floats. */
     private static final int FLOATING = 9;
     /**
@@ -426,31 +425,44 @@ public final class GroundMap {
     /** Looks at the heights around a place again, and notes where they are others, if somebody wants to know. */
     private void findTops(@NotNull Box changed, @Nullable List<int[]> different) {
         Box place = changed.grow(NEAR).in(this.all);
+        Box around = place.grow(NEAR);
+        byte[] near = new byte[around.columns()];
+        for (int i = 0; i < near.length; i++) {
+            // Beyond the edge of the square goes on what lies at the edge
+            near[i] = (byte) (this.levels[0].height(Math.clamp(around.x() + i % around.wide(), 0, this.size - 1),
+                    Math.clamp(around.z() + i / around.wide(), 0, this.size - 1)) / 2);
+        }
+        byte[] ground = LowGround.of(near, around.wide(), NEAR, LOW);
         int cells = this.size * this.size;
-        int[] near = new int[TALLEST];
         boolean isOther = false;
-        for (int z = place.z(); z < place.endZ(); z++) {
-            Arrays.fill(near, 0);
-            for (int x = -NEAR; x <= NEAR; x++) {
-                count(near, place.x() + x, z, 1);
+        byte[] heights = new byte[GroundTops.BYTES];
+        Box tiles = place.onMultiplesOf(GroundTops.WIDE).dividedBy(GroundTops.WIDE);
+        for (int tile = 0; tile < tiles.columns(); tile++) {
+            int tileX = tiles.x() + tile % tiles.wide();
+            int tileZ = tiles.z() + tile / tiles.wide();
+            this.tops.read(tileX, tileZ, heights, 0);
+            boolean isTileOther = false;
+            Box part = new Box(tileX * GroundTops.WIDE, tileZ * GroundTops.WIDE, GroundTops.WIDE, GroundTops.WIDE).in(place);
+            for (int i = 0; i < part.columns(); i++) {
+                int x = part.x() + i % part.wide();
+                int z = part.z() + i / part.wide();
+                byte highest = (byte) (Math.max(this.levels[0].height(x, z), Floating.top(this.levels[0].floating(x, z))) / 2);
+                byte lowest = ground[(z - place.z()) * place.wide() + x - place.x()];
+                int at = z % GroundTops.WIDE * GroundTops.WIDE + x % GroundTops.WIDE;
+                if (heights[at] != highest) {
+                    heights[at] = highest;
+                    isTileOther = true;
+                    note(different, z * this.size + x, highest);
+                }
+                if (heights[PackedTops.SPOTS + at] != lowest) {
+                    heights[PackedTops.SPOTS + at] = lowest;
+                    isTileOther = true;
+                    note(different, cells + z * this.size + x, lowest);
+                }
             }
-            for (int x = place.x(); x < place.endX(); x++) {
-                int left = LOW;
-                int height = 0;
-                while (left - near[height] >= 0) {
-                    left -= near[height++];
-                }
-                int highest = Math.max(this.levels[0].height(x, z), Floating.top(this.levels[0].floating(x, z)));
-                if (this.tops.setHighest(x, z, highest)) {
-                    isOther = true;
-                    note(different, z * this.size + x, highest / 2);
-                }
-                if (this.tops.setGround(x, z, height)) {
-                    isOther = true;
-                    note(different, cells + z * this.size + x, height / 2);
-                }
-                count(near, x - NEAR, z, -1);
-                count(near, x + NEAR + 1, z, 1);
+            if (isTileOther) {
+                this.tops.put(tileX, tileZ, heights);
+                isOther = true;
             }
         }
         if (isOther) {
@@ -458,16 +470,9 @@ public final class GroundMap {
         }
     }
 
-    private static void note(@Nullable List<int[]> different, int at, int height) {
+    private static void note(@Nullable List<int[]> different, int at, byte height) {
         if (different != null) {
             different.add(new int[] {at, height & 255});
-        }
-    }
-
-    private void count(int @NotNull [] near, int x, int z, int by) {
-        int column = Math.min(this.size - 1, Math.max(0, x));
-        for (int k = z - NEAR; k <= z + NEAR; k++) {
-            near[this.levels[0].height(column, Math.min(this.size - 1, Math.max(0, k)))] += by;
         }
     }
 
@@ -501,11 +506,11 @@ public final class GroundMap {
 
     /** One of the files in tops/: the heights of these places one after the other. Any thread may ask. */
     public byte @NotNull [] topsAt(@NotNull List<Place> places) throws IOException {
-        ByteBuffer all = ByteBuffer.allocate(places.size() * GroundTops.WIDE * GroundTops.WIDE * 2);
-        for (Place place : places) {
-            this.tops.writeTile(place.x() - this.spotX / GroundTops.WIDE, place.z() - this.spotZ / GroundTops.WIDE, all);
+        byte[] all = new byte[places.size() * GroundTops.BYTES];
+        for (int i = 0; i < places.size(); i++) {
+            this.tops.read(places.get(i).x() - this.spotX / GroundTops.WIDE, places.get(i).z() - this.spotZ / GroundTops.WIDE, all, i * GroundTops.BYTES);
         }
-        return Pack.zip(all.array());
+        return Pack.zip(all);
     }
 
     /** How high the 8 x 8 blocks around this one are, or null where nothing is drawn. Any thread may ask. */
@@ -513,11 +518,12 @@ public final class GroundMap {
         int column = Math.floorDiv(x, Patch.Ground.SPOT) - this.spotX;
         int row = Math.floorDiv(z, Patch.Ground.SPOT) - this.spotZ;
         // Asking for the version first shows this thread all heights that were there before it
-        int highest = this.topsVersion == 0 ? 0 : this.tops.highestAt(column, row);
+        int both = this.topsVersion == 0 ? 0 : this.tops.bothAt(column, row);
+        int highest = both & 255;
         if (highest == 0) {
             return null;
         }
-        int ground = this.tops.groundAt(column, row);
+        int ground = both >> 8;
         if (ground == 0) {
             ground = groundAtTheEdge(column, row);
         }
