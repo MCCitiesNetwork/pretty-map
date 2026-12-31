@@ -68,6 +68,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only after the first picture. What is painted over the city, such as the night, has its own step (`paintOver`), so it costs no detail without it.
   It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
   but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
+  After a minute without a slow look it tries more once again (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
   `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real

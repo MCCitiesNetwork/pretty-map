@@ -258,3 +258,46 @@ test('a sleep of the page is no slow screen, so a slow computer still gets less 
 		assert.ok(sharpness.detail.blocks < blocks, `${sharpness.detail.blocks} of ${blocks} after ${awake} s`);
 	}
 });
+
+test('a quick computer that was busy for a few seconds gets its detail back without opening the page again', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, 0, 60, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
+	const { blocks } = sharpness.detail;
+	assert.ok(blocks < 3, blocks);
+	now = move(sharpness, now, 40, 60);
+	assert.equal(sharpness.detail.blocks, blocks, 'not at once, or slow computers would go up and down');
+	move(sharpness, now, 90, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	assert.equal(new Sharpness(undefined, CHIP.name).detail.blocks, BEST, 'and the next visit begins with it');
+});
+
+test('it also comes back when the night came and went meanwhile', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name), now = move(sharpness, move(sharpness, 0, 60, 60), 8, 15);
+	for (const isPainted of [true, false]) sharpness.paintOver(isPainted);
+	assert.ok(sharpness.detail.blocks < BEST);
+	move(sharpness, now, 130, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+});
+
+test('it comes back only once in a visit, also when the night comes and goes', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, 0, 60, 60);
+	now = move(sharpness, move(sharpness, now, 8, 15), 130, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
+	const { blocks } = sharpness.detail;
+	now = move(sharpness, now, 200, 60);
+	assert.equal(sharpness.detail.blocks, blocks);
+	for (const isPainted of [true, false]) sharpness.paintOver(isPainted);
+	move(sharpness, now, 200, 60);
+	assert.equal(sharpness.detail.blocks, blocks);
+});
+
+test('a slow computer that knows its limit does not try more after a minute', () => {
+	visit(OLD_CHIP, 300);
+	assert.equal(kept.get('sharpness-limit'), '1');
+	const { slow } = visit(OLD_CHIP, 60), long = visit(OLD_CHIP, 600);
+	assert.ok(long.slow <= slow + 1, `${long.slow} seconds in ten minutes, and ${slow} in one`);
+});

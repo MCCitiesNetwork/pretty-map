@@ -33,6 +33,8 @@ const LOOK_EVERY = 500, FEWEST = 4;
 const ASLEEP = 200;
 /** After more slow or smooth looks than this, one after the other, there is less or more detail. */
 const SLOW_LOOKS = 1, SMOOTH_LOOKS = 5;
+/** So many milliseconds after the last slow look more detail is tried again, once: maybe a game kept the graphics chip busy. */
+const AGAIN = 60_000;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
 const SETTLED = 10_000;
 /** Shares of the frames that the screen can show. */
@@ -48,8 +50,10 @@ export class Sharpness {
 	#kind;
 	#steps;
 	#at;
-	/** Nothing better than this step is tried until the page opens again. */
+	/** Nothing better than this step is tried, until all of them are tried once more or the page opens again. */
 	#best = 0;
+	#mayTryAgain = true;
+	#slowAt = 0;
 	#hasClimbed = false;
 	#frames = 0;
 	/** When the frames that are counted now began. Null while nothing is drawn. */
@@ -109,12 +113,12 @@ export class Sharpness {
 	/** The night and heights take time as well, and come and go. They must not cost any detail of the picture without them. */
 	paintOver(isPainted) {
 		if (isPainted === this.#isPainted) return;
-		const now = [this.#at, this.#best, this.#hasClimbed], other = this.#other;
+		const now = [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain], other = this.#other;
 		this.#isPainted = isPainted;
 		this.#other = now;
 		// What is painted over begins with what was enough the last time, or with as much detail as without it
 		this.#startAt(this.#kept ?? this.#at);
-		if (other) [this.#at, this.#best, this.#hasClimbed] = other;
+		if (other) [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain] = other;
 		else if (this.#kept === null) this.#best = now[1];
 		this.#noteRest();
 		this.pause();
@@ -167,18 +171,19 @@ export class Sharpness {
 		this.#frames++;
 		if (now - this.#since <= LOOK_EVERY || this.#frames < FEWEST) return;
 		this.framesPerSecond = Math.round(this.#frames * 1000 / (now - this.#since));
-		if (this.#isSettled && this.#fixed === null) this.#adapt(isLoading);
+		if (this.#isSettled && this.#fixed === null) this.#adapt(now, isLoading);
 		this.#frames = 0;
 		this.#since = now;
 	}
 
-	#adapt(isLoading) {
+	#adapt(now, isLoading) {
 		const share = this.framesPerSecond / this.#possible;
 		const { blocks, cells } = this.detail, next = this.#steps[this.#at + 1];
 		// Every missing frame counts while there is plenty of detail, or while fewer pixels may help
 		const isCheap = blocks > 3 || next?.blocks === blocks && next.cells === cells;
 		this.#slow = share < (isCheap ? SMOOTH : POOR) ? this.#slow + 1 : 0;
 		this.#quick = share > SMOOTH && !isLoading ? this.#quick + 1 : 0;
+		if (this.#slow) this.#slowAt = now;
 		if (this.#slow > SLOW_LOOKS) {
 			const [, leap] = LEAPS.find(([below]) => share < below) ?? LEAPS.at(-1);
 			this.#at = this.#best = Math.min(this.#steps.length - 1, this.#at + leap);
@@ -188,6 +193,10 @@ export class Sharpness {
 			this.#hasClimbed = false;
 		} else if (this.#quick > SMOOTH_LOOKS) {
 			this.#quick = 0;
+			if (this.#at === this.#best && this.#best && this.#mayTryAgain && now - this.#slowAt > AGAIN) {
+				this.#best = 0;
+				this.#mayTryAgain = false;
+			}
 			if (this.#at > this.#best) {
 				this.#at--;
 				this.#hasClimbed = true;
@@ -219,6 +228,7 @@ export class Sharpness {
 	#startAt(step) {
 		this.#at = step;
 		this.#best = this.#isLimited ? Math.max(0, step - 1) : 0;
+		this.#mayTryAgain = !this.#isLimited;
 		this.#hasClimbed = false;
 		this.#slow = this.#quick = 0;
 		this.#noteRest();
