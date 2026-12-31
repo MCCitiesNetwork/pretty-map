@@ -20,7 +20,7 @@ record BorderSettings(boolean isBeyondShown, @NotNull Set<String> worlds) {
         // One name alone is as good as a list of one
         List<? extends ConfigurationNode> names = beyond.isList() ? beyond.childrenList()
                 : beyond.raw() instanceof String text && !text.matches("(?i)true|false") ? List.of(beyond) : List.of();
-        return new BorderSettings(names.isEmpty() && beyond.getBoolean(false),
+        return new BorderSettings(names.isEmpty() && beyond.getBoolean(true),
                 names.stream().map(name -> name.getString("").strip().toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet()));
     }
 
