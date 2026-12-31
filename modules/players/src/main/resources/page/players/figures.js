@@ -1,6 +1,7 @@
 // Players near enough are little people who stand and walk in the city. Here is how each of them looks at the moment;
 // figure-painter.js draws them, poses.js says how they hold themselves, and names.js when.
 import { DOING, headOf, poseOf, topOf, towards } from './poses.js';
+import { between, closerBy } from './rides.js';
 import { roster } from './roster.js';
 
 /** How high a player is in blocks, and how far the bottom of the world lies below 0. */
@@ -19,11 +20,25 @@ const FASTEST = 9, STANDING = .2;
 const WALKING = 4, WIDEST = .8;
 /** How far a leg swings for each block. */
 const STRIDE = 1.9;
+/** Who swims or crawls moves arms and legs in the same way. */
+const WALKS = [DOING.FOOT, DOING.SNEAKING, DOING.SWIMMING, DOING.CRAWLING];
+/** So many blocks below the water one still sees who swims. */
+const SHALLOW = .7;
 /** Turning, and beginning and ending to walk, takes about this long, in milliseconds. */
 const SOFT = 120;
 /** Who goes behind a tree for less than this many milliseconds does not get a pin. */
 const UNSURE = 200;
-const CIRCLE = 2 * Math.PI;
+/** Heads turn this far to the side at most, and so far before the body goes along. */
+const MOST_GLANCE = 1.48, EASY_GLANCE = .87;
+/** Farther away than this, in blocks, nobody goes softly to a seat. */
+const FAR = 30;
+
+/** How many times larger than they are players are drawn where a block is so many pixels high. */
+export const largerAt = high => Math.max(1, LEAST / (high * HEIGHT));
+
+/** Whether players are drawn there, and not only their pins. @param lean of the camera, @param isAlready whether they are now */
+export const isNear = (high, lean, isAlready) =>
+	high > 0 && largerAt(high) <= (lean < FROM_ABOVE ? 1 : TOO_LARGE) * (isAlready ? STAY : 1);
 
 let painter = null, isLoading = false;
 
@@ -45,6 +60,10 @@ export class Figure {
 	/** Whether something stands before the head. */
 	isHidden = false;
 	isFollowed = false;
+	/** What they sit on, as in rides.js, or null. */
+	ride = null;
+	/** How far the head is turned to the side, in radians. */
+	glance = 0;
 	/** What the graphics chip was asked, see figure-painter.js. */
 	question = null;
 	/** The pose they are about to have. */
@@ -52,12 +71,20 @@ export class Figure {
 	#walked = 0;
 	#reach = 0;
 	#steppedAt = null;
+	/** Where they are themselves, and which way they look, whatever they sit on. */
+	#own = [0, 0, 0];
+	#facing;
+	/** Who gets on or off goes there softly: this much is left of the way, of turning and of growing, and all of it goes to 0. */
+	#left = 0;
+	#away = [0, 0, 0];
+	#aside = 0;
+	#larger = 1;
 	/** Since when it looks as if `isHidden` were wrong. */
 	#doubtedSince = null;
 
 	constructor(player) {
 		this.player = player;
-		this.turn = this.#wanted;
+		this.turn = this.#facing = this.#wanted;
 		this.pose = this.#goal = poseOf(player.doing, 0, [0, 0, 0]);
 	}
 
@@ -66,25 +93,49 @@ export class Figure {
 		return -this.player.turn * Math.PI / 180;
 	}
 
-	/** Goes to where the player is now. */
-	step(now) {
-		const [x, y, z] = this.player.at(now), last = this.at, passed = now - this.#steppedAt;
-		this.at = [x, y + BOTTOM, z];
+	/** Goes to where the player is now. @param seat what they sit on that is drawn as well, and in which seat, or nothing */
+	step(now, { ride = null, seat } = {}) {
+		const [x, y, z] = this.player.at(now), last = this.#own, passed = now - this.#steppedAt, isFirst = this.#steppedAt === null;
+		this.#own = [x, y + BOTTOM, z];
+		this.#walk(now, passed, x - last[0], z - last[2]);
+		if (!ride && !this.ride && !this.#left) {
+			this.at = this.#own;
+			this.turn = this.#facing;
+			return;
+		}
+		if (passed > 0) this.#left = this.#left < .01 ? 0 : this.#left * Math.exp(-passed / SOFT);
+		const at = ride ? ride.seat(seat) : this.#own, turn = this.#facing, { leads } = ride?.kind ?? {};
+		// Animals and boats turn whoever sits on them. Only the head follows the eyes, and the rest when that is not enough
+		const glance = leads ? Math.max(-MOST_GLANCE, Math.min(MOST_GLANCE, between(ride.turn, turn))) : 0;
+		const body = turn - glance + (Math.abs(glance) > EASY_GLANCE ? glance * .2 : 0);
+		if (ride !== this.ride) {
+			this.#away = this.at.map((value, i) => value - at[i]);
+			this.#aside = between(body, this.turn);
+			this.#larger = this.height;
+			this.#left = isFirst || passed > 1000 || Math.hypot(...this.#away) > FAR ? 0 : 1;
+			this.ride = ride;
+		}
+		this.at = this.#left ? at.map((value, i) => value + this.#away[i] * this.#left) : at;
+		this.turn = body + this.#aside * this.#left;
+		this.glance = turn - body;
+	}
+
+	#walk(now, passed, dx, dz) {
 		if (this.#steppedAt === null || passed > 1000) {
-			this.turn = this.#wanted;
+			this.#facing = this.#wanted;
 			this.#reach = this.swing = 0;
 			this.pose = this.#goal = this.#findPose(0);
 		} else if (passed > 0) {
-			const share = 1 - Math.exp(-passed / SOFT), way = Math.hypot(x - last[0], z - last[2]);
-			const speed = way / passed * 1000, isWalking = this.player.doing === DOING.FOOT && speed > STANDING && speed < FASTEST;
+			const share = 1 - Math.exp(-passed / SOFT), way = Math.hypot(dx, dz);
+			const speed = way / passed * 1000, isWalking = WALKS.includes(this.player.doing) && speed > STANDING && speed < FASTEST;
 			this.#goal = this.#findPose(speed);
 			if (this.pose !== this.#goal) this.pose = towards(this.pose, this.#goal, passed);
 			this.#reach += ((isWalking ? Math.min(1, speed / WALKING) * WIDEST : 0) - this.#reach) * share;
 			if (this.#reach < .01 && !isWalking) this.#reach = 0;
 			if (isWalking) this.#walked += way * STRIDE;
 			this.swing = Math.sin(this.#walked) * this.#reach;
-			const rest = this.#wanted - this.turn, turn = rest - Math.round(rest / CIRCLE) * CIRCLE;
-			this.turn += Math.abs(turn) < .01 ? turn : turn * share;
+			const turn = between(this.#facing, this.#wanted);
+			this.#facing += Math.abs(turn) < .01 ? turn : turn * share;
 		} else {
 			return;
 		}
@@ -106,6 +157,12 @@ export class Figure {
 		return headOf(this.pose, this.turn);
 	}
 
+	/** How many times closer to the eye they are drawn, as rides.js explains. @param camera with the picture to be drawn */
+	closer(camera) {
+		if (this.ride) return this.ride.closer(camera);
+		return this.player.doing === DOING.SWIMMING ? closerBy(SHALLOW * this.height / HEIGHT, camera.from(...this.at)) : 1;
+	}
+
 	/** How high their highest part is drawn, as a share of `height`. */
 	get top() {
 		return topOf(this.pose) / 32;
@@ -113,15 +170,20 @@ export class Figure {
 
 	/** @param high how many pixels a block is high there, seen from the side, or 0 behind the eye, @param lean of the camera */
 	see(high, lean) {
-		const natural = high * HEIGHT, larger = Math.max(1, LEAST / natural);
-		const most = lean < FROM_ABOVE ? 1 : TOO_LARGE;
-		this.isNear = high > 0 && !this.isPinOnly && larger <= most * (this.isNear ? STAY : 1);
+		const natural = high * HEIGHT, larger = this.#growth(this.ride?.scale ?? largerAt(high));
+		this.isNear = high > 0 && !this.isPinOnly && (this.ride?.isNear ?? isNear(high, lean, this.isNear));
 		this.height = HEIGHT * larger;
 		this.tall = natural * larger;
 		this.edge = EDGE * (this.isFollowed ? 1 : Math.min(1, (larger - 1) / (WHOLE_EDGE - 1)));
 		if (this.isNear) return;
 		this.isHidden = false;
 		this.#doubtedSince = null;
+	}
+
+	/** Who gets on or off does not change their size at once either. */
+	#growth(larger) {
+		if (this.#left === 1) this.#larger /= HEIGHT * larger;
+		return larger * (1 + (this.#larger - 1) * this.#left);
 	}
 
 	/** Hears from the graphics chip whether something stands before them. */
@@ -140,7 +202,8 @@ export class Figure {
 
 	/** Whether they will look different in the next picture. */
 	get isMoving() {
-		return this.player.isGliding(this.#steppedAt) || this.#reach > 0 || this.pose !== this.#goal || Math.abs(Math.sin((this.turn - this.#wanted) / 2)) > .004;
+		return this.player.isGliding(this.#steppedAt) || this.#reach > 0 || this.pose !== this.#goal || this.#left > 0
+			|| this.ride?.isMoving || Math.abs(between(this.#facing, this.#wanted)) > .004;
 	}
 
 	/** Whether the next picture will look different, or tell more. */
@@ -159,7 +222,7 @@ export class Figure {
 
 	/** Another picture is needed when this changed. */
 	get look() {
-		return [...this.at, this.turn, this.swing, ...Object.values(this.pose), this.player.face, this.isFollowed].join();
+		return [...this.at, this.turn, this.glance, this.swing, ...Object.values(this.pose), this.player.face, this.isFollowed].join();
 	}
 
 	leave() {

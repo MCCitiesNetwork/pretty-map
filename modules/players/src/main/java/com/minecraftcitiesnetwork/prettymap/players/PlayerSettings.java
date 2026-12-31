@@ -23,10 +23,11 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param showsInvisible whether players show who are invisible in the game, such as by a potion
  * @param hasPeople whether players are little people up close, and not only pins
  * @param areNamesShown whether pins have their names also without the mouse
+ * @param hasMounts whether little people sit on what they ride
  * @param every how many seconds lie between two looks at where everybody is
  */
 record PlayerSettings(boolean hasFaces, @NotNull String skinsFrom, @NotNull Share atFirst, @NotNull Share atMost,
-                      @NotNull Set<String> hide, boolean showsInvisible, boolean hasPeople, boolean areNamesShown, int every) {
+                      @NotNull Set<String> hide, boolean showsInvisible, boolean hasPeople, boolean areNamesShown, boolean hasMounts, int every) {
 
     private static final String WORLD = "world:";
     private static final String SNEAKING = "sneaking";
@@ -45,7 +46,8 @@ record PlayerSettings(boolean hasFaces, @NotNull String skinsFrom, @NotNull Shar
                 // Hiding everybody is what removing the module is for
                 share(file.node("at-most"), Share.PIN, problems), hide,
                 file.node("invisible").getBoolean(false), file.node("people").getBoolean(true),
-                word(file.node("names").getString("")).equals("always"), Math.clamp(file.node("every").getInt(1), 1, LONGEST));
+                word(file.node("names").getString("")).equals("always"), file.node("mounts").getBoolean(true),
+                Math.clamp(file.node("every").getInt(1), 1, LONGEST));
     }
 
     private static @NotNull String word(@NotNull String written) {

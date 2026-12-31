@@ -1,15 +1,22 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.google.gson.JsonElement;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 /** Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only while somebody looks. */
@@ -32,6 +39,8 @@ final class PlayerWatch implements Runnable {
     /** What was seen at the last look, how long ago that was, and with which settings. */
     private Map<UUID, Share> shown = Map.of();
     private List<Spot> spots = List.of();
+    private List<Mount> mounts = List.of();
+    private final MountReader reader = new MountReader();
     private int seconds;
     private PlayerSettings used;
 
@@ -45,7 +54,12 @@ final class PlayerWatch implements Runnable {
         this.faces = faces;
         this.settings = settings;
         this.news = new PlayerNews(feed);
-        feed.answer(PlayerNews.PART, this.answers::ask);
+        feed.answer(PlayerNews.PART, this::ask);
+    }
+
+    /** What websites get, from any thread. */
+    @NotNull CompletableFuture<JsonElement> ask() {
+        return this.answers.ask();
     }
 
     @Override
@@ -66,10 +80,10 @@ final class PlayerWatch implements Runnable {
             look(now);
         }
         if (isWatched) {
-            this.news.tell(this.spots);
+            this.news.tell(this.spots, this.mounts);
         }
         // Websites hear no more than pages do, so also the same places for a while
-        this.answers.tell(this.spots);
+        this.answers.tell(this.spots, this.mounts);
     }
 
     private void look(@NotNull PlayerSettings now) {
@@ -84,6 +98,22 @@ final class PlayerWatch implements Runnable {
         }
         this.shown = shown;
         this.spots = spots;
+        this.mounts = now.hasMounts() && now.hasPeople() ? mounts(shown) : List.of();
+    }
+
+    /** Each only once, however many sit on it. */
+    private @NotNull List<Mount> mounts(@NotNull Map<UUID, Share> shown) {
+        this.reader.begin(this.settings.get().every());
+        Set<Entity> seen = new HashSet<>();
+        List<Mount> mounts = new ArrayList<>();
+        for (Player player : this.world.getPlayers()) {
+            Entity on = shown.get(player.getUniqueId()) == Share.FULL && player.isInsideVehicle() ? player.getVehicle() : null;
+            Mount mount = on != null && seen.add(on) ? this.reader.read(on, shown) : null;
+            if (mount != null) {
+                mounts.add(mount);
+            }
+        }
+        return mounts;
     }
 
     /** Whoever hides or leaves does so at once, however long the next look is away. */
@@ -106,8 +136,15 @@ final class PlayerWatch implements Runnable {
         if (share == Share.PIN) {
             return Spot.pin(player.getUniqueId(), player.getName(), face, at.getX(), top(at), at.getZ());
         }
-        return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(),
-                Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying()));
+        Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.isInWater(),
+                player.getPose());
+        Spot spot = Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(), doing);
+        return doing == Doing.SLEEPING && at.getBlock().getBlockData() instanceof Bed bed ? spot.lying(towardsFeet(bed)) : spot;
+    }
+
+    private static float towardsFeet(@NotNull Bed bed) {
+        Vector way = bed.getFacing().getOppositeFace().getDirection();
+        return new Location(null, 0, 0, 0).setDirection(way).getYaw();
     }
 
     /** The height of the ground or roof there, and under a ceiling that of the floor below. */

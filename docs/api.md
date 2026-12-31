@@ -104,6 +104,9 @@ The `id` of a layer begins with the plugin that made it, and with nothing for th
 
 - `turn` is which way they look in degrees, as in the game: 0 is south and 90 is west.
 - `doing` is `on-foot`, `flying`, `gliding` or `riding`.
+- `pose` says how somebody is on foot who does not just stand or walk: `sneaking`, `swimming`, `crawling` or `sleeping`.
+- `feet` is the way from the pillow to the feet of who sleeps in a bed, in degrees like `turn`, which still says where they look.
+- `mount` is what they ride: `happy-ghast`, `horse`, `donkey`, `mule`, `skeleton-horse`, `zombie-horse`, `camel`, `llama`, `pig`, `strider`, `boat`, `raft`, `minecart` or `cushion`. More may come. It is missing for anything the map does not draw, with `mounts: false` in the settings, and while somebody sits on it too whom the map does not show, or only as a pin.
 - `face` is a picture, at this path below the address of the map. It is missing while there is none.
 - Whoever the map shows only as a pin, by their own choice or by [the settings](settings.md#players), has no `turn` and no `doing`, and `y` is the height of the ground there.
 - Whoever the map does not show is not in the list: who used `/prettymap hide`, spectators, vanished players, invisible ones unless the settings show them, and those whom the settings hide.
