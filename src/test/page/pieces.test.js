@@ -76,3 +76,11 @@ test('pieces that wait for the picture they wear do not count as on their way fo
 	pieces.unpack();
 	assert.equal(pieces.coming, 0);
 });
+
+test('while nobody looks only what is in the picture stays, and the rest can be asked for again', () => {
+	const pieces = filled(10), shown = [3, 4].map(x => pieces.find(LEVEL, x, 0));
+	pieces.keepOnly(new Set(shown));
+	assert.equal(pieces.measured.onChip, 16e6);
+	assert.deepEqual([3, 4].map(x => pieces.find(LEVEL, x, 0)), shown);
+	assert.equal(pieces.get(LEVEL, 5, 0, 0, false).state, 'wanted');
+});

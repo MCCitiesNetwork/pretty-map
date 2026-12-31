@@ -404,3 +404,24 @@ Measured on an M4.
 | Keeping heights and levels 4 to 6 of the land from afar out of memory as well | About 230 MB in a world of 66,000 blocks, 20 MB with 20,000 | Pages and plugins ask for heights at any moment, and each patch that is drawn changes all of these levels. |
 | Comparing markers less often | 1.6 ms a minute for 5,000 shops, off the main thread | There is nothing to gain. |
 | Reading claims in smaller steps | 3 to 8 ms on the main thread for 10,000 claims, at most once a second and only after a claim changed | There is little to gain. |
+
+## Smaller savings on the page (January 2027)
+
+Measured on an M4 in Chrome, in a city with 3,000 claims.
+
+| Idea | What it would save | Why it was left out |
+| --- | --- | --- |
+| Working out the heights below areas only where something was built | 1.6 ms for each change of the map with 5,000 areas, 0.1 ms with 3,000 claims alone | A change comes every few seconds at most, and no frame came late because of it. |
+| Reading the size of the canvas only when the window changes | Nothing | The page lays itself out once in each of these frames anyway, as the coordinates below the mouse change. |
+| Handing over many small textures as one, to save memory of the graphics chip | About 45 of 250 MB, going by what the system says | The faces of a piece would have to move whenever another one goes. |
+
+### What the graphics chip needs while something moves
+
+On a Mac the browser's process for the graphics chip takes about 1 GB while somebody roams a city, and only 250 MB of that are the pieces. Chips that draw in tiles, as in all newer Macs, iPhones and most phones, first
+write down every corner that is not cut away. That was 296 MB for 1.5 million faces and about 400 for 3.5 million, 35 to 70 in the view of a phone. It is gone 10 to 30 seconds after the last picture. Cards in other computers do not have it.
+
+- Handing less from the corners to the pixels. Even with nothing at all, so that everything is black, it was 240 instead of 296 MB. Only the cells: 11 MB. They could work their place out from how far away a pixel is, but every pixel would pay for that.
+- Other ways to hand over the faces: in one call, in two, or through a buffer. All three kept 94 MB of copies, which were gone after 6 seconds.
+- Giving the film back in another way, as with `finish` or some time later. Nothing changed.
+
+What went in: a page that nobody looks at keeps only what is in its picture. After 30 seconds the process has 194 instead of 427 MB, and 141 instead of 216 in the view of a phone.

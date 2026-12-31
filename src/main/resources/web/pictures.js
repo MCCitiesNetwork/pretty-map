@@ -140,6 +140,11 @@ export class Pictures {
 		}
 	}
 
+	/** Lets go of all others that are here. */
+	keepOnly(held) {
+		for (const picture of this.#all.values()) if (picture.state === 'here' && !held.has(picture)) this.#drop(picture);
+	}
+
 	#drop(picture) {
 		discard(this.#gl, picture.texture);
 		picture.texture = null;

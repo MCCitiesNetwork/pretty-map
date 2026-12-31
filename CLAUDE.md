@@ -148,6 +148,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `data-cfasync="false"`, or Cloudflare's Rocket Loader holds it back. The page also knows its own scripts by that, and opens again when one of them did not come. Never do
   that for others: web servers in front add some, and browsers block those.
 - The page sleeps while nothing changes. Call `touch()` when the picture is another one, `wake()` when it may soon be.
+- Some seconds after somebody goes to another page, only the pieces and pictures in the picture stay on the graphics chip (`keepOnly`). The rest comes back out of the browser's store.
 - Memory: give large arrays back with `free()` when done. Shaders hand as little as possible from corners to pixels,
   since the graphics chip keeps that for millions of corners. Upload a texture in one call.
 - Everything is drawn on `film.js`, which smooths edges and is given back while the page sleeps. The canvas itself has no
@@ -156,6 +157,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+  The workers also fetch and unpack what heads, banners, signs, maps, texts, lamps and props need: take `load` from `aside.js` for such files. Browsers do part of
+  unpacking on the thread that asks, and on a phone that cost every fifth picture in flight.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
@@ -172,6 +175,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
+  Somebody whose way does not touch the picture (`isBeside` in `names.js`) keeps no page awake, so news of players must not call `wake()` of `redraw.js` for everybody.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
   New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
