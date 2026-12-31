@@ -51,7 +51,7 @@ final class ShopMap implements AutoCloseable {
     private final MarkerLayer layer;
     private final ShopNews news;
     /** Any thread. */
-    private final Set<Place> read = ConcurrentHashMap.newKeySet();
+    private volatile Set<Place> read = ConcurrentHashMap.newKeySet();
     private final ExecutorService worker;
     /** For the worker only. */
     private final ShopBook book = new ShopBook();
@@ -149,7 +149,7 @@ final class ShopMap implements AutoCloseable {
         this.server = plugin.getServer();
         this.logger = plugin.getLogger();
         this.shops = shops;
-        this.news = new ShopNews(this.read::contains, shop -> Place.of(shop.bukkitLocation()));
+        this.news = new ShopNews(place -> this.read.contains(place), shop -> Place.of(shop.bukkitLocation()));
         // First of all, as this fails with a QuickShop that does not fit
         this.server.getPluginManager().registerEvents(this.news, plugin);
         this.heads = new ItemHeads(heads, () -> plugin.settings().server().skinWebsites(), () -> this.isLookChanged = true, this.logger);
@@ -179,11 +179,11 @@ final class ShopMap implements AutoCloseable {
 
     private void tick() {
         this.ticksSinceShow++;
+        long end = System.nanoTime() + WORK;
         try {
             if (this.reading == null && !begin()) {
                 return;
             }
-            long end = System.nanoTime() + WORK;
             while (!this.reading.readOne()) {
                 if (System.nanoTime() >= end) {
                     return;
@@ -197,9 +197,11 @@ final class ShopMap implements AutoCloseable {
             this.isShowing = true;
             ShopMarkers now = this.markers;
             Set<World> worlds = Set.copyOf(this.server.getWorlds());
-            this.worker.execute(() -> show(done, now, isAnew ? worlds : null));
+            this.worker.execute(() -> show(done, now, isAnew, worlds));
         } catch (RuntimeException | LinkageError ex) {
             this.reading = null;
+            this.ticksSinceShow = 0;
+            this.news.forget();
             tell("Could not read the shops of QuickShop-Hikari. The map keeps those it has.", ex);
         }
     }
@@ -215,7 +217,7 @@ final class ShopMap implements AutoCloseable {
             this.isLookChanged = true;
         }
         if (this.news.takeAll()) {
-            this.read.clear();
+            this.read = ConcurrentHashMap.newKeySet();
             this.reading = new Reading(true, this.shops.getAllShops().stream().<Shop<?, ?>>map(shop -> shop).toList(), Map.of());
             return true;
         }
@@ -227,17 +229,17 @@ final class ShopMap implements AutoCloseable {
         return true;
     }
 
-    /** On the worker. @param all all worlds when all markers have to be made anew, or null */
-    private void show(@NotNull Reading done, @NotNull ShopMarkers now, @Nullable Set<World> all) {
+    /** On the worker. @param isAnew whether all markers have to be made anew */
+    private void show(@NotNull Reading done, @NotNull ShopMarkers now, boolean isAnew, @NotNull Set<World> worlds) {
         try {
             this.hasSavedCounts = false;
             done.write();
             this.news.takeCounts().forEach(this.book::count);
-            if (all == null) {
+            if (!isAnew) {
                 Map<Place, Optional<Marker>> different = this.book.takeChanges(now::of);
                 if (this.pictures.isBehind() && this.pictures.draw()) {
                     // Those that wore a dot until now
-                    putAll(this.book.takeAll(now::of), Set.copyOf(this.server.getWorlds()));
+                    putAll(this.book.takeAll(now::of), worlds);
                 } else {
                     different.forEach((place, marker) -> marker.ifPresentOrElse(
                             one -> this.layer.put(place::world, place.id(), one), () -> this.layer.remove(place::world, place.id())));
@@ -245,7 +247,7 @@ final class ShopMap implements AutoCloseable {
             } else {
                 this.pictures.begin();
                 Map<Place, Marker> markers = this.book.takeAll(now::of);
-                putAll(this.pictures.draw() ? this.book.takeAll(now::of) : markers, all);
+                putAll(this.pictures.draw() ? this.book.takeAll(now::of) : markers, worlds);
             }
             if (done.isAll) {
                 askDatabase(done);

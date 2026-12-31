@@ -99,6 +99,11 @@ final class ShopNews implements Listener {
         return isAll;
     }
 
+    /** After a failure, as what was taken is lost. */
+    void forget() {
+        this.isAllChanged = true;
+    }
+
     @NotNull Map<Place, Optional<Shop<?, ?>>> takeChanged() {
         return take(this.changed);
     }

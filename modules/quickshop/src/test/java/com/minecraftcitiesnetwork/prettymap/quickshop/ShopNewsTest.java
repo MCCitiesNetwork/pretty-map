@@ -10,6 +10,7 @@ import com.ghostchu.quickshop.api.event.management.ShopUnloadEvent;
 import com.ghostchu.quickshop.api.event.settings.type.ShopItemEvent;
 import com.ghostchu.quickshop.api.event.settings.type.ShopPriceEvent;
 import com.ghostchu.quickshop.api.shop.Shop;
+import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -85,5 +86,24 @@ class ShopNewsTest {
         Assertions.assertFalse(this.news.takeAll());
         this.news.onEvent(new QSConfigurationReloadEvent(null));
         Assertions.assertTrue(this.news.takeAll());
+    }
+
+    @Test
+    void afterAFailureAllShopsAreReadAgain() {
+        this.news.takeAll();
+        this.news.forget();
+        Assertions.assertTrue(this.news.takeAll());
+    }
+
+    @Test
+    void aShopThatGoesWhileAllAreReadLeavesTheMapAfterwards() {
+        this.news.takeAll();
+        this.news.onEvent(new ShopDeleteEvent(Phase.POST, this.shop, false));
+        ShopBook book = new ShopBook();
+        Marker marker = Marker.point(0, 0, 0).label("Diamond").build();
+        book.replaceAll(Map.of(Shops.place(1), Optional.of(Shops.selling(Shops.DIAMOND, 1, "10"))));
+        Assertions.assertEquals(Map.of(Shops.place(1), marker), book.takeAll((shop, count) -> marker));
+        this.news.takeChanged().forEach((place, shop) -> book.change(place, shop.isPresent() ? Shops.selling(Shops.DIAMOND, 1, "10") : null));
+        Assertions.assertEquals(Map.of(Shops.place(1), Optional.empty()), book.takeChanges((shop, count) -> marker));
     }
 }

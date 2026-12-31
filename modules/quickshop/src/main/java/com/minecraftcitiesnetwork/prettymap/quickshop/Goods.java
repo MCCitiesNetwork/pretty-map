@@ -46,7 +46,8 @@ final class Goods {
         Stream<String> lines = bare.computeTooltipLines(TooltipContext.create(false, false), null).stream().skip(1).map(Goods::plain);
         // Under an empty line, potions tell what drinking them does
         boolean isPotion = bare.hasData(DataComponentTypes.POTION_CONTENTS);
-        return (isPotion ? lines.takeWhile(line -> !line.isEmpty()) : lines.filter(line -> !line.isEmpty())).collect(Collectors.joining(", "));
+        return (isPotion ? lines.takeWhile(line -> !line.isEmpty()) : lines.filter(line -> !line.isEmpty()))
+                .collect(Collectors.joining(", ")).replace(":, ", ": ");
     }
 
     private static @NotNull String plain(@NotNull Component text) {

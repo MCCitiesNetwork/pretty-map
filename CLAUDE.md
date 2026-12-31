@@ -317,6 +317,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   while the module reads. `ShopUnloadEvent` only says that a chunk went. Some events come from other threads, and the id of a new shop is there only at the end, so `Place` names a shop.
   Whatever looks into the chest loads its chunk, and `ApiTest` fails when the module names it. What is in the chests comes from the event that QuickShop calls when it has counted, and at first from its
   database (`SavedCounts`). It counts deals, and only what the shop needs: -1 is unknown. A shop shows only while a stranger may find it with `/qs find` and look at it (`ShopReader`).
+  10,000 shops took 31 to 73 ms in all on the main thread, a millisecond in each tick but the first, where the list of QuickShop takes 1 to 4 ms. Beside it they took 0.1 s, and 3 s when no icon was drawn yet.
+  One change took less than a millisecond on the main thread, and 1 to 8 ms beside it.
 - `shops` is for modules of shops: `Offer` says what a card tells of prices, stock and room.
 - `claims` is for modules that show land claimed in squares, such as `towny`, `lands` and `plotsquared`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, for points also the lines of their card, and ids such as `3;4`. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
