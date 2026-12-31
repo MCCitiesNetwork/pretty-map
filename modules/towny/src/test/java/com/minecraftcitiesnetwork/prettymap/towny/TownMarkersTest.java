@@ -5,21 +5,28 @@ import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.ShownLayer;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
+import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.configurate.BasicConfigurationNode;
@@ -30,8 +37,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 class TownMarkersTest {
 
     private static final int SIZE = 16;
-    private static final List<String> WORLD = List.of("world", "minecraft:overworld");
-    private static final List<String> NETHER = List.of("world_nether", "minecraft:the_nether");
+    private static final Where WORLD = new Where(Key.key("overworld"), "world");
+    private static final Where NETHER = new Where(Key.key("the_nether"), "world_nether");
     private static final UUID OAKFORD = new UUID(1, 1);
     private static final UUID PINE_HILL = new UUID(2, 2);
     private static final UUID LONELY = new UUID(3, 3);
@@ -89,7 +96,23 @@ class TownMarkersTest {
         TownMarkers markers = new TownMarkers(settings(problems, lines), Map.of("town", "own:town", "capital", "own:capital", "ruined",
                 "own:ruined", "outpost", "own:outpost"), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80);
         Assertions.assertEquals(List.of(), problems);
-        return markers.of(List.of(WORLD, NETHER), towns, NATIONS, SIZE);
+        Map<TownLayer, ShownLayer> layers = layers();
+        show(markers, new MarkerGroups<>(), layers, towns, NATIONS);
+        return shown(layers);
+    }
+
+    private static Map<TownLayer, ShownLayer> layers() {
+        return Arrays.stream(TownLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+    }
+
+    private static void show(TownMarkers markers, MarkerGroups<Object> on, Map<TownLayer, ShownLayer> layers, List<TownFacts> towns, List<NationFacts> nations) {
+        markers.show(on, new HashMap<>(layers), List.of(WORLD, NETHER), towns, nations, SIZE);
+    }
+
+    /** By the name of the world. */
+    private static Map<String, Map<TownLayer, Map<String, Marker>>> shown(Map<TownLayer, ShownLayer> layers) {
+        return Stream.of(WORLD, NETHER).collect(Collectors.toMap(Where::name, world -> layers.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, layer -> Map.copyOf(layer.getValue().in(world.world()))))));
     }
 
     private static Map<String, Marker> layer(TownLayer layer, String... lines) throws ConfigurateException {
@@ -279,12 +302,58 @@ class TownMarkersTest {
     @Test
     void theLandOfEachWorldIsKeptApartAndLandThatStayedIsNotMadeAnew() throws ConfigurateException {
         TownMarkers markers = new TownMarkers(settings(new ArrayList<>()), Map.of(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80);
-        Map<String, Marker> before = new HashMap<>(markers.of(List.of(WORLD, NETHER), List.of(CAPITAL), NATIONS, SIZE).get("world").get(TownLayer.TOWNS));
-        Map<String, Map<TownLayer, Map<String, Marker>>> after = markers.of(List.of(WORLD, NETHER), List.of(CAPITAL), NATIONS, SIZE);
-        Assertions.assertEquals(before, after.get("world").get(TownLayer.TOWNS));
-        Assertions.assertEquals(Set.of(OAKFORD.toString(), OAKFORD + "/0,0", ISLES.toString()), after.get("world_nether").get(TownLayer.TOWNS).keySet());
-        Assertions.assertSame(((Shape.Ground) before.get(OAKFORD + "/0,0").shape()).corners(),
-                ((Shape.Ground) after.get("world").get(TownLayer.TOWNS).get(OAKFORD + "/0,0").shape()).corners());
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<TownLayer, ShownLayer> layers = layers();
+        show(markers, on, layers, List.of(CAPITAL), NATIONS);
+        Map<String, Map<TownLayer, Map<String, Marker>>> before = shown(layers);
+        Assertions.assertEquals(Set.of(OAKFORD.toString(), OAKFORD + "/0,0", ISLES.toString()), before.get("world_nether").get(TownLayer.TOWNS).keySet());
+        layers.values().forEach(ShownLayer::takeChanges);
+        show(markers, on, layers, List.of(CAPITAL), NATIONS);
+        Assertions.assertEquals(0, layers.values().stream().mapToInt(ShownLayer::takeChanges).sum());
+        // Another number of residents changes the card of the town and of its nation, but no land
+        TownFacts larger = town(facts(OAKFORD, "Oakford", 0x112233, "Alex", true, List.of(), List.of()), ISLES, true, null, CAPITAL.land());
+        show(markers, on, layers, List.of(larger), NATIONS);
+        Map<String, Marker> after = shown(layers).get("world").get(TownLayer.TOWNS);
+        Assertions.assertTrue(after.get(OAKFORD.toString()).detail().contains("Alex"));
+        Assertions.assertSame(((Shape.Ground) before.get("world").get(TownLayer.TOWNS).get(OAKFORD + "/0,0").shape()).corners(),
+                ((Shape.Ground) after.get(OAKFORD + "/0,0").shape()).corners());
+    }
+
+    /** Towns and nations are founded, renamed, moved, joined and removed, become allies and sell plots. */
+    @Test
+    void whatIsNotMadeAnewIsTheSameAsWhenAllIsMadeAnew() throws ConfigurateException {
+        for (String[] lines : new String[][] {{}, {"residents: true", "hide: ['town:name1', 'nation:name2']"}}) {
+            Random random = new Random(5);
+            double[] height = {80};
+            TownMarkers markers = new TownMarkers(settings(new ArrayList<>(), lines), Map.of(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> height[0]);
+            MarkerGroups<Object> on = new MarkerGroups<>();
+            Map<TownLayer, ShownLayer> layers = layers();
+            Map<Integer, TownFacts> towns = new HashMap<>();
+            Map<Integer, NationFacts> nations = new HashMap<>();
+            for (int round = 0; round < 200; round++) {
+                int number = random.nextInt(8);
+                Facts facts = facts(new UUID(random.nextInt(3) + 20, number), "name" + random.nextInt(3), random.nextInt(2), "Steve", random.nextBoolean(),
+                        List.of(new UUID(20, random.nextInt(8))), List.of());
+                if (random.nextInt(4) == 0) {
+                    towns.remove(number);
+                } else if (random.nextInt(3) == 0) {
+                    nations.put(number % 3, new NationFacts(new Facts(new UUID(40, number % 3), facts.name(), 5, null, 0, 0, true, true, true, true, null, null,
+                            null, List.of(), Map.of(), List.of(), List.of()), new UUID(20, number)));
+                } else {
+                    TownFacts.Land here = land(number * 10, 0, 1 + random.nextInt(2), 2, plot(number * 10, 0, "Shop", "", random.nextBoolean() ? 5. : null, null));
+                    towns.put(number, town(facts, random.nextBoolean() ? new UUID(40, random.nextInt(3)) : null, random.nextBoolean(), null,
+                            random.nextBoolean() ? Map.of("world", here) : Map.of("world", here, "world_nether", land(0, number * 10, 1, 1))));
+                }
+                if (random.nextInt(20) == 0) {
+                    height[0]++;
+                }
+                show(markers, on, layers, List.copyOf(towns.values()), List.copyOf(nations.values()));
+                Map<TownLayer, ShownLayer> anew = layers();
+                show(new TownMarkers(settings(new ArrayList<>(), lines), Map.of(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> height[0]), new MarkerGroups<>(),
+                        anew, List.copyOf(towns.values()), List.copyOf(nations.values()));
+                Assertions.assertEquals(shown(anew), shown(layers));
+            }
+        }
     }
 
     @Test

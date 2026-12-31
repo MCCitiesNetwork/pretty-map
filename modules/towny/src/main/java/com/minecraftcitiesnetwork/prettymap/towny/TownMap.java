@@ -4,6 +4,9 @@ import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.palmergames.bukkit.towny.TownySettings;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Nation;
@@ -39,8 +42,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class TownMap implements AutoCloseable {
 
-    /** How long to read in each tick, in nanoseconds. */
-    private static final long WORK = 1_000_000;
     private static final int TICKS_IN_SECOND = 20;
     /** Towny tells of some changes before it makes them. When the first look comes too early, the second sees them. */
     private static final int LOOKS_AFTER_CHANGE = 2;
@@ -54,11 +55,12 @@ final class TownMap implements AutoCloseable {
     private final PrettyMapApi map;
     private final ExecutorService worker;
     private final Map<TownLayer, MarkerLayer> layers = new EnumMap<>(TownLayer.class);
+    /** For the worker only. */
+    private final MarkerGroups<Object> shown = new MarkerGroups<>();
     private final Map<String, String> icons;
     private final TownyNews news;
     private final BukkitTask ticks;
     private TownSettings settings;
-    private TownReader reader;
     private TownMarkers markers;
     private volatile boolean isChanged;
     private int looksToTake;
@@ -69,43 +71,59 @@ final class TownMap implements AutoCloseable {
     private String lastProblem = "";
 
     /** What is being read. A town or nation that goes away meanwhile is gone after the next look. */
-    private final class Reading {
+    private final class Reading implements SmallSteps.Work {
 
         private final ShownFilter filter = TownMap.this.settings.filter();
-        private final TownReader reader = TownMap.this.reader;
+        private final TownReader reader = new TownReader(TownMap.this.settings);
         private final TownMarkers markers = TownMap.this.markers;
-        private final Map<String, World> worlds = new HashMap<>();
+        private final List<Where> worlds = TownMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
         private final Iterator<Town> townsLeft = List.copyOf(TownyUniverse.getInstance().getTowns()).iterator();
         private final Iterator<Nation> nationsLeft = List.copyOf(TownyUniverse.getInstance().getNations()).iterator();
         private final Map<Town, TownFacts> towns = new HashMap<>();
         private final List<NationFacts> nations = new ArrayList<>();
         private final int blockSize = TownySettings.getTownBlockSize();
 
-        private Reading() {
-            for (World world : TownMap.this.server.getWorlds()) {
-                this.worlds.put(world.getName(), world);
+        @Override
+        public boolean goOn() {
+            if (TownMap.this.reading != this) {
+                return false;
             }
-        }
-
-        /** Returns whether that was all. */
-        private boolean readOne() {
-            if (this.townsLeft.hasNext()) {
-                Town town = this.townsLeft.next();
-                this.towns.put(town, this.reader.town(town));
-            } else if (this.nationsLeft.hasNext()) {
-                this.nations.add(this.reader.nation(this.nationsLeft.next()));
+            try {
+                if (this.reader.readPeople()) {
+                    return true;
+                }
+                if (this.townsLeft.hasNext()) {
+                    Town town = this.townsLeft.next();
+                    this.towns.put(town, this.reader.town(town));
+                    return true;
+                }
+                if (this.nationsLeft.hasNext()) {
+                    this.nations.add(this.reader.nation(this.nationsLeft.next()));
+                    return true;
+                }
+                TownMap.this.isShowing = true;
+                TownMap.this.worker.execute(this::showAll);
+            } catch (RuntimeException | LinkageError ex) {
+                TownMap.this.isShowing = false;
+                tell("Could not read the towns of Towny. The map keeps those it has.", ex);
             }
-            return !this.townsLeft.hasNext() && !this.nationsLeft.hasNext();
+            TownMap.this.reading = null;
+            return false;
         }
 
         /** Not on the main thread. */
-        private void show() {
-            List<List<String>> names = this.worlds.values().stream().map(TownMap::names).toList();
-            Set<String> open = names.stream().filter(this.filter::mayShow).map(List::getFirst).collect(Collectors.toSet());
-            List<TownFacts> all = this.towns.entrySet().stream()
-                    .map(town -> this.reader.land(town.getKey(), town.getValue(), open)).toList();
-            this.markers.of(names, all, this.nations, this.blockSize).forEach((world, layers) -> layers.forEach((layer, markers) ->
-                    TownMap.this.layers.get(layer).replaceAll(this.worlds.get(world), markers)));
+        private void showAll() {
+            try {
+                Set<String> open = this.worlds.stream().filter(world -> this.filter.mayShow(world.names())).map(Where::name).collect(Collectors.toSet());
+                List<TownFacts> all = this.towns.entrySet().stream()
+                        .map(town -> this.reader.land(town.getKey(), town.getValue(), open)).toList();
+                this.markers.show(TownMap.this.shown, TownMap.this.layers, this.worlds, all, this.nations, this.blockSize);
+                tell("", null);
+            } catch (RuntimeException | LinkageError ex) {
+                tell("Could not show the towns of Towny. The map keeps those it has.", ex);
+            } finally {
+                TownMap.this.isShowing = false;
+            }
         }
     }
 
@@ -151,14 +169,9 @@ final class TownMap implements AutoCloseable {
             this.layers.get(layer).setShownAtFirst(head.isShownAtFirst());
             this.layers.get(layer).setNamesShown(settings.areNamesShown());
         });
-        this.reader = new TownReader(settings);
         this.markers = new TownMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt);
         this.reading = null;
         this.isChanged = true;
-    }
-
-    private static @NotNull List<String> names(@NotNull World world) {
-        return List.of(world.getName(), world.getKey().toString());
     }
 
     private double heightAt(@NotNull String world, int x, int z) {
@@ -168,52 +181,23 @@ final class TownMap implements AutoCloseable {
 
     private void tick() {
         this.ticksSinceLook++;
-        try {
-            if (this.reading == null && !begin()) {
-                return;
-            }
-            long end = System.nanoTime() + WORK;
-            while (!this.reading.readOne()) {
-                if (System.nanoTime() >= end) {
-                    return;
-                }
-            }
-            Reading all = this.reading;
-            this.reading = null;
-            this.isShowing = true;
-            this.worker.execute(() -> show(all));
-        } catch (RuntimeException | LinkageError ex) {
-            this.reading = null;
-            tell("Could not read the towns of Towny. The map keeps those it has.", ex);
-        }
-    }
-
-    /** Returns whether it is time to read everything. */
-    private boolean begin() {
-        if (this.isShowing || this.ticksSinceLook < TICKS_IN_SECOND) {
-            return false;
+        if (this.reading != null || this.isShowing || this.ticksSinceLook < TICKS_IN_SECOND) {
+            return;
         }
         if (this.isChanged) {
             this.isChanged = false;
             this.looksToTake = LOOKS_AFTER_CHANGE;
         }
         if (this.looksToTake == 0 && this.ticksSinceLook < this.settings.secondsBetweenAll() * TICKS_IN_SECOND) {
-            return false;
+            return;
         }
         this.looksToTake = Math.max(0, this.looksToTake - 1);
         this.ticksSinceLook = 0;
-        this.reading = new Reading();
-        return true;
-    }
-
-    private void show(@NotNull Reading all) {
         try {
-            all.show();
-            tell("", null);
+            this.reading = new Reading();
+            this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
-            tell("Could not show the towns of Towny. The map keeps those it has.", ex);
-        } finally {
-            this.isShowing = false;
+            tell("Could not read the towns of Towny. The map keeps those it has.", ex);
         }
     }
 
@@ -229,6 +213,7 @@ final class TownMap implements AutoCloseable {
     @Override
     public void close() {
         this.ticks.cancel();
+        this.reading = null;
         this.news.close();
         this.worker.shutdownNow();
         this.layers.values().forEach(MarkerLayer::delete);
