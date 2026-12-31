@@ -154,7 +154,7 @@ When a plugin gives a head another skin without placing it anew, the map shows t
 
 The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and `https://crafthead.net/skin/{skin}`, so the server asks Mojang for nothing here. To get the pictures from Mojang all the same, write `https://textures.minecraft.net/texture/{skin}`. With `heads-from: none` heads that only name a player look like Steve, and with `skins-from: none` all that have no skin yet. A head that was looked up keeps that skin, also when the player changes theirs.
 
-A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour.
+A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 
