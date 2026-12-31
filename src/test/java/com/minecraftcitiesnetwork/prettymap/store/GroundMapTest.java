@@ -100,6 +100,26 @@ class GroundMapTest {
         Assertions.assertFalse(again.draw().files().isEmpty(), "it is gone");
     }
 
+    /** Mountains and what floats above them are higher than one byte can say. */
+    @Test
+    void whatIsVeryHighIsThereAgainAfterAStart() throws IOException {
+        GroundMap ground = open(2);
+        Patch.Ground land = land();
+        land.heights()[0] = 370;
+        land.floating()[1] = Floating.of(380, 376, 0xffffff);
+        ground.put(0, 0, land);
+        ground.draw();
+        this.store.save();
+        GroundMap again = open(2);
+        byte[] tops = tops(again);
+        int spot = again.size() / 2 * again.size() + again.size() / 2;
+        Assertions.assertEquals(370 / 2, tops[spot] & 255);
+        Assertions.assertEquals(380 / 2, tops[spot + 1] & 255);
+        Assertions.assertArrayEquals(tops(ground), tops);
+        again.touch(0, 0);
+        Assertions.assertTrue(again.draw().files().isEmpty(), "the same files");
+    }
+
     @Test
     void aHeightIsWhatTheMapShowsThere() throws IOException {
         GroundMap ground = open(2);
