@@ -27,8 +27,11 @@ const ROOM = 6;
 const RANK_EVERY = 1000;
 /** Who comes first stays that until somebody else is clearly nearer. */
 const STAY = .8;
-/** Somebody whose way goes no closer to the picture than so many blocks needs nothing drawn, with all that they ride. */
-const AWAY = 8;
+/**
+ * Somebody whose way goes no closer to the picture than so many blocks and pixels needs nothing drawn, with all that they ride. From afar all are
+ * drawn larger than they are: then the farthest corner of a happy ghast is up to 75 pixels from who rides it.
+ */
+const AWAY = 8, BEYOND = 80;
 /** Steps in a pixel. Smaller movements nobody can see. */
 const STEPS = 32;
 /** Pins and names come and go in this many milliseconds, and a frame counts for at most LONGEST of them. */
@@ -239,7 +242,7 @@ function lookAtRides(now) {
 /** Finds out how everybody looks now. Returns the little people, the farthest first. */
 function look(now) {
 	if (now - rankedAt > RANK_EVERY) rank(now);
-	const areShown = isShown(LAYER), riders = lookAtRides(now), edges = camera.edgesBeyond(pinWidth * 2);
+	const areShown = isShown(LAYER), riders = lookAtRides(now), edges = camera.edgesBeyond(Math.max(BEYOND, pinWidth * 2));
 	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, edges, riders.get(sign.player));
 	const near = signs.filter(({ figure }) => figure.isNear);
 	if (!near.length || !canDraw(wake)) return [];
@@ -308,9 +311,9 @@ view.moving = {
 		drawFigures(figures, now, depth);
 		drawn = keyOf(figures);
 		place(figures.length > 0, time);
-		if (!figures.length) return;
 		// Without waiting for `glide`, as that would come a frame later
 		if (figures.some(figure => figure.isMoving)) stir();
+		// Also with nobody near: the camera may have come to where somebody is about to walk in, and then only `glide` goes on
 		wake();
 	},
 };
