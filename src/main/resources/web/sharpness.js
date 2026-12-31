@@ -178,6 +178,8 @@ export class Sharpness {
 		this.#frames++;
 		if (now - this.#since <= LOOK_EVERY || this.#frames < FEWEST) return;
 		this.framesPerSecond = Math.round(this.#frames * 1000 / (now - this.#since));
+		// At the last rest something else kept the chip busy, such as a game. There may be no other rest for a long time
+		if (this.framesPerSecond * SMOOTH > this.#possible) this.#possible = Math.min(ENOUGH, this.framesPerSecond);
 		if (this.#isSettled && this.#fixed === null) this.#adapt(now, isLoading);
 		this.#frames = 0;
 		this.#since = now;
