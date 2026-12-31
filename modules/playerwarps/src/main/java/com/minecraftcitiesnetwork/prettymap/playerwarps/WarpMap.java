@@ -85,7 +85,9 @@ final class WarpMap implements AutoCloseable {
         /** In their order, or null for all. */
         private final long[] asked;
         private final UUID ofServer;
-        private final Iterator<Warp> left;
+        private final PlayerWarpsAPI api;
+        /** Null until the first step, as listing them all takes a while. */
+        private @Nullable Iterator<Warp> left;
         private final Set<Key> worlds = new HashSet<>();
         private final Map<World, Where> open = new HashMap<>();
         private final List<KeptMarkers.Found<Place>> found = new ArrayList<>();
@@ -93,7 +95,7 @@ final class WarpMap implements AutoCloseable {
         private Reading(@NotNull PlayerWarpsAPI api, long @Nullable [] asked) {
             this.asked = asked;
             this.ofServer = api.getConsoleUUID();
-            this.left = new ArrayList<>(api.getPlayerWarps(false)).iterator();
+            this.api = api;
             for (World world : WarpMap.this.server.getWorlds()) {
                 this.worlds.add(world.getKey());
                 Where where = new Where(world.getKey(), world.getName());
@@ -109,6 +111,10 @@ final class WarpMap implements AutoCloseable {
                 return false;
             }
             try {
+                if (this.left == null) {
+                    this.left = new ArrayList<>(this.api.getPlayerWarps(false)).iterator();
+                    return true;
+                }
                 if (this.left.hasNext()) {
                     read(this.left.next());
                     return true;

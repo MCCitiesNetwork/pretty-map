@@ -89,8 +89,9 @@ final class LandMap implements AutoCloseable {
         private final List<Where> worlds = LandMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
         private final Set<String> open = this.worlds.stream().filter(world -> LandMap.this.settings.filter().mayShow(world.names())).map(Where::name)
                 .collect(Collectors.toSet());
-        private final Iterator<Land> landsLeft = List.copyOf(LandMap.this.lands.getLands()).iterator();
-        private final Iterator<Nation> nationsLeft = List.copyOf(LandMap.this.lands.getNations()).iterator();
+        /** Null until its first step, as copying them all takes a while. */
+        private @Nullable Iterator<Land> landsLeft;
+        private @Nullable Iterator<Nation> nationsLeft;
         private final List<Supplier<LandFacts>> lands = new ArrayList<>();
         private final List<Supplier<NationFacts>> nations = new ArrayList<>();
 
@@ -125,12 +126,19 @@ final class LandMap implements AutoCloseable {
             if (this.reader.readChunks()) {
                 return true;
             }
+            if (this.landsLeft == null) {
+                this.landsLeft = List.copyOf(LandMap.this.lands.getLands()).iterator();
+                return true;
+            }
             if (this.landsLeft.hasNext()) {
                 Land land = this.landsLeft.next();
                 if (land.exists()) {
                     this.lands.add(this.reader.land(land, this.open));
                 }
                 return true;
+            }
+            if (this.nationsLeft == null) {
+                this.nationsLeft = List.copyOf(LandMap.this.lands.getNations()).iterator();
             }
             if (this.nationsLeft.hasNext()) {
                 Nation nation = this.nationsLeft.next();

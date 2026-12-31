@@ -77,8 +77,9 @@ final class TownMap implements AutoCloseable {
         private final TownReader reader = new TownReader(TownMap.this.settings);
         private final TownMarkers markers = TownMap.this.markers;
         private final List<Where> worlds = TownMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
-        private final Iterator<Town> townsLeft = List.copyOf(TownyUniverse.getInstance().getTowns()).iterator();
-        private final Iterator<Nation> nationsLeft = List.copyOf(TownyUniverse.getInstance().getNations()).iterator();
+        /** Null until its first step, as copying them all takes a while. */
+        private @Nullable Iterator<Town> townsLeft;
+        private @Nullable Iterator<Nation> nationsLeft;
         private final Map<Town, TownFacts> towns = new HashMap<>();
         private final List<NationFacts> nations = new ArrayList<>();
         private final int blockSize = TownySettings.getTownBlockSize();
@@ -92,10 +93,17 @@ final class TownMap implements AutoCloseable {
                 if (this.reader.readPeople()) {
                     return true;
                 }
+                if (this.townsLeft == null) {
+                    this.townsLeft = List.copyOf(TownyUniverse.getInstance().getTowns()).iterator();
+                    return true;
+                }
                 if (this.townsLeft.hasNext()) {
                     Town town = this.townsLeft.next();
                     this.towns.put(town, this.reader.town(town));
                     return true;
+                }
+                if (this.nationsLeft == null) {
+                    this.nationsLeft = List.copyOf(TownyUniverse.getInstance().getNations()).iterator();
                 }
                 if (this.nationsLeft.hasNext()) {
                     this.nations.add(this.reader.nation(this.nationsLeft.next()));

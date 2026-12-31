@@ -82,8 +82,8 @@ final class ClaimMap implements AutoCloseable {
         private final KeptMarkers.Look<Land> look = ClaimMap.this.look;
         /** Null for all. */
         private final Set<Long> asked;
-        // GriefPrevention changes its own list
-        private final Iterator<Claim> left = new ArrayList<>(GriefPrevention.instance.dataStore.getClaims()).iterator();
+        /** Null until the first step, as copying them all takes a while. */
+        private @Nullable Iterator<Claim> left;
         private final Set<Key> worlds = new HashSet<>();
         private final Map<World, Where> open = new HashMap<>();
         private final List<KeptMarkers.Found<Land>> found = new ArrayList<>();
@@ -105,6 +105,11 @@ final class ClaimMap implements AutoCloseable {
                 return false;
             }
             try {
+                if (this.left == null) {
+                    // GriefPrevention changes its own list
+                    this.left = new ArrayList<>(GriefPrevention.instance.dataStore.getClaims()).iterator();
+                    return true;
+                }
                 if (this.left.hasNext()) {
                     read(this.left.next());
                     return true;
