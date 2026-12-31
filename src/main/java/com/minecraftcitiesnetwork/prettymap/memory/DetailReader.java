@@ -4,6 +4,7 @@ import com.destroystokyo.paper.profile.ProfileProperty;
 import com.minecraftcitiesnetwork.prettymap.anvil.BannerPattern;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
+import com.minecraftcitiesnetwork.prettymap.anvil.SignText;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
@@ -20,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -27,9 +30,17 @@ import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Banner;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.Sign;
 import org.bukkit.block.Skull;
 import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
+import org.bukkit.block.sign.Side;
+import org.bukkit.block.sign.SignSide;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
@@ -39,7 +50,7 @@ import org.jetbrains.annotations.Nullable;
  * Finds out which blocks of loaded chunks have a look of their own. Only the main thread may look at that, so the thread of the map asks
  * here, and the main thread answers in its next ticks, for a moment in each.
  */
-final class DetailReader {
+final class DetailReader implements Listener {
 
     private static final long NANOS_PER_TICK = 300_000;
 
@@ -69,7 +80,20 @@ final class DetailReader {
         this.sought = kinds;
     }
 
-    /** From the thread of the map. */
+    /** Nobody writes before the sign stands there, and then its block stays the same. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWrite(@NotNull SignChangeEvent event) {
+        if (this.sought.contains(BlockDetail.Kind.SIGN) && event.getBlock().getWorld().equals(this.world)) {
+            // By the next tick it says what was written
+            ask(new ChunkPlace(event.getBlock().getX() >> 4, event.getBlock().getZ() >> 4));
+        }
+    }
+
+    void stop() {
+        HandlerList.unregisterAll(this);
+    }
+
+    /** From the thread of the map, and from the main thread. */
     void ask(@NotNull ChunkPlace chunk) {
         this.asked.add(chunk);
         if (this.isScheduled.compareAndSet(false, true)) {
@@ -112,6 +136,7 @@ final class DetailReader {
             Supplier<@Nullable String> look = switch (block) {
                 case Skull skull -> head(skull.getProfile());
                 case Banner banner when banner.numberOfPatterns() > 0 -> banner(banner.getPatterns());
+                case Sign sign -> sign(sign);
                 default -> null;
             };
             if (look != null) {
@@ -123,7 +148,8 @@ final class DetailReader {
 
     private boolean isSought(@NotNull Material block) {
         return block == Material.PLAYER_HEAD || block == Material.PLAYER_WALL_HEAD ? this.sought.contains(BlockDetail.Kind.HEAD)
-                : Tag.BANNERS.isTagged(block) && this.sought.contains(BlockDetail.Kind.BANNER);
+                : Tag.BANNERS.isTagged(block) ? this.sought.contains(BlockDetail.Kind.BANNER)
+                : Tag.ALL_SIGNS.isTagged(block) && this.sought.contains(BlockDetail.Kind.SIGN);
     }
 
     private static @Nullable Supplier<@Nullable String> head(@Nullable ResolvableProfile profile) {
@@ -142,6 +168,19 @@ final class DetailReader {
             NamespacedKey name = names.getKey(pattern.getPattern());
             return name == null ? null : BannerPattern.of(pattern.getColor().name().toLowerCase(Locale.ROOT), name.toString());
         }).toList());
+    }
+
+    private static @NotNull Supplier<@Nullable String> sign(@NotNull Sign sign) {
+        Supplier<@Nullable SignText> front = side(sign.getSide(Side.FRONT));
+        Supplier<@Nullable SignText> back = side(sign.getSide(Side.BACK));
+        return () -> SignText.look(front.get(), back.get());
+    }
+
+    private static @NotNull Supplier<@Nullable SignText> side(@NotNull SignSide side) {
+        List<Component> lines = List.copyOf(side.lines());
+        String colour = side.getColor() == null ? null : side.getColor().name().toLowerCase(Locale.ROOT);
+        boolean isGlowing = side.isGlowingText();
+        return () -> SignText.of(colour, isGlowing, lines.stream().map(line -> SignText.tree(GsonComponentSerializer.gson().serializeToTree(line))).toList());
     }
 
     private static @Nullable String textures(@NotNull ResolvableProfile profile) {

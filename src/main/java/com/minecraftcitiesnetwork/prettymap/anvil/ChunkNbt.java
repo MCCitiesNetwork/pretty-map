@@ -28,6 +28,9 @@ final class ChunkNbt {
     private static final int INT_ARRAY = 11;
     private static final int LONG_ARRAY = 12;
     private static final List<String> PLACE = List.of("x", "y", "z");
+    private static final Set<String> SIGN = Set.of("front_text", "back_text", "Text1", "Text2", "Text3", "Text4", "Color", "GlowingText");
+    /** Since this version of the data, which came with Minecraft 1.21.5, lines of signs are no JSON any more. */
+    private static final int WITHOUT_JSON = 4290;
 
     private final KnownTexts names = new KnownTexts();
     private final KnownTexts states = new KnownTexts();
@@ -68,19 +71,28 @@ final class ChunkNbt {
         }
     }
 
+    /** A sign whose text can only be read once the version of its chunk is known. */
+    private record Written(int x, int y, int z, @NotNull Map<String, Object> facts) {
+    }
+
     /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. @param sought only blocks of these kinds */
     @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt, @NotNull Set<BlockDetail.Kind> sought) {
         this.in = nbt;
         this.in.get();
         string();
         List<BlockDetail> details = new ArrayList<>();
+        List<Written> signs = new ArrayList<>();
+        int version = 0;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
-            if (string().equals("block_entities") && type == LIST) {
+            String name = string();
+            if (name.equals("DataVersion") && type == INT) {
+                version = this.in.getInt();
+            } else if (name.equals("block_entities") && type == LIST) {
                 int kind = this.in.get();
                 for (int left = this.in.getInt(); left > 0; left--) {
                     BlockDetail detail = null;
                     if (kind == COMPOUND) {
-                        detail = detail(sought);
+                        detail = detail(sought, signs);
                     } else {
                         skip(kind);
                     }
@@ -92,13 +104,21 @@ final class ChunkNbt {
                 skip(type);
             }
         }
+        for (Written sign : signs) {
+            String look = sign.facts.containsKey("Text1") ? SignText.look(SignText.readOld(sign.facts), null)
+                    : SignText.look(SignText.read(sign.facts.get("front_text"), version < WITHOUT_JSON), SignText.read(sign.facts.get("back_text"), version < WITHOUT_JSON));
+            if (look != null) {
+                details.add(new BlockDetail(sign.x, sign.y, sign.z, look));
+            }
+        }
         return details;
     }
 
-    /** Null when nothing about the block can be seen that its kind does not say already. */
-    private @Nullable BlockDetail detail(@NotNull Set<BlockDetail.Kind> sought) {
+    /** Null when nothing about the block can be seen that its kind does not say already, or when it is a sign, which goes to the others. */
+    private @Nullable BlockDetail detail(@NotNull Set<BlockDetail.Kind> sought, @NotNull List<Written> signs) {
         int[] place = new int[3];
         String look = null;
+        Map<String, Object> written = null;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             String name = string();
             if (type == INT && PLACE.contains(name)) {
@@ -107,9 +127,16 @@ final class ChunkNbt {
                 look = skin(value(type));
             } else if (sought.contains(BlockDetail.Kind.BANNER) && type == LIST && (name.equals("patterns") || name.equals("Patterns"))) {
                 look = BannerPattern.look(((List<?>) value(type)).stream().map(BannerPattern::read).toList());
+            } else if (SIGN.contains(name) && sought.contains(BlockDetail.Kind.SIGN)) {
+                written = written == null ? new HashMap<>() : written;
+                written.put(name, value(type));
             } else {
                 skip(type);
             }
+        }
+        // Others have a colour as well
+        if (written != null && (written.containsKey("front_text") || written.containsKey("Text1"))) {
+            signs.add(new Written(place[0], place[1], place[2], written));
         }
         return look == null ? null : new BlockDetail(place[0], place[1], place[2], look);
     }

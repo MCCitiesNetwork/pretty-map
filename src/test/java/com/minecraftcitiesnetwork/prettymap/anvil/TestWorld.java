@@ -19,6 +19,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
 import net.jpountz.lz4.LZ4BlockOutputStream;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Writes small worlds: every chunk is one section of one kind of block, with a second kind in the first place. */
 public final class TestWorld {
@@ -89,7 +90,7 @@ public final class TestWorld {
         }
     }
 
-    /** The same with heads of players and banners in the chunks. */
+    /** The same with heads of players, banners and signs in the chunks. */
     public static void writeWithDetails(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
                                       @NotNull Map<ChunkPlace, List<BlockDetail>> details) throws IOException {
         write(folder, savedAt, chunks.keySet(), chunk -> chunk(chunks.get(chunk).stream()
@@ -113,6 +114,11 @@ public final class TestWorld {
                 out.writeByte(0);
                 continue;
             }
+            if (head.look().startsWith(BlockDetail.SIGN)) {
+                writeText(out, SignText.sides(head.look()));
+                out.writeByte(0);
+                continue;
+            }
             out.writeByte(10);
             out.writeUTF("profile");
             if (head.look().startsWith(BlockDetail.PLAYER)) {
@@ -133,6 +139,32 @@ public final class TestWorld {
                 out.writeByte(0);
             }
             out.writeByte(0);
+            out.writeByte(0);
+        }
+    }
+
+    /** Only the letters and the dyes, without styles. */
+    private static void writeText(@NotNull DataOutputStream out, @Nullable SignText @NotNull [] sides) throws IOException {
+        for (int i = 0; i < 2; i++) {
+            if (sides[i] == null) {
+                continue;
+            }
+            out.writeByte(10);
+            out.writeUTF(i == 0 ? "front_text" : "back_text");
+            out.writeByte(8);
+            out.writeUTF("color");
+            out.writeUTF(sides[i].colour());
+            out.writeByte(1);
+            out.writeUTF("has_glowing_text");
+            out.writeByte(sides[i].isGlowing() ? 1 : 0);
+            out.writeByte(9);
+            out.writeUTF("messages");
+            out.writeByte(8);
+            out.writeInt(sides[i].lines().size());
+            for (List<SignText.Run> line : sides[i].lines()) {
+                // Without a version of the data it passes for an old chunk, where lines were JSON
+                out.writeUTF('"' + line.stream().map(SignText.Run::text).collect(Collectors.joining()) + '"');
+            }
             out.writeByte(0);
         }
     }

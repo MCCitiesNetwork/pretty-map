@@ -111,6 +111,8 @@ final class ChunkReader {
                     all.add(BlockDetail.Kind.HEAD);
                 } else if (kind.contains("_banner[")) {
                     all.add(BlockDetail.Kind.BANNER);
+                } else if (kind.contains("_sign[")) {
+                    all.add(BlockDetail.Kind.SIGN);
                 }
             }
         }

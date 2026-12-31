@@ -20,7 +20,7 @@ class PropWriterTest {
         RandomWorld.KnownLooks looks = new RandomWorld.KnownLooks();
         PatchView view = new PatchView(0, 0, Sight.of(WorldKind.LAND), null);
         new PatchBuilder(looks).build(view, this.world);
-        List<Piece> pieces = new PropWriter(looks).write(view, List.of(props));
+        List<Piece> pieces = new PropWriter(looks).write(view, List.of(props), List.of(), new long[0]);
         Assertions.assertEquals(16, pieces.size());
         return pieces.getFirst().content();
     }

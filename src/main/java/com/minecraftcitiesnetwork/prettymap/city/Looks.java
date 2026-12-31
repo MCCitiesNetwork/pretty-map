@@ -72,6 +72,11 @@ public interface Looks {
         return null;
     }
 
+    /** How a sign stands, as {@link SeenSigns.Sign} has it, or -1 for other blocks. */
+    default int sign(int state) {
+        return -1;
+    }
+
     /** How much of its place a block fills, from 0 to 1. */
     float fill(int state);
 

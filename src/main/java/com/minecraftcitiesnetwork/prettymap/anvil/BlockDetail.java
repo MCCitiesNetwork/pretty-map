@@ -7,10 +7,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a world knows of a block besides its kind, as far as it can be seen: what the head of a player wears, or the patterns of a banner.
+ * What a world knows of a block besides its kind, as far as it can be seen: what the head of a player wears, the patterns of a banner, or
+ * what stands on a sign.
  *
  * @param x    where the block is, as the next two
- * @param look begins with {@link #SKIN}, {@link #PLAYER} or {@link #BANNER}, and what comes then depends on that
+ * @param look begins with {@link #SKIN}, {@link #PLAYER}, {@link #BANNER} or {@link #SIGN}, and what comes then depends on that
  */
 public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
@@ -20,17 +21,19 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
     public static final String PLAYER = "player:";
     /** Then the patterns, as {@link BannerPattern} writes them. */
     public static final String BANNER = "banner:";
+    /** Then what stands on it, as {@link SignText} writes it. */
+    public static final String SIGN = "sign:";
     /** Ids of real players. Others only mean something on the server that made them. */
     private static final int RANDOM = 4;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
     /** What kind of block it belongs to. */
     public enum Kind {
-        HEAD, BANNER
+        HEAD, BANNER, SIGN
     }
 
     public @NotNull Kind kind() {
-        return this.look.startsWith(BANNER) ? Kind.BANNER : Kind.HEAD;
+        return this.look.startsWith(BANNER) ? Kind.BANNER : this.look.startsWith(SIGN) ? Kind.SIGN : Kind.HEAD;
     }
 
     /**

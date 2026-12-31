@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class SettingsLoaderTest {
 
-    private static final Set<BlockDetail.Kind> ALL = Set.of(BlockDetail.Kind.values());
+    private static final Set<BlockDetail.Kind> ALL = Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER);
 
     @TempDir
     private Path folder;
@@ -286,13 +286,15 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
     }
 
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
         Assertions.assertEquals(Set.of(BlockDetail.Kind.HEAD), with("server", "banner-patterns: false").server().drawing().details());
         Assertions.assertEquals(Set.of(BlockDetail.Kind.BANNER), with("server", "player-heads: false").server().drawing().details());
+        Assertions.assertEquals(ALL, with("server", "sign-text: false").server().drawing().details(), "nobody shows signs without wanting to");
+        Assertions.assertEquals(Set.of(BlockDetail.Kind.values()), with("server", "sign-text: true").server().drawing().details());
     }
 
     @Test

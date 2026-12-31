@@ -17,7 +17,12 @@ import org.jetbrains.annotations.NotNull;
 public record DrawingRules(int share, int shareWhileBusy, long rest, long leisure, boolean hasNight, @NotNull Set<BlockDetail.Kind> details) {
 
     /** As it is when nothing is set. */
-    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, Set.of(BlockDetail.Kind.values()));
+    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER));
+
+    /** Signs are not even read when the owner does not want them. */
+    boolean hasSigns() {
+        return this.details.contains(BlockDetail.Kind.SIGN);
+    }
 
     /** The same with another share. */
     @NotNull DrawingRules withShare(int percent) {

@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.shape;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.Prop;
+import com.minecraftcitiesnetwork.prettymap.city.SeenSigns;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,9 @@ final class DrawnBlocks {
     /** All heads of players look like this one. Whoever knows whose they are draws the right skin over it. */
     private static final Pattern SKULL = Pattern.compile("(" + String.join("|", SKULL_PICTURES.keySet()) + ")_(wall_)?(head|skull)");
     private static final Pattern BANNER = Pattern.compile("(\\w+?)_(wall_)?banner");
+    private static final Pattern SIGN = Pattern.compile("\\w+?_(wall_)?(hanging_)?sign");
+    /** The numbers of signs on walls come after those of all ways that one on a post can be turned. */
+    private static final int ROTATIONS = 16;
     private static final Pattern CHEST = Pattern.compile("(trapped_|ender_)?chest");
     /** Wax cannot be seen. */
     private static final Pattern COPPER = Pattern.compile("(?:waxed_)?(?:(exposed|weathered|oxidized)_)?copper_(chest|golem_statue)");
@@ -86,6 +90,16 @@ final class DrawnBlocks {
             all[i] = (float) turned[i / 3][i % 3];
         }
         return new Looks.Stand(kind, colour, (float) (.5 + middle[0][0]), (float) y, (float) (.5 + middle[0][2]), all);
+    }
+
+    /** How a sign stands, as {@link SeenSigns.Sign} has it, or -1 for another block. */
+    static int sign(@NotNull String block, @NotNull Map<String, String> properties) {
+        Matcher sign = SIGN.matcher(block);
+        if (!sign.matches()) {
+            return -1;
+        }
+        double turn = turn(properties);
+        return (sign.group(1) == null ? (int) Math.round(turn / DEGREES_PER_ROTATION) : ROTATIONS + (int) turn / 90) + (sign.group(2) == null ? 0 : SeenSigns.HANGING);
     }
 
     private static double turn(@NotNull Map<String, String> properties) {

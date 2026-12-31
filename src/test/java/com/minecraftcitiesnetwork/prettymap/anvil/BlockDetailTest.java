@@ -5,6 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +20,7 @@ class BlockDetailTest {
 
     private static void write(DataOutputStream out, String name, Object value) throws IOException {
         int type = switch (value) {
+            case Byte any -> 1;
             case Integer any -> 3;
             case String any -> 8;
             case List<?> any -> 9;
@@ -30,10 +32,11 @@ class BlockDetailTest {
             out.writeUTF(name);
         }
         switch (value) {
+            case Byte small -> out.writeByte(small);
             case Integer number -> out.writeInt(number);
             case String text -> out.writeUTF(text);
             case List<?> list -> {
-                out.writeByte(10);
+                out.writeByte(!list.isEmpty() && list.getFirst() instanceof String ? 8 : 10);
                 out.writeInt(list.size());
                 for (Object one : list) {
                     write(out, null, one);
@@ -59,8 +62,12 @@ class BlockDetailTest {
     }
 
     private static List<BlockDetail> read(Set<BlockDetail.Kind> sought, Object... blocks) throws IOException {
+        return readAs(4325, sought, blocks);
+    }
+
+    private static List<BlockDetail> readAs(int version, Set<BlockDetail.Kind> sought, Object... blocks) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        write(new DataOutputStream(bytes), "", Map.of("Status", "full", "block_entities", List.of(blocks), "sections", List.of()));
+        write(new DataOutputStream(bytes), "", Map.of("Status", "full", "block_entities", List.of(blocks), "sections", List.of(), "DataVersion", version));
         return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()), sought);
     }
 
@@ -133,6 +140,29 @@ class BlockDetailTest {
                 Map.of("pattern", "creeper", "color", "octarine"), Map.of("color", "red"), Map.of("pattern", "circle", "color", "red")));
         Object[] many = Collections.nCopies(40, Map.of("pattern", "circle", "color", "red")).toArray();
         Assertions.assertEquals(16, BannerPattern.all(patterns("patterns", many).substring(BlockDetail.BANNER.length())).size());
+    }
+
+    private static String sign(int version, Map<String, Object> facts) throws IOException {
+        Map<String, Object> all = new HashMap<>(facts);
+        all.putAll(Map.of("id", "minecraft:sign", "x", -5, "y", 70, "z", 9));
+        Assertions.assertEquals(List.of(), readAs(version, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER), all), "nobody reads signs without being asked to");
+        List<BlockDetail> found = readAs(version, Set.of(BlockDetail.Kind.SIGN), all);
+        return found.isEmpty() ? null : found.getFirst().look();
+    }
+
+    @Test
+    void signsSayTheSameInEveryVersionOfTheGame() throws IOException {
+        Map<String, Object> red = Map.of("text", "Hi", "color", "red", "bold", (byte) 1);
+        String expected = "sign:lime*\n§l#ff5555;Hi\n\nthere";
+        Assertions.assertEquals(expected, sign(4325, Map.of("front_text", Map.of("color", "lime", "has_glowing_text", (byte) 1,
+                "messages", List.of(red, Map.of("", ""), Map.of("", "there"), Map.of("", ""))))));
+        Assertions.assertEquals(expected, sign(3465, Map.of("front_text", Map.of("color", "lime", "has_glowing_text", (byte) 1,
+                "messages", List.of("{\"text\":\"Hi\",\"color\":\"red\",\"bold\":true}", "\"\"", "\"there\"", "\"\"")))));
+        Assertions.assertEquals(expected, sign(2586, Map.of("Color", "lime", "GlowingText", (byte) 1, "Text1", "{\"text\":\"§c§lHi\"}",
+                "Text2", "{\"text\":\"\"}", "Text3", "{\"extra\":[\"there\"],\"text\":\"\"}", "Text4", "null")));
+        Assertions.assertEquals("sign:\fblack\n\"quoted\"", sign(4325, Map.of("back_text", Map.of("messages", List.of("\"quoted\"")), "front_text", Map.of())),
+                "since they are no JSON, marks around a line are part of it");
+        Assertions.assertNull(sign(4325, Map.of("front_text", Map.of("messages", List.of("", " ", "", "")))));
     }
 
     @Test

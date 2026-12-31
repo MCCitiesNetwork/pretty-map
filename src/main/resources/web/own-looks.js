@@ -60,18 +60,26 @@ void main() {
 }`,
 };
 
-let program;
+/** By their shaders. */
+const programs = new Map();
 
-/** Takes a moment, in which the page goes on drawing. All kinds share one program. @param kind as {@link OwnLooks} wants it */
+/** Takes a moment, in which the page goes on drawing. Most kinds share one program. @param kind as {@link OwnLooks} wants it */
 export async function makeOwnLooks(gl, kind) {
-	program ??= makeProgramAside(gl, SHADERS);
+	const shaders = kind.shaders ?? SHADERS;
+	if (!programs.has(shaders)) programs.set(shaders, makeProgramAside(gl, shaders));
 	try {
-		return new OwnLooks(gl, await program, kind);
+		return new OwnLooks(gl, await programs.get(shaders), kind);
 	} catch (error) {
-		program = undefined;
+		programs.delete(shaders);
 		throw error;
 	}
 }
+
+/** Brings pictures that have numbers for names, all of them in one file. @param size of one, in bytes */
+export const bringNumbered = (kind, size) => async (names, version) => {
+	const { bytes } = await load(new URL(`data/${kind}/${names.join()}.gz${version ? `?v=${version}` : ''}`, location).href);
+	return { pictures: names.map((_, i) => bytes.subarray(i * size, (i + 1) * size)), all: [bytes] };
+};
 
 /**
  * The corners of one side of a box, six of them, seen from outside whichever way round it is given.
@@ -108,7 +116,8 @@ class OwnLooks {
 
 	/**
 	 * @param kind `corners`: those of all sides, `wide` and `high`: one picture, in dots, `across` and `down`: how many lie beside and
-	 *             above each other on the sheet, `address`: where the pictures with some numbers are
+	 *             above each other on the sheet, `bring`: promises the `pictures` with some names and a version, and `all` that has to be
+	 *             given back afterwards. `shaders`: its own ones, `isLaidOver`: whether they are half clear, as letters are
 	 */
 	constructor(gl, program, kind) {
 		this.#gl = gl;
@@ -168,9 +177,15 @@ class OwnLooks {
 		if (this.#isSheetOld) gl.generateMipmap(gl.TEXTURE_2D);
 		this.#isSheetOld = false;
 		gl.bindVertexArray(this.#corners);
-		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+		const way = this.#kind.isLaidOver ? gl.BLEND : gl.SAMPLE_ALPHA_TO_COVERAGE;
+		gl.enable(way);
+		if (this.#kind.isLaidOver) {
+			gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthMask(false);
+		}
 		gl.drawArraysInstanced(gl.TRIANGLES, 0, this.#count, this.#total);
-		gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+		gl.depthMask(true);
+		gl.disable(way);
 		return this.#count / 6 * this.#total;
 	}
 
@@ -199,11 +214,11 @@ class OwnLooks {
 	}
 
 	async #fetch(names, slots, version) {
-		const { bytes } = await load(new URL(this.#kind.address(names, version), location).href);
+		const { pictures, all } = await this.#kind.bring(names, version);
 		return () => {
 			// Meanwhile they may look different
 			if (slots !== this.#slots) return;
-			const gl = this.#gl, { wide, high, across } = this.#kind, size = wide * high * 4;
+			const gl = this.#gl, { wide, high, across } = this.#kind;
 			gl.activeTexture(gl.TEXTURE0 + SHEET_UNIT);
 			if (!this.#sheet) this.#makeSheet();
 			gl.bindTexture(gl.TEXTURE_2D, this.#sheet);
@@ -211,10 +226,10 @@ class OwnLooks {
 				const slot = slots.at(name);
 				if (slot === undefined) return;
 				gl.texSubImage2D(gl.TEXTURE_2D, 0, slot % across * wide, Math.floor(slot / across) * high, wide, high, gl.RGBA, gl.UNSIGNED_BYTE,
-					bytes.subarray(i * size, (i + 1) * size));
+					pictures[i]);
 			});
 			this.#isSheetOld = true;
-			free(bytes);
+			all.forEach(free);
 			touch();
 		};
 	}
@@ -224,7 +239,7 @@ class OwnLooks {
 		this.#sheet = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, this.#sheet);
 		gl.texStorage2D(gl.TEXTURE_2D, HALVINGS + 1, gl.RGBA8, across * wide, down * high);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, this.#kind.isLaidOver ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, this.#kind.isLaidOver ? gl.LINEAR : gl.NEAREST);
 	}
 }

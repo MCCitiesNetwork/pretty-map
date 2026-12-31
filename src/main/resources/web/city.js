@@ -151,13 +151,13 @@ export class City {
 	 */
 	async fetch(world, place) {
 		const names = namesFor(world, place ?? homeOf(world));
-		const [{ shapes, props, banners }, list, heights] = await Promise.all([json('map.json'), loadList(world), loadHeights(world, names)]);
-		return { world, shapes, props, banners, list, heights };
+		const [{ shapes, props, banners, signs }, list, heights] = await Promise.all([json('map.json'), loadList(world), loadHeights(world, names)]);
+		return { world, shapes, props, banners, signs, list, heights };
 	}
 
 	show({ world, list, heights }) {
 		/** What the server says about the open world: where it lies, and what kind it is. */
-		this.about = settings.about = { ...this.#same, shapes: this.about.shapes, props: this.about.props, banners: this.about.banners, ...world };
+		this.about = settings.about = { ...this.#same, shapes: this.about.shapes, props: this.about.props, banners: this.about.banners, signs: this.about.signs, ...world };
 		this.heights = heights;
 		this.#files = Array.from({ length: LAST_PICTURES + 1 }, () => new Map());
 		this.version = list.version ?? 0;
@@ -171,9 +171,9 @@ export class City {
 		if (fixedOf({ worlds, ...same }) !== fixedOf({ ...this.about, worlds: this.worlds })) return false;
 		worlds.forEach((world, i) => become(this.worlds[i], world));
 		this.#same = same;
-		const { shapes, props, banners, water, id } = this.about;
+		const { shapes, props, banners, signs, water, id } = this.about;
 		// These come with the files that need them, or the page has worked them out
-		become(this.about, { ...same, shapes, props, banners, water, ...worlds.find(world => world.id === id) });
+		become(this.about, { ...same, shapes, props, banners, signs, water, ...worlds.find(world => world.id === id) });
 		return true;
 	}
 
@@ -250,8 +250,8 @@ export class City {
 
 	/** Whether the server draws blocks or props in another way than when this page last heard of it. */
 	async hasOtherLooks() {
-		const { shapes, props, banners } = await json('map.json');
-		return shapes !== this.about.shapes || props !== this.about.props || banners !== this.about.banners;
+		const { shapes, props, banners, signs } = await json('map.json');
+		return shapes !== this.about.shapes || props !== this.about.props || banners !== this.about.banners || signs !== this.about.signs;
 	}
 
 	/** What changed on the server since this page last heard of it. */
@@ -261,6 +261,6 @@ export class City {
 		readList(list, (level, x, z, pieces, version) => {
 			if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
 		});
-		return { shapes: about.shapes, props: about.props, banners: about.banners, files, version: list.version };
+		return { shapes: about.shapes, props: about.props, banners: about.banners, signs: about.signs, files, version: list.version };
 	}
 }

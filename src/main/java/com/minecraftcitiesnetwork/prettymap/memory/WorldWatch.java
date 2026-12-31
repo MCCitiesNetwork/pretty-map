@@ -37,6 +37,7 @@ public final class WorldWatch {
         MapArea area = shown.area();
         BlockNames names = new BlockNames(defaults);
         DetailReader details = new DetailReader(plugin, world);
+        plugin.getServer().getPluginManager().registerEvents(details, plugin);
         if (!Boolean.getBoolean(API_ONLY)) {
             try {
                 MemoryWatch watch = new MemoryWatch(world, ServerSections.find(chunkClass()), names,

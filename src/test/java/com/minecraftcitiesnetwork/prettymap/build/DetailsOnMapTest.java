@@ -7,10 +7,12 @@ import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
+import com.minecraftcitiesnetwork.prettymap.city.SeenSigns;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
+import com.minecraftcitiesnetwork.prettymap.shape.SignPictures;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.BannerBook;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
@@ -53,7 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Heads of players and banners from the files of the world to those of the map. Skins come from a website on this computer. */
+/** Heads of players, banners and signs from the files of the world to those of the map. Skins come from a website on this computer. */
 @Timeout(60)
 class DetailsOnMapTest {
 
@@ -68,6 +70,8 @@ class DetailsOnMapTest {
     private static final String UNKNOWN = BlockDetail.SKIN + "dead";
     private static final String STEVE = BlockDetail.PLAYER + "Steve";
     private static final int NUMBERS = 14;
+    private static final DrawingRules WITH_SIGNS = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.values()));
+    private static final String TEXT = BlockDetail.SIGN + "red*\nPrivate\n12\fblack\nback";
     private static final String PATTERNS = BlockDetail.BANNER + "red=creeper light_blue=border";
 
     @TempDir
@@ -132,12 +136,19 @@ class DetailsOnMapTest {
         Path pack = this.folder.resolve("pack/assets/minecraft");
         Files.createDirectories(pack.resolve("blockstates"));
         Files.createDirectories(pack.resolve("models"));
-        for (String block : new String[] {"stone", "player_head", "player_wall_head", "white_banner", "lime_wall_banner"}) {
+        for (String block : new String[] {"stone", "player_head", "player_wall_head", "white_banner", "lime_wall_banner", "oak_sign", "oak_wall_hanging_sign"}) {
             Files.writeString(pack.resolve("blockstates/" + block + ".json"), "{\"variants\":{\"\":{\"model\":\"" + (block.equals("stone") ? "cube" : "none") + "\"}}}");
         }
         Files.writeString(pack.resolve("models/none.json"), "{}");
-        Files.writeString(pack.resolve("models/cube.json"), "{\"textures\":{\"a\":\"none\"},\"elements\":[{\"from\":"
-                + "[0,0,0],\"to\":[16,16,16],\"faces\":{\"up\":{\"texture\":\"#a\"},\"down\":{\"texture\":\"#a\"}}}]}");
+        Files.writeString(pack.resolve("models/cube.json"), ("{'textures':{'a':'block/full'},'elements':[{'from':[0,0,0],'to':[16,16,16],'faces':{"
+                + "'up':{'texture':'#a'},'down':{'texture':'#a'},'north':{'texture':'#a'},'south':{'texture':'#a'},'west':{'texture':'#a'},'east':{'texture':'#a'}}}]}").replace('\'', '"'));
+        Files.createDirectories(pack.resolve("textures/block"));
+        BufferedImage full = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+        ImageIO.write(full, "png", pack.resolve("textures/block/full.png").toFile());
+        // Two letters that look alike are enough: signs with more or fewer of them are other pictures
+        Files.createDirectories(pack.resolve("font"));
+        Files.writeString(pack.resolve("font/default.json"), "{\"providers\":[{\"type\":\"bitmap\",\"file\":\"minecraft:block/letters.png\",\"ascent\":7,\"chars\":[\"et\"]}]}");
+        ImageIO.write(new BufferedImage(16, 8, BufferedImage.TYPE_INT_RGB), "png", pack.resolve("textures/block/letters.png").toFile());
         Packs packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
@@ -244,10 +255,12 @@ class DetailsOnMapTest {
         for (PieceStore.State state : map.store().filesOf(PropWriter.LEVEL)) {
             ByteBuffer file = ByteBuffer.wrap(Pack.unzip(map.store().read(state.key(), -1, -1).packed())).order(ByteOrder.LITTLE_ENDIAN);
             int[] lengths = {file.getInt(), file.getInt(), file.getInt(), file.getInt()};
+            int end = file.position();
             for (int part = 0; part < lengths.length; part++) {
-                int end = file.position() + lengths[part];
-                file.position(file.position() + (lengths[part] == 0 ? 0 : 8));
-                while (file.position() < end) {
+                file.position(end);
+                end += lengths[part];
+                // Signs stand behind them
+                for (int left = lengths[part] == 0 ? 0 : file.getInt() + file.getInt(); left > 0; left--) {
                     int from = file.position();
                     double x = file.getFloat(from) + (state.key().x() * 2 + part % 2) * 64;
                     double z = file.getFloat(from + 8) + (state.key().z() * 2 + part / 2) * 64;
@@ -551,6 +564,196 @@ class DetailsOnMapTest {
         Assertions.assertEquals(2, shown(map).size());
         Assertions.assertArrayEquals(versions, map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray());
         Assertions.assertFalse(Files.exists(this.folder.resolve("map/heads.log")));
+    }
+
+    /** The signs in the piece around {@link #CHUNK}, or null when there are none. */
+    private static @Nullable SeenSigns signs(@NotNull WorldDrawing map) throws IOException {
+        for (PieceStore.State state : map.store().filesOf(PropWriter.LEVEL)) {
+            ByteBuffer file = ByteBuffer.wrap(Pack.unzip(map.store().read(state.key(), -1, -1).packed())).order(ByteOrder.LITTLE_ENDIAN);
+            return SeenSigns.read(file.slice(16, file.getInt(0)));
+        }
+        return null;
+    }
+
+    private boolean isOnDisk(@NotNull String text) throws IOException {
+        List<String> all = new ArrayList<>();
+        new DetailNotes(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> all.add(detail.look())));
+        return all.stream().anyMatch(look -> look.contains(text));
+    }
+
+    @Test
+    void signsAreReadOnlyForAnOwnerWhoWantsThem() throws IOException, InterruptedException {
+        ChunkPlace other = new ChunkPlace(CHUNK.x() - 1, CHUNK.z() - 1);
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]");
+        this.chunks.put(other, chunk(head(3)));
+        // The one with the sign was saved before the last one
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 100 : 200, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, TEXT)),
+                other, List.of(new BlockDetail(X - 16, Y, Z - 16, KNOWN))));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertNull(signs(map));
+        Assertions.assertEquals(1, shown(map).size());
+        Assertions.assertFalse(isOnDisk("Private"));
+        long[] versions = map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray();
+        map.follow(WITH_SIGNS, 0);
+        settle(map);
+        SeenSigns signs = signs(map);
+        Assertions.assertEquals(List.of(new SeenSigns.Sign(X & 63, Y - PatchBuilder.BOTTOM, Z & 63, 4, 6 + 8)), signs.all());
+        Assertions.assertEquals(1, signs.outside());
+        Assertions.assertEquals(1, shown(map).size(), "what was there stays");
+        Assertions.assertTrue(isOnDisk(BlockDetail.SIGN));
+        Assertions.assertFalse(isOnDisk("Private"), "only the world has the text");
+        map.follow(DrawingRules.USUAL, 0);
+        settle(map);
+        Assertions.assertNull(signs(map));
+        Assertions.assertEquals(1, shown(map).size());
+        Assertions.assertFalse(isOnDisk(BlockDetail.SIGN), "nothing is left of them");
+        ByteBuffer file = ByteBuffer.wrap(Files.readAllBytes(this.folder.resolve("map/details.log")));
+        Assertions.assertEquals(file.limit(), 16 + file.getInt(8), "nor in notes from before in the same file");
+        Assertions.assertArrayEquals(versions, map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray(), "no block is drawn anew");
+    }
+
+    @Test
+    void picturesOfSignsAreOnlyForWhatThePieceShows() throws IOException, InterruptedException {
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT), new BlockDetail(X + 1, Y, Z, BlockDetail.SIGN + "black\nnothing here"));
+        this.rules = WITH_SIGNS;
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        SignFiles files = new SignFiles(Logger.getLogger("test"));
+        files.open(map.store(), map.signs());
+        SeenSigns signs = signs(map);
+        Assertions.assertEquals(1, signs.all().size(), "a sign that is not there any more does not count");
+        Assertions.assertNull(read(files, map, 0, signs.texts() + 1), "nobody wants them yet");
+        Assertions.assertEquals(0, files.version());
+        Packs packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
+        files.follow(true, packs.open());
+        long version = (signs.texts() + files.version()) % (1L << 52);
+        MapFile file = read(files, map, 0, version);
+        Assertions.assertEquals(SignPictures.BYTES, Pack.unzip(file.packed()).length);
+        Assertions.assertNull(read(files, map, 0, version + 1));
+        Assertions.assertNull(read(files, map, 1, version));
+        Assertions.assertNull(files.read(map.store(), (X >> 6) + 1, Z >> 6, 0, version));
+        // As after a kill of the server: its file says something else, but no chunk is newer than those that were read
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 50 : 100, this.chunks,
+                Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, BlockDetail.SIGN + "red*\nwritten since"))));
+        settle(map);
+        Assertions.assertEquals(signs, signs(map), "nobody has noticed yet");
+        Assertions.assertNull(read(files, map, 0, version), "browsers would keep the new text as the old version");
+        settle(map);
+        long next = (signs(map).texts() + files.version()) % (1L << 52);
+        Assertions.assertNotEquals(version, next);
+        Assertions.assertNull(read(files, map, 0, version));
+        Assertions.assertFalse(Arrays.equals(Pack.unzip(file.packed()), Pack.unzip(read(files, map, 0, next).packed())));
+        files.follow(false, null);
+        Assertions.assertNull(read(files, map, 0, next));
+        Assertions.assertEquals(0, files.version());
+    }
+
+    @Test
+    void whatIsWrittenNowCanBeReadBeforeTheServerSavesIt() throws IOException, InterruptedException {
+        String block = "minecraft:oak_sign[rotation=4,waterlogged=false]";
+        save(100, null);
+        this.rules = WITH_SIGNS;
+        WorldDrawing map = map(this.memory);
+        settle(map);
+        SignFiles files = new SignFiles(Logger.getLogger("test"));
+        files.open(map.store(), map.signs());
+        files.follow(true, new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test")).open());
+        this.memory.build(CHUNK, chunk(block), List.of(new BlockDetail(X, Y, Z, TEXT)));
+        settle(map);
+        long version = (signs(map).texts() + files.version()) % (1L << 52);
+        byte[] written = Pack.unzip(read(files, map, 0, version).packed());
+        Assertions.assertFalse(Arrays.equals(new byte[written.length], written));
+        save((int) (this.clock / 1000) + 1, block, new BlockDetail(X, Y, Z, TEXT));
+        touch(5000);
+        settle(map);
+        Assertions.assertEquals(version, (signs(map).texts() + files.version()) % (1L << 52));
+        Assertions.assertArrayEquals(written, Pack.unzip(read(files, map, 0, version).packed()));
+        // Nobody keeps in memory what the world has on the disk
+        save((int) (this.clock / 1000) + 1, block);
+        Assertions.assertNull(read(files, map, 0, version));
+    }
+
+    @Test
+    void nobodyCanTryOutWhatHiddenSignsSay() throws IOException, InterruptedException {
+        this.rules = WITH_SIGNS;
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        long number = signs(map).texts();
+        map.close(this.clock);
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(number, signs(map).texts());
+        WorldDrawing other = map(LiveChunks.NONE, "other");
+        settle(other);
+        Assertions.assertNotEquals(number, signs(other).texts(), "on another map the same signs have another number");
+    }
+
+    private static @Nullable MapFile read(@NotNull SignFiles files, @NotNull WorldDrawing map, int batch, long version) throws IOException {
+        return files.read(map.store(), X >> 6, Z >> 6, batch, version);
+    }
+
+    @Test
+    void aSignInAClosedRoomIsNotOnTheMap() throws IOException, InterruptedException {
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT));
+        this.chunks.put(CHUNK, closed(this.chunks.get(CHUNK)));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 200, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, TEXT))));
+        this.rules = WITH_SIGNS;
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertNull(signs(map));
+    }
+
+    /** With stone everywhere above the floor but where something stands, and above all of that. */
+    private static List<ChunkSection> closed(@NotNull List<ChunkSection> open) {
+        ChunkSection section = open.getFirst();
+        long[] data = section.data().clone();
+        for (int i = 256; i < 4096; i++) {
+            if ((data[i / 16] >>> i % 16 * 4 & 15) == 0) {
+                data[i / 16] |= 1L << i % 16 * 4;
+            }
+        }
+        return List.of(new ChunkSection(section.y(), section.kinds(), data));
+    }
+
+    @Test
+    void signsWrittenOneByOneMakeTheSameFileAsAllAtOnce() throws IOException, InterruptedException {
+        this.rules = WITH_SIGNS;
+        save(100, null);
+        WorldDrawing map = map(this.memory);
+        settle(map);
+        String[] blocks = {"minecraft:oak_wall_hanging_sign[facing=west,waterlogged=false]", "minecraft:oak_sign[rotation=15,waterlogged=false]", head(2)};
+        String[] looks = {BlockDetail.SIGN + "black\none", TEXT, KNOWN};
+        Map<ChunkPlace, List<BlockDetail>> details = new HashMap<>();
+        for (int i = 0; i < blocks.length; i++) {
+            ChunkPlace place = new ChunkPlace(CHUNK.x() + 1 - i, CHUNK.z());
+            details.put(place, List.of(new BlockDetail(place.x() * 16 + (X & 15), Y, Z, looks[i])));
+            this.chunks.put(place, chunk(blocks[i]));
+            if (i == 1) {
+                // Two in one chunk, of which the server tells in another order than its files
+                ChunkSection section = this.chunks.get(place).getFirst();
+                int at = 256 + (Z & 15) * 16 + (X & 15) + 1;
+                section.data()[at / 16] |= 2L << at % 16 * 4;
+                details.put(place, List.of(new BlockDetail(place.x() * 16 + (X & 15) + 1, Y, Z, looks[0]), details.get(place).getFirst()));
+            }
+            this.memory.build(place, this.chunks.get(place), List.of(new BlockDetail(place.x() * 16 + (X & 15), Y, Z, i < 2 ? BlockDetail.SIGN + "black\nfirst" : looks[i])));
+            settle(map);
+            // Somebody writes another text on the same block, and the server tells of it
+            this.memory.answers.put(place, details.get(place).reversed());
+            settle(map);
+        }
+        List<byte[]> built = filesOfProps(map);
+        map.close(this.clock);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 300, this.chunks, details);
+        // The same secret for the numbers of the texts, and nothing else
+        Files.createDirectories(this.folder.resolve("anew"));
+        Files.copy(this.folder.resolve("map/details.log"), this.folder.resolve("anew/details.log"));
+        new DetailNotes(this.folder.resolve("anew")).write(Map.of(new ChunkPlace(0, 0), new DetailNotes.Note(0, 0, List.of())));
+        WorldDrawing anew = map(LiveChunks.NONE, "anew");
+        settle(anew);
+        Assertions.assertEquals(List.of(15, 15, 20 + 16 + 1), signs(anew).all().stream().map(SeenSigns.Sign::stand).toList());
+        Assertions.assertArrayEquals(filesOfProps(anew).getFirst(), built.getFirst());
     }
 
     @Test

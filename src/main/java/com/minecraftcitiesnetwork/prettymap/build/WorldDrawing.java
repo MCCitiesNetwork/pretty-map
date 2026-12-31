@@ -40,6 +40,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -50,6 +51,8 @@ import org.jetbrains.annotations.Nullable;
 final class WorldDrawing {
 
     private static final int CHUNKS = Patch.SIZE / 16;
+    /** So many pieces of props lie next to each other in a patch. */
+    private static final int PIECES = Patch.SIZE / Piece.CELLS;
     private static final int MARGIN = PatchBuilder.MARGIN / 16;
     /** What says which chunks are drawn is written as a whole. After a kill, new land since then is drawn again. */
     private static final long SAVE_LAND_EVERY = 60_000;
@@ -368,9 +371,20 @@ final class WorldDrawing {
 
     private @NotNull List<Piece> drawProps(@NotNull ChunkLedger.Place place, @NotNull PatchView view) {
         List<Prop> all = new ArrayList<>();
+        List<PropWriter.Sign> signs = new ArrayList<>();
+        List<List<BlockDetail>> texts = Stream.<List<BlockDetail>>generate(ArrayList::new).limit(PIECES * PIECES).toList();
         for (int i = 0; i < CHUNKS * CHUNKS && this.ledger.cut(place) != LandCut.NOTHING; i++) {
             ChunkPlace chunk = new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS);
             for (BlockDetail detail : this.details.in(chunk, this.rules.details())) {
+                if (detail.kind() == BlockDetail.Kind.SIGN) {
+                    // Also those that nobody can see, as there is one number for all signs of a chunk
+                    texts.get(i / CHUNKS * PIECES / CHUNKS * PIECES + i % CHUNKS * PIECES / CHUNKS).add(detail);
+                    int stand = this.propWriter.signAt(view, detail.x(), detail.y(), detail.z());
+                    if (stand >= 0) {
+                        signs.add(new PropWriter.Sign(detail.x(), detail.y(), detail.z(), stand, SignTexts.glowOf(detail.look())));
+                    }
+                    continue;
+                }
                 Prop prop = propOf(detail, view);
                 if (prop != null) {
                     all.add(prop);
@@ -384,7 +398,7 @@ final class WorldDrawing {
                 all.add(new Prop(this.models.numberOf(prop.model()), prop.x(), prop.y(), prop.z(), turn));
             }
         }
-        return this.propWriter.write(view, all);
+        return this.propWriter.write(view, all, signs, texts.stream().mapToLong(SignTexts::sum).toArray());
     }
 
     /** Null when its block is another one now, or cannot be seen. */
@@ -476,6 +490,11 @@ final class WorldDrawing {
     long changeDue() {
         ChunkLedger.Place built = this.waiting.first();
         return built == null ? Long.MAX_VALUE : this.waiting.dueAt(built) + leisure();
+    }
+
+    /** What stands on its signs. Any thread may ask that. */
+    @NotNull SignTexts signs() {
+        return this.details.signs();
     }
 
     /** What the owner has set is another thing now. */

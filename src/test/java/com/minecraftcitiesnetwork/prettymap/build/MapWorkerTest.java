@@ -104,7 +104,7 @@ class MapWorkerTest {
         Path pack = this.folder.resolve("pack/assets/minecraft");
         Files.createDirectories(pack.resolve("blockstates"));
         Files.createDirectories(pack.resolve("models"));
-        for (String block : new String[] {"stone", "gold_block", "black_concrete", "red_banner"}) {
+        for (String block : new String[] {"stone", "gold_block", "black_concrete", "red_banner", "oak_sign"}) {
             Files.writeString(pack.resolve("blockstates/" + block + ".json"),
                     "{\"variants\":{\"\":{\"model\":\"cube\"}}}");
         }
@@ -127,7 +127,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new SignFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
@@ -338,10 +338,12 @@ class MapWorkerTest {
     }
 
     @Test
-    void bannersStayAsTheyAreWithAStart() throws IOException, InterruptedException {
+    void bannersAndSignsStayAsTheyAreWithAStart() throws IOException, InterruptedException {
         ChunkPlace chunk = new ChunkPlace(1, 2);
-        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null))),
-                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper"))));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null)),
+                new ChunkPlace(2, 2), List.of(new ChunkSection(4, new String[] {"minecraft:oak_sign[rotation=0]"}, null))),
+                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper")),
+                        new ChunkPlace(2, 2), List.of(new BlockDetail(36, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
         this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
         Path props = this.folder.resolve("map/props.log");
         run(worker -> waitFor(() -> Files.exists(props)));

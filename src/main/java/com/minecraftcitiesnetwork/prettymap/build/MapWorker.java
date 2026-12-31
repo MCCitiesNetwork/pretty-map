@@ -65,6 +65,7 @@ public final class MapWorker implements Runnable {
     private final PropFiles propFiles;
     private final HeadSkins headSkins;
     private final BannerFiles bannerFiles;
+    private final SignFiles signFiles;
     private final BooleanSupplier isServerBusy;
     private final Supplier<DrawingRules> wanted;
     /** What the owner had set at the last turn. */
@@ -126,13 +127,14 @@ public final class MapWorker implements Runnable {
 
     /** @param rules what the owner has set. Asked again and again, as that may change */
     public MapWorker(@NotNull Packs packs, @NotNull ShapeFiles shapeFiles, @NotNull PropFiles propFiles, @NotNull HeadSkins headSkins, @NotNull BannerFiles bannerFiles,
-                     @NotNull BooleanSupplier isServerBusy, @NotNull Supplier<DrawingRules> rules,
+                     @NotNull SignFiles signFiles, @NotNull BooleanSupplier isServerBusy, @NotNull Supplier<DrawingRules> rules,
                      @NotNull Consumer<Change> listener, @NotNull Logger logger) {
         this.packs = packs;
         this.shapeFiles = shapeFiles;
         this.propFiles = propFiles;
         this.headSkins = headSkins;
         this.bannerFiles = bannerFiles;
+        this.signFiles = signFiles;
         this.isServerBusy = isServerBusy;
         this.wanted = rules;
         this.listener = listener;
@@ -281,6 +283,7 @@ public final class MapWorker implements Runnable {
             this.shapeFiles.start(read);
             this.propFiles.start(next);
             this.bannerFiles.start(next);
+            this.signFiles.follow(this.rules.hasSigns(), next);
         } catch (IOException | RuntimeException ex) {
             next.close();
             throw ex;
@@ -411,6 +414,7 @@ public final class MapWorker implements Runnable {
         DrawingRules now = this.wanted.get();
         if (!now.equals(this.rules)) {
             this.rules = now;
+            this.signFiles.follow(now.hasSigns(), this.signFiles.hasLetters() ? null : this.assets);
             this.worlds.forEach(world -> world.follow(now, System.currentTimeMillis()));
         }
     }
@@ -511,6 +515,7 @@ public final class MapWorker implements Runnable {
             boolean isIt = world.id().equals(id);
             if (isIt) {
                 world.close(System.currentTimeMillis());
+                this.signFiles.close(world.store());
             }
             return isIt;
         });
@@ -527,6 +532,7 @@ public final class MapWorker implements Runnable {
             // Also when all of it is drawn, as that may have been otherwise before
             drawing.showOnly(this.lands.get(next.world.id()));
             this.worlds.add(drawing);
+            this.signFiles.open(drawing.store(), drawing.signs());
             next.whenOpen.accept(drawing.store(), drawing.ground());
             this.lastLook = 0;
         } catch (IOException | RuntimeException ex) {

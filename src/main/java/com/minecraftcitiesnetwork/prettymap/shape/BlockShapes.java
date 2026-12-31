@@ -43,6 +43,7 @@ public final class BlockShapes implements Looks {
     private final Map<String, Integer> numbers = new ConcurrentHashMap<>();
     private final List<Entry> entries = new ArrayList<>();
     private final Map<Integer, Stand> stands = new ConcurrentHashMap<>();
+    private final Map<Integer, Integer> signs = new ConcurrentHashMap<>();
     // Read from other threads without a lock, so they are swapped whole when they grow
     private volatile Facts facts = new Facts(new byte[0], new int[0], new int[0], new int[0], new int[0], new float[0],
             new float[0], new float[0]);
@@ -141,6 +142,11 @@ public final class BlockShapes implements Looks {
         return this.stands.get(state);
     }
 
+    @Override
+    public int sign(int state) {
+        return this.signs.getOrDefault(state, -1);
+    }
+
     private synchronized int learn(@NotNull String state) {
         Integer known = this.numbers.get(state);
         if (known != null) {
@@ -163,6 +169,10 @@ public final class BlockShapes implements Looks {
         Stand stand = isHidden ? null : DrawnBlocks.stand(plain, properties(name, state));
         if (stand != null) {
             this.stands.put(number, stand);
+        }
+        int sign = isHidden ? -1 : DrawnBlocks.sign(plain, properties(name, state));
+        if (sign >= 0) {
+            this.signs.put(number, sign);
         }
         remember(number, isHidden ? "" : name, !isHidden && FLAT.matcher(state).matches(), entry);
         this.numbers.put(state, number);

@@ -99,6 +99,7 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     @Override
     public void stop() {
         HandlerList.unregisterAll(this);
+        this.details.stop();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

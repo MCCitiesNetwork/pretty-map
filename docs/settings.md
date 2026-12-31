@@ -138,6 +138,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
+| `sign-text` | With `true` visitors can read signs from close by. See below | `true` or `false`; usual `false` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -158,6 +159,17 @@ The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and 
 **`banner-patterns`:** banners that stand in the world or hang on walls show their patterns, also those of your resource packs. Those from before are found while there is nothing to draw, and the map is not drawn anew for them. The server asks nobody for anything here. Around what a visitor looks at up to 576 different banners show their patterns; with more, some there stay plain. From far away, where the map has no real blocks, a banner has the colour of its cloth. In a city with 12,900 banners with patterns they took about 0.3 MB on the disk, half a percent of its map.
 
 When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
+
+**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. It is off until you switch it on, because everybody who can open the map can then read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends.
+
+- Signs that nobody can see from outside, such as those in closed rooms, never leave the server.
+- What stands on signs reaches browsers as pictures. Nobody can put a link or a program into the page with a sign.
+- Letters come from the game and your resource packs. Those that neither has as a picture are left out, such as Chinese ones and most emoji. Scrambled text is left out as well, and so is text that depends on the language of a player.
+- Up to 256 signs show their text at once: the closest ones in the picture first.
+- Signs from before are found while there is nothing to draw, and the map is not drawn anew for them. What players write shows at once. Dye, glow ink and what commands or plugins write show about a minute after the server has saved the chunk.
+- A city with 82,000 written signs took about 1.1 MB more, 2 percent of its map.
+
+The files of the map say where signs are, but never what stands on them: the server reads that from the world when somebody comes near. With `false` and `/prettymap reload` the text goes from open pages, and all about signs from the files of the map.
 
 A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
 

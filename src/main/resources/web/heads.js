@@ -1,12 +1,12 @@
 // The heads of players in their own skins, for own-looks.js. props.js loads this once it is needed.
-import { cornersOfSide, makeOwnLooks } from './own-looks.js';
+import { bringNumbered, cornersOfSide, makeOwnLooks } from './own-looks.js';
 
 /** The part of a skin that a head wears, in dots, and how many lie beside and above each other on the sheet. */
 const WIDE = 64, HIGH = 16, ACROSS = 16, DOWN = 64;
 
 export function makeHeads(gl) {
 	return makeOwnLooks(gl, { corners: cornersOfHead(), wide: WIDE, high: HIGH, across: ACROSS, down: DOWN,
-		address: names => `data/heads/${names.join()}.gz` });
+		bring: bringNumbered('heads', WIDE * HIGH * 4) });
 }
 
 /**

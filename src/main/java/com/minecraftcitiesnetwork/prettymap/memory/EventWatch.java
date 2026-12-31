@@ -91,6 +91,7 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     @Override
     public void stop() {
         HandlerList.unregisterAll(this);
+        this.details.stop();
         this.task.cancel();
     }
 

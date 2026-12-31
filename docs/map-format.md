@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/` and `banners/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/`, `banners/` and `signs/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -187,7 +187,7 @@ above, of the height where it ends, and of the height where it begins, and then 
 ## A piece of level 7
 
 Two numbers of four bytes: how many props are seen from outside, and how many stand in rooms. Then those props, first
-the ones outside. Props that nobody can see are left out.
+the ones outside. Props that nobody can see are left out. Behind them come the signs with text, if there are any.
 
 | Bytes | What |
 | --- | --- |
@@ -195,6 +195,18 @@ the ones outside. Props that nobody can see are left out.
 | 36 | how it is turned and sized: nine floats, where its x, y and z point to |
 | 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set |
 | 4 | how light it is there: a float |
+
+Signs are only in there while `sign-text` is on. What they say is not in the piece, only where they are:
+
+| Bytes | What |
+| --- | --- |
+| 8 | how many signs are seen from outside, and how many stand in rooms: two numbers of four bytes |
+| 8 | a number below 2^52 that is another one when any of them says something else |
+| 1 for each sign | x of its block from the corner of the piece, of all signs. Then z, likewise |
+| 1 for each sign | the lower byte of its height above -64. Then the upper byte |
+| 1 for each sign | how it stands: 0 to 15 on a post, turned as in the game, 16 to 19 on a wall, looking south, west, north or east. 20 more for hanging signs |
+| 1 for each sign | how light it is there, from 0 to 6, plus 8 when its front glows and 16 when its back does |
+| up to 3 | nothing, until a multiple of four |
 
 ## props.gz
 
@@ -228,6 +240,15 @@ until the plugin has read the pictures of the game. Another resource pack makes 
 Each cloth is 48 dots wide and high, with four bytes per dot, and lies there unfolded. From left to right it has its narrow west (1 dot), its front (20), its narrow east (1) and its
 back (20), below one row for its upper and lower end; each is 40 dots high. What lies beside them repeats their last dots, so that nothing else shines in from afar.
 A prop with such a number is a box around its place, 20 dots of 1/24 of a block wide, 40 high and one thick. The piece of level 0 has a plain banner of the same colour in the same place.
+
+## signs/
+
+`signs/<x>_<z>,<batch>.gz?v=<version>` holds pictures of what stands on the signs of a piece of level 7: batch 0 of the first 32 in the piece, batch 1 of the next 32,
+and so on. The version is the number that the piece has for its texts plus `signs` in `map.json`, modulo 2^52. `signs` is another number when letters look different, and 0
+while `sign-text` is off. For any other version, and for signs that are not in the piece, the answer is 404.
+
+Each picture is 96 dots wide and 96 high, with four bytes per dot: red, green, blue and how dense it is. Its upper half is the front and its lower half the back. There are 96
+dots to a block, and on hanging signs 71. The board itself is in the piece of level 0.
 
 ## shapes.json.gz
 
@@ -327,7 +348,8 @@ eighth bit says that more follow.
   Each note is the length of a name in two bytes, the name of the skin, and its dots, packed.
 - `details.log`: which heads and banners with patterns stand in the world, and up to when each region file was searched for them. This is such a list, too. Before there were banners it was `heads.log`.
   Only what the owner wants to see is in there. Each note is a number for what was searched and a time, and then, packed, how many there are (as a
-  number below 0), all x, all y and all z, each as the difference from the one before, and what each looks like. A number above 0 is the older way: x, y, z and look by turns.
+  number below 0), all x, all y and all z, each as the difference from the one before, and what each looks like. Of signs that is only which sides glow, and for the first one in each chunk
+  a number made of all their texts there with 16 bytes by chance, which are the note at the lowest x and z that there can be. No text of a sign is in any file of the map. A number above 0 is the older way: x, y, z and look by turns.
 - `props.log`: the files of level 7, as another such list, with x and z of the file. Each takes only some hundred bytes, and as a file of its own a whole block of the disk.
   Up to version 0.1.5 they lay in the folder `7/`. The plugin moves them here at its start.
 - `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0

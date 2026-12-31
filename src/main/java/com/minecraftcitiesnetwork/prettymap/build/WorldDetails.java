@@ -21,6 +21,8 @@ import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,6 +69,7 @@ final class WorldDetails {
     private final RegionFolder regions;
     private final DetailNotes notes;
     private final HeadSkins skins;
+    private final SignTexts signs;
     private final Logger logger;
     /** The patches on the map in each region, as a set of bits: which ones, row by row. */
     private final Map<ChunkPlace, Long> patches = new TreeMap<>(Comparator.comparingInt(ChunkPlace::z).thenComparingInt(ChunkPlace::x));
@@ -97,6 +100,7 @@ final class WorldDetails {
         this.regions = new RegionFolder(regions);
         this.notes = new DetailNotes(folder);
         this.skins = skins;
+        this.signs = new SignTexts(regions, this.notes.salt());
         this.logger = logger;
         for (ChunkLedger.Place patch : patches) {
             this.patches.merge(new ChunkPlace(patch.x() * PATCH >> 5, patch.z() * PATCH >> 5), bit(patch.x(), patch.z()), (a, b) -> a | b);
@@ -151,6 +155,9 @@ final class WorldDetails {
             return List.of();
         }
         this.sought = kinds;
+        if (!kinds.contains(BlockDetail.Kind.SIGN)) {
+            this.signs.clear();
+        }
         // Whatever is being read was begun for others
         this.work = null;
         this.lastTouched.clear();
@@ -205,9 +212,19 @@ final class WorldDetails {
             if (isOnMap(chunk)) {
                 this.toldAt.put(chunk, (int) (now / SECOND));
                 // The server may have been asked while more was wanted
-                set(chunk, only(all));
+                List<BlockDetail> wanted = only(all);
+                if (this.sought.contains(BlockDetail.Kind.SIGN)) {
+                    this.signs.hear(chunk, wanted.stream().filter(detail -> detail.kind() == BlockDetail.Kind.SIGN).toList());
+                }
+                set(chunk, withoutText(wanted));
             }
         });
+    }
+
+    /** What players write is never noted. */
+    private @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
+        Map<Boolean, List<BlockDetail>> parts = all.stream().collect(Collectors.partitioningBy(detail -> detail.kind() == BlockDetail.Kind.SIGN));
+        return Stream.concat(parts.get(false).stream(), this.signs.withoutText(parts.get(true)).stream()).toList();
     }
 
     private void set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
@@ -273,6 +290,9 @@ final class WorldDetails {
         }
         if (this.sought.isEmpty()) {
             return false;
+        }
+        if (this.sought.contains(BlockDetail.Kind.SIGN)) {
+            this.signs.takeDoubtful().forEach(this::readDoubtful);
         }
         if (now - this.lastLook >= LOOK_EVERY) {
             this.lastLook = now;
@@ -341,6 +361,32 @@ final class WorldDetails {
         return new ChunkPlace(region.x() * REGION + place % REGION, region.z() * REGION + place / REGION);
     }
 
+    private void readFile(@NotNull ChunkPlace chunk) throws IOException {
+        List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
+        set(chunk, all == null ? List.of() : withoutText(all));
+        this.toldAt.remove(chunk);
+        this.signs.forget(chunk);
+    }
+
+    /** Reads a chunk whose signs say something else than was noted. The file may have been saved just now, or have lost what the server told. */
+    private void readDoubtful(@NotNull ChunkPlace chunk) {
+        if (!isOnMap(chunk) || this.toldAt.containsKey(chunk)) {
+            return;
+        }
+        try {
+            readFile(chunk);
+        } catch (IOException | RuntimeException ex) {
+            this.logger.log(Level.FINE, "Could not look at the signs of chunk " + chunk, ex);
+        } finally {
+            letGoOfFiles();
+        }
+    }
+
+    /** What stands on the signs. Any thread may ask that. */
+    @NotNull SignTexts signs() {
+        return this.signs;
+    }
+
     private void read(@NotNull Work work) {
         long until = System.nanoTime() + AT_ONCE;
         while (!work.chunks.isEmpty()) {
@@ -350,9 +396,7 @@ final class WorldDetails {
                 continue;
             }
             try {
-                List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
-                set(chunk, all == null ? List.of() : all);
-                this.toldAt.remove(chunk);
+                readFile(chunk);
             } catch (IOException | RuntimeException ex) {
                 // It stays as it was until the file is saved again, or the next start
                 work.isWhole = false;

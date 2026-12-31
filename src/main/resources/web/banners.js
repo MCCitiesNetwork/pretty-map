@@ -1,12 +1,12 @@
 // The cloths of banners with their patterns, for own-looks.js. props.js loads this once it is needed.
-import { cornersOfSide, makeOwnLooks } from './own-looks.js';
+import { bringNumbered, cornersOfSide, makeOwnLooks } from './own-looks.js';
 
 /** A cloth in dots, to each side, and how many lie beside and above each other on the sheet. */
 const SIZE = 48, ACROSS = 24;
 
 export function makeBanners(gl) {
 	return makeOwnLooks(gl, { corners: cornersOfCloth(), wide: SIZE, high: SIZE, across: ACROSS, down: ACROSS,
-		address: (names, version) => `data/banners/${names.join()}.gz?v=${version}` });
+		bring: bringNumbered('banners', SIZE * SIZE * 4) });
 }
 
 /**

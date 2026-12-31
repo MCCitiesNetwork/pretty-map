@@ -37,9 +37,13 @@ public record BannerPattern(@NotNull String colour, @NotNull String name) {
             Map.entry("bri", "bricks"), Map.entry("glb", "globe"), Map.entry("cre", "creeper"), Map.entry("sku", "skull"),
             Map.entry("flo", "flower"), Map.entry("moj", "mojang"), Map.entry("pig", "piglin"));
 
+    static boolean isColour(@Nullable String name) {
+        return name != null && COLOURS.contains(name);
+    }
+
     /** Null when it cannot be one. */
     public static @Nullable BannerPattern of(@Nullable String colour, @Nullable String name) {
-        if (name == null || !COLOURS.contains(colour) || !NAME.matcher(name).matches()) {
+        if (name == null || !isColour(colour) || !NAME.matcher(name).matches()) {
             return null;
         }
         return new BannerPattern(colour, name.startsWith(STANDARD) ? name.substring(STANDARD.length()) : name);

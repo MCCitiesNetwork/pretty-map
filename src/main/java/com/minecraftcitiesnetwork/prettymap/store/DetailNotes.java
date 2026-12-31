@@ -9,6 +9,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -39,7 +40,12 @@ public final class DetailNotes {
             .thenComparingInt(detail -> detail.x() >> 4).thenComparingInt(BlockDetail::y).thenComparingInt(BlockDetail::z).thenComparingInt(BlockDetail::x);
     private static final List<ToIntFunction<BlockDetail>> COLUMNS = List.of(BlockDetail::x, BlockDetail::y, BlockDetail::z);
 
+    /** No region lies there. */
+    private static final ChunkPlace SALT = new ChunkPlace(Integer.MIN_VALUE, Integer.MIN_VALUE);
+    private static final int SALT_BYTES = 16;
+
     private final NoteFile file;
+    private final byte[] salt;
 
     /** @param map the folder in which the map of the world lies */
     public DetailNotes(@NotNull Path map) throws IOException {
@@ -50,12 +56,26 @@ public final class DetailNotes {
             Files.move(before, file);
         }
         this.file = new NoteFile(file);
+        byte[] salt = this.file.note(SALT);
+        if (salt == null) {
+            salt = new byte[SALT_BYTES];
+            new SecureRandom().nextBytes(salt);
+        }
+        this.salt = salt;
+    }
+
+    /** By chance, and the same as long as there are signs in the notes. Without it nobody can tell what the numbers of their texts stand for. */
+    public byte @NotNull [] salt() {
+        return this.salt.clone();
     }
 
     /** All that can be read. A region without a note is read again. */
     public @NotNull Map<ChunkPlace, Note> read(@NotNull Logger logger) {
         Map<ChunkPlace, Note> all = new HashMap<>();
         for (ChunkPlace region : this.file.places()) {
+            if (region.equals(SALT)) {
+                continue;
+            }
             try {
                 all.put(region, note(this.file.note(region)));
             } catch (IOException | RuntimeException ex) {
@@ -95,6 +115,9 @@ public final class DetailNotes {
         Map<ChunkPlace, byte[]> notes = new HashMap<>();
         for (Map.Entry<ChunkPlace, Note> one : fresh.entrySet()) {
             notes.put(one.getKey(), bytes(one.getValue()));
+        }
+        if (this.file.note(SALT) == null && fresh.values().stream().anyMatch(note -> note.details.stream().anyMatch(detail -> detail.kind() == BlockDetail.Kind.SIGN))) {
+            this.file.put(SALT, this.salt);
         }
         this.file.put(notes);
     }
