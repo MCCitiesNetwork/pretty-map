@@ -100,6 +100,8 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     public void stop() {
         HandlerList.unregisterAll(this);
         this.details.stop();
+        // They hold on to chunks of the server, and somebody may still hold on to this
+        this.chunks.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -240,6 +242,11 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     @Override
     public @NotNull Map<ChunkPlace, List<Entity>> entities() {
         return this.details.entities().take();
+    }
+
+    @Override
+    public @NotNull Map<Integer, Painted> maps() {
+        return this.details.entities().takeMaps();
     }
 
     @Override

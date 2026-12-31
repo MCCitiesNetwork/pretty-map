@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -49,9 +50,15 @@ public final class Pack {
     }
 
     public static void write(@NotNull Path file, byte @NotNull [] content) throws IOException {
+        write(file, out -> out.write(content));
+    }
+
+    static void write(@NotNull Path file, @NotNull Content content) throws IOException {
         Files.createDirectories(file.getParent());
         Path fresh = file.resolveSibling(file.getFileName() + ".new");
-        Files.write(fresh, content);
+        try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(fresh))) {
+            content.writeTo(out);
+        }
         try {
             Files.move(fresh, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException ex) {

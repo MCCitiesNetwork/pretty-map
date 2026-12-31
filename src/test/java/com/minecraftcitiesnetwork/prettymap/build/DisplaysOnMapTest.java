@@ -155,7 +155,7 @@ class DisplaysOnMapTest {
     private WorldDrawing map(@NotNull String name) throws IOException {
         Files.createDirectories(this.folder.resolve(name));
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(256, 256, 250, 63), WorldKind.LAND),
-                this.folder.resolve(name), this.memory, () -> true, new PropFiles(this.folder), this.skins, new BannerFiles(this.folder), this.threads, () -> false, Logger.getLogger("test"));
+                this.folder.resolve(name), this.memory, () -> true, new PropFiles(this.folder), this.skins, new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")), this.threads, () -> false, Logger.getLogger("test"));
         map.follow(this.rules, 0);
         map.showLooks(this.shapes);
         return map;

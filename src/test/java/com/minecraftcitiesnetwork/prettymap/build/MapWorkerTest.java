@@ -133,7 +133,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new SignFiles(Logger.getLogger("test")), new DisplayFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new MapPictures(out, null, Logger.getLogger("test")), new SignFiles(Logger.getLogger("test")), new DisplayFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
@@ -464,6 +464,14 @@ class MapWorkerTest {
                 .count();
     }
 
+    /** They say that they are done a moment before they are gone. Far below the time after which those with nothing to do end on their own, or one that was forgotten would pass. */
+    private static void assertNoBuilders() throws InterruptedException {
+        for (int i = 0; i < 100 && builders() > 0; i++) {
+            Thread.sleep(10);
+        }
+        Assertions.assertEquals(0, builders(), "none is left after the end");
+    }
+
     private @NotNull MapWorld large(int radius) {
         return new MapWorld("one", this.folder.resolve("region"), new MapArea(128, 128, radius, 63),
                 WorldKind.LAND);
@@ -497,8 +505,7 @@ class MapWorkerTest {
         Assertions.assertTrue(most.get() > 1 || BuildThreads.count(800) == 1, "builders: " + most.get());
         Assertions.assertFalse(maps.getFirst().isEmpty());
         Assertions.assertEquals(maps.getFirst(), maps.getLast());
-        // None is left after the end. A thread that is done still counts for a moment
-        waitFor(() -> builders() == 0);
+        assertNoBuilders();
     }
 
     /** The content of all pieces, and then deletes the map. */
@@ -534,7 +541,7 @@ class MapWorkerTest {
             waitFor(() -> worker.done() > 0 && worker.left() == 0);
             Assertions.assertTrue(worker.done() < first.get(), worker.done() + " of " + first.get());
         });
-        waitFor(() -> builders() == 0);
+        assertNoBuilders();
         Assertions.assertEquals(0, this.log.count("Could not"));
     }
 

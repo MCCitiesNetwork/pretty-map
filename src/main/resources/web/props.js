@@ -4,6 +4,7 @@ import { load, loadChange } from './file.js';
 import { free } from './free.js';
 import { cornerOrder, makeProgramAside } from './graphics.js';
 import { PROPS } from './levels.js';
+import { nameOfMap } from './map-names.js';
 import { touch } from './redraw.js';
 import { FADE, FRAGMENT_START, LIGHT } from './shaders.js';
 import { areTextsShown } from './text-layer.js';
@@ -89,9 +90,11 @@ const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round
 /**
  * What has a picture of its own. Such things have the number of that where others have the number of a model, from `from` on.
  * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet. `isShown` is asked where visitors can switch it.
+ * `name` finds the name of a picture when it is longer than such a number.
  */
 const OWN_LOOKS = [
 	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
+	{ from: 3 * 2 ** 29, load: async gl => (await import('./maps.js')).makeMaps(gl), version: () => '', name: nameOfMap },
 	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
 	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.displayTexts, isShown: areTextsShown },
 	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
@@ -99,11 +102,13 @@ const OWN_LOOKS = [
 ];
 
 /** For each kind of {@link OWN_LOOKS} those in a file: where their numbers begin, and which picture they have. */
-function ownIn(models) {
+function ownIn(models, numbers) {
 	const all = OWN_LOOKS.map(() => []);
 	for (let at = 0; at < models.length; at += NUMBERS) {
 		const model = models[at + 12], kind = OWN_LOOKS.findIndex(({ from }) => model >= from);
-		if (kind >= 0) all[kind].push({ at, name: model - OWN_LOOKS[kind].from });
+		if (kind < 0) continue;
+		const { from, name = number => number } = OWN_LOOKS[kind];
+		all[kind].push({ at, name: name(model - from, numbers, at) });
 	}
 	return all;
 }
@@ -238,8 +243,8 @@ class Props {
 				from += length;
 				if (!length) return null;
 				const [outside, inside] = new Uint32Array(whole, start, 2), count = (outside + inside) * NUMBERS;
-				const models = new Uint32Array(whole, start + 8, count);
-				return { outside, numbers: new Float32Array(whole, start + 8, count), models, owns: ownIn(models),
+				const models = new Uint32Array(whole, start + 8, count), numbers = new Float32Array(whole, start + 8, count);
+				return { outside, numbers, models, owns: ownIn(models, numbers),
 					signs: new Uint8Array(whole, start + 8 + count * 4, length - 8 - count * 4) };
 			});
 			file.url = url;

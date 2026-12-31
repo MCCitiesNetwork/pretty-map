@@ -401,6 +401,6 @@ Measured on an M4.
 | Packing the lamps seen from afar, `light/1`, as small as the others | 12 to 16 kB of a map of 49 to 79 MB | In Chrome these files took 2 to 7 % longer to unpack on average, which is up to 8 millionths of a second. |
 | Packing `blocks.txt` | 0.9 of the city's 49 MB, once | When this file is lost, every piece of level 0 shows wrong blocks. Plain lines are the safest. |
 | Looking only at some places when picking what to draw next | Below 1 % of the drawing in a world of 20,000 blocks | It matters only in worlds of 66,000 blocks with 8 cores or more. |
-| Less memory for each block of the world | Up to 870 MB in a world of 66,000 blocks, 87 MB with 20,000, 9 MB with 6,000 | Few worlds are that large. |
+| Keeping heights and levels 4 to 6 of the land from afar out of memory as well | About 230 MB in a world of 66,000 blocks, 20 MB with 20,000 | Pages and plugins ask for heights at any moment, and each patch that is drawn changes all of these levels. |
 | Comparing markers less often | 1.6 ms a minute for 5,000 shops, off the main thread | There is nothing to gain. |
 | Reading claims in smaller steps | 3 to 8 ms on the main thread for 10,000 claims, at most once a second and only after a claim changed | There is little to gain. |

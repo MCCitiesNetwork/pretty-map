@@ -10,6 +10,7 @@ import com.minecraftcitiesnetwork.prettymap.build.DrawnArea;
 import com.minecraftcitiesnetwork.prettymap.build.HeadSkins;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
+import com.minecraftcitiesnetwork.prettymap.build.MapPictures;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorker;
 import com.minecraftcitiesnetwork.prettymap.build.SignFiles;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
@@ -74,6 +75,7 @@ public final class PrettyMap implements AutoCloseable {
     private static final Pattern SIGNS = Pattern.compile("signs/(-?\\d+)_(-?\\d+),(\\d+)\\.gz");
     private static final Pattern TOPS = Pattern.compile("(-?\\d{1,7})_(-?\\d{1,7})");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
+    private static final Pattern PICTURE_OF_MAP = Pattern.compile("[0-9a-f]{16}");
     /** The level that a page loads before all others, and the most files of it that index.html names. */
     private static final int COARSEST = 6;
     private static final int MOST_COARSE = 300;
@@ -120,6 +122,7 @@ public final class PrettyMap implements AutoCloseable {
     private final PropFiles props;
     private final HeadSkins heads;
     private final BannerFiles banners;
+    private final MapPictures mapPictures;
     private final SignFiles signs;
     private final DisplayFiles texts;
     private final MapWorker worker;
@@ -141,9 +144,10 @@ public final class PrettyMap implements AutoCloseable {
      * @param packs    where textures come from, the winning pack first
      * @param defaults the properties of a block when nothing else is said
      * @param biomes   how it is in each biome that the server has, by their names
+     * @param maps     where the server keeps the maps that players can hold, or null when there are none
      */
     public record Surroundings(@NotNull List<Path> packs, @NotNull Function<String, Map<String, String>> defaults,
-                               @NotNull Map<String, Climate> biomes, @NotNull BooleanSupplier isServerBusy) {
+                               @NotNull Map<String, Climate> biomes, @Nullable Path maps, @NotNull BooleanSupplier isServerBusy) {
     }
 
     /**
@@ -168,9 +172,10 @@ public final class PrettyMap implements AutoCloseable {
         this.props = new PropFiles(folder);
         this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
         this.banners = new BannerFiles(folder);
+        this.mapPictures = new MapPictures(folder, around.maps(), logger);
         this.signs = new SignFiles(logger);
         this.texts = new DisplayFiles(logger);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, this.banners, this.signs, this.texts, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, this.banners, this.mapPictures, this.signs, this.texts, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
@@ -395,6 +400,9 @@ public final class PrettyMap implements AutoCloseable {
         }
         if (path.startsWith("banners/")) {
             return this.banners.read(numbersIn(path), wanted);
+        }
+        if (path.startsWith("maps/")) {
+            return this.mapPictures.read(PICTURE_OF_MAP.matcher(path).results().map(name -> Long.parseUnsignedLong(name.group(), 16)).toList());
         }
         Path own = ownPicture(path);
         if (own != null) {

@@ -135,6 +135,7 @@ final class WorldDrawing {
     private final EntityDetails entityFiles;
     private final HeadSkins skins;
     private final BannerFiles banners;
+    private final MapPictures maps;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
     private boolean areLooksUnsent;
     private int left;
@@ -151,7 +152,7 @@ final class WorldDrawing {
      * @param isStopped whether to leave everything as it is now, and only write it down
      */
     WorldDrawing(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull BannerFiles banners, @NotNull ReadThreads threads,
+                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull BannerFiles banners, @NotNull MapPictures maps, @NotNull ReadThreads threads,
                  @NotNull BooleanSupplier isStopped, @NotNull Logger logger) throws IOException {
         this.world = world;
         this.area = world.area();
@@ -167,11 +168,12 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
-        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, logger);
+        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
-        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, logger);
+        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
         this.skins = skins;
         this.banners = banners;
+        this.maps = maps;
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
 
             @Override
@@ -199,7 +201,8 @@ final class WorldDrawing {
         Files.deleteIfExists(folder.resolve("tops.gz"));
         // After a kill the finest pictures may be new, and those made of them not. Drawn again, the finest come out the same
         this.pictures.note(this.store.unsure());
-        this.isUnsaved = !this.store.unsure().isEmpty();
+        // A ledger of an older version takes much memory until it is written anew
+        this.isUnsaved = !this.store.unsure().isEmpty() || this.ledger.isOld();
         drawLostLand();
         startAfterKill();
         if (isOther) {
@@ -210,7 +213,7 @@ final class WorldDrawing {
         DrawnArea.write(folder, world);
     }
 
-    private void drawLostLand() {
+    private void drawLostLand() throws IOException {
         Set<ChunkLedger.Place> withoutProps = new HashSet<>();
         for (PieceStore.Key file : this.store.lostProps()) {
             withoutProps.add(new ChunkLedger.Place(Math.floorDiv(file.x() * 2 * Piece.CELLS, Patch.SIZE), Math.floorDiv(file.z() * 2 * Piece.CELLS, Patch.SIZE)));
@@ -219,10 +222,13 @@ final class WorldDrawing {
                 .filter(patch -> withoutProps.contains(patch) || this.ground.isLost(patch.x(), patch.z())).toList();
         if (!lost.isEmpty()) {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
+            // The files of that land are written before the ledger is, so after a kill in between only this tells of it
+            note(lost.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS + CHUNKS / 2, patch.z() * CHUNKS + CHUNKS / 2)).collect(Collectors.toSet()));
             lost.forEach(this.ledger.drawn()::remove);
             lost.forEach(this::touchAfar);
             this.isUnsaved = true;
         }
+        this.ground.forgetLost();
     }
 
     /** What was drawn after the last save may show blocks that the server has lost, so it is drawn again. */
@@ -348,7 +354,10 @@ final class WorldDrawing {
     private int numberOf(@NotNull ChunkPlace chunk) {
         List<Object> all = new ArrayList<>(this.props.in(chunk));
         all.addAll(this.details.in(chunk, this.rules.details()));
-        all.addAll(this.entities.in(chunk, this.rules.details()));
+        for (BlockDetail one : this.entities.in(chunk, this.rules.details())) {
+            // Another one once something else is painted on a map
+            all.add(one.kind() == BlockDetail.Kind.MAP ? Map.entry(one, this.maps.pictureOf(HangingLooks.mapIn(one))) : one);
+        }
         int number = 0;
         for (Object one : all) {
             int own = one.hashCode() * 0x9e3779b9;
@@ -365,8 +374,13 @@ final class WorldDrawing {
         if (!this.rules.details().isEmpty()) {
             this.details.hear(this.live.details(), now);
             changed.addAll(this.details.changed(now, this.rules.details()));
+            // First the frames and then the maps: whatever is in the frames that came is among those maps
+            Map<ChunkPlace, List<LiveChunks.Entity>> hanging = this.live.entities();
+            if (this.rules.hasMaps()) {
+                this.maps.hear(this.live.maps());
+            }
             Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
-            this.live.entities().forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
+            hanging.forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
             this.entities.hear(told, now);
             changed.addAll(this.entities.changed(now, this.rules.details()));
         }
@@ -410,7 +424,9 @@ final class WorldDrawing {
                     all.add(new Prop(Prop.text(DisplayTexts.numberIn(one)), one.x(), one.y(), one.z(), numbers(one.turn())));
                     continue;
                 }
-                all.add(prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
+                all.add(detail.kind() == BlockDetail.Kind.MAP
+                        ? Prop.map(this.maps.pictureOf(HangingLooks.mapIn(detail)), one.x(), one.y(), one.z(), numbers(one.turn()), one.model().endsWith(BlockDetail.GLOWS))
+                        : prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
             }
             for (Props.Placed prop : this.props.in(chunk)) {
                 all.add(prop(prop.model(), prop.x(), prop.y(), prop.z(), prop.turn()));
@@ -527,6 +543,11 @@ final class WorldDrawing {
         return this.entities.texts();
     }
 
+    /** The numbers of all maps in its frames. */
+    @NotNull Set<Integer> mapsInFrames() {
+        return this.entities.mapsInFrames();
+    }
+
     /** What stands on its signs. Any thread may ask that. */
     @NotNull SignTexts signs() {
         return this.details.signs();
@@ -640,8 +661,18 @@ final class WorldDrawing {
         this.broken.removeAll(around);
         around.removeIf(patch -> patch.equals(drawn) || !isShown(patch));
         if (!around.isEmpty()) {
-            long later = this.restless.delay(chunk, this.ledger.fingerprint(chunk.x(), chunk.z()), now);
+            long later = this.restless.delay(chunk, fingerprintNow(chunk), now);
             around.forEach(patch -> addWaiting(patch, chunk, now, later));
+        }
+    }
+
+    private int fingerprintNow(@NotNull ChunkPlace chunk) {
+        try {
+            return this.ledger.fingerprint(chunk.x(), chunk.z());
+        } catch (IOException ex) {
+            // Cannot be: it has just changed, so it is in memory. The change itself must not be lost over this
+            this.logger.log(Level.FINE, "Could not look up chunk " + chunk, ex);
+            return 0;
         }
     }
 
@@ -654,7 +685,9 @@ final class WorldDrawing {
         for (ChunkLedger.Place patch : this.patches) {
             places.add(new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5));
         }
-        for (ChunkPlace region : places) {
+        // Neighbours together, as they come from the same part of the ledger
+        List<ChunkPlace> inOrder = places.stream().sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
+        for (ChunkPlace region : inOrder) {
             if (this.isStopped.getAsBoolean()) {
                 return;
             }
@@ -677,7 +710,7 @@ final class WorldDrawing {
         }
     }
 
-    private boolean look(@NotNull ChunkPlace region, int @NotNull [] savedAt, boolean isFirst, long now) {
+    private boolean look(@NotNull ChunkPlace region, int @NotNull [] savedAt, boolean isFirst, long now) throws IOException {
         boolean isComplete = true;
         for (int i = 0; i < savedAt.length; i++) {
             int x = region.x() * 32 + i % 32;
@@ -929,8 +962,13 @@ final class WorldDrawing {
             changed.addAll(this.store.put(stands));
             this.unsent.addAll(changed);
             this.isChangeUnsent |= isChange && !changed.isEmpty();
-            patch.ground().forEach(ground -> this.ground.put(place.x(), place.z(), ground));
+            for (Patch.Ground ground : patch.ground()) {
+                this.ground.put(place.x(), place.z(), ground);
+            }
             this.ledger.drawn().add(place);
+            if (this.ground.hasLost()) {
+                drawLostLand();
+            }
             this.failed.remove(place);
             this.isUnsaved = true;
             if (isChange) {
@@ -1056,6 +1094,9 @@ final class WorldDrawing {
 
     private void drawFromAfar() throws IOException {
         GroundMap.Drawn drawn = this.ground.draw();
+        if (this.ground.hasLost()) {
+            drawLostLand();
+        }
         this.unsent.addAll(drawn.files());
         this.unsentTops.addAll(drawn.tops());
         this.unsent.addAll(this.pictures.draw(this.store));
@@ -1122,7 +1163,9 @@ final class WorldDrawing {
         if (!beyond.isEmpty()) {
             this.ground.touchEdge();
         }
-        gone.forEach(patch -> this.ground.remove(patch.x(), patch.z()));
+        for (ChunkLedger.Place patch : gone) {
+            this.ground.remove(patch.x(), patch.z());
+        }
         if (!files.isEmpty()) {
             // Before those files go, as after a kill they alone tell what has to be taken off
             this.isUnsaved = true;

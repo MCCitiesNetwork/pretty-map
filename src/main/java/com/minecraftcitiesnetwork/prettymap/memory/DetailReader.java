@@ -71,10 +71,11 @@ final class DetailReader implements Listener {
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
 
-    DetailReader(@NotNull Plugin plugin, @NotNull World world) {
+    /** @param maps null when nobody can tell what maps show */
+    DetailReader(@NotNull Plugin plugin, @NotNull World world, @Nullable ServerMaps maps) {
         this.plugin = plugin;
         this.world = world;
-        this.entities = new EntityReader(plugin, world);
+        this.entities = new EntityReader(plugin, world, maps);
     }
 
     /** The same for what is no block. */
@@ -106,13 +107,13 @@ final class DetailReader implements Listener {
     void ask(@NotNull ChunkPlace chunk) {
         this.asked.add(chunk);
         if (this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            schedule(0);
         }
     }
 
-    private void schedule() {
+    private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTask(this.plugin, this::answer);
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::answer, ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody looks at blocks any more", ex);
@@ -135,7 +136,8 @@ final class DetailReader implements Listener {
             }
         }
         if (!this.asked.isEmpty() && this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            // Without a delay the server would go on with this in the same tick
+            schedule(1);
         }
     }
 

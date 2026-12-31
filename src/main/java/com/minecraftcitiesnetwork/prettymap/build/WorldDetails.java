@@ -69,6 +69,7 @@ final class WorldDetails {
     private final DetailSource regions;
     private final DetailNotes notes;
     private final HeadSkins skins;
+    private final MapPictures maps;
     private final SignTexts signs;
     private final DisplayTexts texts;
     private final Logger logger;
@@ -94,6 +95,7 @@ final class WorldDetails {
     private long lastSave;
     private long lastTry;
     private int news = -1;
+    private int newsOfMaps = -1;
 
     /**
      * @param regions where the blocks of the world lie
@@ -101,10 +103,11 @@ final class WorldDetails {
      * @param patches all that may be on the map
      */
     WorldDetails(@NotNull Path regions, @NotNull DetailSource source, @NotNull DetailNotes notes, @NotNull List<ChunkLedger.Place> patches,
-                 @NotNull HeadSkins skins, @NotNull Logger logger) throws IOException {
+                 @NotNull HeadSkins skins, @NotNull MapPictures maps, @NotNull Logger logger) throws IOException {
         this.regions = source;
         this.notes = notes;
         this.skins = skins;
+        this.maps = maps;
         this.signs = new SignTexts(regions, this.notes.salt());
         this.texts = new DisplayTexts(regions, this.notes.salt());
         this.logger = logger;
@@ -204,15 +207,28 @@ final class WorldDetails {
         return this.details.keySet();
     }
 
-    /** Those in a chunk that can be shown now: heads wait for their skins. @param shown the kinds that the owner wants */
+    /** The numbers of all maps in frames. */
+    @NotNull Set<Integer> mapsInFrames() {
+        return this.details.values().stream().flatMap(List::stream).filter(detail -> detail.kind() == BlockDetail.Kind.MAP).map(HangingLooks::mapIn).collect(Collectors.toSet());
+    }
+
+    /** Those in a chunk that can be shown now: heads wait for their skins, and maps for what is on them. @param shown the kinds that the owner wants */
     @NotNull List<BlockDetail> in(@NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> shown) {
         List<BlockDetail> all = new ArrayList<>();
         for (BlockDetail detail : this.details.getOrDefault(chunk, List.of())) {
-            if (shown.contains(detail.kind()) && (detail.kind() != BlockDetail.Kind.HEAD || this.skins.number(detail.look()) != null)) {
+            if (shown.contains(detail.kind()) && isHere(detail)) {
                 all.add(detail);
             }
         }
         return all;
+    }
+
+    private boolean isHere(@NotNull BlockDetail detail) {
+        return switch (detail.kind()) {
+            case HEAD -> this.skins.number(detail.look()) != null;
+            case MAP -> this.maps.pictureOf(HangingLooks.mapIn(detail)) != 0;
+            default -> true;
+        };
     }
 
     /** The server says what is in chunks right now. */
@@ -249,6 +265,7 @@ final class WorldDetails {
         } else {
             this.details.put(chunk, List.copyOf(all));
         }
+        all.stream().filter(detail -> detail.kind() == BlockDetail.Kind.MAP).forEach(detail -> this.maps.need(HangingLooks.mapIn(detail)));
         this.changed.add(chunk);
         this.unsaved.add(new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5));
     }
@@ -264,6 +281,14 @@ final class WorldDetails {
             this.news = news;
             this.lastTry = now;
             this.changed.addAll(this.incomplete);
+        }
+        if (this.maps.news() != this.newsOfMaps) {
+            this.newsOfMaps = this.maps.news();
+            this.details.forEach((chunk, all) -> {
+                if (all.stream().anyMatch(detail -> detail.kind() == BlockDetail.Kind.MAP)) {
+                    this.changed.add(chunk);
+                }
+            });
         }
         List<ChunkPlace> ready = new ArrayList<>();
         for (ChunkPlace chunk : this.changed) {

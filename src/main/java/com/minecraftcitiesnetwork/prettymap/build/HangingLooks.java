@@ -18,6 +18,9 @@ public final class HangingLooks {
     /** How items are held in frames. */
     public static final String HELD = "fixed";
     private static final String MAP = "minecraft:filled_map";
+    private static final int QUARTERS = 4;
+    /** A map lies this far before what is behind it. */
+    private static final float BEFORE = 1 / 128f;
     /** The sides that something can look to, by their numbers in the game. */
     private static final int DOWN = 0;
     private static final int UP = 1;
@@ -47,8 +50,9 @@ public final class HangingLooks {
      * @param side     where it looks to, as the game numbers sides
      * @param eighths  how far its item is turned
      * @param item     null for none
+     * @param map      what {@link #map} says of the map in it, or null when that is not to be shown
      */
-    public static @NotNull List<BlockDetail> frame(@NotNull Vector3dc at, @Nullable String frame, int side, int eighths, @Nullable ItemLook item) {
+    public static @NotNull List<BlockDetail> frame(@NotNull Vector3dc at, @Nullable String frame, int side, int eighths, @Nullable ItemLook item, @Nullable String map) {
         if (side < 0 || side >= YAWS.length) {
             return List.of();
         }
@@ -58,16 +62,31 @@ public final class HangingLooks {
         double y = Math.floor(at.y()) + .5;
         double z = Math.floor(at.z()) + .5;
         boolean isMap = item != null && item.item().equals(MAP);
-        // Which land a map shows is not on this one
         BlockDetail back = frame == null ? null
                 : Standing.detail(BlockDetail.FRAME, ItemLook.block(frame + "[map=" + isMap + "]").toString(), at, x, y, z, turn);
-        if (item == null || isMap) {
+        if (item == null || isMap && map == null) {
             return listOf(back);
         }
-        Vector3f out = turn.transform(new Vector3f(0, 0, frame == null ? ON_WALL : IN_FRAME));
+        float behind = frame == null ? ON_WALL : IN_FRAME;
+        Vector3f out = turn.transform(new Vector3f(0, 0, isMap ? behind - BEFORE : behind));
+        if (isMap) {
+            // It fills its block, and turns by a quarter each time
+            turn.rotateZ((float) Math.toRadians(90 * (eighths % QUARTERS))).rotateY((float) Math.PI);
+            return listOf(back, Standing.detail(BlockDetail.MAP, map, at, x + out.x, y + out.y, z + out.z, turn));
+        }
         // Whatever stands freely shows its back to the way it looks, and this does not
         turn.rotateZ((float) Math.toRadians(45 * eighths)).scale(.5f).rotateY((float) Math.PI);
         return listOf(back, Standing.detail(BlockDetail.FRAME, item.toString(), at, x + out.x, y + out.y, z + out.z, turn));
+    }
+
+    /** @param number of the map. @param glows whether its frame does, as nothing dims it then */
+    public static @NotNull String map(int number, boolean glows) {
+        return number + (glows ? BlockDetail.GLOWS : "");
+    }
+
+    /** The number of a map. @param detail one of {@link BlockDetail.Kind#MAP} */
+    static int mapIn(@NotNull BlockDetail detail) {
+        return Integer.parseInt(detail.look().substring(BlockDetail.MAP.length(), detail.look().indexOf(' ')));
     }
 
     private static @NotNull List<BlockDetail> listOf(@Nullable BlockDetail... details) {

@@ -69,7 +69,7 @@ class WorldsAtStartTest {
         PrettyMapSettings settings = TestSettings.with(List.of(wanted("city"), wanted("nether")),
                 Map.of("title", "Map", "address", "127.0.0.1", "port", freePort(), "core-percent", 100));
         this.map = new PrettyMap(new AtomicReference<>(settings), this.folder.resolve("map"), this.folder,
-                new PrettyMap.Surroundings(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new Nothing(),
+                new PrettyMap.Surroundings(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), null, () -> false), new Nothing(),
                 Logger.getLogger("test"));
         this.map.start(List.of());
     }

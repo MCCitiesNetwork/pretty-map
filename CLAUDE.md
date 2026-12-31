@@ -6,7 +6,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `src/test/page` tests scripts of the page in Node, without a browser: `./gradlew pageTest`, which is part of `build`. Write one there for whatever
   works things out. What draws needs a real browser.
 - `src/test/browser` opens the page of a tiny made-up city (`SmallMap`) in Chrome, without a Minecraft server: `./gradlew browserTest`, on GitHub with
-  every push. Its two files run at once, each with a Chrome and a city of its own. Keep it to a few checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
+  every push. Its two files run at once, each with a Chrome and a city of its own. Keep it to about ten checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
 - Tests run side by side in one JVM (`atOnce` in `build.gradle.kts`): classes at once, and the methods of those that say `@Execution(CONCURRENT)`. What works against the clock gets
   `@Tag("clock")`, as `MapWorkerTest` has: then it runs in `./gradlew clockTest`, part of `build`, after the others and all at once, as it mostly waits.
 - On GitHub five parts run on five computers (`.github/workflows/build.yml`), and the job `build` says whether all have passed. `-Pprettymap.part` picks one of the parts of `test`.
@@ -24,7 +24,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the difference. On the page `web/marker-book.js` follows that, and loads `web/markers.js` once there are markers.
 - A layer that is hidden at first and has more than 100 markers comes without them (`MarkerNews.FEW`). `book.bring` sends for
   them once somebody switches it on or searches; until then `isHere` is false and `markers` is empty.
-- `memory` finds out what is built. `ServerSections` is the only class that knows the insides of the server; without it
+- `memory` finds out what is built. `ServerSections` and `ServerMaps` are the only classes that know the insides of the server; without the first
   `EventWatch` does the same with Bukkit alone. `-Dprettymap.api-only=true` forces that.
 - `Unseen` lists what changes about blocks without being seen, such as the age of sugar cane. `ChunkSection` leaves it out, or
   the map draws all day while nobody builds. A pack that shows such a thing does not get it on the map.
@@ -55,7 +55,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `GroundMap.heightsAt` is what plugins and websites hear of heights. Close to land that is not drawn it works out the ground itself, as
   the files in `tops/` have 0 there.
 - After a start `GroundMap` reads the land from afar out of the files of level 3 and works out levels 4 to 6 from them, whatever size the map had
-  before. So level 3 has to hold all it knows, and is written before the others.
+  before. So level 3 has to hold all it knows, and is written before the others. Only some of level 3 is in memory (`GroundLevel.Source`): the rest comes back from its files, and what was changed
+  stays until these are written. A file that breaks while the map runs is lost land (`hasLost`), never empty land. One that only cannot be opened right now makes `put` and `draw` fail before anything has changed.
+- `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
+  only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
@@ -261,6 +264,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   draw, and `EntityReader` asks the main thread where an event says that something came, went or changed. It is no `Props`, so what plugins show with `showProps` stays apart. Each is a `Standing`: a model and how it stands. A new
   kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
   letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
+- What maps in frames show (`maps-in-frames`) belongs to no world: `MapPictures` knows it for all, on the thread of `MapWorker`, and `MapBook` keeps each different picture once. The notes of a frame only
+  name the map (`Kind.MAP`), so a repaint reads no chunk again. The server's files of maps are looked at every minute; `ServerMaps` tells sooner what one shows that was just hung up. It reaches into the
+  server, and without it (`-Dprettymap.api-only=true`) all comes from the files. The name of a picture is made from its colours and a number by chance. Browsers keep pictures by that name for good, so change
+  neither how it is made nor what a file of `/data/maps/` holds. A prop has no room for so long a name: `Prop.map` spreads it over the turn, and `web/map-names.js` puts it together. Change both together.
+- `web/maps.js` draws them with `own-looks.js`, in a sheet that grows with what is in the picture. Whoever renders for one player only is not known to the server, so such maps stay blank.
 - `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
 - Displays are such things, too: `DisplayLooks` works out how they stand, from files and for `DisplayReader`, which asks the main thread. A display counts once it is `YOUNG` ticks old, so numbers of hits never get onto the map. Files leave out what is
   usual, such as the background of a text or the properties of a block in its default state, so both ways have to fill that in alike.
