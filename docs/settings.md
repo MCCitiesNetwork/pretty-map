@@ -177,7 +177,7 @@ The files of the map say where signs are, but never what stands on them: the ser
 
 A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
 
-**`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server.
+**`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server, and neither does what a plugin shows only to some players.
 
 - An invisible frame shows only its item, and an item is turned as somebody turned it.
 - Of a map in a frame only the frame shows, not what is drawn on it. Shields, banners and heads with the skin of a player are left out of frames too.

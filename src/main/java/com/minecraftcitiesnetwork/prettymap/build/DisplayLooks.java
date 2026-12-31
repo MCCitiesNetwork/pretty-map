@@ -113,11 +113,10 @@ public final class DisplayLooks {
         return String.valueOf(entity.facts().getOrDefault("item_display", NOT_HELD));
     }
 
-    /** Whether each player can see it, and has for a while. */
+    /** Whether players can see it, and have for a while. */
     private static boolean isForAll(@NotNull SavedEntity entity) {
         Map<String, Object> facts = entity.facts();
         return !(facts.containsKey("view_range") && entity.number("view_range") <= 0)
-                && !(facts.containsKey("Bukkit.visibleByDefault") && entity.number("Bukkit.visibleByDefault") == 0)
                 && !(facts.containsKey("Spigot.ticksLived") && entity.number("Spigot.ticksLived") < YOUNG);
     }
 
