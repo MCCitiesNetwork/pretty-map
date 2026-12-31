@@ -85,7 +85,7 @@ public record ServerSettings(
         signText = signText == null || signText;
         paintings = paintings == null || paintings;
         itemFrames = itemFrames == null || itemFrames;
-        mapsInFrames = mapsInFrames != null && mapsInFrames;
+        mapsInFrames = mapsInFrames == null || mapsInFrames;
         displays = displays == null || displays;
         // As with signs
         displayText = displayText == null || displayText;

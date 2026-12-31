@@ -305,19 +305,19 @@ class SettingsLoaderTest {
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
         Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "sign-text", BlockDetail.Kind.SIGN, "paintings", BlockDetail.Kind.PAINTING,
-                "item-frames", BlockDetail.Kind.FRAME, "displays", BlockDetail.Kind.DISPLAY, "display-text", BlockDetail.Kind.TEXT);
+                "maps-in-frames", BlockDetail.Kind.MAP, "displays", BlockDetail.Kind.DISPLAY, "display-text", BlockDetail.Kind.TEXT);
         for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
             Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
             Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
         }
-        Assertions.assertEquals(EnumSet.complementOf(EnumSet.of(BlockDetail.Kind.MAP)), ALL, "all others show until the owner says otherwise");
+        Assertions.assertEquals(EnumSet.allOf(BlockDetail.Kind.class), ALL, "all of them show until the owner says otherwise");
     }
 
     @Test
-    void mapsShowOnlyInFramesAndOnceTheOwnerWantsThat() throws IOException {
-        Assertions.assertFalse(with("server", "").server().drawing().details().contains(BlockDetail.Kind.MAP));
-        Assertions.assertTrue(with("server", "maps-in-frames: true").server().drawing().details().contains(BlockDetail.Kind.MAP));
-        Assertions.assertFalse(with("server", "maps-in-frames: true\nitem-frames: false").server().drawing().details().contains(BlockDetail.Kind.MAP));
+    void mapsShowOnlyInFrames() throws IOException {
+        Set<BlockDetail.Kind> without = EnumSet.complementOf(EnumSet.of(BlockDetail.Kind.FRAME, BlockDetail.Kind.MAP));
+        Assertions.assertEquals(without, with("server", "item-frames: false").server().drawing().details());
+        Assertions.assertEquals(without, with("server", "maps-in-frames: true\nitem-frames: false").server().drawing().details());
     }
 
     @Test

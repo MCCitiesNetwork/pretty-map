@@ -141,7 +141,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `sign-text` | With `false` nobody can read signs on the map. See below | `true` or `false`; usual `true` |
 | `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
 | `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
-| `maps-in-frames` | With `true` the map shows what is on maps in item frames, also pictures of ArtMap. Needs `item-frames`. See below | `true` or `false`; usual `false` |
+| `maps-in-frames` | With `false` maps in item frames stay blank, also pictures of ArtMap. Needs `item-frames`. See below | `true` or `false`; usual `true` |
 | `displays` | With `false` the map leaves out item displays and block displays. See below | `true` or `false`; usual `true` |
 | `display-text` | With `false` nobody can read text displays on the map. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
@@ -181,13 +181,13 @@ A skin that few people ask for takes about a second. A city with 7,000 different
 **`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server, and neither does what a plugin shows only to some players.
 
 - An invisible frame shows only its item, and an item is turned as somebody turned it.
-- What is on a map in a frame shows only with `maps-in-frames`. Shields, banners and heads with the skin of a player are left out of frames.
+- Shields, banners and heads with the skin of a player are left out of frames.
 - Those from before are found while there is nothing to draw, and the map is not drawn anew for them. What players hang up, take down or turn shows at once. What commands or plugins change about one that hangs there shows about a minute after the server has saved it.
 - 10,000 frames with items and 5,000 paintings take about 0.5 MB on the disk. With `false` nothing of them stays there.
 
 **`maps-in-frames`:** maps in item frames show their picture as in the game, also on walls of many maps and in invisible frames. Pictures of the plugin ArtMap show as well, and so do those of other plugins that write their colours into the map itself.
 
-Everybody who can open the map can then look at them. Maps in frames may show land that is not on your web map, somebody's hidden base, or a place that is meant to be a secret. Only maps in frames that can be seen from outside leave the server. Those in closed rooms do not, nor do maps that nobody has hung up, nor those in frames that a plugin shows only to some players.
+Everybody who can open the map can then look at them. Maps in frames may show land that is not on your web map, somebody's hidden base, or a place that is meant to be a secret. If you do not want that, set it to `false`. Only maps in frames that can be seen from outside leave the server. Those in closed rooms do not, nor do maps that nobody has hung up, nor those in frames that a plugin shows only to some players.
 
 - A map that a player hangs up shows at once. What changes on a map that hangs there shows up to a minute after the server has saved it, which it usually does every five minutes.
 - On Minecraft 26.2 the server does not save what a plugin paints on a map that it has saved before. Such a change shows once somebody hangs up, takes down or turns a frame close by.
