@@ -142,10 +142,10 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `game-menu` | The name of the map in the game's pause menu | A text; `''` for none. Without this setting it is the `title` of the page |
 | `aliases` | Other names for `/prettymap`. Need a restart | A list; usual `map` |
 
-**`player-heads`:** heads that stand in the world or hang on walls show their skins. Heads from before are found while there is nothing to draw, and nothing is drawn anew. A head keeps the look of Steve when:
+**`player-heads`:** heads that stand in the world or hang on walls show their skins. Heads from before are found while there is nothing to draw, and the map is not drawn anew for them. A head keeps the look of Steve when:
 
 - its skin cannot be had. The server asks again half an hour later, or after a restart
-- there are more than 20,000 different skins on the server, or more than 1,024 in the picture of a visitor. The nearest ones have theirs
+- there are more than 20,000 different skins on the server, or more than 1,024 around what a visitor looks at. Then some of the heads there show theirs
 
 When a plugin gives a head another skin without placing it anew, the map shows that about a minute after the server has saved the chunk.
 

@@ -114,10 +114,10 @@ class HeadsOnMapTest {
             return all;
         }
 
-        void build(@NotNull List<ChunkSection> sections, @NotNull List<PlacedHead> heads) {
-            this.chunks.put(CHUNK, sections);
-            this.standing.put(CHUNK, heads);
-            this.built.add(CHUNK);
+        void build(@NotNull ChunkPlace chunk, @NotNull List<ChunkSection> sections, @NotNull List<PlacedHead> heads) {
+            this.chunks.put(chunk, sections);
+            this.standing.put(chunk, heads);
+            this.built.add(chunk);
         }
     }
 
@@ -195,8 +195,12 @@ class HeadsOnMapTest {
     }
 
     private WorldDrawing map(@NotNull LiveChunks live) throws IOException {
+        return map(live, "map");
+    }
+
+    private WorldDrawing map(@NotNull LiveChunks live, @NotNull String name) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(128, 128, 60, 63), WorldKind.LAND),
-                this.folder.resolve("map"), live, () -> true, new PropFiles(this.folder), this.skins, this.threads, () -> false, Logger.getLogger("test"));
+                this.folder.resolve(name), live, () -> true, new PropFiles(this.folder), this.skins, this.threads, () -> false, Logger.getLogger("test"));
         map.follow(this.rules, 0);
         map.showLooks(this.shapes);
         return map;
@@ -299,13 +303,48 @@ class HeadsOnMapTest {
         WorldDrawing map = map(this.memory);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
-        this.memory.build(chunk(head(8)), List.of(new PlacedHead(X, Y, Z, PlacedHead.PLAYER + "Steve")));
+        this.memory.build(CHUNK, chunk(head(8)), List.of(new PlacedHead(X, Y, Z, PlacedHead.PLAYER + "Steve")));
         settle(map);
         Assertions.assertEquals(Set.of(HeadBook.numberOf(PlacedHead.PLAYER + "Steve")), shown(map).keySet());
         Assertions.assertTrue(this.asked.contains("/who/Steve"));
-        this.memory.build(chunk(null), List.of());
+        this.memory.build(CHUNK, chunk(null), List.of());
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
+    }
+
+    @Test
+    void placedOneByOneTheyMakeTheSameFileAsAllAtOnce() throws IOException, InterruptedException {
+        List<ChunkPlace> places = List.of(CHUNK, new ChunkPlace(CHUNK.x() + 1, CHUNK.z()), new ChunkPlace(CHUNK.x(), CHUNK.z() - 1));
+        List<String> skins = List.of(OTHER, KNOWN, OTHER);
+        save(100, null);
+        WorldDrawing map = map(this.memory);
+        settle(map);
+        Map<ChunkPlace, List<PlacedHead>> heads = new HashMap<>();
+        for (int i = 0; i < places.size(); i++) {
+            ChunkPlace place = places.get(i);
+            heads.put(place, List.of(new PlacedHead(place.x() * 16 + (X & 15), Y, place.z() * 16 + (Z & 15), skins.get(i))));
+            this.chunks.put(place, chunk(head(i * 5)));
+            this.memory.build(place, this.chunks.get(place), heads.get(place));
+            settle(map);
+        }
+        List<byte[]> built = filesOfProps(map);
+        map.close(this.clock);
+        TestWorld.writeWithHeads(this.folder.resolve("region"), chunk -> 300, this.chunks, heads);
+        WorldDrawing anew = map(LiveChunks.NONE, "anew");
+        settle(anew);
+        List<byte[]> drawn = filesOfProps(anew);
+        Assertions.assertEquals(1, drawn.size());
+        Assertions.assertEquals(8 + 3 * NUMBERS * 4, drawn.getFirst().length - 16);
+        Assertions.assertEquals(1, built.size());
+        Assertions.assertArrayEquals(drawn.getFirst(), built.getFirst());
+    }
+
+    private static List<byte[]> filesOfProps(@NotNull WorldDrawing map) throws IOException {
+        List<byte[]> all = new ArrayList<>();
+        for (PieceStore.State state : map.store().filesOf(PropWriter.LEVEL)) {
+            all.add(Pack.unzip(map.store().read(state.key(), -1, -1).packed()));
+        }
+        return all;
     }
 
     @Test
