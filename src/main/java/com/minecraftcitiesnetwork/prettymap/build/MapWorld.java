@@ -35,6 +35,7 @@ public record MapWorld(@NotNull String id, @NotNull Path regions, @NotNull MapAr
     /** What a world with this key is called: {@code the_nether}, or {@code plugin.arena} outside of Minecraft's own. */
     public static @NotNull String idOf(@NotNull String namespace, @NotNull String path) {
         String id = (namespace.equals("minecraft") ? path : namespace + "." + path).replace('/', '.');
-        return id.matches("[.-].*") ? "_" + id : id;
+        // No pattern, as this is asked for each marker that a plugin sets
+        return id.startsWith(".") || id.startsWith("-") ? "_" + id : id;
     }
 }

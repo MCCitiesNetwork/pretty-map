@@ -95,7 +95,10 @@ public sealed interface Shape {
 
     private static void check(double... numbers) {
         for (double number : numbers) {
-            check(Math.abs(number) <= FARTHEST, "There is no such place in a world: " + number);
+            // The text only when it is needed, as this is done for each corner. Written like this, it also finds what is no number
+            if (!(Math.abs(number) <= FARTHEST)) {
+                throw new IllegalArgumentException("There is no such place in a world: " + number);
+            }
         }
     }
 
