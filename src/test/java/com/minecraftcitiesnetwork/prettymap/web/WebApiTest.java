@@ -28,6 +28,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -202,10 +204,21 @@ class WebApiTest {
         String expected = "{\"world\":\"overworld\",\"layers\":[{\"id\":\"a:shops\",\"name\":\"Shops\",\"order\":1,\"shown\":true,"
                 + "\"count\":1,\"markers\":[{\"id\":\"b\",\"point\":[1,2,3],\"label\":\"<b>\"}]},"
                 + "{\"id\":\"a:many\",\"name\":\"Many\",\"order\":2,\"shown\":false,\"count\":900}]}";
-        Assertions.assertEquals(JsonParser.parseString(expected), JsonParser.parseString(get(200, "markers")));
+        Assertions.assertEquals(expected, get(200, "markers"));
         get(200, "markers?layer=a%3Ashops");
         get(404, "markers?layer=other");
         get(404, "markers?world=other");
+    }
+
+    /** They go from one text to the other piece by piece, and nothing may change on the way. */
+    @Test
+    void manyMarkersComeAsTheyAre() throws IOException, InterruptedException {
+        String many = IntStream.range(0, 3000).mapToObj(i -> "{\"id\":\"m" + i + "\",\"point\":[" + i + ".50,-7,1E+3],\"label\":\"\u00e4 \\\"<" + i
+                + ">\",\"more\":{\"a\":[null,true,{}]}}").collect(Collectors.joining(","));
+        String head = "{\"id\":\"a:shops\",\"name\":\"Shops\",\"order\":-3,\"shown\":false,\"count\":3000,";
+        this.markers = Pack.zip(("{\"from\":0,\"to\":5,\"goneLayers\":[],\"layers\":[" + head + "\"names\":true,\"gone\":[],\"put\":[" + many + "]}]}")
+                .getBytes(StandardCharsets.UTF_8));
+        Assertions.assertEquals("{\"world\":\"overworld\",\"layers\":[" + head + "\"markers\":[" + many + "]}]}", get(200, "markers"));
     }
 
     @Test

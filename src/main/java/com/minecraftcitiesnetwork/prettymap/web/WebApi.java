@@ -1,15 +1,23 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.TypeAdapter;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
+import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.lang.ref.WeakReference;
@@ -21,11 +29,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.zip.GZIPInputStream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,6 +58,9 @@ public final class WebApi {
     /** Smaller answers do not get much smaller. */
     private static final int WORTH_PACKING = 1000;
     private static final int OK = 200;
+    /** So many letters go to the packer together. */
+    private static final int AT_ONCE = 8192;
+    private static final TypeAdapter<JsonElement> ANYTHING = new Gson().getAdapter(JsonElement.class);
 
     private final BooleanSupplier isOn;
     private final Supplier<WebRules> rules;
@@ -354,17 +367,15 @@ public final class WebApi {
             if (before != null && before.from == now) {
                 return done(before.reply);
             }
-            JsonArray layers = JsonParser.parseString(new String(Pack.unzip(now), StandardCharsets.UTF_8)).getAsJsonObject()
-                    .getAsJsonArray("layers");
-            if (!layer.isEmpty() && layers.isEmpty()) {
+            AtomicInteger layers = new AtomicInteger();
+            byte[] packed = Pack.zip(out -> layers.set(translate(world, now, out)));
+            if (!layer.isEmpty() && layers.get() == 0) {
                 this.markers.remove(key);
                 return done(error(404, "There is no such layer in this world.", 0));
             }
-            JsonArray list = new JsonArray(layers.size());
-            layers.forEach(one -> list.add(layer(one.getAsJsonObject())));
-            JsonObject json = about(shown);
-            json.add("layers", list);
-            Markers fresh = new Markers(now, reply(json));
+            byte[] small = packed.length > WORTH_PACKING ? null : Pack.unzip(packed);
+            boolean isPacked = small == null || small.length > WORTH_PACKING;
+            Markers fresh = new Markers(now, new Reply(OK, isPacked ? packed : small, isPacked, 0));
             if (this.markers.size() >= MOST_LAYERS) {
                 this.markers.clear();
             }
@@ -373,18 +384,63 @@ public final class WebApi {
         });
     }
 
+    /**
+     * Writes down for others what pages load, marker by marker: as a whole, large layers would take a hundred MB for a moment.
+     *
+     * @return how many layers there are
+     */
+    private static int translate(@NotNull String world, byte @NotNull [] page, @NotNull OutputStream out) throws IOException {
+        int layers = 0;
+        try (JsonReader from = new JsonReader(new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(page)), StandardCharsets.UTF_8));
+             JsonWriter to = new JsonWriter(new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), AT_ONCE))) {
+            to.beginObject().name("world").value(world).name("layers").beginArray();
+            from.beginObject();
+            while (from.hasNext()) {
+                if (!from.nextName().equals("layers")) {
+                    from.skipValue();
+                    continue;
+                }
+                from.beginArray();
+                for (; from.hasNext(); layers++) {
+                    layer(from, to);
+                }
+                from.endArray();
+            }
+            to.endArray().endObject();
+        }
+        return layers;
+    }
+
     /** A layer without what only pages need to follow its changes. */
-    private static @NotNull JsonObject layer(@NotNull JsonObject page) {
-        JsonObject json = new JsonObject();
-        for (String name : new String[] {"id", "name", "order", "shown", "count"}) {
-            json.add(name, page.get(name));
+    private static void layer(@NotNull JsonReader from, @NotNull JsonWriter to) throws IOException {
+        int count = 0;
+        from.beginObject();
+        to.beginObject();
+        while (from.hasNext()) {
+            String name = from.nextName();
+            switch (name) {
+                case "id", "name", "order", "shown" -> ANYTHING.write(to.name(name), ANYTHING.read(from));
+                case "count" -> {
+                    count = from.nextInt();
+                    to.name(name).value(count);
+                }
+                case "put" -> {
+                    from.beginArray();
+                    // Pages load large layers only once somebody wants to see them
+                    if (from.hasNext() || count == 0) {
+                        to.name("markers").beginArray();
+                        while (from.hasNext()) {
+                            ANYTHING.write(to, ANYTHING.read(from));
+                        }
+                        to.endArray();
+                    }
+                    from.endArray();
+                }
+                default -> from.skipValue();
+            }
         }
-        JsonArray markers = page.getAsJsonArray("put");
-        // Pages load large layers only once somebody wants to see them
-        if (markers.size() == page.get("count").getAsInt()) {
-            json.add("markers", markers);
-        }
-        return json;
+        from.endObject();
+        to.endObject();
     }
 
     /** What a module tells, such as the players. */
