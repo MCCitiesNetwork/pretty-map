@@ -1,7 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
+import java.util.HashMap;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * One height and one colour per spot of a square. Only the parts of the square where there is something take memory: a
@@ -17,7 +17,7 @@ final class GroundLevel {
     private final short[][] heights;
     private final int[][] colours;
     /** What floats above a spot, by row and column. Few spots have any. */
-    private final Map<Integer, Long> floating = new TreeMap<>();
+    private final Map<Integer, Long> floating = new HashMap<>();
 
     /** @param size how many spots wide and long, a multiple of 64 */
     GroundLevel(int size) {

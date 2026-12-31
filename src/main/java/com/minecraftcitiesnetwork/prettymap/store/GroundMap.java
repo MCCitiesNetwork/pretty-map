@@ -85,11 +85,12 @@ public final class GroundMap {
 
     /** The finest files hold all there is, so the rest is worked out from them. */
     private void read() throws IOException {
-        List<PieceStore.State> files = this.store.filesOf(FIRST);
-        for (PieceStore.State file : files) {
+        Box land = null;
+        for (PieceStore.State file : this.store.filesOf(FIRST)) {
             if (!areaOf(file.key()).meets(this.all)) {
                 continue;
             }
+            land = land == null ? areaOf(file.key()) : land.with(areaOf(file.key()));
             try {
                 read(file);
             } catch (IOException ex) {
@@ -97,13 +98,15 @@ public final class GroundMap {
                 this.lost.add(areaOf(file.key()));
             }
         }
-        if (!files.isEmpty()) {
-            Box place = this.all;
+        // Mostly a small part of the square, and beyond it there is nothing to work out
+        if (land != null) {
+            Box whole = land.in(this.all);
+            Box place = whole;
             for (int i = 1; i < this.levels.length; i++) {
                 place = place.dividedBy(2);
                 halve(i, place);
             }
-            findTops(this.all, null);
+            findTops(whole, null);
         }
         // The coarser ones may not have come to the disk after these
         this.store.unsure().stream().filter(file -> file.level() == FIRST && areaOf(file).meets(this.all)).forEach(file -> this.changed.add(areaOf(file)));
