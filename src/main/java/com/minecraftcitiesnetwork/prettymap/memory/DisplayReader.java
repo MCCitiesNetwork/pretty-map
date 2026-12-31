@@ -39,6 +39,8 @@ final class DisplayReader {
 
     /** So many ticks pass between two looks at those that are new. */
     private static final int STEP = 20;
+    /** So many take about a fifth of a millisecond. A plugin can put thousands into the world at once, and the rest waits for the next tick. */
+    private static final int AT_ONCE = 250;
 
     private record Fresh(@NotNull Display display, int due) {
     }
@@ -59,13 +61,13 @@ final class DisplayReader {
     void appeared(@NotNull Display display) {
         this.fresh.add(new Fresh(display, this.plugin.getServer().getCurrentTick() + DisplayLooks.YOUNG + 1));
         if (!this.isScheduled) {
-            schedule();
+            schedule(STEP);
         }
     }
 
-    private void schedule() {
+    private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::lookAtFresh, STEP);
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::lookAtFresh, ticks);
             this.isScheduled = true;
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
@@ -76,7 +78,7 @@ final class DisplayReader {
     private void lookAtFresh() {
         this.isScheduled = false;
         int now = this.plugin.getServer().getCurrentTick();
-        while (!this.fresh.isEmpty() && this.fresh.peek().due <= now) {
+        for (int i = 0; i < AT_ONCE && !this.fresh.isEmpty() && this.fresh.peek().due <= now; i++) {
             Display display = this.fresh.poll().display;
             if (display.isValid() && display.getTicksLived() < DisplayLooks.YOUNG) {
                 // Time stands still for it while nobody is near
@@ -87,7 +89,7 @@ final class DisplayReader {
             }
         }
         if (!this.fresh.isEmpty()) {
-            schedule();
+            schedule(this.fresh.peek().due <= now ? 1 : STEP);
         }
     }
 

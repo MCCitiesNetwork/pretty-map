@@ -61,8 +61,6 @@ import org.joml.Vector3d;
 final class EntityReader implements Listener {
 
     private static final long NANOS_PER_TICK = 300_000;
-    /** So many entities take less than a tenth of that. */
-    private static final int AT_ONCE = 16;
     private static final NamespacedKey FURNITURE = NamespacedKey.fromString(EntityLooks.FURNITURE);
     /** The sides in the order of their numbers in the game. */
     private static final List<BlockFace> SIDES = List.of(BlockFace.DOWN, BlockFace.UP, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST);
@@ -180,13 +178,13 @@ final class EntityReader implements Listener {
     void ask(@NotNull ChunkPlace chunk) {
         this.asked.add(chunk);
         if (this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            schedule(0);
         }
     }
 
-    private void schedule() {
+    private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTask(this.plugin, this::answer);
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::answer, ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody looks at entities any more", ex);
@@ -215,7 +213,8 @@ final class EntityReader implements Listener {
             }
         }
         if ((this.work != null || !this.asked.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            // Without a delay the server would go on with this in the same tick
+            schedule(1);
         }
     }
 
@@ -224,7 +223,7 @@ final class EntityReader implements Listener {
         Work now = this.work;
         // Whatever unloads it saves it as well
         for (; now != null && now.chunk.isLoaded() && now.next < now.entities.length; now.next++) {
-            if (now.next > 0 && now.next % AT_ONCE == 0 && System.nanoTime() >= end) {
+            if (now.next > 0 && System.nanoTime() >= end) {
                 return;
             }
             Entity entity = now.entities[now.next];
