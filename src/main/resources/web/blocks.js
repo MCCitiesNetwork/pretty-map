@@ -9,13 +9,13 @@ const WIDE = PIECE + 2;
 /** The same numbers as in runs.js, which only the workers load. HIDDEN is what nobody sees from outside: land, and halls without any light. */
 export const AIR = 0, HIDDEN = 65535;
 /** So many files stay in memory. */
-const KEPT = 6;
+const KEPT = 8;
 /** Walls are thinner than this. */
 const BESIDE = [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]];
 /** Below something so thick, and no more than so many blocks below it, is a cave or a cellar. */
 const THICK = 6, HIGH = 24;
-/** A look along a line goes so far, in steps of so many blocks. */
-const FAR = 200, STEP = .25;
+/** A look along a line begins so far away, or a leaf right beside the camera would be all there is, and goes so far, in steps of so many blocks. */
+const CLOSE = 2, FAR = 200, STEP = .25;
 /** What did not come is asked for again after so many milliseconds. */
 const TRY_AGAIN = 5000;
 /** The air of rooms, which is seen only through glass. From here on nothing is a block. */
@@ -74,7 +74,7 @@ export class Blocks {
 	firstOn(from, direction) {
 		const length = Math.hypot(...direction);
 		let wasOpen = false;
-		for (let far = 0; far < FAR; far += STEP) {
+		for (let far = CLOSE; far < FAR; far += STEP) {
 			const place = from.map((v, i) => v + direction[i] / length * far), kind = this.at(...place);
 			if (kind === undefined || kind === null) return kind;
 			if (isBlock(kind) && wasOpen) return place;

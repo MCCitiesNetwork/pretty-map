@@ -54,13 +54,17 @@ async function over(boxes, { isHere = true, about = {} } = {}) {
 	settings.about = { kind: 'land', sea: 62, middle: [0, 0], radius: 5000, start: [0, 0, 100, 0, 0], ...about };
 	const camera = new Camera({ about: settings.about, heights });
 	const isEmpty = (x, z) => boxes.every(([a, , c, d, , f]) => x < a || x >= d || z < c || z >= f);
-	const load = async (x, z) => [0, 1, 2, 3].map(i => runsOf(kindAt, isEmpty, x * 128 + (i & 1) * 64, z * 128 + (i >> 1) * 64));
+	const load = async (x, z) => {
+		camera.asked++;
+		return [0, 1, 2, 3].map(i => runsOf(kindAt, isEmpty, x * 128 + (i & 1) * 64, z * 128 + (i >> 1) * 64));
+	};
+	camera.asked = 0;
 	camera.blocks = new Blocks(isHere ? load : () => new Promise(() => { }), () => { });
 	/** Looks at a place until all is still, and returns how it leans then. */
 	camera.rest = async (place, player = null) => {
 		Object.assign(camera, place, { lookUp: player });
-		for (let i = 0; i < 3; i++) {
-			for (let k = 0; k < 300; k++) camera.stand(16);
+		for (let i = 0; i < 12; i++) {
+			for (let k = 0; k < 100; k++) camera.stand(16);
 			await new Promise(done => setImmediate(done));
 		}
 		redraw.isNeeded = false;
@@ -115,6 +119,22 @@ test('it never goes higher for whom it follows than without them, and sees them 
 		const above = await camera.rest(place), sawThem = sees(), followed = await camera.rest(place, LAND);
 		assert.ok(followed >= above - .1 && followed <= place.p + .1, `${followed} is between ${above} and ${place.p}`);
 		assert.ok(!sawThem || sees(), `round ${i}`);
+	}
+});
+
+test('from far away it does not send for the same files again and again', async () => {
+	// They stand in a yard with high walls, below a ship over all of the land, so whichever way it looks something hides them
+	const yard = [[-24, LAND, -24, 24, LAND + 150, -20], [-24, LAND, 20, 24, LAND + 150, 24], [-24, LAND, -20, -20, LAND + 150, 20], [20, LAND, -20, 24, LAND + 150, 20]];
+	const boxes = [...yard, [-900, LAND + 240, -900, 900, LAND + 250, 900]];
+	for (const about of [{}, { cameraUnderRoofs: true }]) {
+		for (const [d, p, r] of [[60, 86, 0], [299, 86, 45], [299, 60, 235]]) {
+			const camera = await over(boxes, { about }), place = { x: .5, z: .5, d, p, r };
+			await camera.rest(place, LAND);
+			const { asked } = camera;
+			await camera.rest(place, LAND);
+			assert.ok(asked > 0);
+			assert.equal(camera.asked, asked, `${d}, ${p}, ${r}`);
+		}
 	}
 });
 

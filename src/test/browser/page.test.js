@@ -369,7 +369,7 @@ test('open pages follow the limits and layers of the owner', async () => {
 	await page.waitForFunction(() => view.cam.p === 40);
 	await page.getByRole('button', { name: 'Layers' }).click();
 	await page.waitForFunction(() => [...document.querySelectorAll('#layers button[data-id]')].map(button => button.textContent).join()
-		=== 'Steps,Claims,Sights,Grid of in-game maps,Height colours');
+		=== 'Steps,Claims,Sights,Camera under roofs,Grid of in-game maps,Height colours');
 	await page.getByRole('button', { name: '2D' }).click();
 	await page.waitForFunction(() => view.cam.p === 0);
 	await page.getByRole('button', { name: '3D' }).click();
