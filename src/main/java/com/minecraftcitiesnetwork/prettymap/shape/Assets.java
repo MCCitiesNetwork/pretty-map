@@ -89,11 +89,12 @@ public final class Assets implements AutoCloseable {
     }
 
     private @NotNull Opened opened() {
-        if (this.isClosed) {
-            throw new ClosedFileSystemException();
-        }
         this.lastAsked = System.nanoTime();
         if (this.opened == null) {
+            if (this.isClosed) {
+                // Nobody would close them again
+                throw new ClosedFileSystemException();
+            }
             try {
                 this.opened = open();
             } catch (IOException ex) {
@@ -112,22 +113,21 @@ public final class Assets implements AutoCloseable {
 
     synchronized void letGo() {
         try {
-            closeZips();
+            close(this.opened);
         } catch (IOException ex) {
             // They were only read, so nothing is lost
             this.logger.log(Level.FINE, "Could not close a resource pack", ex);
         }
+        this.opened = null;
         this.models.clear();
         this.lastStates.clear();
         this.palettes.clear();
         this.sprites = null;
     }
 
-    private void closeZips() throws IOException {
-        Opened last = this.opened;
-        this.opened = null;
-        if (last != null) {
-            closeAll(last.zips);
+    private static void close(@Nullable Opened packs) throws IOException {
+        if (packs != null) {
+            closeAll(packs.zips);
         }
     }
 
@@ -312,6 +312,6 @@ public final class Assets implements AutoCloseable {
     @Override
     public synchronized void close() throws IOException {
         this.isClosed = true;
-        closeZips();
+        close(this.opened);
     }
 }

@@ -85,7 +85,6 @@ class AssetsTest {
         Assertions.assertEquals(before, assets.model("test:thing"));
         Assertions.assertEquals(4, Objects.requireNonNull(assets.picture("block/wall")).wide());
         assets.close();
-        // Nobody would close them again
         Assertions.assertThrows(ClosedFileSystemException.class, () -> assets.model("test:other"));
     }
 
