@@ -103,6 +103,7 @@ canvas:active {
 /* With nothing left in them there is no box either */
 #camera > div:not(:has(> :not([hidden]))),
 :root[data-hide~=zoom] #camera > div:has([data-zoom]),
+:root[data-hide~=layers][data-hide~=ruler][data-hide~=free-flight]:is([data-hide~=globe], :has(#globe[hidden])) :is(#look, #camera > div:has(#looks)),
 :root[data-hide~=search] #panel:not(.open, :has(#bar > button:not([hidden]), #start > :not([hidden]))) {
 	display: none;
 }
