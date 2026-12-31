@@ -1,5 +1,5 @@
 // What players ride: where the little people sit on it, how large it is drawn and how it moves. mount-models.js has its boxes, and
-// mount-painter.js, which loads once one is near, draws it.
+// mount-painter.js, which starts once one is near, draws it.
 //
 // A mount and its riders are drawn larger together, around its feet, so nobody slides off or sinks in.
 import { roster } from './roster.js';

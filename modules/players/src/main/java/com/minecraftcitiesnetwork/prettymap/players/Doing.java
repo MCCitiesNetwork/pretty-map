@@ -9,10 +9,10 @@ enum Doing {
     /** They want to be only a pin, so pages must not hear what they do. */
     UNTOLD,
     /** From here on pages of older versions show somebody who stands. */
-    SNEAKING, SWIMMING, SLEEPING;
+    SNEAKING, SWIMMING, SLEEPING, CRAWLING;
 
     /** What the game would show of all that is true. */
-    static @NotNull Doing of(boolean isSeated, boolean isGliding, boolean isFlying, @NotNull Pose pose) {
+    static @NotNull Doing of(boolean isSeated, boolean isGliding, boolean isFlying, boolean isInWater, @NotNull Pose pose) {
         if (isSeated) {
             return RIDING;
         }
@@ -21,8 +21,8 @@ enum Doing {
         }
         return switch (pose) {
             case SLEEPING -> SLEEPING;
-            // Also whoever crawls through a low gap
-            case SWIMMING -> SWIMMING;
+            // The game has only one pose for both
+            case SWIMMING -> isInWater ? SWIMMING : CRAWLING;
             // Whoever flies sneaks only to go down, and looks no different
             case SNEAKING -> isFlying ? FLYING : SNEAKING;
             default -> isFlying ? FLYING : ON_FOOT;

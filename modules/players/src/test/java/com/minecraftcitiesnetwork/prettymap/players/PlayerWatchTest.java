@@ -75,7 +75,7 @@ class PlayerWatchTest {
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
                 "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes));
-        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "getPose", Pose.STANDING));
+        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING));
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
             Assertions.assertTrue(this.ann.containsKey(name), name);

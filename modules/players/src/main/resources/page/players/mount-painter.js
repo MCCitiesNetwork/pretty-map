@@ -1,4 +1,4 @@
-// Draws what players ride into the picture of the city. rides.js loads this once one is near enough.
+// Draws what players ride into the picture of the city. rides.js starts this once one is near enough.
 import { makeProgramAside } from '../graphics.js';
 import { lookOf, partsOf } from '../worlds.js';
 import { CITY_UNIT, HIDE, LIGHT, SKIN_UNIT } from './figure-painter.js';

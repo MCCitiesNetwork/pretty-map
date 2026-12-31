@@ -136,7 +136,8 @@ final class PlayerWatch implements Runnable {
         if (share == Share.PIN) {
             return Spot.pin(player.getUniqueId(), player.getName(), face, at.getX(), top(at), at.getZ());
         }
-        Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.getPose());
+        Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.isInWater(),
+                player.getPose());
         return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(),
                 doing == Doing.SLEEPING ? towardsFeet(at) : at.getYaw(), doing);
     }

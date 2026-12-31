@@ -1,4 +1,4 @@
-// How players hold themselves when they walk, sneak, swim, sleep, fly, glide with wings or sit in something. Angles are in radians, lengths in dots
+// How players hold themselves when they walk, sneak, swim, crawl, sleep, fly, glide with wings or sit in something. Angles are in radians, lengths in dots
 // of the skin.
 
 /** Players lean around this height. */
@@ -9,7 +9,7 @@ const LYING = 12;
 /** And of anybody else who leans, as the head is so thick. */
 const THICK = 4;
 /** What players do, by the numbers of `Doing` on the server. Who is UNTOLD wants to be only a pin. */
-export const DOING = { FOOT: 0, FLYING: 1, GLIDING: 2, RIDING: 3, UNTOLD: 4, SNEAKING: 5, SWIMMING: 6, SLEEPING: 7 };
+export const DOING = { FOOT: 0, FLYING: 1, GLIDING: 2, RIDING: 3, UNTOLD: 4, SNEAKING: 5, SWIMMING: 6, SLEEPING: 7, CRAWLING: 8 };
 /** One pose turns into another within about this long, in milliseconds. */
 const SOFT = 160;
 /** Less than this nobody sees. */
@@ -32,6 +32,8 @@ const RIDING = { ...UPRIGHT, arms: -.63, legs: -1.41, apart: .31 };
 const SNEAKING = { ...UPRIGHT, lean: .6, lower: 2.2, arms: -.1, legs: -.6, head: -.6 };
 /** Arms go up beside the head, and swing from there. */
 const SWIMMING = { ...UPRIGHT, lower: 9, arms: -2.6, legs: .06, head: -.8, air: 1 };
+/** Through a low gap, on the ground. */
+const CRAWLING = { ...SWIMMING, lean: Math.PI / 2, air: 0 };
 /** On the back, with the head where the player is: on the pillow. */
 const SLEEPING = { ...UPRIGHT, lean: -Math.PI / 2, lower: MIDDLE, ahead: 12, air: 1 };
 /** The wings while somebody climbs or stays level, and folded as in the steepest dive, as the game has them. */
@@ -52,6 +54,7 @@ export function poseOf(doing, speed, [dx, dy, dz]) {
 		}
 		case DOING.RIDING: return RIDING;
 		case DOING.SNEAKING: return SNEAKING;
+		case DOING.CRAWLING: return CRAWLING;
 		case DOING.SWIMMING: return { ...SWIMMING, lean: speed > 0 ? lyingAlong(climbOf(dx, dy, dz)) : Math.PI / 2 };
 		case DOING.SLEEPING: return SLEEPING;
 		default: return UPRIGHT;

@@ -87,7 +87,7 @@ class MountWatchTest {
         Map<String, Object> answers = new HashMap<>(Map.of("getUniqueId", new UUID(0, seat), "getName", "P" + seat, "getWorld", this.world,
                 "getGameMode", GameMode.SURVIVAL, "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes, "getPassengers", List.of()));
-        answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false, "getPose", Pose.STANDING,
+        answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false, "isInWater", false, "getPose", Pose.STANDING,
                 "getLocation", new Location(this.world, seat, 63, 2)));
         this.answers.add(answers);
         return PlayerWatchTest.standIn(Player.class, name -> given -> answer(answers, name));

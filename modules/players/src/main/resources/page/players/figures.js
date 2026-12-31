@@ -20,8 +20,8 @@ const FASTEST = 9, STANDING = .2;
 const WALKING = 4, WIDEST = .8;
 /** How far a leg swings for each block. */
 const STRIDE = 1.9;
-/** Who swims moves arms and legs in the same way. */
-const WALKS = [DOING.FOOT, DOING.SNEAKING, DOING.SWIMMING];
+/** Who swims or crawls moves arms and legs in the same way. */
+const WALKS = [DOING.FOOT, DOING.SNEAKING, DOING.SWIMMING, DOING.CRAWLING];
 /** So many blocks below the water one still sees who swims. */
 const SHALLOW = .7;
 /** Turning, and beginning and ending to walk, takes about this long, in milliseconds. */
