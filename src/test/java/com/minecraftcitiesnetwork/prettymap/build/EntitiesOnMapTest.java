@@ -325,6 +325,19 @@ class EntitiesOnMapTest {
         }
     }
 
+    @Test
+    void whatWasNotSeenForLongIsForgotten() {
+        EntityDetails source = new EntityDetails(this.folder.resolve("region"), Map::of);
+        UUID id = new UUID(3, 4);
+        for (int i = 0; i < 5; i++) {
+            source.calm(List.of(new LiveChunks.Entity(id, moved(i))));
+        }
+        for (int i = 0; i < EntityDetails.MOST_KNOWN; i++) {
+            Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(new UUID(5, i), moved(0)))).size());
+        }
+        Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, moved(5)))).size());
+    }
+
     private static List<BlockDetail> moved(int by) {
         return List.of(new BlockDetail(1, 2, 3, BlockDetail.DISPLAY + "a none 0.0 -1 " + by + " 0 0 1 0 0 0 1 0 0 0 1"));
     }
