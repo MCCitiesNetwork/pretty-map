@@ -14,7 +14,7 @@ For the pictures, set `link` in `web.yml` to the address of the map, which chats
 
 ## Large worlds
 
-Up to 40,000 blocks from the middle to each side. Such worlds need memory for the view from afar: by our estimate about 340 MB for 66,000 x 33,000 blocks. We have not run one that large.
+Up to 40,000 blocks from the middle to each side. Such worlds need memory for how high the land is everywhere: about 25 MB for 66,000 x 33,000 blocks full of land, and far less where most of it is sea. That comes from measuring made-up land of 80,000 x 80,000 blocks: we have not run a server with a world that large.
 
 ## As an app
 

@@ -54,9 +54,14 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `X-Forwarded-For` to believe, for `VisitorLimit` and `Visits`. `api-hide` works on the first word of a path, so it also hides what modules answer.
 - `GroundMap.heightsAt` is what plugins and websites hear of heights. Close to land that is not drawn it works out the ground itself, as
   the files in `tops/` have 0 there.
-- After a start `GroundMap` reads the land from afar out of the files of level 3 and works out levels 4 to 6 from them, whatever size the map had
-  before. So level 3 has to hold all it knows, and is written before the others. Only some of level 3 is in memory (`GroundLevel.Source`): the rest comes back from its files, and what was changed
-  stays until these are written. A file that breaks while the map runs is lost land (`hasLost`), never empty land. One that only cannot be opened right now makes `put` and `draw` fail before anything has changed.
+- Only the drawing thread needs the land from afar (levels 3 to 6), so `GroundLevel` has just the files in memory that are being drawn, as `GroundPiece`s, and none while there is nothing to do
+  (`relax`). What was changed stays until its file is written. A drawing brings all that it needs before it changes anything, so one file that cannot be opened right now makes `put` and `draw` fail with nothing done.
+  A file of level 3 that is broken is lost land (`hasLost`), never empty land. One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
+  after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
+- Pieces hold a row of what lies beside them. `GroundLevel.set` leaves that row behind, and `spread` brings it up to date before anything is written. A piece that is new knows nothing of its neighbours yet (`fresh`).
+- How high all is stays in memory for good, as `PrettyMapApi.heights` promises never to read or wait. `PackedTops` packs it to about 0.7 bytes for each 8 x 8 blocks, and finds each height within some nanoseconds. What is packed is never
+  changed but replaced, so any thread may look. A start reads all of level 3 once for it, column by column.
+- `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
