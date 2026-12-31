@@ -1,7 +1,10 @@
 // Runs the map of a tiny city as a program of its own, so that it can also be killed.
-const { spawn } = require('node:child_process'), { createServer } = require('node:net'), { mkdirSync, mkdtempSync, renameSync, writeFileSync } = require('node:fs'), path = require('node:path');
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
-const BUILD = path.resolve(__dirname, '../../../build');
+const BUILD = path.resolve(import.meta.dirname, '../../../build');
 
 const freePort = () => new Promise((done, fail) => {
 	const server = createServer().on('error', fail).listen(0, '127.0.0.1', () => {
@@ -11,7 +14,7 @@ const freePort = () => new Promise((done, fail) => {
 });
 
 /** Keeps its port and its files when it starts again. */
-exports.SmallMap = class {
+export class SmallMap {
 	#folder;
 	#port;
 	#program;
@@ -71,4 +74,4 @@ exports.SmallMap = class {
 		this.#program.kill('SIGKILL');
 		await isGone;
 	}
-};
+}

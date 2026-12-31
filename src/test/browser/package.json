@@ -1,5 +1,6 @@
 {
 	"private": true,
+	"type": "module",
 	"description": "Only for tests. Nothing of this is in the plugin.",
 	"dependencies": {
 		"playwright-core": "1.64.1"

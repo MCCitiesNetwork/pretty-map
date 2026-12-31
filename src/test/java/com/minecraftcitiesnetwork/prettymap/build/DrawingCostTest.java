@@ -18,11 +18,14 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * Fails when a map takes much more or less space, or drawing it memory, than when somebody last looked. Both hardly differ from run to
  * run, unlike time. If more is worth it, put the new number here.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class DrawingCostTest {
 
     /** In chunks, from the middle to each side: 3 x 3 patches. */
@@ -43,6 +46,8 @@ class DrawingCostTest {
 
     @TempDir
     private Path folder;
+    /** The one that was drawn last. */
+    private WorldDrawing last;
 
     /** Hills, a lake, tunnels, trees and houses. A few houses alone would hide what land costs. */
     private static @NotNull RandomWorld land() {
@@ -115,9 +120,7 @@ class DrawingCostTest {
         long before = asked();
         draw(map, builder);
         long asked = asked() - before;
-        while (map.tidy(LATER)) {
-            // One file each time
-        }
+        this.last = map;
         return asked;
     }
 
@@ -139,6 +142,9 @@ class DrawingCostTest {
             PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
             long withBuilder = draw("second", builder, threads);
             long asked = draw("third", builder, threads);
+            while (this.last.tidy(LATER)) {
+                // One file each time
+            }
             Assertions.assertAll(
                     () -> check("The map takes", size(this.folder.resolve("third")), SPACE, MORE_SPACE),
                     () -> check("Drawing takes", asked, MEMORY, MORE_MEMORY),

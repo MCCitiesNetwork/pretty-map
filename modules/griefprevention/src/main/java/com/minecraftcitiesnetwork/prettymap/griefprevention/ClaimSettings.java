@@ -12,18 +12,17 @@ import org.spongepowered.configurate.ConfigurationNode;
  *
  * @param showsOwners whether everybody may see whose a claim is
  * @param showsTrusted whether everybody may see who can do what in a claim
+ * @param hidesFromAfar whether claims show only from as near as {@code farthest} says
  * @param secondsBetweenAll how often all claims are read even if nothing was heard
  */
 record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean showsOwners, boolean showsTrusted,
                      boolean showsAdminClaims, boolean showsSubdivisions, boolean hasWalls, @NotNull ShownFilter filter,
-                     @NotNull ClaimColours colours, double width, double opacity, double farthest,
-                     @NotNull ClaimTexts texts, int secondsBetweenAll) {
+                     @NotNull ClaimColours colours, double width, double opacity, boolean hidesFromAfar,
+                     double farthest, @NotNull ClaimTexts texts, int secondsBetweenAll) {
 
     private static final int GOLD = 0xFAB005;
     private static final int PURPLE = 0x9C36B5;
     private static final int WHITE = 0xF1F3F5;
-    /** Farther than anybody can go. */
-    private static final double ANYWHERE = 1_000_000;
     private static final List<String> DETAILS = List.of("**Size:** {size}", "**Area:** {area} blocks",
             "**Subdivisions:** {subdivisions}", "**May manage:** {managers}", "**May build:** {builders}",
             "**May open containers:** {containers}", "**May enter:** {accessors}", "**Trusted:** {nobody}");
@@ -45,7 +44,8 @@ record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean shows
                         // The same colour would tell which claims belong to the same player
                         showsOwners && colours.node("one-for-each-owner").getBoolean(false),
                         reader.colours(colours.node("of-owners")), reader.colours(colours.node("of-claims"))),
-                file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("farthest").getDouble(ANYWHERE),
+                file.node("width").getDouble(2), file.node("opacity").getDouble(.25),
+                file.node("hide-from-afar").getBoolean(false), file.node("farthest").getDouble(2500),
                 new ClaimTexts(texts.node("claim").getString("Claim of {owner}, {size}"),
                         texts.node("admin-claim").getString("Administrative claim, {size}"),
                         texts.node("subdivision").getString("Part of a claim of {owner}, {size}"),

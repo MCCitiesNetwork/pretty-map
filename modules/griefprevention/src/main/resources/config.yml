@@ -24,11 +24,13 @@ colours:
   of-owners: {}
   of-claims: {}
 
-# The outline in pixels, how much the colour covers from 0 to 1, and from how near claims show, in blocks. This is farther than anybody
-# can go. With 2500 they show only from closer by.
+# The outline in pixels, and how much the colour covers from 0 to 1.
 width: 2
 opacity: 0.25
-farthest: 1000000
+
+# Claims show from any distance. With "hide-from-afar: true" they show only from as near as "farthest" says, in blocks.
+hide-from-afar: false
+farthest: 2500
 
 # A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
 texts:

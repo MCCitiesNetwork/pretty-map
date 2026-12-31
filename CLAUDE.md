@@ -5,8 +5,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `./gradlew build` builds, tests and checks the style. The jar is `build/libs/prettymap-<version>.jar`.
 - `src/test/page` tests scripts of the page in Node, without a browser: `./gradlew pageTest`, which is part of `build`. Write one there for whatever
   works things out. What draws needs a real browser.
-- `src/test/browser` opens the page of a tiny made-up city (`SmallMap`) in Chrome, without a Minecraft server: `./gradlew browserTest`, on GitHub after
-  every build. Keep it to about ten checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
+- `src/test/browser` opens the page of a tiny made-up city (`SmallMap`) in Chrome, without a Minecraft server: `./gradlew browserTest`, on GitHub with
+  every push. Its two files run at once, each with a Chrome and a city of its own. Keep it to about ten checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
+- Tests run side by side in one JVM (`atOnce` in `build.gradle.kts`): classes at once, and the methods of those that say `@Execution(CONCURRENT)`. What works against the clock gets
+  `@Tag("clock")`, as `MapWorkerTest` has: then it runs in `./gradlew clockTest`, part of `build`, after the others and all at once, as it mostly waits.
+- On GitHub five parts run on five computers (`.github/workflows/build.yml`), and the job `build` says whether all have passed. `-Pprettymap.part` picks one of the parts of `test`.
 - `anvil` reads region files, `city` finds out what can be seen, `shape` reads models and textures, `store` writes the
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
@@ -156,7 +159,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
-  `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that after every build.
+  `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that with every push.
 - Guessed files are read in three places that have to make the very same guesses: `Guesses.java`, which also writes them, `src/main/faces/guesses.ts` in the same program as the
   faces, and `web/guesses.js` where that cannot run. Change all three together, with whole numbers only, and raise the number in the letters `LMG1`, or files on disk come out wrong.
   `PageReadsTest` compares them on made-up land. The program finds faces straight from the runs it has read (`readQuickly`), so nothing is laid out twice.

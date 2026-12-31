@@ -78,6 +78,7 @@ class PatchUpdateTest {
             note(drawn, builder.update(view, world.built(), world));
             check(drawn, builder.build(new PatchView(X, Z, sight, leftOut), world), () -> "after a change at " + changes);
         }
+        world.checkThatNobodyWroteIntoIt();
     }
 
     private static void check(@NotNull Map<String, String> drawn, @NotNull Patch whole, @NotNull Supplier<String> when) {

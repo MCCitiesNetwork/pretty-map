@@ -279,7 +279,8 @@ These work the same wherever a module has them:
 | `only`, `hide` | Also `administrator` for administrative claims | Lists |
 | `colours` | `claims`, `admin-claims`, `subdivisions`; `one-for-each-owner` works only with `owners`; `of-owners` and `of-claims` are your own choices by player or by the number of the claim | Colours |
 | `width`, `opacity` | See above | `2`, `0.25` |
-| `farthest` | See above. Usually claims show from any distance. Files from 0.1.5 and before say `2500`, and keep it until you change it | `1000000` |
+| `hide-from-afar` | Claims show only from as near as `farthest` says. Without it they show from any distance | `false` |
+| `farthest` | See above. Counts only with `hide-from-afar` | `2500` |
 | `texts` | `claim`, `admin-claim` and `subdivision` are the titles, `details` the lines below | Texts |
 | `read-again-after` | See above | `30` |
 

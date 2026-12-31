@@ -1,168 +1,10 @@
-// Opens the page in a real browser and uses it: ./gradlew browserTest. Never compares pictures, as every graphics chip draws a little
-// differently, and never waits for a fixed time, only until something is there.
-const { after, afterEach, before, beforeEach, test } = require('node:test'), assert = require('node:assert/strict'), { mkdirSync, readFileSync } = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright-core'), { SmallMap } = require('./small-map.js');
-
-const PATIENCE = +process.env.MAP_PATIENCE || 30_000;
-const PICTURES = path.resolve(__dirname, '../../../build/reports/browser');
-/** Draws without a graphics chip, so that it is the same everywhere. */
-const CHROME = { channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] };
-const LARGE = { viewport: { width: 1000, height: 700 } }, PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-
-const map = new SmallMap();
-let browser, page, errors;
-
-before(async () => {
-	[browser] = await Promise.all([chromium.launch(CHROME), map.start()]);
-});
-
-after(async () => {
-	await browser?.close();
-	await map.kill();
-});
-
-beforeEach(() => {
-	errors = [];
-});
-
-afterEach(async ({ name, error }) => {
-	if (error && page) {
-		mkdirSync(PICTURES, { recursive: true });
-		await page.screenshot({ path: `${PICTURES}/${name.replace(/\W+/g, '-')}.png` }).catch(() => { });
-	}
-	await page?.context().close();
-	page = null;
-});
-
-/** @param place what stands in the address: x, z, distance, pitch and turn */
-async function open(place = '', screen = LARGE) {
-	const context = await browser.newContext(screen);
-	context.setDefaultTimeout(PATIENCE);
-	page = await context.newPage();
-	page.on('pageerror', error => errors.push(error.message));
-	await page.goto(`${map.address}#${place}`);
-	await settle();
-}
-
-/** Until all that belongs to the picture is in it. */
-const settle = () => page.waitForFunction(() => window.view?.isComplete() && view.busy() === 0 && view.faces() > 0);
-
-/**
- * How light the picture is, from 0 to 255, which part of it lies on an edge between two colours, and which part is different
- * than when `rest` came back.
- */
-const look = isKept => page.evaluate(isKept => new Promise(done => {
-	const { gl, canvas, afterPicture } = view;
-	const read = () => {
-		afterPicture.splice(afterPicture.indexOf(read), 1);
-		const { width, height } = canvas, pixels = new Uint8Array(width * height * 4);
-		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-		const before = window.lastPicture ?? pixels;
-		if (isKept) window.lastPicture = pixels;
-		let light = 0, edges = 0, changed = 0;
-		for (let i = 0; i < pixels.length; i += 4) {
-			light += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
-			if ([0, 1, 2].some(k => Math.abs(pixels[i + 4 + k] - pixels[i + k]) > 8)) edges++;
-			if ([0, 1, 2].some(k => Math.abs(before[i + k] - pixels[i + k]) > 8)) changed++;
-		}
-		done({ light: light / width / height, edges: edges / width / height, changed: changed / width / height, error: gl.getError() });
-	};
-	afterPicture.push(read);
-	view.touch();
-}), isKept);
-
-/** Until the real blocks are in the picture, which come after rough ones, and nothing in it changes any more. */
-async function rest() {
-	await page.waitForFunction(() => window.stats?.near > 0 && view.isComplete() && view.busy() === 0);
-	await look(true);
-	const until = Date.now() + PATIENCE;
-	while ((await look(true)).changed > 0) assert.ok(Date.now() < until, 'the picture never stands still');
-}
-
-const camera = () => page.evaluate(() => ({ x: view.cam.x, z: view.cam.z, distance: view.cam.d, pitch: view.cam.p, turn: view.cam.r }));
-
-async function isFine() {
-	const { edges, error } = await look();
-	// The sea and the sky are there without any town, but have none
-	assert.ok(edges > .01, `there is hardly anything in the picture: ${edges}`);
-	assert.equal(error, 0);
-	assert.deepEqual(errors, []);
-}
-
-test('the whole town is drawn', async () => {
-	await open();
-	await isFine();
-	assert.equal(await page.title(), 'Small map');
-	// With another chip the page finds out anew how much detail it can draw
-	assert.match(await page.evaluate(() => localStorage.getItem('sharpness-chip')) ?? 'no name', /SwiftShader/);
-});
-
-test('what lies around the land never flickers while the camera moves', async () => {
-	await open('0,0,300,47,-8');
-	// Whole pictures without the open sea are so different that they can harm people
-	const jumps = await page.evaluate(() => new Promise(done => {
-		const { gl, canvas, cam, afterPicture } = view, { p, r } = cam, pixel = new Uint8Array(4);
-		// It happened where nobody has been yet, and this town has no such land: as if the map were larger than what is drawn
-		view.about.radius = 3000;
-		let before, jumps = 0, i = 0;
-		const move = () => Object.assign(cam, { r: r + i * .4, p: p + Math.sin(i / 13) * 12, d: 1147 * (1 + .25 * Math.sin(i / 8)) });
-		const read = () => {
-			gl.readPixels(canvas.width * .03, canvas.height * .6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-			const light = pixel[0] + pixel[1] + pixel[2];
-			if (Math.abs(light - (before ?? light)) > 60) jumps++;
-			before = light;
-			if (++i === 120) {
-				afterPicture.splice(afterPicture.indexOf(read), 1);
-				done(jumps);
-				return;
-			}
-			move();
-			view.touch();
-		};
-		move();
-		afterPicture.push(read);
-		view.touch();
-	}));
-	assert.equal(jumps, 0);
-	assert.deepEqual(errors, []);
-});
-
-test('blocks are drawn up close', async () => {
-	await open('0,0,60,60,30');
-	await rest();
-	await isFine();
-	// The picture is the same without WebAssembly, only later
-	const runs = await Promise.all(page.workers().map(worker => worker.evaluate(async () => (await import(new URL('quick-faces.js', location.href))).isRunning())));
-	assert.ok(runs.includes(true), 'faces are found the quick way');
-});
-
-/** The colour that most of the picture has. */
-const mainColour = () => page.evaluate(() => new Promise(done => {
-	const { gl, canvas, afterPicture } = view;
-	const read = () => {
-		afterPicture.splice(afterPicture.indexOf(read), 1);
-		const { width, height } = canvas, pixels = new Uint8Array(width * height * 4), found = new Map();
-		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-		for (const pixel of new Uint32Array(pixels.buffer)) found.set(pixel, (found.get(pixel) ?? 0) + 1);
-		const [[most]] = [...found].sort((a, b) => b[1] - a[1]);
-		done([most & 255, most >> 8 & 255, most >> 16 & 255]);
-	};
-	afterPicture.push(read);
-	view.touch();
-}));
-
-test('flat land is as light in rough cells as in real blocks', async () => {
-	// From straight above, where most of the picture is the ground
-	await open('0,0,150,0,0');
-	await rest();
-	const real = await mainColour();
-	await page.evaluate(() => { view.sharp = .5; view.touch(); });
-	await page.waitForFunction(() => window.stats.near === 0 && view.isComplete() && view.busy() === 0);
-	const rough = await mainColour();
-	// Cells have five bits of each colour, so they can be half a step of these away
-	assert.ok(rough.every((part, i) => Math.abs(part - real[i]) <= 5), `${rough} instead of ${real}`);
-	assert.deepEqual(errors, []);
-});
+// What somebody does with the page, and what its owner may change, in a real browser: ./gradlew browserTest. Never waits for a fixed
+// time, only until something is there.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, open, openEmpty, page, rest, settle } from './open-page.js';
 
 test('buttons zoom and tilt', async () => {
 	await open();
@@ -281,60 +123,6 @@ test('a click on a marker shows what it is', async () => {
 	assert.deepEqual(errors, []);
 });
 
-test('it gets dark at night', async () => {
-	await open('0,0,200,30,0');
-	const { light } = await look();
-	await page.getByRole('button', { name: 'Layers' }).click();
-	await page.getByRole('button', { name: 'Night' }).click();
-	await page.waitForFunction(() => view.relief);
-	await isFine();
-	const dark = await look();
-	assert.ok(dark.light < light * .7, `${dark.light} is not much darker than ${light}`);
-});
-
-test('the grid lies on the borders of the maps in the game', async () => {
-	// Near a corner of four of them, west and north of 0
-	await open('-50,-80,90,0,0');
-	await rest();
-	await page.getByRole('button', { name: 'Layers' }).click();
-	await page.getByRole('button', { name: 'Grid of in-game maps' }).click();
-	await page.waitForFunction(() => view.relief);
-	await isFine();
-	const { changed, away } = await page.evaluate(() => new Promise(done => {
-		const { gl, canvas, afterPicture, cam } = view;
-		const read = () => {
-			afterPicture.splice(afterPicture.indexOf(read), 1);
-			const { width, height } = canvas, pixels = new Uint8Array(width * height * 4), before = window.lastPicture;
-			gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-			const { left, top } = cam.toScreen(-64, cam.y + 64, -64, width, height);
-			let changed = 0, away = 0;
-			for (let i = 0; i < pixels.length; i += 4) {
-				if ([0, 1, 2].every(k => Math.abs(before[i + k] - pixels[i + k]) <= 8)) continue;
-				changed++;
-				const x = i / 4 % width + .5, y = height - Math.floor(i / 4 / width) - .5;
-				if (Math.min(Math.abs(x - left), Math.abs(y - top)) > 5) away++;
-			}
-			done({ changed, away });
-		};
-		afterPicture.push(read);
-		view.touch();
-	}));
-	assert.ok(changed > 1000, `only ${changed} pixels belong to lines`);
-	assert.ok(away < changed * .05, `${away} of ${changed} pixels lie elsewhere`);
-});
-
-/** Builds a tower beside the middle of the picture, and waits until its height is known and it is in the picture. */
-async function seeTower(x, z) {
-	const { height, before } = await page.evaluate(([x, z]) => ({ height: view.heightAt(x, z, 0), before: window.lastPicture }), [x + 6, z + 6]);
-	assert.ok(before);
-	map.build(x, z);
-	await page.waitForFunction(([x, z, height]) => view.heightAt(x, z, 0) > height + 20, [x + 6, z + 6, height]);
-	const until = Date.now() + PATIENCE;
-	while ((await look()).changed < .02) assert.ok(Date.now() < until, 'the tower is not in the picture');
-	await settle();
-	await isFine();
-}
-
 test('an open page follows the settings', async () => {
 	await open('0,0,200,50,0');
 	// What the page has found out itself. This town has no sea, so it is made up
@@ -359,8 +147,7 @@ test('an open page follows the settings', async () => {
 
 test('the very first picture looks as the owner wants it', async () => {
 	map.set({ theme: 'light', 'accent-colour': '#7a2cc0', hide: ['search', 'zoom'] });
-	const context = await browser.newContext({ ...LARGE, colorScheme: 'dark' });
-	page = await context.newPage();
+	await openEmpty({ ...LARGE, colorScheme: 'dark' });
 	// None of the scripts is there yet
 	await page.route('**/*.js', route => route.abort());
 	const read = () => page.evaluate(() => {
@@ -378,8 +165,11 @@ test('the page speaks as the owner wants it, and never reads that as HTML', asyn
 	await open('0,0,200,0,0');
 	const isSearch = placeholder => page.locator(`#bar input[placeholder="${placeholder}"]`).waitFor();
 	await isSearch('Search');
+	// Pages load anew within ten seconds, each at a moment of its own. This one does so at once
+	const hurry = () => { Math.random = () => 0; };
+	await page.addInitScript(hurry);
+	await page.evaluate(hurry);
 	map.set({ messages: { language: 'de', page: { search: 'Suche', layers: 'Ebenen', measure: '<b>Messen</b>', 'sea-level': 'Meer', blocks: 'Blöcke' } } });
-	// It loads anew, not all pages at once
 	await isSearch('Suche');
 	assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
 	await page.waitForFunction(() => window.view?.relief !== undefined || document.querySelector('#time'));
@@ -416,7 +206,7 @@ test('open pages follow the limits and layers of the owner', async () => {
 });
 
 /** The examples in docs/own-page.md, by the names that stand in their first lines. */
-const examples = () => Object.fromEntries([...readFileSync(path.resolve(__dirname, '../../../docs/own-page.md'), 'utf8')
+const examples = () => Object.fromEntries([...readFileSync(path.resolve(import.meta.dirname, '../../../docs/own-page.md'), 'utf8')
 	.matchAll(/^```\w+\n((?:<!--|\/\*|\/\/) (\S+)[^]*?)^```$/gm)].map(([, text, name]) => [name, text]));
 
 test('an open page takes what its owner has written, as the docs say', async t => {
@@ -468,7 +258,7 @@ const takeBack = () => {
 test('a mistake in a file of the owner leaves a way to the map', async t => {
 	t.after(takeBack);
 	const place = '?at=0,0,200,50,0';
-	page = await (await browser.newContext(LARGE)).newPage();
+	await openEmpty();
 	await openWith({ 'camera.js': 'export class Camera {', 'extra.js': 'import "https://127.0.0.1:1/never.js";' }, place);
 	await page.locator('#sorry', { hasText: 'camera.js, extra.js' }).waitFor();
 	await page.getByRole('button', { name: 'Open it without them' }).click();
@@ -488,69 +278,13 @@ test('a mistake in a file of the owner leaves a way to the map', async t => {
 	await page.locator('#sorry', { hasText: 'mesh-cells.js' }).waitFor();
 	// The map does not need extra.js, so it shows without it, and does not open again to get it
 	await page.context().close();
-	page = await (await browser.newContext(LARGE)).newPage();
+	await openEmpty();
 	const lost = page.waitForEvent('requestfailed', request => request.url().includes('never.js'));
 	await openWith({ 'extra.js': 'import "https://127.0.0.1:1/never.js";' }, place);
 	await lost;
 	await settle();
 	await isFine();
 	assert.equal(await page.evaluate(() => sessionStorage.getItem('again')), null);
-});
-
-test('what is built shows at once', async () => {
-	await open('30,60,150,50,0');
-	await rest();
-	await seeTower(60, 60);
-});
-
-test('a claim is painted onto whatever stands there, however high it is', async () => {
-	map.build(-100, 0);
-	// Straight down onto the roof
-	await open('-94,6,60,0,0');
-	await page.waitForFunction(() => view.heightAt(-94, 6, 0) > 20);
-	await rest();
-	const roof = () => page.evaluate(() => new Promise(done => {
-		const { gl, canvas, afterPicture } = view, read = () => {
-			afterPicture.splice(afterPicture.indexOf(read), 1);
-			const pixel = new Uint8Array(4);
-			gl.readPixels(canvas.width / 2 + 20, canvas.height / 2 + 20, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-			done([...pixel].slice(0, 3));
-		};
-		afterPicture.push(read);
-		view.touch();
-	}));
-	const bare = await roof(), wanted = bare.map((part, i) => part / 2 + (i ? 0 : 127.5));
-	await page.getByRole('button', { name: 'Layers' }).click();
-	await page.getByRole('button', { name: 'Claims' }).click();
-	const until = Date.now() + PATIENCE;
-	for (let now = bare; now.some((part, i) => Math.abs(part - wanted[i]) > 6); now = await roof()) assert.ok(Date.now() < until, `the roof is ${now} instead of ${wanted}`);
-	await page.keyboard.press('Escape');
-	await page.mouse.click(520, 330);
-	await page.locator('#card', { hasText: 'Old Mill' }).waitFor();
-	await isFine();
-});
-
-test('the page goes on after the server was killed', async () => {
-	await open('-30,60,150,50,0');
-	await rest();
-	await map.kill();
-	await map.start();
-	await seeTower(-60, 60);
-});
-
-test('files that were made smaller show the same, and what is built there as well', async () => {
-	// The start after the last test has packed them. The browser reads no other file in this format
-	const guessed = page => page.waitForResponse(async answer => /\/0\/0_-1\.gz/.test(answer.url()) && (await answer.body()).subarray(0, 4).toString() === 'LMG1');
-	const context = await browser.newContext(LARGE);
-	page = await context.newPage();
-	page.on('pageerror', error => errors.push(error.message));
-	const isRead = guessed(page);
-	await page.goto(`${map.address}#30,-60,150,50,0`);
-	await settle();
-	await isRead;
-	await rest();
-	await isFine();
-	await seeTower(60, -60);
 });
 
 test('all of it fits on a phone', async () => {

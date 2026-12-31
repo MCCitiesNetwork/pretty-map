@@ -21,7 +21,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+@Execution(ExecutionMode.CONCURRENT)
 class GroundMapTest {
 
     private static final int HIGH = 100;
@@ -101,6 +106,26 @@ class GroundMapTest {
         Assertions.assertTrue(again.draw().files().isEmpty(), "the same files");
         again.put(0, 0, land());
         Assertions.assertFalse(again.draw().files().isEmpty(), "it is gone");
+    }
+
+    /** Mountains and what floats above them are higher than one byte can say. */
+    @Test
+    void whatIsVeryHighIsThereAgainAfterAStart() throws IOException {
+        GroundMap ground = open(2);
+        Patch.Ground land = land();
+        land.heights()[0] = 370;
+        land.floating()[1] = Floating.of(380, 376, 0xffffff);
+        ground.put(0, 0, land);
+        ground.draw();
+        this.store.save();
+        GroundMap again = open(2);
+        byte[] tops = tops(again);
+        int spot = again.size() / 2 * again.size() + again.size() / 2;
+        Assertions.assertEquals(370 / 2, tops[spot] & 255);
+        Assertions.assertEquals(380 / 2, tops[spot + 1] & 255);
+        Assertions.assertArrayEquals(tops(ground), tops);
+        again.touch(0, 0);
+        Assertions.assertTrue(again.draw().files().isEmpty(), "the same files");
     }
 
     @Test
@@ -214,15 +239,19 @@ class GroundMapTest {
         }
     }
 
-    /** Land that is read from its files again has to be the same as if it had stayed in memory. */
-    @Test
-    void withLittleInMemoryAllFilesAreTheSame() throws IOException {
+    /**
+     * Land that is read from its files again has to be the same as if it had stayed in memory. With room for only one file
+     * a start takes very long, as nearly every spot at an edge reads another one, so that is tried without any.
+     */
+    @ParameterizedTest
+    @CsvSource({"1, 8", "2, 40"})
+    void withLittleInMemoryAllFilesAreTheSame(int atOnce, int rounds) throws IOException {
         Random random = new Random(3);
         Path other = this.folder.resolve("other");
         PieceStore stores = new PieceStore(other);
         GroundMap all = open(2);
-        GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
-        for (int round = 0; round < 40; round++) {
+        GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+        for (int round = 0; round < rounds; round++) {
             for (int i = 0; i < 6; i++) {
                 // Close together, so that many lie where files meet
                 int x = random.nextInt(12) - 6;
@@ -239,7 +268,7 @@ class GroundMapTest {
             if (random.nextInt(3) > 0) {
                 GroundMap.Drawn drawn = few.draw();
                 Assertions.assertEquals(all.draw().files(), drawn.files());
-                Assertions.assertTrue(few.filesHere() <= 1, "what is written need not stay");
+                Assertions.assertTrue(few.filesHere() <= atOnce, "what is written need not stay");
             }
             Assertions.assertArrayEquals(tops(all), tops(few));
             if (round % 15 == 14) {
@@ -247,10 +276,10 @@ class GroundMapTest {
                 few.draw();
                 this.store.save();
                 stores.save();
-                few = new GroundMap(new PieceStore(other), -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+                few = new GroundMap(new PieceStore(other), -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
                 Assertions.assertArrayEquals(tops(all), tops(few), "after a start");
                 stores = new PieceStore(other);
-                few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+                few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
             }
         }
         all.draw();
