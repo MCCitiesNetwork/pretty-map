@@ -78,9 +78,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Some seconds after the last slow look it goes back once to what was smooth before (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
   `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
-  Right after the map has moved, a chip that a game keeps busy still draws the last pictures, so only the quickest frames count (`Pace`). On average they were so few that every picture afterwards passed for
-  smooth: the page took on more and more detail and stayed slow until somebody opened it again. Where they are few all the same there is no more detail (`BUSY`), and pictures that come quicker, also those where
-  only people move (`stir`), raise the number and take back what was tried since.
+  That number falls when a browser gives fewer frames for a while, such as on battery or on a screen with 30. The page then takes on detail until it draws just as few, and must notice when there are more again: pictures that
+  come quicker, also those where only people move (`stir`), raise the number and take back what was tried since. Before that a page stayed at half of its frames until somebody opened it again.
+  Right after the map has moved the last pictures still wait for the chip, so only the quickest frames count (`Pace`). Where they are few all the same (`BUSY`) there is no more detail.
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
   blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
