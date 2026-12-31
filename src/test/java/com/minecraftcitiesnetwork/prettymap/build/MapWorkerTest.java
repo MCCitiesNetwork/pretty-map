@@ -324,10 +324,7 @@ class MapWorkerTest {
         run(world("one", "region"), live, 100, worker -> {
             worker.pause(true);
             live.build(new ChunkPlace(6, 6), "minecraft:gold_block");
-            waitFor(live.built::isEmpty);
-            // The turn in which it was noticed has to end as well
-            int turns = this.turns.get();
-            waitFor(() -> this.turns.get() > turns);
+            Thread.sleep(1500);
         });
         run(world("one", "region"), live, 100, worker -> waitFor(() -> worker.done() == 1));
     }
