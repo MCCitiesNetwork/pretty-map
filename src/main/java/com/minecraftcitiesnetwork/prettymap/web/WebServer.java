@@ -16,6 +16,7 @@ import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
 import org.eclipse.jetty.http2.server.AbstractHTTP2ServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.io.ArrayByteBufferPool;
 import org.eclipse.jetty.io.WindowRateControl;
 import org.eclipse.jetty.server.DetectorConnectionFactory;
 import org.eclipse.jetty.server.Handler;
@@ -44,6 +45,8 @@ final class WebServer implements AutoCloseable {
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
+    /** So many bytes in buffers are kept for the next requests, on the heap and outside. Jetty itself would keep up to an eighth of all memory for good. */
+    private static final long MOST_BUFFERS = 2 << 20;
     /** A connection with HTTP/2 that makes more trouble than this in a second is an attack. */
     private static final int MOST_TROUBLE = 2000;
     /** So many visitors over https are remembered, with about 1 kB each. Java itself would take 20,480 and keep them for a day. */
@@ -96,7 +99,7 @@ final class WebServer implements AutoCloseable {
         threads.setDaemon(true);
         threads.setReservedThreads(0);
         threads.setVirtualThreadsExecutor(VirtualThreads.getDefaultVirtualThreadsExecutor());
-        Server made = new Server(threads);
+        Server made = new Server(threads, null, new ArrayByteBufferPool(-1, -1, -1, Integer.MAX_VALUE, MOST_BUFFERS, MOST_BUFFERS));
         made.setStopTimeout(0);
         made.setHandler(new ToHttps(handler));
         made.addBean(new NetworkConnectionLimit(MOST_CONNECTIONS, made));
