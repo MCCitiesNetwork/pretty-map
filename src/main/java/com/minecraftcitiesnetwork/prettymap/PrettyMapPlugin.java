@@ -17,6 +17,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.SettingsFile;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingsLoader;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import com.minecraftcitiesnetwork.prettymap.shape.ClientJar;
+import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import com.minecraftcitiesnetwork.prettymap.shape.PackCopies;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.PagePart;
@@ -467,6 +468,28 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     public byte @Nullable [] texture(@NotNull String id) throws IOException {
         PrettyMap running = this.map;
         return running == null ? null : running.texture(id);
+    }
+
+    /**
+     * Draws items as players see them in an inventory, for a module that shows them on the page. From any thread but the main
+     * one, as it reads files. {@code marker.ItemPin} makes icons of them.
+     *
+     * @return a number that is another one once the resource packs may be others, or -1 when nothing can be drawn yet
+     */
+    public int drawItems(@NotNull Consumer<ItemPictures> use) throws IOException {
+        PrettyMap running = this.map;
+        if (running == null) {
+            return -1;
+        }
+        int edition = running.packs().edition();
+        running.packs().drawItems(use);
+        return edition;
+    }
+
+    /** What {@link #drawItems} would return now. */
+    public int looksOfItems() {
+        PrettyMap running = this.map;
+        return running == null ? -1 : running.packs().edition();
     }
 
     /**

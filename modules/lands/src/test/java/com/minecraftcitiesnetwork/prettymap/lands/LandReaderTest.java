@@ -54,6 +54,7 @@ class LandReaderTest {
         this.land.put("getNation", null);
         this.land.put("getTag", "OAK");
         this.land.put("getTitleMessage", "<gray>Home of &lold trees");
+        this.land.put("getIcon", null);
         this.land.put("getCategory", null);
         this.land.put("getSpawn", SPAWN);
         this.land.put("getContainers", List.of(container("world", List.of(chunk(1, -2), chunk(0, 0))), container("hidden", null)));
@@ -157,6 +158,22 @@ class LandReaderTest {
             }
         });
         assertHidden("its world was unloaded");
+    }
+
+    @Test
+    void theIconIsAskedForOnlyWhenItShows() throws ConfigurateException {
+        Assertions.assertNull(read().icon());
+        this.land.remove("getIcon");
+        Assertions.assertNull(read("icons: {land: land, capital: dot, admin-land: none}").icon());
+        Assertions.assertThrows(IllegalStateException.class, this::read, "the stand-in has no answer");
+    }
+
+    @Test
+    void aHeadThatMayBeThatOfAHiddenOwnerIsNone() {
+        Assertions.assertTrue(Icon.mayBe(STEVE, STEVE, "Steve"));
+        Assertions.assertTrue(Icon.mayBe(STEVE, null, "Steve"), "nobody can tell whose name that is");
+        Assertions.assertFalse(Icon.mayBe(STEVE, ZOE, "Zoe"));
+        Assertions.assertFalse(Icon.mayBe(STEVE, null, null), "one that only has a skin, such as from a website of heads");
     }
 
     @Test

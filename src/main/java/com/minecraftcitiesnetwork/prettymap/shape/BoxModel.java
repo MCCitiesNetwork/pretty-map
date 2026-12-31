@@ -145,6 +145,11 @@ final class BoxModel {
         return new BoxModel(this.pictureWide, this.pictureHigh, all);
     }
 
+    /** Its faces for an item, still in sixteenths of a block. */
+    @NotNull List<ItemFaces.Quad> quads(@NotNull String picture) {
+        return each(corners -> { }).sides.stream().map(side -> new ItemFaces.Quad(side.corners, side.uv, picture, 0xffffff)).toList();
+    }
+
     /** Its faces in this picture. */
     @NotNull List<Face> faces(@NotNull ShapeTable table, @NotNull String picture, int paint) {
         ShapeTable.Skin skin = new ShapeTable.Skin(picture, new Tints.Tint(0, paint), 0, ShapeTable.OWN_SIDE);

@@ -24,12 +24,17 @@ colours:
   admin-lands: "#9c36b5"
   without-nation: "#868e96"
 
-# A picture of the module (land, capital, admin-land, camp) or of your folder "icons", dot, none, or a colour for a dot.
+# from-lands is the item that each land has as its icon in Lands. Or a picture of the module (land, capital, admin-land, camp)
+# or of your folder "icons", dot, none, or a colour for a dot.
 icons:
-  land: land
-  capital: capital
-  admin-land: admin-land
+  land: from-lands
+  capital: from-lands
+  admin-land: from-lands
   camp: camp
+
+# Who is asked for the skin of a player whose head is an icon. It is sent the id or name of that player. Heads with a skin of
+# their own need nobody. With none, all others keep the usual icon.
+heads-from: "https://playerdb.co/api/player/minecraft/{player}"
 
 # When the names at icons show: always, where there is room, or hover, under the mouse only.
 icon-names: always

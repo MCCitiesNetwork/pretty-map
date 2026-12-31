@@ -227,6 +227,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `Props` is what stands in a world without being a block; the module `nexo` gives its furniture to `PrettyMapPlugin.showProps`.
   The files of level 7 say where they stand, `PropShapes` makes the models for `props.gz`, and `web/props.js`, which loads
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
+- `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
+  Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,
   and `DrawnBlocks` says which block gets which. `Pictures` packs small parts of large pictures into shared layers.
 - `PackCopies` gives the owner's packs: zips as copies in `generated/packs/`, so that somebody can replace one while it is read. `hide-blocks` is part of the looks like a pack:
@@ -248,6 +250,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
   133,000 chunks took 2 to 12 ms in all there and 0.1 to 0.3 s beside it. It is built against the API of Lands 9.8 and should run from 7.25 on: name no class of the frameworks inside
   that API, as they moved (`ApiTest`), and look up by name what only newer versions have (`NewerLands`). What nobody can tell counts as hidden.
+  `LandIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
+  while the markers are made are drawn afterwards, and the markers made again. `Heads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
 - `claims` is for modules that show land claimed in squares, such as `towny` and `lands`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, and for points also the lines of their card. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera

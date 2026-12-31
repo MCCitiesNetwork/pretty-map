@@ -29,6 +29,14 @@ final class LandMarkers {
         double at(@NotNull String world, int x, int z);
     }
 
+    /** Knows pictures of the items that lands have as their icons. */
+    @FunctionalInterface
+    interface Pictures {
+
+        /** What the picture is called on the map, or null while there is none. @param kind which of the module's icons it takes the place of */
+        @Nullable String of(@NotNull Icon icon, @NotNull String kind);
+    }
+
     private static final double ANY_DISTANCE = 1e9;
     /** Icons would be half in the ground where somebody stands. */
     private static final double ABOVE_GROUND = 1;
@@ -47,17 +55,19 @@ final class LandMarkers {
     private final Names names;
     private final LandCards cards;
     private final Map<String, String> ownIcons;
+    private final Pictures pictures;
     private final Ground ground;
     private Map<String, Known> known = new HashMap<>();
     private Map<String, Known> knownNext = new HashMap<>();
 
     /** @param ownIcons what the icons that come with the module are called on the map */
-    LandMarkers(@NotNull LandSettings settings, @NotNull Map<String, String> ownIcons, @NotNull ZoneId zone, @NotNull Messages messages,
-                @NotNull Ground ground, @NotNull Names names) {
+    LandMarkers(@NotNull LandSettings settings, @NotNull Map<String, String> ownIcons, @NotNull Pictures pictures, @NotNull ZoneId zone,
+                @NotNull Messages messages, @NotNull Ground ground, @NotNull Names names) {
         this.settings = settings;
         this.names = names;
         this.cards = new LandCards(settings, messages, zone, names);
         this.ownIcons = ownIcons;
+        this.pictures = pictures;
         this.ground = ground;
     }
 
@@ -144,10 +154,20 @@ final class LandMarkers {
             this.signs.put(id, place);
             addToBoth(id, SettingReader.wear(sign(place, text, words).importance(this.realm.chunks(land))
                             .distance(0, LandMarkers.this.settings.farthest()).size(LandMarkers.this.settings.size()),
-                    LandMarkers.this.settings.icons().get(icon(land, nation)), LandMarkers.this.ownIcons).build());
+                    icon(land, nation), LandMarkers.this.ownIcons).build());
         }
 
-        private static @NotNull String icon(@NotNull LandFacts land, @Nullable NationFacts nation) {
+        private @NotNull String icon(@NotNull LandFacts land, @Nullable NationFacts nation) {
+            String kind = kind(land, nation);
+            String chosen = LandMarkers.this.settings.icons().get(kind);
+            if (!chosen.equals(LandSettings.FROM_LANDS)) {
+                return chosen;
+            }
+            String picture = land.icon() == null ? null : LandMarkers.this.pictures.of(land.icon(), kind);
+            return picture == null ? kind : picture;
+        }
+
+        private static @NotNull String kind(@NotNull LandFacts land, @Nullable NationFacts nation) {
             if (land.kind() == LandFacts.Kind.CAMP) {
                 return LandSettings.CAMP;
             }

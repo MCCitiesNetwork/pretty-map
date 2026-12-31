@@ -29,7 +29,7 @@ public final class LandsModule extends SimplePluginModule<PrettyMapPlugin> {
             return;
         }
         try {
-            this.shown = LandMap.start(plugin, this.settings.now());
+            this.shown = LandMap.start(plugin, this.settings.now(), dataFolder.resolve("heads"));
         } catch (LinkageError error) {
             throw new IllegalStateException("This version of Lands does not fit the module", error);
         }

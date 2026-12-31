@@ -39,6 +39,8 @@ final class LandReader {
     private final boolean wantsNames;
     private final boolean wantsTitle;
     private final boolean wantsTag;
+    private final boolean wantsIcon;
+    private final boolean showsOwners;
     private final boolean wantsBank;
     private final boolean wantsUpkeep;
     private final boolean wantsAllies;
@@ -52,6 +54,8 @@ final class LandReader {
         this.wantsNames = settings.showsMembers() && texts.want("names");
         this.wantsTitle = texts.want("title");
         this.wantsTag = texts.want("tag");
+        this.wantsIcon = settings.icons().containsValue(LandSettings.FROM_LANDS);
+        this.showsOwners = settings.showsOwners();
         this.wantsBank = settings.showsMoney() && texts.want("bank");
         this.wantsUpkeep = settings.showsMoney() && texts.want("upkeep");
         this.wantsAllies = texts.want("allies");
@@ -69,7 +73,8 @@ final class LandReader {
         Facts facts = facts(land, isOfServer, isOfServer ? land.getMembersAmount() : land.getPlayersAmount());
         return new LandFacts(facts, kind, !isOfServer || this.newer.isListed(land),
                 nation == null ? null : this.newer.id(nation), spawn, category == null ? "" : PlainText.of(category.getName()),
-                this.wantsTitle ? PlainText.of(land.getTitleMessage(null)) : "", upkeep > 0 ? upkeep : null, chunks(land, worlds));
+                this.wantsTitle ? PlainText.of(land.getTitleMessage(null)) : "",
+                this.wantsIcon ? Icon.of(this.newer.icon(land), this.showsOwners ? null : facts.owner()) : null, upkeep > 0 ? upkeep : null, chunks(land, worlds));
     }
 
     @NotNull NationFacts nation(@NotNull Nation nation) {

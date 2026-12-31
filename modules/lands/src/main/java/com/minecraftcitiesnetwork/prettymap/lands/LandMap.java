@@ -1,11 +1,14 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
+import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
@@ -19,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -58,9 +62,12 @@ final class LandMap implements AutoCloseable {
     private final Looks looks = new Looks();
     /** For the worker only. */
     private final Held held = new Held();
+    /** For the worker only. */
+    private final LandIcons pictures;
+    private final Heads heads;
     private final LandsNews news;
     private final BukkitTask ticks;
-    private LandSettings settings;
+    private volatile LandSettings settings;
     private LandReader reader;
     private LandMarkers markers;
     /** Whether the worker still has what was read last. */
@@ -112,17 +119,26 @@ final class LandMap implements AutoCloseable {
         /** Not on the main thread. */
         private void show() {
             Found found = LandMap.this.held.next(new Found(this.lands, this.nations), this.isShown);
+            if (found == null && LandMap.this.pictures.isBehind()) {
+                // Icons that have come meanwhile tell nothing new
+                found = LandMap.this.held.shown();
+            }
             if (found == null) {
                 return;
             }
-            this.markers.of(this.names, found.lands(), found.nations()).forEach((world, layers) -> layers.forEach((layer, markers) ->
+            LandMap.this.pictures.begin();
+            Map<String, Map<LandLayer, Map<String, Marker>>> all = this.markers.of(this.names, found.lands(), found.nations());
+            if (LandMap.this.pictures.draw()) {
+                all = this.markers.of(this.names, found.lands(), found.nations());
+            }
+            all.forEach((world, layers) -> layers.forEach((layer, markers) ->
                     LandMap.this.layers.get(layer).replaceAll(this.worlds.get(world), markers)));
             LandMap.this.held.hasShown(found);
         }
     }
 
     private LandMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull LandsIntegration lands, @NotNull NewerLands newer,
-                    @NotNull LandSettings settings, @NotNull Map<String, String> icons) {
+                    @NotNull LandSettings settings, @NotNull Map<String, String> icons, @NotNull Path folder) {
         this.plugin = plugin;
         this.server = plugin.getServer();
         this.logger = plugin.getLogger();
@@ -130,6 +146,18 @@ final class LandMap implements AutoCloseable {
         this.lands = lands;
         this.newer = newer;
         this.icons = icons;
+        this.heads = new Heads(folder, Heads.MOJANG, () -> this.settings.headsFrom(), this.looks::change, this.logger);
+        this.pictures = new LandIcons(new LandIcons.Packs() {
+            @Override
+            public int edition() {
+                return plugin.looksOfItems();
+            }
+
+            @Override
+            public int draw(@NotNull Consumer<ItemPictures> use) throws IOException {
+                return plugin.drawItems(use);
+            }
+        }, this.heads::get, (name, png) -> map.addIcon(plugin, name, png), this.logger);
         // One thread, so that older lands never overwrite newer ones
         this.worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("PrettyMap lands").factory());
         settings.layers().forEach((layer, head) -> this.layers.put(layer, map.layer(plugin, "lands." + layer.setting(), head.name())));
@@ -140,7 +168,7 @@ final class LandMap implements AutoCloseable {
         this.ticks = this.server.getScheduler().runTaskTimer(plugin, this::tick, 0, 1);
     }
 
-    static @NotNull LandMap start(@NotNull PrettyMapPlugin plugin, @NotNull LandSettings settings) {
+    static @NotNull LandMap start(@NotNull PrettyMapPlugin plugin, @NotNull LandSettings settings, @NotNull Path folder) {
         // All that may fail with a Lands that does not fit comes first, as nobody would clean up after it
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         LandsIntegration lands = LandsIntegration.of(plugin);
@@ -150,7 +178,7 @@ final class LandMap implements AutoCloseable {
         for (String icon : LandSettings.OWN_ICONS) {
             icons.put(icon, map.addIcon(plugin, "lands-" + icon, picture(icon)));
         }
-        return new LandMap(plugin, map, lands, newer, settings, icons);
+        return new LandMap(plugin, map, lands, newer, settings, icons, folder);
     }
 
     private static byte @NotNull [] picture(@NotNull String icon) {
@@ -170,7 +198,7 @@ final class LandMap implements AutoCloseable {
             this.layers.get(layer).setNamesShown(settings.areNamesShown());
         });
         this.reader = new LandReader(settings, this.newer, this.lands::getUnloadedArea);
-        this.markers = new LandMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
+        this.markers = new LandMarkers(settings, this.icons, this.pictures, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
                 new Names(id -> this.server.getOfflinePlayer(id).getName()));
         this.reading = null;
         this.looks.showAtOnce();
@@ -249,6 +277,7 @@ final class LandMap implements AutoCloseable {
         this.ticks.cancel();
         this.news.close();
         this.worker.shutdownNow();
+        this.heads.close();
         this.layers.values().forEach(MarkerLayer::delete);
     }
 }
