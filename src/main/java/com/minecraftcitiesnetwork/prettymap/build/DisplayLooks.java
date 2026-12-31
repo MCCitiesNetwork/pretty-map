@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
+import com.minecraftcitiesnetwork.prettymap.anvil.DisplayText;
 import com.minecraftcitiesnetwork.prettymap.anvil.SavedEntity;
 import com.minecraftcitiesnetwork.prettymap.anvil.Standing;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
@@ -17,8 +18,8 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * Works out how displays of items and blocks stand, in the way the game draws them. One that turns towards each player stands here as it
- * was put, as a map has many who look at it.
+ * Works out how displays stand, in the way the game draws them. Items and blocks that turn towards each player stand here as they were put,
+ * as a map has many who look at it. Texts do turn: the page sees to that, as they are there to be read.
  */
 public final class DisplayLooks {
 
@@ -48,9 +49,31 @@ public final class DisplayLooks {
         return block.isEmpty() || block.endsWith(AIR) ? List.of() : stand(at, yaw, pitch, pose, ItemLook.block(block), new Vector3f(.5f));
     }
 
+    /**
+     * A text, with what it says. That must not get onto the disk: {@link DisplayTexts#withoutText} puts a number in its place.
+     *
+     * <p>It stands where the display is. How far it is moved from there comes before the text, as that turns along when the text does.
+     */
+    public static @NotNull List<BlockDetail> text(@NotNull Vector3dc at, float yaw, float pitch, @NotNull Pose pose, @NotNull DisplayText text) {
+        if (text.runs().isEmpty()) {
+            return List.of();
+        }
+        boolean isFixed = text.turns().equals(DisplayText.TURNS.getFirst());
+        Matrix3f turn = isFixed ? standing(yaw, pitch) : new Matrix3f();
+        Vector3f move = turn.transform(new Vector3f(pose.move));
+        turn.rotate(pose.left).scale(pose.size).rotate(pose.right);
+        String stand = new DisplayTexts.Stand(isFixed ? 0 : yaw, isFixed ? 0 : pitch, move.x, move.y, move.z).written();
+        BlockDetail detail = Standing.detail(BlockDetail.TEXT, stand + text.written(), at, at.x(), at.y(), at.z(), turn);
+        return detail == null ? List.of() : List.of(detail);
+    }
+
+    private static @NotNull Matrix3f standing(float yaw, float pitch) {
+        return new Matrix3f().rotateY((float) Math.toRadians(-yaw)).rotateX((float) Math.toRadians(pitch));
+    }
+
     /** @param middle where the middle of the model is before all that */
     private static @NotNull List<BlockDetail> stand(@NotNull Vector3dc at, float yaw, float pitch, @NotNull Pose pose, @NotNull ItemLook look, @NotNull Vector3f middle) {
-        Matrix3f turn = new Matrix3f().rotateY((float) Math.toRadians(-yaw)).rotateX((float) Math.toRadians(pitch));
+        Matrix3f turn = standing(yaw, pitch);
         Vector3f move = turn.transform(new Vector3f(pose.move));
         turn.rotate(pose.left).scale(pose.size).rotate(pose.right);
         turn.transform(middle).add(move);
@@ -63,7 +86,18 @@ public final class DisplayLooks {
         if (!isForAll(entity)) {
             return List.of();
         }
+        if (entity.facts().containsKey("text")) {
+            return text(at, yaw, pitch, pose(entity), text(entity));
+        }
         return entity.facts().containsKey("block_state") ? block(at, yaw, pitch, pose(entity), entity.state("block_state")) : item(at, yaw, pitch, pose(entity), item);
+    }
+
+    private static @NotNull DisplayText text(@NotNull SavedEntity entity) {
+        Map<String, Object> facts = entity.facts();
+        return DisplayText.of(facts.get("text"), String.valueOf(facts.get("alignment")),
+                facts.containsKey("line_width") ? (int) entity.number("line_width") : DisplayText.USUAL_WIDTH,
+                entity.number("default_background") != 0 || !facts.containsKey("background") ? DisplayText.USUAL_BACKGROUND : (int) entity.number("background"),
+                facts.containsKey("text_opacity") ? (int) entity.number("text_opacity") : -1, entity.number("shadow") != 0, String.valueOf(facts.get("billboard")));
     }
 
     /** How the item of a display is held. */

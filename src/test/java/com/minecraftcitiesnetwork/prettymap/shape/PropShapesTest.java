@@ -101,6 +101,21 @@ class PropShapesTest {
                 new byte[] {out.get(corner + 9), out.get(corner + 10), out.get(corner + 11)});
     }
 
+    @Test
+    void theLeftHandIsTheMirroredRightOne() throws IOException {
+        write("models/leaf.json", """
+                {"parent": "minecraft:item/generated", "textures": {"layer0": "test:tiny"}, "display": {
+                 "thirdperson_righthand": {"rotation": [0, 90, 0], "translation": [8, 0, 0]},
+                 "firstperson_lefthand": {"translation": [8, 4, 0]}}}""");
+        List<Integer> right = reach(content(new ItemLook("test:leaf", "thirdperson_righthand", 0, -1)), 2);
+        List<Integer> left = reach(content(new ItemLook("test:leaf", "thirdperson_lefthand", 0, -1)), 2);
+        Assertions.assertEquals(-2048, (right.get(0) + right.get(3)) / 2);
+        Assertions.assertEquals(2048, (left.get(0) + left.get(3)) / 2, "as the right one where the model says nothing of it");
+        List<Integer> own = reach(content(new ItemLook("test:leaf", "firstperson_lefthand", 0, -1)), 2);
+        Assertions.assertEquals(2048, (own.get(0) + own.get(3)) / 2, "also mirrored where it does");
+        Assertions.assertEquals(1024, (own.get(1) + own.get(4)) / 2);
+    }
+
     /** Of all corners of a model the least and the most, in 4096ths of a block: x, y and z. */
     private static @NotNull List<Integer> reach(@NotNull ByteBuffer out, int faces) {
         int[] all = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};

@@ -33,6 +33,7 @@ public final class EntityLooks {
             case "painting" -> BlockDetail.Kind.PAINTING;
             case "item_frame", "glow_item_frame" -> BlockDetail.Kind.FRAME;
             case "item_display", "block_display" -> BlockDetail.Kind.DISPLAY;
+            case "text_display" -> BlockDetail.Kind.TEXT;
             default -> null;
         };
         if (kind == null || !sought.contains(kind) || place.length != 3 || new String(entity.values(), StandardCharsets.UTF_8).contains(FURNITURE)) {
@@ -41,7 +42,7 @@ public final class EntityLooks {
         Vector3d at = new Vector3d(place);
         double[] turned = entity.numbers("Rotation");
         float yaw = turned.length > 0 ? (float) turned[0] : 0;
-        if (kind == BlockDetail.Kind.DISPLAY) {
+        if (kind == BlockDetail.Kind.DISPLAY || kind == BlockDetail.Kind.TEXT) {
             return DisplayLooks.of(entity, at, yaw, turned.length > 1 ? (float) turned[1] : 0, item(entity.facts().get("item"), DisplayLooks.placeOf(entity)));
         }
         return kind == BlockDetail.Kind.PAINTING ? HangingLooks.painting(at, yaw, paintings.get(named(String.valueOf(entity.facts().get("variant")))))

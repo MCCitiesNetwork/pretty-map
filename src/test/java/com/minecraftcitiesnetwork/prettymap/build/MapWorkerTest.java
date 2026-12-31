@@ -127,7 +127,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new SignFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new SignFiles(Logger.getLogger("test")), new DisplayFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },

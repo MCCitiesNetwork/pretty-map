@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
 import com.minecraftcitiesnetwork.prettymap.build.BannerFiles;
+import com.minecraftcitiesnetwork.prettymap.build.DisplayFiles;
 import com.minecraftcitiesnetwork.prettymap.build.DrawnArea;
 import com.minecraftcitiesnetwork.prettymap.build.HeadSkins;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
@@ -38,6 +39,7 @@ import java.net.BindException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.IntSummaryStatistics;
@@ -68,6 +70,7 @@ public final class PrettyMap implements AutoCloseable {
     private static final int MOST_TOPS = 1000;
     private static final int MOST_PLACES = 16;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
+    private static final Pattern TEXTS = Pattern.compile("texts/(-?\\d+)_(-?\\d+),([\\d,]+)\\.gz");
     private static final Pattern SIGNS = Pattern.compile("signs/(-?\\d+)_(-?\\d+),(\\d+)\\.gz");
     private static final Pattern TOPS = Pattern.compile("(-?\\d{1,7})_(-?\\d{1,7})");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
@@ -118,6 +121,7 @@ public final class PrettyMap implements AutoCloseable {
     private final HeadSkins heads;
     private final BannerFiles banners;
     private final SignFiles signs;
+    private final DisplayFiles texts;
     private final MapWorker worker;
     private final Thread thread;
     private final MapServer server;
@@ -165,7 +169,8 @@ public final class PrettyMap implements AutoCloseable {
         this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
         this.banners = new BannerFiles(folder);
         this.signs = new SignFiles(logger);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, this.banners, this.signs, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
+        this.texts = new DisplayFiles(logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, this.banners, this.signs, this.texts, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
@@ -414,6 +419,11 @@ public final class PrettyMap implements AutoCloseable {
         if (signs.matches()) {
             return this.signs.read(files.store, Integer.parseInt(signs.group(1)), Integer.parseInt(signs.group(2)), Integer.parseInt(signs.group(3)), wanted);
         }
+        Matcher texts = TEXTS.matcher(name);
+        if (texts.matches()) {
+            return this.texts.read(files.store, Integer.parseInt(texts.group(1)), Integer.parseInt(texts.group(2)),
+                    Arrays.stream(texts.group(3).split(",")).map(Integer::parseInt).toList(), wanted);
+        }
         if (piece.matches()) {
             return files.store.read(new PieceStore.Key(Integer.parseInt(piece.group(1)),
                     Integer.parseInt(piece.group(2)), Integer.parseInt(piece.group(3))), wanted, has);
@@ -497,6 +507,7 @@ public final class PrettyMap implements AutoCloseable {
             json.addProperty("props", this.props.version());
             json.addProperty("banners", this.banners.version());
             json.addProperty("signs", this.signs.version());
+            json.addProperty("texts", this.texts.version());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }

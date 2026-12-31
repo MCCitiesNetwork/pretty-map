@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
+import com.minecraftcitiesnetwork.prettymap.anvil.DisplayText;
 import com.minecraftcitiesnetwork.prettymap.anvil.SavedEntity;
 import com.minecraftcitiesnetwork.prettymap.anvil.Standing;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
@@ -142,5 +143,29 @@ class DisplayLooksTest {
             one = saved("block_display", "block_state", "minecraft:stone", "Passengers", List.of(one));
         }
         Assertions.assertTrue(DisplayLooks.withRiders(List.of(new SavedEntity(one, new byte[0]))).size() < 100);
+    }
+
+    @Test
+    void textsInFilesAndInMemoryAreTheSame() {
+        DisplayLooks.Pose pose = new DisplayLooks.Pose(new Vector3f(-.5f, .25f, 1), new Quaternionf().rotateX(.3f), new Vector3f(2, 1, 1), new Quaternionf());
+        Vector3d at = new Vector3d(5.25, 70, -9.5);
+        Map<String, Object> words = Map.of("text", "Two; words\n", "color", "red", "extra", List.of(Map.of("text", "§lfat", "italic", (byte) 1)));
+        Assertions.assertEquals(DisplayLooks.text(at, 30, -12, pose, DisplayText.of(words, "left", 90, 0x80102030, -56, true, "vertical")),
+                read(saved("text_display", "Rotation", List.of(30f, -12f), "transformation", pose(pose), "text", words, "alignment", "left", "line_width", 90, "background", 0x80102030,
+                        "text_opacity", (byte) 200, "shadow", (byte) 1, "billboard", "vertical")));
+        Assertions.assertEquals(DisplayLooks.text(at, 0, 0, PLAIN, DisplayText.of("Hello", "center", 200, 0x40000000, -1, false, "fixed")), read(saved("text_display", "text", "Hello")),
+                "with nothing said of how it looks");
+        Assertions.assertEquals(read(saved("text_display", "text", "Hello")), read(saved("text_display", "text", "Hello", "background", 7, "default_background", (byte) 1)));
+        Assertions.assertEquals(List.of(), read(saved("text_display", "text", "")));
+        Assertions.assertEquals(List.of(), read(saved("text_display", "text", "Hello", "Bukkit.visibleByDefault", (byte) 0)));
+        Assertions.assertEquals(List.of(), read(saved("text_display", "text", "Hello", "Spigot.ticksLived", 9)));
+    }
+
+    @Test
+    void aTextKeepsAllThatCanBeSeenOfIt() {
+        DisplayText text = DisplayText.of(List.of("a;b, c\nd", Map.of("text", "e", "color", "#010203", "bold", (byte) 1)), "right", 77, -1, 200, true, "horizontal");
+        Assertions.assertEquals(text, DisplayText.read(text.written()));
+        Assertions.assertEquals("a;b, c\nd", text.runs().getFirst().text());
+        Assertions.assertEquals(200, text.opacity());
     }
 }

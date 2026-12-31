@@ -39,6 +39,7 @@ import org.bukkit.entity.GlowItemFrame;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Painting;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -127,6 +128,7 @@ final class EntityReader implements Listener {
             case ItemFrame ignored -> BlockDetail.Kind.FRAME;
             case ItemDisplay ignored -> BlockDetail.Kind.DISPLAY;
             case BlockDisplay ignored -> BlockDetail.Kind.DISPLAY;
+            case TextDisplay ignored -> BlockDetail.Kind.TEXT;
             default -> null;
         };
     }

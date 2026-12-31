@@ -17,7 +17,8 @@ import org.jetbrains.annotations.NotNull;
 public record SavedEntity(@NotNull Map<String, Object> facts, byte @NotNull [] values) {
 
     static final Set<String> FACTS = Set.of("id", "UUID", "Pos", "Rotation", "transformation", "view_range", "variant", "Facing", "Invisible", "Item", "ItemRotation",
-            "item", "item_display", "block_state", "Passengers", "Bukkit.visibleByDefault", "Spigot.ticksLived");
+            "item", "item_display", "block_state", "Passengers", "Bukkit.visibleByDefault", "Spigot.ticksLived",
+            "text", "line_width", "background", "default_background", "text_opacity", "shadow", "alignment", "billboard");
 
     /** One that sat on another. Its facts lie in those of that one, and what plugins have noted is among them. @param facts all that was saved of it */
     public static @NotNull SavedEntity riding(@NotNull Map<?, ?> facts) {

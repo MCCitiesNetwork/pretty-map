@@ -55,8 +55,9 @@ void main() {
 	mat3 turn = mat3(b.xyz, vec3(b.w, c.xy), vec3(c.zw, d.x));
 	gl_Position = matrix * vec4(turn * corner * 7.99976 + a.xyz + at, 1);
 
-	vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
-	vec3 n = normalize(turn * (normal / max(size, vec3(1e-9))));
+	// Right however a display is stretched, slanted or mirrored
+	mat3 sides = mat3(cross(turn[1], turn[2]), cross(turn[2], turn[0]), cross(turn[0], turn[1]));
+	vec3 n = normalize(sides * normal) * (dot(turn[0], sides[0]) < 0. ? -1. : 1.);
 	float direction = dot(n * n, vec3(n.x < 0. ? .66 : .78, n.y < 0. ? .55 : 1., n.z < 0. ? .72 : .9));
 	kind = vec4(tint * lightFrom(direction, 1., d.y), texelFetch(places, ivec2(int(a.w), 0), 0).x);
 	uv = place;
@@ -89,6 +90,7 @@ const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round
 const OWN_LOOKS = [
 	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
 	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
+	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.texts },
 	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
 	{ from: Infinity, load: async gl => (await import('./signs.js')).makeSigns(gl), version: about => about.signs },
 ];
@@ -101,6 +103,13 @@ function ownIn(models) {
 		if (kind >= 0) all[kind].push({ at, name: model - OWN_LOOKS[kind].from });
 	}
 	return all;
+}
+
+/** How much larger than its model something stands there, or 1 when it is smaller. `at` is where its nine numbers of turn begin. */
+function growthOf(numbers, at) {
+	let most = 1;
+	for (let i = at; i < at + 9; i += 3) most = Math.max(most, Math.hypot(numbers[i], numbers[i + 1], numbers[i + 2]));
+	return most;
 }
 
 /** Pieces with signs that somebody could read, once those are there as a whole. */
@@ -317,7 +326,7 @@ class Props {
 				for (let i = 0; i < part.end; i += NUMBERS) {
 					const model = part.models[i + 12];
 					// One that is not known yet comes with the next models
-					if (counts[model] && (part.reach || reaches[model] >= SMALL)) visit(model, part, i, piece);
+					if (counts[model] && (part.reach || reaches[model] * growthOf(part.numbers, i + 3) >= SMALL)) visit(model, part, i, piece);
 				}
 			}
 		};

@@ -2,20 +2,27 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
+import com.minecraftcitiesnetwork.prettymap.anvil.DisplayText;
+import com.minecraftcitiesnetwork.prettymap.anvil.SignText;
 import com.minecraftcitiesnetwork.prettymap.build.DisplayLooks;
 import com.minecraftcitiesnetwork.prettymap.build.EntityLooks;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
@@ -118,6 +125,19 @@ final class DisplayReader {
             case BlockDisplay one -> {
                 BlockData block = one.getBlock();
                 yield () -> DisplayLooks.block(at, place.getYaw(), place.getPitch(), pose, EntityLooks.state(block.getAsString()));
+            }
+            case TextDisplay one -> {
+                Component text = one.text();
+                String align = one.getAlignment().name().toLowerCase(Locale.ROOT);
+                String turns = one.getBillboard().name().toLowerCase(Locale.ROOT);
+                int width = one.getLineWidth();
+                // Without a colour it is a wholly white one
+                Color colour = one.getBackgroundColor();
+                int background = one.isDefaultBackground() ? DisplayText.USUAL_BACKGROUND : colour == null ? -1 : colour.asARGB();
+                int opacity = one.getTextOpacity();
+                boolean hasShadow = one.isShadowed();
+                yield () -> DisplayLooks.text(at, place.getYaw(), place.getPitch(), pose, DisplayText.of(
+                        SignText.tree(GsonComponentSerializer.gson().serializeToTree(text)), align, width, background, opacity, hasShadow, turns));
             }
             default -> null;
         };
