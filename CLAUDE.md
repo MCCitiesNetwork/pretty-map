@@ -240,6 +240,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
+  Icons without room are dots (`sign.dot`), and many with the same icon keep more room around them, so that the others can be seen. Whatever is under the mouse shows in full, over all others.
 - `panel.js` is the one panel of the page: the search and the switch between worlds always, below them what it starts with (`#start`: players, layers, the list of what is in view), and in place of that whatever is open, such as a card.
   Each part that opens is a step in the history of the browser, so its way back closes it; the search is not. A new part is an element in `index.html`, or `panel.add` from a module, which gives it a button, or `panel.join` for a button
   elsewhere on the page, and `panel.putFirst` is for what a module shows above all else. Whoever takes a click on the map calls `preventDefault()` on its `pointerup`, or the panel closes.

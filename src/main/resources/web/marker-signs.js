@@ -19,13 +19,15 @@ const ZERO = 64;
 
 export class Signs {
 	#points = [];
-	/** Names that lie over everything else, with their points. */
+	/** Icons and names that lie over everything else: what `#write` needs for each. */
 	#raised = [];
 	#about;
 	/** The point under the mouse. Its name shows, also where there is no room for it. */
 	hovered = null;
 	/** Icons that found no room, and are only dots. */
 	#dots = [];
+	/** The picture of a dot for each icon, as thousands of dots have few of them. New for each picture. */
+	#dotOf = new Map();
 	/** How many in the picture have each icon. */
 	#crowds = new Map();
 	#grid = new Uint8Array(0);
@@ -87,8 +89,10 @@ export class Signs {
 		}
 		// They take only the room that all others have left
 		const apart = Math.sqrt(clientWidth * clientHeight / this.#dots.length);
-		for (const point of this.#dots) this.#placeDot(point, middle, Math.max(SMALLEST, Math.min(1, apart / APART)), Math.max(PALEST, Math.min(1, apart / PALE_BELOW)));
-		for (const point of this.#raised) this.#write(point, middle, point.sign.text, point.sign.labelBox, point.sign.label);
+		const size = Math.max(SMALLEST, Math.min(1, apart / APART)), opacity = Math.max(PALEST, Math.min(1, apart / PALE_BELOW));
+		this.#dotOf.clear();
+		for (const point of this.#dots) this.#placeDot(point, middle, size, opacity);
+		for (const [point, entry, box, visible] of this.#raised) this.#write(point, middle, entry, box, visible);
 	}
 
 	#clearGrid(width, height) {
@@ -119,33 +123,38 @@ export class Signs {
 		const around = isWanted ? 0 : Math.min(MOST_AROUND, Math.max(AROUND, (this.#crowds.get(point.icon) - CROWD) * ADDS));
 		let hasRoom = !picture || this.#isFree(sign.box, around, sign.picture > 0);
 		// Measuring text takes time, and of thousands of points only few have room
-		const needsLabel = point.label && (!picture || this.#isNameShown(point) || isWanted || sign.label > 0) && (hasRoom || sign.label > 0);
+		const needsLabel = point.label && (isWanted || (!picture || this.#isNameShown(point) || sign.label > 0) && (hasRoom || sign.label > 0));
 		if (needsLabel) sign.size ??= this.sheet.sizeOf(point.label, point.size);
 		const labelBox = needsLabel ? this.#boxOfLabel(sign, bottom) : null;
 		let hasLabel = hasRoom && labelBox && (!picture || this.#isNameShown(point)) && this.#findLabel(sign, labelBox);
-		const isRaised = isWanted && hasRoom && labelBox && !hasLabel;
+		const isRaised = isWanted && labelBox && !hasLabel;
 		hasLabel ||= isRaised;
 		if (!picture) hasRoom = false;
 		// Only now, as a label may touch its own picture
 		else if (hasRoom) this.#claim(sign.box);
 		sign.dot = null;
-		if (picture && !hasRoom && !picture.isDot && !sign.picture) this.#dots.push(point);
-		fade(sign, 'picture', hasRoom, step);
+		if (picture && !hasRoom && !isWanted && !picture.isDot && !sign.picture) this.#dots.push(point);
+		fade(sign, 'picture', hasRoom || isWanted && !!picture, step);
 		fade(sign, 'label', hasLabel, step);
-		if (sign.picture && picture) this.#write(point, middle, picture, sign.box, sign.picture);
+		if (sign.picture && picture) {
+			if (isWanted && !hasRoom) this.#raised.push([point, picture, sign.box, sign.picture]);
+			else this.#write(point, middle, picture, sign.box, sign.picture);
+		}
 		if (sign.label) {
 			// What fades out goes along with its point
 			sign.labelBox = labelBox;
 			if (hasLabel) sign.text ??= this.sheet.label(point.label, point.size);
 			if (!sign.text) sign.label = 0;
-			else if (isRaised) this.#raised.push(point);
+			else if (isRaised) this.#raised.push([point, sign.text, labelBox, sign.label]);
 			else this.#write(point, middle, sign.text, labelBox, sign.label);
 		}
 	}
 
 	/** Says only that something is there. */
 	#placeDot(point, middle, size, opacity) {
-		const { sign } = point, entry = this.sheet.dot(point, size);
+		const { sign, icon } = point;
+		let entry = this.#dotOf.get(icon);
+		if (entry === undefined) this.#dotOf.set(icon, entry = this.sheet.dot(point, size));
 		if (!entry) return;
 		sign.box = boxOver(sign.x, sign.y + entry.height / 2, entry);
 		if (!this.#isFree(sign.box, 1, false)) return;
@@ -203,8 +212,16 @@ export class Signs {
 			larger.set(this.numbers);
 			this.numbers = larger;
 		}
-		this.numbers.set([x - middle[0], y, z - middle[1], Math.round((left - sign.x) * density),
-			Math.round((sign.y - bottom) * density), (right - left) * density, (bottom - top) * density, ...entry.from, visible * sign.seen], start);
+		const { numbers } = this;
+		numbers[start] = x - middle[0];
+		numbers[start + 1] = y;
+		numbers[start + 2] = z - middle[1];
+		numbers[start + 3] = Math.round((left - sign.x) * density);
+		numbers[start + 4] = Math.round((sign.y - bottom) * density);
+		numbers[start + 5] = (right - left) * density;
+		numbers[start + 6] = (bottom - top) * density;
+		numbers.set(entry.from, start + 7);
+		numbers[start + 11] = visible * sign.seen;
 	}
 }
 
