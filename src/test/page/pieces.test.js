@@ -60,3 +60,19 @@ test('what is in the picture stays, however much it is', () => {
 	}
 	assert.equal(pieces.count, 100);
 });
+
+test('pieces that wait for the picture they wear do not count as on their way for good after going to another world', () => {
+	const CELLS = 2, worn = { ...city, hasFile: () => true, address: (level, x, z) => `https://map/${level}/${x}_${z}?v=1` };
+	const pieces = new Pieces(gl, worn, () => { }), [first, second] = [0, 1].map(x => pieces.get(CELLS, x, 0, 0, false));
+	pieces.ask();
+	assert.equal(pieces.coming, 2);
+	// The faces of both come before their picture does
+	for (const { id } of [first, second]) {
+		worker.onmessage({ data: { id: `0 ${id}`, isWorn: true, solid: new Uint32Array(2), clear: new Uint32Array(0), lo: 0, h: 1, ms: 1, parts: [] } });
+	}
+	pieces.unpack();
+	pieces.clear();
+	worker.onmessage({ data: { picture: '0 8/0/0', skin: null } });
+	pieces.unpack();
+	assert.equal(pieces.coming, 0);
+});

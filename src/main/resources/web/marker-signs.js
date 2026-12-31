@@ -190,9 +190,9 @@ function fade(sign, name, isWanted, step) {
 
 /** The points in the picture that are near and far enough, in their order. Each notes where it is on the screen. */
 function findOnScreen(points, camera, width, height) {
-	const lens = camera.d / camera.reach, margin = 40;
+	const lens = camera.d / camera.reach, margin = 40, at = {};
 	return points.filter(({ point, sign, nearest = 0, farthest = Infinity }) => {
-		const { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height);
+		const { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height, at);
 		if (depth > .4 && seen > 0) {
 			sign.x = left;
 			sign.y = top;

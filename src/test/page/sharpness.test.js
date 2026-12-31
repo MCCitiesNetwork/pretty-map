@@ -241,6 +241,15 @@ test('without a memory the map works all the same', context => {
 	assert.equal(visit(CHIP, 60).last.blocks, BEST);
 });
 
+test('few frames while a game kept the chip busy do not count for good as all that are possible', () => {
+	// Without another rest: whoever follows a player, or has little people in the picture, never sees the page stand still
+	const start = sharpness => rest(sharpness, 0, 20);
+	const { last, slow } = visit(OLD_CHIP, 120, { start });
+	assert.ok(last.blocks < BEST, JSON.stringify(last));
+	assert.ok(slow < 10, `${slow} of 120 s were not smooth`);
+	assert.deepEqual(last, visit(OLD_CHIP, 60).last);
+});
+
 test('a sleep of the page is no slow screen, so a slow computer still gets less detail afterwards', () => {
 	/** Nothing changes for so long, and frames go on without a picture. */
 	const rest = (sharpness, from, seconds) => {

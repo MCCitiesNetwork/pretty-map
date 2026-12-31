@@ -1,6 +1,6 @@
 // Fetches the files of the lamps for lamps.js and rooms.js: first what is in the picture, and then what lies beside it. Several
 // that come soon after each other show in one picture, as each picture draws the whole city.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { touch } from './redraw.js';
 
 const TRY_AGAIN = 5000, TOGETHER = 200;

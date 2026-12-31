@@ -23,6 +23,9 @@ export class Sheet {
 	#slots = new Map();
 	#bottom = 0;
 	#frame = 0;
+	/** Whether something had no room, and in which picture everything was cleared away last. */
+	#isShort = false;
+	#clearedIn = -Infinity;
 	density = 1;
 	/** How large icons and texts are, as a share of the usual. */
 	#iconSize = 1;
@@ -64,6 +67,9 @@ export class Sheet {
 	/** Begins the next picture. What is used in it stays in the sheet until it is drawn. */
 	next() {
 		this.#frame++;
+		// Mostly what takes the room is long out of the picture, and only has another size
+		if (this.#isShort && this.#frame > this.#clearedIn + KEPT) this.clear();
+		this.#isShort = false;
 	}
 
 	keep({ slot }) {
@@ -91,6 +97,7 @@ export class Sheet {
 		this.#entries.clear();
 		this.#slots.clear();
 		this.#bottom = 0;
+		this.#clearedIn = this.#frame;
 		this.version++;
 	}
 
@@ -203,9 +210,8 @@ export class Sheet {
 			return slots.at(-1);
 		}
 		// What was in the last picture may still be needed for this one
-		if (oldest) return oldest.usedIn < this.#frame - 1 ? this.#empty(oldest) : null;
-		// Other sizes have taken everything
-		this.clear();
+		if (oldest?.usedIn < this.#frame - 1) return this.#empty(oldest);
+		this.#isShort = true;
 		this.#onLoad();
 		return null;
 	}

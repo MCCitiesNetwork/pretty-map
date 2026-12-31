@@ -1,6 +1,6 @@
 // What displays of text say, for props.js, which loads this once there are any. The server paints the letters, as with signs, so nothing
 // that a player wrote is ever text here. Each has a picture of its own size, so each is a call of its own: only the nearest are drawn.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { free } from './free.js';
 import { makeProgramAside } from './graphics.js';
 import { touch } from './redraw.js';

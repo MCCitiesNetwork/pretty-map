@@ -27,6 +27,8 @@ const ROOM = 6;
 const RANK_EVERY = 1000;
 /** Who comes first stays that until somebody else is clearly nearer. */
 const STAY = .8;
+/** Somebody whose way goes no closer to the picture than so many blocks needs nothing drawn, with all that they ride. */
+const AWAY = 8;
 /** Steps in a pixel. Smaller movements nobody can see. */
 const STEPS = 32;
 /** Pins and names come and go in this many milliseconds, and a frame counts for at most LONGEST of them. */
@@ -60,6 +62,8 @@ class Sign {
 	#opacity = 0;
 	/** Goes from 1 to 0 where the ball begins to hide them. */
 	seen = 1;
+	/** Whether they are in the picture or close to it, or get there before the server speaks again. */
+	isBeside = false;
 	#isPin = false;
 	isFading = false;
 	/** Which of places the pin has. */
@@ -91,7 +95,8 @@ class Sign {
 		figure.isFollowed = this.player.id === follow.id;
 		const [x, y, z] = figure.at, feet = camera.toScreen(x, y, z), { depth } = feet;
 		this.seen = feet.seen;
-		this.isAhead = isAllowed && depth > 0 && this.seen > 0;
+		this.isBeside = camera.isWayBeside([[x, y, z], onMap(this.player.to)].map(at => camera.from(...at)), AWAY);
+		this.isAhead = isAllowed && depth > 0 && this.seen > 0 && this.isBeside;
 		figure.see(this.isAhead ? pixelsAt(depth) : 0, camera.lean);
 		if (!this.isAhead) return;
 		figure.listen(now);
@@ -104,7 +109,7 @@ class Sign {
 	/** Takes the room it needs, or shows nothing. @param step how much of a fade this frame is */
 	fit(taken, hasFigures, step) {
 		this.box = null;
-		if (!this.isAhead) return this.#show(false, false, step);
+		if (!this.isAhead) return this.#show(false, false, this.isBeside ? step : 1);
 		const { figure } = this, [x, y] = this.head, isChosen = figure.isFollowed || this === pointed;
 		const isFigure = figure.isNear && hasFigures, isPin = !isFigure || figure.isHidden;
 		if (isFigure) {
@@ -198,6 +203,9 @@ function placesAside() {
 		.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 }
 
+/** Heights count from the bottom of the world there. */
+const onMap = ([x, y, z]) => [x, y + 64, z];
+
 const towards = (amount, isWanted, step) => isWanted ? Math.min(1, amount + step) : Math.max(0, amount - step);
 
 /** `taken` holds left, top, right and bottom of each sign, one after the other. */
@@ -249,8 +257,8 @@ function rank(now) {
 	rankedAt = now;
 	const first = new Set(signs.slice(0, signs.length >> 1));
 	for (const sign of signs) {
-		const { id } = sign.player, [x, y, z] = sign.player.at(now);
-		const away = Math.hypot(...camera.from(x, y + 64, z)) * (first.has(sign) ? STAY : 1);
+		const { id } = sign.player;
+		const away = Math.hypot(...camera.from(...onMap(sign.player.at(now)))) * (first.has(sign) ? STAY : 1);
 		sign.rank = id === follow.id ? -1 : away;
 	}
 	signs.sort((a, b) => a.rank - b.rank);
@@ -283,7 +291,7 @@ function glide(now) {
 		else place(figures.length > 0, now);
 	}
 	const isSeen = isShown(LAYER) || follow.id !== null;
-	if (isSeen && signs.some(({ player, figure }) => player.isGliding(now) || figure.isRestless)) wake();
+	if (isSeen && signs.some(({ player, figure, isBeside }) => isBeside && (player.isGliding(now) || figure.isRestless))) wake();
 }
 
 function wake() {

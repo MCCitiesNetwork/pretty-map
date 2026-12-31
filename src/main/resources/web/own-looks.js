@@ -1,6 +1,6 @@
 // Draws the parts of blocks that have a picture of their own, such as the heads of players and the cloths of banners, over the usual
 // one that stands there as a block. All of a kind have the same shape, so one call draws them all, however many pictures there are.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { free } from './free.js';
 import { makeProgramAside } from './graphics.js';
 import { touch } from './redraw.js';
@@ -108,6 +108,7 @@ class OwnLooks {
 	#sheet;
 	#count = 0;
 	#shown = '';
+	#numbers = new Float32Array(0);
 	#total = 0;
 	#slots;
 	#version;
@@ -204,19 +205,34 @@ class OwnLooks {
 		const shown = `${origin} ${this.#slots.version} ${parts.map(part => `${part.id} ${part.amount}`).join()}`;
 		if (shown === this.#shown) return;
 		this.#shown = shown;
-		const all = [], { lookOf = (part, at) => [part[at + 3], part[at + 5]] } = this.#kind;
+		const most = parts.reduce((sum, { own }) => sum + own.length, 0) * NUMBERS, { lookOf } = this.#kind;
+		// While somebody flies this is another list in each picture
+		if (this.#numbers.length < most) this.#numbers = new Float32Array(most * 2);
+		const all = this.#numbers;
+		let to = 0;
 		for (const { own, end, numbers, x, z, amount } of parts) {
 			for (const { at, name } of own) {
 				const slot = at < end ? this.#slots.at(name) : undefined;
 				if (slot === undefined) continue;
-				all.push(numbers[at] + x * 64 - origin[0], numbers[at + 1], numbers[at + 2] + z * 64 - origin[1], numbers[at + 13],
-					...lookOf(numbers, at), slot, amount);
+				all[to] = numbers[at] + x * 64 - origin[0];
+				all[to + 1] = numbers[at + 1];
+				all[to + 2] = numbers[at + 2] + z * 64 - origin[1];
+				all[to + 3] = numbers[at + 13];
+				if (lookOf) {
+					all.set(lookOf(numbers, at), to + 4);
+				} else {
+					all[to + 4] = numbers[at + 3];
+					all[to + 5] = numbers[at + 5];
+				}
+				all[to + 6] = slot;
+				all[to + 7] = amount;
+				to += NUMBERS;
 			}
 		}
-		this.#total = all.length / NUMBERS;
+		this.#total = to / NUMBERS;
 		const gl = this.#gl;
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.#places);
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(all), gl.DYNAMIC_DRAW);
+		gl.bufferData(gl.ARRAY_BUFFER, all.subarray(0, to), gl.DYNAMIC_DRAW);
 	}
 
 	async #fetch(names, slots, version) {
