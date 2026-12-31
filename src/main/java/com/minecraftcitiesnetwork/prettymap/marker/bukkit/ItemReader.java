@@ -1,6 +1,7 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.marker.bukkit;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import io.papermc.paper.datacomponent.DataComponentTypes;
@@ -13,25 +14,21 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The item that a land has as its icon.
- *
- * @param head whose head it is: {@link #TEXTURES} and what the item says of its skin, or {@link #PLAYER} and the id or name of a
- *             player. Empty for all other items
- */
-record Icon(@NotNull ItemLook look, @NotNull String head) {
+/** Finds out how an item looks. For modules. Main thread only. */
+public final class ItemReader {
 
-    static final String TEXTURES = "textures:";
-    static final String PLAYER = "player:";
     /** Ids of real players. Others only mean something on the server that made them. */
     private static final int RANDOM = 4;
 
+    private ItemReader() {
+    }
+
     /**
-     * Main thread only. Null for no item at all.
+     * Null for no item at all.
      *
-     * @param hidden the owner of the land when nobody is to know them, or null
+     * @param hidden somebody whose head must not show, or null
      */
-    static @Nullable Icon of(@Nullable ItemStack item, @Nullable UUID hidden) {
+    public static @Nullable ItemIcon icon(@Nullable ItemStack item, @Nullable UUID hidden) {
         if (item == null || item.isEmpty()) {
             return null;
         }
@@ -43,7 +40,7 @@ record Icon(@NotNull ItemLook look, @NotNull String head) {
         CustomModelData numbers = item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
         DyedItemColor dyed = item.getData(DataComponentTypes.DYED_COLOR);
         String model = (own == null ? item.getType().getKey() : own).asString();
-        return new Icon(new ItemLook(model, ItemPictures.PLACE, numbers == null || numbers.floats().isEmpty() ? 0 : numbers.floats().getFirst(),
+        return new ItemIcon(new ItemLook(model, ItemPictures.PLACE, numbers == null || numbers.floats().isEmpty() ? 0 : numbers.floats().getFirst(),
                 dyed == null ? -1 : dyed.color().asRGB() & 0xffffff),
                 model.equals(ItemPictures.PLAYER_HEAD) ? head(profile) : "");
     }
@@ -59,13 +56,13 @@ record Icon(@NotNull ItemLook look, @NotNull String head) {
         }
         for (ProfileProperty property : profile.properties()) {
             if (property.getName().equals("textures")) {
-                return TEXTURES + property.getValue();
+                return ItemIcon.TEXTURES + property.getValue();
             }
         }
         UUID id = profile.uuid();
         if (id != null && id.version() == RANDOM) {
-            return PLAYER + id;
+            return ItemIcon.PLAYER + id;
         }
-        return profile.name() == null ? "" : PLAYER + profile.name();
+        return profile.name() == null ? "" : ItemIcon.PLAYER + profile.name();
     }
 }

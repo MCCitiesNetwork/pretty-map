@@ -1,6 +1,5 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.marker;
 
-import com.minecraftcitiesnetwork.prettymap.marker.ItemPin;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -18,32 +17,31 @@ import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Makes pictures for the map of the items that lands have as their icons. For one thread only. */
-final class LandIcons implements LandMarkers.Pictures {
+/** Makes icons for the map of items. For modules. For one thread only. */
+public final class ItemIcons {
 
     /** What the packs of the map look like. */
-    interface Packs {
+    public interface Packs {
 
         /** Another number once they may be others, or -1 while there are none. */
-        int edition();
+        int looksOfItems();
 
-        /** Returns the edition that was used, or -1 when nothing was drawn. */
-        int draw(@NotNull Consumer<ItemPictures> use) throws IOException;
+        /** Returns what {@link #looksOfItems} was, or -1 when nothing was drawn. */
+        int drawItems(@NotNull Consumer<ItemPictures> use) throws IOException;
     }
 
     /** Takes a picture and returns what markers call it. */
     @FunctionalInterface
-    interface Shelf {
+    public interface Shelf {
 
         @NotNull String add(@NotNull String name, byte @NotNull [] png);
     }
 
-    /** Players choose the icons, and each other one takes some memory until the server stops. */
+    /** Players choose the items, and each other one takes some memory until the server stops. */
     private static final int MOST = 2000;
     private static final int NAME_LENGTH = 24;
-    private static final Map<String, Integer> RINGS = Map.of(LandSettings.LAND, 0x2F9E44, LandSettings.CAPITAL, 0xF2B01E,
-            LandSettings.ADMIN_LAND, 0x9C36B5, LandSettings.CAMP, 0x8D6E53);
 
+    private final String prefix;
     private final Packs packs;
     private final Function<String, byte @Nullable []> skins;
     private final Shelf shelf;
@@ -55,20 +53,29 @@ final class LandIcons implements LandMarkers.Pictures {
     private final Set<String> added = new LinkedHashSet<>();
     private int edition = -1;
 
-    private record Wanted(@NotNull Icon icon, @NotNull String kind) {
+    private record Wanted(@NotNull ItemIcon icon, int colour, boolean hasCrown) {
     }
 
-    /** @param skins gives the file of the skin of a head, or null while it is not here */
-    LandIcons(@NotNull Packs packs, @NotNull Function<String, byte @Nullable []> skins, @NotNull Shelf shelf, @NotNull Logger logger) {
+    /**
+     * @param prefix what the names of the pictures begin with
+     * @param skins  gives the file of the skin of a head, or null while it is not here
+     */
+    public ItemIcons(@NotNull String prefix, @NotNull Packs packs, @NotNull Function<String, byte @Nullable []> skins, @NotNull Shelf shelf, @NotNull Logger logger) {
+        this.prefix = prefix;
         this.packs = packs;
         this.skins = skins;
         this.shelf = shelf;
         this.logger = logger;
     }
 
-    @Override
-    public @Nullable String of(@NotNull Icon icon, @NotNull String kind) {
-        Wanted one = new Wanted(icon, kind);
+    /**
+     * What the picture is called on the map, or null while there is none.
+     *
+     * @param colour   of the ring around it
+     * @param hasCrown whether a crown stands on it
+     */
+    public @Nullable String of(@NotNull ItemIcon icon, int colour, boolean hasCrown) {
+        Wanted one = new Wanted(icon, colour, hasCrown);
         this.asked.add(one);
         String name = this.known.get(one);
         if (name == null) {
@@ -78,15 +85,15 @@ final class LandIcons implements LandMarkers.Pictures {
     }
 
     /** Whether some have to be drawn, or drawn anew. */
-    boolean isBehind() {
-        return !this.wanted.isEmpty() || this.edition != this.packs.edition();
+    public boolean isBehind() {
+        return !this.wanted.isEmpty() || this.edition != this.packs.looksOfItems();
     }
 
     /** Before all icons are asked for again. */
-    void begin() {
+    public void begin() {
         this.wanted.clear();
         this.asked.clear();
-        int now = this.packs.edition();
+        int now = this.packs.looksOfItems();
         if (this.edition != now) {
             this.known.clear();
             this.edition = now;
@@ -94,7 +101,7 @@ final class LandIcons implements LandMarkers.Pictures {
     }
 
     /** Draws those that were asked for in vain. Returns whether any of them can be shown now. */
-    boolean draw() {
+    public boolean draw() {
         // Players may change icons as often as they like
         this.known.keySet().retainAll(this.asked);
         Map<Wanted, byte[]> ready = new HashMap<>();
@@ -109,11 +116,11 @@ final class LandIcons implements LandMarkers.Pictures {
         }
         try {
             // Packs that change just now are seen by the next look, as the edition is the one from before
-            if (this.packs.draw(pictures -> ready.forEach((one, skin) -> this.known.put(one, draw(pictures, one, skin)))) < 0) {
+            if (this.packs.drawItems(pictures -> ready.forEach((one, skin) -> this.known.put(one, draw(pictures, one, skin)))) < 0) {
                 return false;
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not draw the icons of lands. They keep the usual ones.", ex);
+            this.logger.log(Level.WARNING, "Could not draw items as icons. The usual ones show instead.", ex);
             return false;
         }
         this.wanted.removeAll(ready.keySet());
@@ -126,9 +133,9 @@ final class LandIcons implements LandMarkers.Pictures {
             if (item == null) {
                 return "";
             }
-            byte[] png = ItemPin.png(item, RINGS.get(one.kind), one.kind.equals(LandSettings.CAPITAL));
+            byte[] png = ItemPin.png(item, one.colour, one.hasCrown);
             // Browsers keep a picture by its name, so another one needs another name
-            String name = "lands-item-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png)).substring(0, NAME_LENGTH);
+            String name = this.prefix + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png)).substring(0, NAME_LENGTH);
             if (!this.added.contains(name) && this.added.size() >= MOST) {
                 return "";
             }

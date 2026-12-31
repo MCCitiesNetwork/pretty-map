@@ -169,14 +169,6 @@ class LandReaderTest {
     }
 
     @Test
-    void aHeadThatMayBeThatOfAHiddenOwnerIsNone() {
-        Assertions.assertTrue(Icon.mayBe(STEVE, STEVE, "Steve"));
-        Assertions.assertTrue(Icon.mayBe(STEVE, null, "Steve"), "nobody can tell whose name that is");
-        Assertions.assertFalse(Icon.mayBe(STEVE, ZOE, "Zoe"));
-        Assertions.assertFalse(Icon.mayBe(STEVE, null, null), "one that only has a skin, such as from a website of heads");
-    }
-
-    @Test
     void titlesAndTagsAreNotAskedForWhenNoTextWantsThem() throws ConfigurateException {
         this.land.remove("getTag");
         this.land.remove("getTitleMessage");

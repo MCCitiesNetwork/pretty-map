@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.marker;
 
 import com.minecraftcitiesnetwork.prettymap.shape.Assets;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
@@ -18,10 +18,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class LandIconsTest {
+class ItemIconsTest {
 
-    private static final Icon GEM = icon("test:gem", "");
-    private static final Icon HEAD = icon("test:gem", Icon.PLAYER + "Steve");
+    private static final ItemIcon GEM = icon("test:gem", "");
+    private static final ItemIcon HEAD = icon("test:gem", ItemIcon.PLAYER + "Steve");
+
+    private static final int GREEN = 0x2F9E44;
+    private static final int GOLD = 0xF2B01E;
 
     @TempDir
     private Path pack;
@@ -29,29 +32,29 @@ class LandIconsTest {
     private byte[] skin;
     private int edition = 1;
     private int drawings;
-    private final LandIcons icons = new LandIcons(new LandIcons.Packs() {
+    private final ItemIcons icons = new ItemIcons("test-item-", new ItemIcons.Packs() {
         @Override
-        public int edition() {
-            return LandIconsTest.this.edition;
+        public int looksOfItems() {
+            return ItemIconsTest.this.edition;
         }
 
         @Override
-        public int draw(Consumer<ItemPictures> use) throws IOException {
-            LandIconsTest.this.drawings++;
-            if (LandIconsTest.this.edition > 0) {
-                try (Assets assets = new Assets(List.of(LandIconsTest.this.pack), Logger.getAnonymousLogger())) {
+        public int drawItems(Consumer<ItemPictures> use) throws IOException {
+            ItemIconsTest.this.drawings++;
+            if (ItemIconsTest.this.edition > 0) {
+                try (Assets assets = new Assets(List.of(ItemIconsTest.this.pack), Logger.getAnonymousLogger())) {
                     use.accept(new ItemPictures(assets));
                 }
             }
-            return LandIconsTest.this.edition;
+            return ItemIconsTest.this.edition;
         }
     }, head -> this.skin, (name, png) -> {
         this.shelf.put(name, png);
         return "own." + name;
     }, Logger.getAnonymousLogger());
 
-    private static Icon icon(String item, String head) {
-        return new Icon(new ItemLook(item, ItemPictures.PLACE, 0, -1), head);
+    private static ItemIcon icon(String item, String head) {
+        return new ItemIcon(new ItemLook(item, ItemPictures.PLACE, 0, -1), head);
     }
 
     @BeforeEach
@@ -73,52 +76,52 @@ class LandIconsTest {
         ImageIO.write(picture, "png", this.pack.resolve("assets/test/textures/gem.png").toFile());
     }
 
-    private String look(Icon icon, String kind) {
+    private String look(ItemIcon icon, int colour) {
         this.icons.begin();
-        String name = this.icons.of(icon, kind);
-        return this.icons.draw() ? this.icons.of(icon, kind) : name;
+        String name = this.icons.of(icon, colour, false);
+        return this.icons.draw() ? this.icons.of(icon, colour, false) : name;
     }
 
     @Test
-    void eachIsDrawnOnceForEachKindOfLand() {
-        String land = look(GEM, LandSettings.LAND);
-        Assertions.assertTrue(land.matches("own\\.lands-item-[0-9a-f]{24}"), land);
-        Assertions.assertEquals(land, look(GEM, LandSettings.LAND));
+    void eachIsDrawnOnceForEachColour() {
+        String green = look(GEM, GREEN);
+        Assertions.assertTrue(green.matches("own\\.test-item-[0-9a-f]{24}"), green);
+        Assertions.assertEquals(green, look(GEM, GREEN));
         Assertions.assertEquals(1, this.drawings);
         Assertions.assertFalse(this.icons.isBehind());
-        Assertions.assertNotEquals(land, look(GEM, LandSettings.CAPITAL));
+        Assertions.assertNotEquals(green, look(GEM, GOLD));
         Assertions.assertEquals(2, this.shelf.size());
     }
 
     @Test
     void whatNobodyCanDrawIsNotTriedAgain() {
-        Assertions.assertNull(look(icon("test:unknown", ""), LandSettings.LAND));
-        Assertions.assertNull(look(icon("test:unknown", ""), LandSettings.LAND));
+        Assertions.assertNull(look(icon("test:unknown", ""), GREEN));
+        Assertions.assertNull(look(icon("test:unknown", ""), GREEN));
         Assertions.assertEquals(1, this.drawings);
         Assertions.assertFalse(this.icons.isBehind());
     }
 
     @Test
     void aHeadWaitsForItsSkinWithoutHoldingUpOthers() {
-        Assertions.assertNull(look(HEAD, LandSettings.LAND));
+        Assertions.assertNull(look(HEAD, GREEN));
         Assertions.assertEquals(0, this.drawings);
         Assertions.assertTrue(this.icons.isBehind());
         this.skin = new byte[] {1};
-        Assertions.assertNull(look(HEAD, LandSettings.LAND), "that is no skin");
+        Assertions.assertNull(look(HEAD, GREEN), "that is no skin");
         Assertions.assertFalse(this.icons.isBehind());
-        Assertions.assertNotNull(look(GEM, LandSettings.LAND));
+        Assertions.assertNotNull(look(GEM, GREEN));
     }
 
     @Test
     void otherPacksGiveOtherPicturesUnderOtherNames() throws IOException {
         this.edition = -1;
-        Assertions.assertNull(look(GEM, LandSettings.LAND), "there is no map yet");
+        Assertions.assertNull(look(GEM, GREEN), "there is no map yet");
         this.edition = 1;
         Assertions.assertTrue(this.icons.isBehind());
-        String before = look(GEM, LandSettings.LAND);
+        String before = look(GEM, GREEN);
         paint(0xffb07030);
         this.edition = 2;
         Assertions.assertTrue(this.icons.isBehind());
-        Assertions.assertNotEquals(before, look(GEM, LandSettings.LAND));
+        Assertions.assertNotEquals(before, look(GEM, GREEN));
     }
 }

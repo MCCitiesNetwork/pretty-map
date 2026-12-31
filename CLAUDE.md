@@ -299,8 +299,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
   133,000 chunks took 2 to 12 ms in all there and 0.1 to 0.3 s beside it. It is built against the API of Lands 9.8 and should run from 7.25 on: name no class of the frameworks inside
   that API, as they moved (`ApiTest`), and look up by name what only newer versions have (`NewerLands`). What nobody can tell counts as hidden.
-  `LandIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
-  while the markers are made are drawn afterwards, and the markers made again. `Heads` gets skins, and never asks any address that an item names, only the id of the skin in it.
+  `ItemIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
+  while the markers are made are drawn afterwards, and the markers made again. `ItemHeads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
 - The module `plotsquared` copies the fields of plots on the main thread, about a millisecond in each tick (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
   plots, the base plot or names: that may wait, or even write into its database. `ApiTest` fails when the module names one of those. It is built against 7.7, and also compiles against 7.3. Its events come before the change, and there are none for aliases and some
