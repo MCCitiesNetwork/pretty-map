@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.towny;
+package com.minecraftcitiesnetwork.prettymap.claims;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
@@ -10,13 +10,13 @@ import java.util.List;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Land that is joined along the sides of its town blocks. Blocks that only meet in a corner are not joined.
+ * Land that is joined along the sides of its squares. Squares that only meet in a corner are not joined. For modules.
  *
- * @param size    how many blocks wide a town block is
+ * @param size    how many blocks wide a square is
  * @param outline the corners of the land, in blocks
  * @param holes   the outline of each gap in it
  */
-record Piece(@NotNull Blocks blocks, int size, @NotNull List<Shape.Corner> outline, @NotNull List<List<Shape.Corner>> holes) {
+public record Piece(@NotNull Blocks blocks, int size, @NotNull List<Shape.Corner> outline, @NotNull List<List<Shape.Corner>> holes) {
 
     /** The sides of a block, clockwise from the north, as the way along them: x and z. */
     private static final int[][] ALONG = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
@@ -25,7 +25,7 @@ record Piece(@NotNull Blocks blocks, int size, @NotNull List<Shape.Corner> outli
     private static final int SIDES = 4;
 
     /** All pieces of some land, the largest first. */
-    static @NotNull List<Piece> of(@NotNull Blocks land, int size) {
+    public static @NotNull List<Piece> of(@NotNull Blocks land, int size) {
         List<Piece> pieces = new ArrayList<>();
         boolean[] isTaken = new boolean[land.count()];
         for (int i = 0; i < land.count(); i++) {
@@ -124,12 +124,12 @@ record Piece(@NotNull Blocks blocks, int size, @NotNull List<Shape.Corner> outli
     }
 
     /** Stays the same while the first of its blocks does, so that pages hear nothing of the pieces that did not change. */
-    @NotNull String name() {
+    public @NotNull String name() {
         return Blocks.x(this.blocks.get(0)) + "," + Blocks.z(this.blocks.get(0));
     }
 
-    /** The middle of the town block that is closest to the middle of the land. */
-    @NotNull Shape.Corner middle() {
+    /** The middle of the square that is closest to the middle of the land. */
+    public @NotNull Shape.Corner middle() {
         double x = 0;
         double z = 0;
         for (int i = 0; i < this.blocks.count(); i++) {
@@ -151,7 +151,7 @@ record Piece(@NotNull Blocks blocks, int size, @NotNull List<Shape.Corner> outli
         return new Shape.Corner((Blocks.x(best) + .5) * this.size, (Blocks.z(best) + .5) * this.size);
     }
 
-    @NotNull Marker.Builder marker() {
+    public @NotNull Marker.Builder marker() {
         Marker.Builder marker = Marker.ground(this.outline);
         this.holes.forEach(marker::hole);
         return marker;

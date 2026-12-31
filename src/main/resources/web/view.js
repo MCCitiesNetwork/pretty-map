@@ -6,7 +6,7 @@ import { Controls } from './controls.js';
 import { Fader } from './fade.js';
 import { Film } from './film.js';
 import { GLOBE } from './globe.js';
-import { openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
+import { chipOf, openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
 import { forNow } from './keep.js';
 import { isLeftOut, isShown, toggle } from './layers.js';
 import { lead } from './lead.js';
@@ -23,7 +23,7 @@ import { addressOf, listWorlds, lookOf, readAddress } from './worlds.js';
 /** A page around the view may set this: it is told before and after each picture, and keeps its own address. */
 const app = window.embedded;
 const canvas = document.querySelector('#c'), globeButton = document.querySelector('#globe');
-const gl = openGraphics(canvas);
+const gl = openGraphics(canvas), chip = chipOf(gl);
 const PLACE = ['x', 'z', 'd', 'p', 'r'];
 /** Sharper than two pixels per point nobody can see. */
 const measuring = { density: 2 };
@@ -52,7 +52,7 @@ const film = new Film(gl);
 const pieces = new Pieces(gl, city, showTable);
 const chooser = new Chooser(pieces, camera, city);
 const fader = new Fader(camera);
-const sharpness = new Sharpness(city.about.detail);
+const sharpness = new Sharpness(city.about.detail, chip);
 
 /** Where each world was looked at last. */
 const places = new Map();

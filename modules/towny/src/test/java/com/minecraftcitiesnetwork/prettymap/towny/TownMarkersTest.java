@@ -2,6 +2,8 @@ package com.minecraftcitiesnetwork.prettymap.towny;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
+import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -294,12 +296,5 @@ class TownMarkersTest {
         Assertions.assertEquals(2, problems.size(), problems.toString());
         Assertions.assertEquals(1, settings.secondsBetweenAll());
         Assertions.assertEquals(0xE8590C, settings.plots().colour("SHOP"));
-    }
-
-    @Test
-    void coloursOfTheGameLeaveTheTextsOfPlayers() {
-        Assertions.assertEquals("Welcome to town", PlainText.of("&aWelcome §lto <red>town\n"));
-        Assertions.assertEquals("", PlainText.of(null));
-        Assertions.assertEquals("2 < 3", PlainText.of("2 < 3"));
     }
 }

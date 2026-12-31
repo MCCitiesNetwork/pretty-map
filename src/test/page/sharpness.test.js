@@ -1,0 +1,242 @@
+// How much detail computers of different speeds end up with. Without a browser: node --test src/test/page/
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+const kept = new Map();
+Object.assign(globalThis, {
+	localStorage: { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: key => kept.delete(key) },
+	matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, location: { search: '' }, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 2,
+});
+const { Sharpness } = await import('../../main/resources/web/sharpness.js');
+
+const FRAME = 1000 / 60, SECOND = 1000;
+/** Computers by the work they do in a millisecond. The chip draws the best picture easily, the processor only the roughest one. */
+const CHIP = { name: 'Chip', speed: 100 }, OTHER_CHIP = { name: 'Other chip', speed: 100 };
+const OLD_CHIP = { name: 'Old chip', speed: 6 }, PROCESSOR = { name: 'Processor', speed: .9 };
+const BEST = 10;
+
+/** What a picture takes: blocks, and pixels with their points. */
+const workOf = ({ blocks, cells, density, points }) => blocks ** 2 + cells ** 2 / 4 + density ** 2 * (4 + points);
+
+/** Somebody opens the page and moves around for so long. Returns the detail at the end, and how many seconds were not smooth. */
+function visit({ name, speed }, seconds, { scene = () => 1, start, kind } = {}) {
+	const sharpness = new Sharpness(kind, name);
+	start?.(sharpness);
+	let slow = 0;
+	const first = sharpness.detail;
+	for (let now = 0; now < seconds * SECOND;) {
+		sharpness.count(now, false);
+		const frame = Math.max(1, Math.ceil(workOf(sharpness.detail) * scene(now / SECOND) / speed / FRAME)) * FRAME;
+		if (frame > FRAME) slow += frame / SECOND;
+		now += frame;
+	}
+	return { first, last: sharpness.detail, slow };
+}
+
+beforeEach(() => kept.clear());
+
+test('a quick computer gets all detail, and a slow one what it can draw', () => {
+	assert.equal(visit(CHIP, 60).last.blocks, BEST);
+	const { last } = visit(PROCESSOR, 60);
+	assert.ok(last.blocks < 3 && last.density < 2, JSON.stringify(last));
+});
+
+test('a slow computer begins with what was enough for it the last time', () => {
+	const { last } = visit(OLD_CHIP, 60);
+	assert.ok(last.blocks < BEST);
+	assert.deepEqual(visit(OLD_CHIP, 1).first, last);
+});
+
+test('whoever leaves while it is not smooth begins with less the next time', () => {
+	const sharpness = new Sharpness(undefined, PROCESSOR.name), { detail } = sharpness;
+	for (let now = 0; sharpness.detail === detail; now += SECOND / 2) sharpness.count(now, false);
+	assert.deepEqual(visit(PROCESSOR, 1).first, sharpness.detail);
+});
+
+test('another graphics chip begins anew', () => {
+	const fresh = visit(CHIP, 1).first;
+	kept.clear();
+	visit(PROCESSOR, 60);
+	assert.deepEqual(visit(CHIP, 1).first, fresh);
+});
+
+test('another graphics chip also begins anew below what is painted over the map', () => {
+	const start = sharpness => sharpness.paintOver(true);
+	const fresh = visit(CHIP, 1, { start }).first;
+	kept.clear();
+	visit(PROCESSOR, 60, { start });
+	assert.deepEqual(visit(CHIP, 1, { start }).first, fresh);
+});
+
+test('another graphics chip begins anew with low detail as well', () => {
+	const fresh = visit(CHIP, 1, { kind: 'low' }).first;
+	kept.clear();
+	visit(PROCESSOR, 60, { kind: 'low' });
+	assert.notDeepEqual(visit(PROCESSOR, 1, { kind: 'low' }).first, fresh);
+	// The page opens with the usual detail in between, which must not make it forget what is new for the other one
+	visit(CHIP, 1);
+	assert.deepEqual(visit(CHIP, 1, { kind: 'low' }).first, fresh);
+});
+
+test('the same chip gets all its detail back in one visit when it was only busy', () => {
+	visit({ ...CHIP, speed: PROCESSOR.speed }, 60);
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
+});
+
+test('what was kept before the page knew chips is not lost, and gets better as well', () => {
+	const { last } = visit(PROCESSOR, 60), step = kept.get('sharpness');
+	kept.clear();
+	// Older versions kept nothing else
+	kept.set('sharpness', step);
+	assert.deepEqual(visit(CHIP, 1).first, last);
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
+});
+
+test('detail that was enough counts for the next visit, also when somebody leaves early', () => {
+	visit({ ...CHIP, speed: PROCESSOR.speed }, 60);
+	let before = -1;
+	for (let i = 0; i < 3; i++) {
+		const { first } = visit(CHIP, 12);
+		assert.ok(first.blocks * 100 + first.density > before, `visit ${i} begins no better`);
+		before = first.blocks * 100 + first.density;
+	}
+});
+
+test('a slow computer tries more detail only once in a visit', () => {
+	visit(OLD_CHIP, 60);
+	for (let i = 0; i < 5; i++) assert.ok(visit(OLD_CHIP, 120).slow < 2.5, 'it went on trying');
+});
+
+test('easy places do not make a slow computer stutter at the next hard one, visit after visit', () => {
+	const scene = second => second < 20 ? .3 : 1;
+	for (let i = 0; i < 3; i++) visit(OLD_CHIP, 60, { scene });
+	for (let i = 0; i < 5; i++) assert.ok(visit(OLD_CHIP, 60, { scene }).slow < 1.5, `visit ${i}`);
+});
+
+test('a computer that got quicker without another name of its chip needs few visits', () => {
+	for (let i = 0; i < 5; i++) visit(PROCESSOR, 60);
+	const seen = [1, 2, 3].map(() => visit({ ...PROCESSOR, speed: CHIP.speed }, 60).last.blocks);
+	assert.equal(seen.at(-1), BEST, seen.join());
+});
+
+test('detail that was not tried for long is not what the next visit begins with', () => {
+	const { last } = visit(OLD_CHIP, 60);
+	// Leaves in the moment after the first step up
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	for (let now = 0; JSON.stringify(sharpness.detail) === JSON.stringify(last); now += FRAME) sharpness.count(now, false);
+	assert.deepEqual(visit(OLD_CHIP, 1).first, last);
+});
+
+test('another graphics chip also forgets what was too much for the one before', () => {
+	for (const [kind, isPainted] of [['usual', false], ['usual', true], ['low', false], ['low', true]]) {
+		const start = sharpness => sharpness.paintOver(isPainted);
+		kept.clear();
+		const best = visit(CHIP, 90, { kind, start }).last;
+		kept.clear();
+		for (let i = 0; i < 4; i++) visit(PROCESSOR, 60, { kind, start });
+		assert.ok([...kept.keys()].some(key => key.endsWith('-limit')), 'it has found its limit');
+		assert.deepEqual(visit(CHIP, 90, { kind, start }).last, best, `${kind}, ${isPainted}`);
+	}
+});
+
+test('a browser with another name of the chip each time does not make a slow computer begin anew for good', () => {
+	for (let i = 0; i < 5; i++) visit({ ...PROCESSOR, name: `Random ${i}` }, 60);
+	for (let i = 5; i < 10; i++) assert.ok(visit({ ...PROCESSOR, name: `Random ${i}` }, 60).slow < 1.5, `visit ${i}`);
+});
+
+test('short visits get better detail as well', () => {
+	visit({ ...CHIP, speed: PROCESSOR.speed }, 60);
+	const before = visit(CHIP, 1).first;
+	for (let i = 0; i < 20; i++) visit(CHIP, 4);
+	const { first } = visit(CHIP, 1);
+	assert.ok(first.blocks > before.blocks, JSON.stringify(first));
+});
+
+test('what somebody else wrote there does no harm', () => {
+	const { first } = visit(CHIP, 1);
+	for (const wrong of ['x', '', '-1', '2.5', 'NaN', 'null']) {
+		kept.clear();
+		kept.set('sharpness', wrong).set('sharpness-painted', wrong);
+		assert.deepEqual(visit(CHIP, 1).first, first, wrong);
+		assert.deepEqual(visit(CHIP, 1, { start: sharpness => sharpness.paintOver(true) }).first, first, wrong);
+	}
+	// Another version may have had more steps
+	kept.set('sharpness', '99').set('sharpness-painted', '99');
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
+	assert.equal(visit(CHIP, 90, { start: sharpness => sharpness.paintOver(true) }).last.blocks, BEST);
+});
+
+/** Nothing changes in the picture for a second, while the page could draw so many frames. Returns when that ends. */
+function rest(sharpness, now, frames) {
+	for (const end = now + SECOND; now < end; now += SECOND / frames) sharpness.rest(now);
+	return now;
+}
+
+/** Moves around for so long, with so many frames a second. Returns when that ends. */
+function move(sharpness, now, seconds, frames) {
+	for (const end = now + seconds * SECOND; now < end; now += SECOND / frames) sharpness.count(now, false);
+	return now;
+}
+
+test('a battery that allows fewer frames costs no detail, not in the next visit either', () => {
+	visit({ ...CHIP, speed: PROCESSOR.speed }, 60);
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = rest(sharpness, 0, 60);
+	now = rest(sharpness, move(sharpness, now, 8, 60), 60);
+	const { detail } = sharpness;
+	now = move(sharpness, now, 3, 30);
+	assert.notDeepEqual(sharpness.detail, detail);
+	rest(sharpness, now, 30);
+	assert.deepEqual(sharpness.detail, detail);
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
+});
+
+test('a battery does not hide what was too much before', () => {
+	for (let i = 0; i < 3; i++) visit(OLD_CHIP, 60);
+	assert.ok(kept.has('sharpness-limit'));
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	rest(sharpness, move(sharpness, rest(sharpness, 0, 60), 3, 30), 30);
+	assert.ok(kept.has('sharpness-limit'));
+});
+
+test('what is too much is remembered when the night came and went after climbing', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	const now = move(sharpness, 0, 12, 60);
+	sharpness.paintOver(true);
+	sharpness.paintOver(false);
+	move(sharpness, now, 3, 30);
+	assert.ok(kept.has('sharpness-limit'));
+	assert.ok(!kept.has('sharpness-painted-limit'));
+});
+
+test('what was too much without the night is not tried again below it', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	const now = move(sharpness, 0, 3, 30), { detail } = sharpness;
+	sharpness.paintOver(true);
+	move(sharpness, now, 20, 60);
+	assert.deepEqual(sharpness.detail, detail);
+});
+
+test('another kind of detail does not count what was smooth before', () => {
+	visit(PROCESSOR, 60, { kind: 'low' });
+	const before = kept.get('sharpness-low'), sharpness = new Sharpness('usual', PROCESSOR.name);
+	const now = move(sharpness, 0, 2.8, 60);
+	sharpness.begin('low');
+	const { detail } = sharpness;
+	move(sharpness, now, .8, 60);
+	assert.deepEqual(sharpness.detail, detail);
+	assert.equal(kept.get('sharpness-low'), before);
+});
+
+test('without a name of the chip the map works all the same', () => {
+	assert.equal(visit({ ...CHIP, name: '' }, 60).last.blocks, BEST);
+	assert.equal(visit({ ...CHIP, name: null }, 60).last.blocks, BEST);
+});
+
+test('without a memory the map works all the same', context => {
+	const forbidden = () => {
+		throw new Error('Not allowed');
+	};
+	for (const name of ['getItem', 'setItem', 'removeItem']) context.mock.method(localStorage, name, forbidden);
+	assert.equal(visit(CHIP, 60).last.blocks, BEST);
+});

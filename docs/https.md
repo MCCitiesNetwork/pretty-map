@@ -6,7 +6,7 @@ There are three ways. Pick the first one that you can use.
 
 After any change to `web.yml`, `/prettymap reload` is enough. The map moves to its new address at once. If that does not work, it stays at the old one and says why.
 
-With any of them, set `link` in `web.yml` to the address that visitors use. Without it, the [pictures that chats show](using.md#links-to-a-place) may not be found.
+With any of them, set `link` in `web.yml` to the address that visitors use. Without it, the [pictures that chats show](using.md#links-to-a-place) may not be found: the map then names the address at which the web server in front asked for it. Chats keep what they saw for a while, so try it with a link that is new to them, such as `https://map.example.com/?try=1`.
 
 ## Cloudflare
 

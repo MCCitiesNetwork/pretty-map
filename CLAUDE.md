@@ -66,6 +66,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   of which only the underground is in the picture come last. `fade.js` lets fine pieces replace rough ones, and
   `sharpness.js` picks how much detail a computer gets. Screens with many pixels get more from above (`detailFrom`), but
   only after the first picture. What is painted over the city, such as the night, has its own step (`paintOver`), so it costs no detail without it.
+  It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
+  but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
+  Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.
@@ -114,6 +117,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Never put a setting into the version of the scripts, or everybody loads all of them again.
 - `DrawingRules` and `WebRules` are what the drawing thread and the web server know of the settings. Both ask for them anew each time, so a reload needs nothing else.
   A setting that is only in `docs/settings.md` and not in the bundled file has to work when it is missing: `SettingsLoader` fills in only what is in the bundled file.
+- `SettingsLoader.loadToFollow` is for a start or a reload, and remembers what stood in the files, so that `/prettymap` can tell admins which ones changed since
+  (`changedFiles`). A choice by command while the map runs reads them with `load` alone, as nothing moves the web server or the worlds then.
 - What visitors and players read goes through `messages.yml` (`Messages`): `say('name', 'English')` or `data-say` on the page, `GameTexts` in the game, `cards.` in modules. The English of the page stands
   in both places, and `MessagesTest` fails when they differ. Write such a text into the page as text, never as HTML. Answers that only admins get stay in the code.
 - Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.
@@ -240,7 +245,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `towny` copies what it needs of towns on the main thread, about a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
   (`TownReader.land`), where `TownMarkers` also makes the markers. Towny's events only say that something changed. Whatever hides something belongs into `Realm`: names, sums
   and allies come from there. Both layers of land hold all icons, so either can be looked at alone. 2,000 towns with 98,000 blocks took 4 to 17 ms in all on the main thread and about 0.4 s beside it.
-- `Piece` walks around joined town blocks. Blocks that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
+- The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
+  133,000 chunks took 2 to 12 ms in all there and 0.1 to 0.3 s beside it. It is built against the API of Lands 9.8 and should run from 7.25 on: name no class of the frameworks inside
+  that API, as they moved (`ApiTest`), and look up by name what only newer versions have (`NewerLands`). What nobody can tell counts as hidden.
+  With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
+- `claims` is for modules that show land claimed in squares, such as `towny` and `lands`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, and for points also the lines of their card. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.
 - `spring.js` moves whatever goes to a goal on its own: the zoom of the wheel, buttons and keys, 2D and 3D, `travel.js` and following. It

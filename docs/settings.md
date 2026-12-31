@@ -16,6 +16,8 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 
 `/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. `map-folder`, `aliases` and new jars of modules need a restart.
 
+A change counts only after a reload or a restart. When `worlds.yml`, `page.yml`, `web.yml`, `server.yml`, `messages.yml` or `style.css` has changed since the last start or reload, `/prettymap` and `/prettymap status` tell admins so.
+
 A setting that is missing works as in the file that came with the plugin, or as the tables below say. Those files are in `generated/defaults/`, so after an update you can look up there what is new. Some settings are only in the tables: write them into the file yourself if you need them.
 
 `plugins/PrettyMap/generated/` is what the plugin makes itself: the map, and what it downloads. You can delete it while the server is off, and the map is drawn again. `plugins/PrettyMap/modules/` has only the jars of modules.
@@ -244,6 +246,42 @@ texts:
     - "**PvP:** {pvp}, **fire:** {fire}, **mobs:** {mobs}, **explosions:** {explosions}"
     - "**Peaceful:** {peaceful}"
 ```
+
+### lands
+
+| Setting | What it does | Values |
+|---|---|---|
+| `layers` | The name of each layer, and whether it is on at first: `lands` and `nations` | Only `lands` is on |
+| `owners` | Says whose each land and nation is | `true` |
+| `members` | Says who is in each land and nation | `false` |
+| `money` | Says what is in banks, and upkeep | `false` |
+| `camps` | Whether camps are there | `false` |
+| `admin-lands` | Which lands of the server are there: `all`, `none`, or `listed` for those that players find in `/lands list`. A nation goes with its capital | `listed` |
+| `only`, `hide` | Also `land:Oakford` and `nation:Northern_Isles`, by name or by the id that `%lands_land_ulid%` gives | Lists |
+| `colours` | With `of-lands` lands and nations have the colours that Lands gives them for web maps. Those without one, or all with `false`, get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
+| `icons` | `land`, `capital`, `admin-land`, `camp` | Icons. The module has these four |
+| `icon-names` | When the names at icons show, whatever `page.yml` says: `always`, where there is room, or `hover` | `always` |
+| `width`, `opacity`, `size` | See above | `2`, `0.25`, `1` |
+| `farthest` | See above, for icons. The land itself always shows | `5000` |
+| `nearest-nations` | From how far away on the names of nations show, in blocks | `3000` |
+| `texts` | `land` and `nation` are the titles, `land-details` and `nation-details` the lines below | Texts |
+| `currency` | See above | `"${amount}"` |
+| `show-changes-every` | Holds all changes back and shows them together, at fixed times: with `600` at :00, :10, :20 and so on. Somebody would want this because a claim that shows at once tells everybody where a player is right now. `0` shows each change as soon as it is known | `0`, seconds |
+| `read-again-after` | See above | `10` |
+
+With `show-changes-every` the map, the cards, the search and [the web API](api.md) all know only what showed last. Land that was given up stays until the next time as well. Only what became private goes at once: a spawn that visitors may no longer go to, and an admin land that is no longer listed. After a start everything shows as it is then. So it does after `/prettymap reload` when you have changed the settings of this module; any other reload leaves the changes waiting. This has nothing to do with `read-again-after`, which finds changes that Lands does not tell of.
+
+With `only: ["land:Oakford"]` nothing names its nation. Add `nation:Northern_Isles` for that, which also brings all its lands.
+
+Words for lands: `{land}` `{nation}` `{capital}` `{owner}` `{members}` `{size}` `{area}` `{level}` `{category}` `{founded}` `{public}` `{spawn}` `{allies}` `{enemies}` `{world}`. With `members` also `{names}`, and with `money` also `{bank}` `{upkeep}`.
+
+- `{capital}` is the nation whose capital the land is.
+- `{public}` says `yes` when visitors may go to the spawn of the land: its level allows that, and the roles for visitors have both flags for it, `spawn_teleport` and `land_enter`. Otherwise the map never tells where the spawn is.
+- `{spawn}` is the name for `/lands spawn`, only when the land is public.
+
+Words for nations: `{nation}` `{owner}` `{capital}` `{lands}` `{members}` `{size}` `{area}` `{level}` `{founded}` `{allies}` `{enemies}` `{world}`, and as above `{names}` `{bank}`. `{members}` and `{names}` are missing when some lands of the nation are hidden, as they would tell of those.
+
+Lands before 9.5 cannot say which admin lands are listed, so none show with `listed`. Before 9.0 it cannot say whether a level allows visitors either, so no land is public.
 
 ### playerwarps
 

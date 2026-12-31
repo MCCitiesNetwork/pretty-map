@@ -1,11 +1,10 @@
-package com.minecraftcitiesnetwork.prettymap.towny;
+package com.minecraftcitiesnetwork.prettymap.claims;
 
 import java.awt.Color;
-import java.util.UUID;
 import org.jetbrains.annotations.NotNull;
 
-/** A colour for a town or nation that Towny gives none, always the same for the same one. */
-final class OwnColour {
+/** A colour for a town, nation or land that has none, always the same for the same one. For modules. */
+public final class OwnColour {
 
     /** Steps of this part of the circle around the colours keep them well apart. */
     private static final double GOLDEN = .618034;
@@ -16,7 +15,8 @@ final class OwnColour {
     private OwnColour() {
     }
 
-    static int of(@NotNull UUID id) {
+    /** @param id a text or a UUID, as those have the same hash code after every start */
+    public static int of(@NotNull Object id) {
         int number = id.hashCode();
         float[] tone = TONES[Math.floorMod(number >>> 16, TONES.length)];
         return Color.HSBtoRGB((float) ((number & HUES) * GOLDEN % 1), tone[0], tone[1]) & 0xFFFFFF;

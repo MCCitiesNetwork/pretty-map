@@ -43,6 +43,10 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    Lands:
+      load: BEFORE
+      required: false
+      join-classpath: true
     ChestShop:
       load: BEFORE
       required: false

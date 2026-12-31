@@ -2,6 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.towny;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
+import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
+import com.minecraftcitiesnetwork.prettymap.claims.Piece;
 import com.minecraftcitiesnetwork.prettymap.settings.CardText;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;

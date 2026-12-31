@@ -1,0 +1,80 @@
+# The layers, and whether people see each before they switch it on. The map can be looked at by land or by nation.
+layers:
+  lands: {name: Lands, shown-at-first: true}
+  nations: {name: Nations, shown-at-first: false}
+
+# What everybody who opens the map may see: whose lands and nations are, the names of members, and banks and upkeep.
+owners: true
+members: false
+money: false
+
+# Whether camps show, which are small and gone after a while, and which lands of the server: all, none, or listed for those
+# that players find in /lands list.
+camps: false
+admin-lands: listed
+
+# What is on the map: Steve, land:Oakford, nation:Northern Isles or world:world_nether. An empty "only" means all.
+only: []
+hide: []
+
+# Lands and nations have the colour of their name in Lands. Those without one, or all with false, get one that never changes.
+colours:
+  of-lands: true
+  admin-lands: "#9c36b5"
+  without-nation: "#868e96"
+
+# A picture of the module (land, capital, admin-land, camp) or of your folder "icons", dot, none, or a colour for a dot.
+icons:
+  land: land
+  capital: capital
+  admin-land: admin-land
+  camp: camp
+
+# When the names at icons show: always, where there is room, or hover, under the mouse only.
+icon-names: always
+
+# The outline in pixels, how much the colour covers from 0 to 1, and how large icons are, from 0.5 to 3.
+width: 2
+opacity: 0.25
+size: 1
+
+# From how near icons show, in blocks. Names of nations show from nearest-nations away and farther.
+farthest: 5000
+nearest-nations: 3000
+
+# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+texts:
+  land: "{land}"
+  nation: "{nation}"
+  land-details:
+    - "**Nation:** {nation}"
+    - "**Owner:** {owner}"
+    - "**Members:** {members}"
+    - "**Size:** {size}"
+    - "**Level:** {level}"
+    - "**Category:** {category}"
+    - "**Founded:** {founded}"
+    - "**Open to visitors:** {public}"
+    - "**Bank:** {bank}"
+    - "**Who is in it:** {names}"
+    - "**Go there:** /lands spawn {spawn}"
+  nation-details:
+    - "**Owner:** {owner}"
+    - "**Capital:** {capital}"
+    - "**Lands:** {lands}"
+    - "**Members:** {members}"
+    - "**Size:** {size}"
+    - "**Level:** {level}"
+    - "**Founded:** {founded}"
+    - "**Bank:** {bank}"
+
+# How prices look, such as "{amount} coins".
+currency: "${amount}"
+
+# A claim that shows at once tells everybody where a player is. With 600 all changes wait and show together every ten minutes,
+# at :00, :10, :20 and so on. 0 shows each as soon as it is known.
+show-changes-every: 0
+
+# Lands does not tell of every change, such as another colour. To find those, everything is read again after so many seconds.
+# This makes nothing slower: that is what show-changes-every is for.
+read-again-after: 10

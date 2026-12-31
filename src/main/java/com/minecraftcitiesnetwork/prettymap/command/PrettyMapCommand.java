@@ -37,6 +37,7 @@ public final class PrettyMapCommand {
     private static final String MODERATE = "prettymap.moderate";
     private static final String ACCEPT = "/prettymap accept";
     private static final String LINK = "/prettymap link ";
+    private static final String RELOAD = "/prettymap reload";
     /** So many blocks from the ground the map opens at the place of a player, seen from above. */
     private static final int DISTANCE = 300;
 
@@ -48,8 +49,10 @@ public final class PrettyMapCommand {
 
     public @NotNull LiteralArgumentBuilder<CommandSourceStack> root() {
         return Commands.literal("prettymap")
-                .executes(context -> say(context.getSource(), context.getSource().getSender().hasPermission(USE)
-                        ? open(context.getSource()) : said("not-allowed")))
+                .executes(context -> {
+                    say(context.getSource(), context.getSource().getSender().hasPermission(USE) ? open(context.getSource()) : said("not-allowed"));
+                    return sayWhatChanged(context.getSource());
+                })
                 .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player player && player.hasPermission(HERE))
                         .executes(context -> say(context.getSource(), here(context.getSource()))))
                 .then(Commands.literal("accept").requires(PrettyMapCommand::isAdmin)
@@ -62,7 +65,10 @@ public final class PrettyMapCommand {
                                     return 1;
                                 })))
                 .then(Commands.literal("status").requires(PrettyMapCommand::isModerator)
-                        .executes(context -> say(context.getSource(), status())))
+                        .executes(context -> {
+                            say(context.getSource(), status());
+                            return sayWhatChanged(context.getSource());
+                        }))
                 .then(Commands.literal("redraw").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), redraw())))
                 .then(Commands.literal("pause").requires(PrettyMapCommand::isModerator)
@@ -204,6 +210,20 @@ public final class PrettyMapCommand {
 
     private static int say(@NotNull CommandSourceStack source, @NotNull String text) {
         return say(source, Component.text(text));
+    }
+
+    /** Whoever changed a file and forgot the reload would look for a mistake elsewhere: the file says one thing and the map does another. */
+    private int sayWhatChanged(@NotNull CommandSourceStack source) {
+        if (isAdmin(source)) {
+            this.owner.findChangedFiles(names -> {
+                if (!names.isEmpty()) {
+                    say(source, Component.text(String.join(", ", names) + (names.size() == 1 ? " has" : " have")
+                            + " changed since the last start or reload. For the map to follow " + (names.size() == 1 ? "it" : "them") + ", use ")
+                            .append(toRun(RELOAD)));
+                }
+            });
+        }
+        return 1;
     }
 
     private @NotNull Component redraw() {

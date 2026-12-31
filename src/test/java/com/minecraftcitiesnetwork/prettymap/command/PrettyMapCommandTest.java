@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -80,11 +81,17 @@ class PrettyMapCommandTest {
         }
     }
 
-    private static @NotNull MapOwner owner() {
+    private static @NotNull MapOwner owner(@NotNull String... changed) {
         return (MapOwner) Proxy.newProxyInstance(MapOwner.class.getClassLoader(), new Class<?>[] {MapOwner.class}, (self, method, arguments) ->
                 switch (method.getName()) {
                     case "layers" -> new TreeMap<>(Map.of(":shops", "Shops", "realty:plots", "Plots"));
                     case "map" -> null;
+                    case "findChangedFiles" -> {
+                        @SuppressWarnings("unchecked")
+                        Consumer<List<String>> answer = (Consumer<List<String>>) arguments[0];
+                        answer.accept(List.of(changed));
+                        yield null;
+                    }
                     case "settings" -> TestSettings.with(List.of(), Map.of());
                     case "state" -> MapOwner.State.STARTING;
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -120,6 +127,29 @@ class PrettyMapCommandTest {
         dispatcher.execute("prettymap", moderator.source());
         Assertions.assertEquals(List.of("The layers of the map, by their ids:\n:shops  Shops\nrealty:plots  Plots", "The map is starting.",
                 "You may not do this."), moderator.heard.stream().map(PrettyMapCommandTest::text).toList());
+    }
+
+    private static @NotNull List<String> answers(@NotNull MapOwner owner, @NotNull String command, @NotNull String... permissions)
+            throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+        dispatcher.register(new PrettyMapCommand(owner).root());
+        Somebody somebody = new Somebody(Set.of(permissions), new ArrayList<>());
+        dispatcher.execute(command, somebody.source());
+        return somebody.heard.stream().map(PrettyMapCommandTest::text).toList();
+    }
+
+    @Test
+    void adminsHearOfFilesThatTheMapDoesNotFollowYet() throws CommandSyntaxException {
+        String[] admin = {"prettymap.use", "prettymap.moderate", "prettymap.admin"};
+        String one = "web.yml has changed since the last start or reload. For the map to follow it, use /prettymap reload";
+        for (String command : new String[] {"prettymap", "prettymap status"}) {
+            Assertions.assertEquals(List.of("The map is starting.", one), answers(owner("web.yml"), command, admin));
+            Assertions.assertEquals(List.of("The map is starting."), answers(owner(), command, admin));
+        }
+        Assertions.assertEquals("page.yml, web.yml have changed since the last start or reload. For the map to follow them, use /prettymap reload",
+                answers(owner("page.yml", "web.yml"), "prettymap status", admin).getLast());
+        Assertions.assertEquals(List.of("The map is starting."), answers(owner("web.yml"), "prettymap status", "prettymap.moderate"),
+                "who cannot reload hears nothing of it");
     }
 
     private static @NotNull String text(@NotNull Component component) {
