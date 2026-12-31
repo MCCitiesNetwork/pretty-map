@@ -98,7 +98,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 - [Https and reverse proxies](docs/https.md)
 - [How it works](docs/how-it-works.md)
 
-It draws heights from -64 to 319. Text on signs shows once you [switch it on](docs/settings.md).
+It draws heights from -64 to 319. Visitors can read signs from close by, unless you [switch that off](docs/settings.md).
 
 ## Licence
 

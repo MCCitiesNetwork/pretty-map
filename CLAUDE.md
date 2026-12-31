@@ -250,7 +250,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
   all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is
   searched again; nothing is drawn anew for that.
-- Text on signs is off unless the owner wants it (`sign-text`), and without that signs are not even read. Players write it, so it never reaches a page as text: `SignText` keeps only letters and styles, `Letters`
+- When the owner switches off the text on signs (`sign-text`), signs are not even read. Players write it, so it never reaches a page as text: `SignText` keeps only letters and styles, `Letters`
   reads the fonts of the packs, and `SignPictures` paints both sides when a page asks (`SignFiles`). A piece of level 7 says behind its props where signs are (`SeenSigns`, `readSigns` in `web/signs.js`), and in one number whether any
   says something else. The text is nowhere in the files of the map: `SignTexts` notes one number for all signs of a chunk, made with a secret, and reads the region file again when a page asks. What it reads has to
   add up to the number in the piece, or the answer is 404 and the chunk is looked at once more: browsers keep each answer for good. `web/signs.js` shows those close to the eye.
