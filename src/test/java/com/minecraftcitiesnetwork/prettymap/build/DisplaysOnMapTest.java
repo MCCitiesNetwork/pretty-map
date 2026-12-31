@@ -387,6 +387,23 @@ class DisplaysOnMapTest {
         Assertions.assertNull(picture(map, texts(map).getFirst()));
     }
 
+    /** Such as after the server was killed before it saved what it had told. */
+    @Test
+    void aTextThatIsAnotherOneWithoutALaterSaveIsFoundOnceSomebodyAsks() throws IOException {
+        save(100, Map.of(PLACES.getFirst(), List.of(text(1, 40, 66, 50, "secret"))));
+        WorldDrawing map = map("map");
+        settle(map);
+        this.files.open(map.store(), map.texts());
+        int number = texts(map).getFirst();
+        save(100, Map.of(PLACES.getFirst(), List.of(text(1, 40, 66, 50, "street"))));
+        settle(map);
+        Assertions.assertEquals(number, texts(map).getFirst(), "nothing says so");
+        Assertions.assertNull(picture(map, number));
+        settle(map);
+        Assertions.assertNotEquals(number, texts(map).getFirst());
+        Assertions.assertNotNull(picture(map, texts(map).getFirst()));
+    }
+
     @Test
     void withoutTextsTheMapHearsOfNone() throws IOException {
         save(100, Map.of(PLACES.getFirst(), List.of(text(1, 40, 66, 50, "secret"))));
