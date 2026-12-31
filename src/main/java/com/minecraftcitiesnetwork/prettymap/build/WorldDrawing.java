@@ -121,6 +121,10 @@ final class WorldDrawing {
     private final List<int[]> unsentTops = new ArrayList<>();
     /** All that are on the map. */
     private final List<ChunkLedger.Place> patches;
+    /** Those that still have to be drawn, in their order. Large maps have so many that nobody should go through all of them in each turn. */
+    private final Deque<ChunkLedger.Place> open = new ArrayDeque<>();
+    /** The regions with land of the map, neighbours together, as they come from the same part of the ledger. */
+    private final List<ChunkPlace> regionsInOrder;
     /** What is left of land that was on the map when it was larger or had another middle. Null until somebody has looked. */
     private Deque<PieceStore.State> outside;
     private LandCut cut = LandCut.NONE;
@@ -168,6 +172,8 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
+        this.regionsInOrder = this.patches.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5)).distinct()
+                .sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
@@ -511,18 +517,30 @@ final class WorldDrawing {
         if (this.arePropsNew) {
             return null;
         }
-        List<ChunkLedger.Place> open = this.patches.stream().filter(this::isOpen).toList();
-        if (open.isEmpty()) {
+        findOpen();
+        if (this.open.isEmpty()) {
             this.shared.clear();
         }
-        this.left = open.size() + this.flights.size();
+        this.left = this.open.size() + this.flights.size();
         ChunkLedger.Place built = this.waiting.first();
         if (built != null && this.waiting.dueAt(built) + leisure() <= now) {
             // Below zero, so that it comes before new land, and what waits for longest comes first
             return new Task(this, built, this.waiting.dueAt(built) - now - 1.0, true);
         }
-        return open.stream().map(patch -> new Task(this, patch, rank(patch), false))
-                .min(Comparator.comparingDouble(Task::rank)).orElse(null);
+        ChunkLedger.Place nearest = this.open.peek();
+        return nearest == null ? null : new Task(this, nearest, rank(nearest), false);
+    }
+
+    /** They are drawn in their order, so whenever their number is another one than expected, some have to be drawn again. */
+    private void findOpen() {
+        while (!this.open.isEmpty() && !isOpen(this.open.peek())) {
+            this.open.poll();
+        }
+        // No patch is in two of these
+        if (this.open.size() != this.patches.size() - this.ledger.drawn().size() - this.broken.size() - this.flights.size()) {
+            this.open.clear();
+            this.patches.stream().filter(this::isOpen).sorted(Comparator.comparingDouble(this::rank)).forEach(this.open::add);
+        }
     }
 
     private boolean isOpen(@NotNull ChunkLedger.Place patch) {
@@ -683,19 +701,13 @@ final class WorldDrawing {
      * nobody noticed.
      */
     void look(long now) {
-        Set<ChunkPlace> places = new HashSet<>();
-        for (ChunkLedger.Place patch : this.patches) {
-            places.add(new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5));
-        }
-        // Neighbours together, as they come from the same part of the ledger
-        List<ChunkPlace> inOrder = places.stream().sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
-        for (ChunkPlace region : inOrder) {
+        for (ChunkPlace region : this.regionsInOrder) {
             if (this.isStopped.getAsBoolean()) {
                 return;
             }
             try {
-                Path file = this.regions.file(region.x(), region.z());
-                long touched = Files.exists(file) ? Files.getLastModifiedTime(file).toMillis() : 0;
+                // 0 when there is no such file
+                long touched = this.regions.file(region.x(), region.z()).toFile().lastModified();
                 Long before = this.lastTouched.get(region);
                 if (before != null && touched == before) {
                     continue;
@@ -934,12 +946,19 @@ final class WorldDrawing {
         return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, isChange, shapes);
     }
 
+    /** Returns how often it has failed by now. */
+    private int fail(@NotNull ChunkLedger.Place place) {
+        // It comes last from now on
+        this.open.clear();
+        return this.failed.merge(place, 1, Integer::sum);
+    }
+
     /** Whether something could not be read, but may be when the patch has its next turn. */
     private boolean isTriedAgain(@NotNull ChunkLedger.Place place, @NotNull ChunkReader chunks) {
         if (chunks.failure() == null) {
             return false;
         }
-        if (this.failed.merge(place, 1, Integer::sum) < TRIES) {
+        if (fail(place) < TRIES) {
             return true;
         }
         this.logger.log(Level.WARNING, "Drawing the map without some chunks that cannot be read.", chunks.failure());
@@ -978,7 +997,7 @@ final class WorldDrawing {
             }
             return true;
         } catch (IOException ex) {
-            this.failed.merge(place, 1, Integer::sum);
+            fail(place);
             this.logger.log(Level.WARNING, "Could not write a piece of the map. Trying again later.", ex);
             return false;
         }
@@ -990,9 +1009,7 @@ final class WorldDrawing {
             return false;
         }
         Set<ChunkPlace> chunks = new LinkedHashSet<>(chunksOf(place));
-        this.patches.stream().filter(patch -> !patch.equals(place) && isOpen(patch)
-                        && this.ledger.cut(patch) != LandCut.NOTHING)
-                .sorted(Comparator.comparingDouble(this::rank)).limit(more)
+        this.open.stream().filter(patch -> !patch.equals(place) && isOpen(patch) && this.ledger.cut(patch) != LandCut.NOTHING).limit(more)
                 .forEach(patch -> chunks.addAll(chunksOf(patch)));
         chunks.removeIf(this.live::holds);
         try {
