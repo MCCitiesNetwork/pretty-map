@@ -139,6 +139,8 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
 | `sign-text` | With `true` visitors can read signs from close by. See below | `true` or `false`; usual `false` |
+| `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
+| `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -172,6 +174,13 @@ When a command or a plugin gives a banner other patterns without placing it anew
 The files of the map say where signs are, but never what stands on them: the server reads that from the world when somebody comes near. With `false` and `/prettymap reload` the text goes from open pages, and all about signs from the files of the map.
 
 A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
+
+**`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server.
+
+- An invisible frame shows only its item, and an item is turned as somebody turned it.
+- Of a map in a frame only the frame shows, not what is drawn on it. Shields, banners and heads with the skin of a player are left out of frames too.
+- Those from before are found while there is nothing to draw, and the map is not drawn anew for them. What players hang up, take down or turn shows at once. What commands or plugins change about one that hangs there shows about a minute after the server has saved it.
+- 10,000 frames with items and 5,000 paintings take about 0.5 MB on the disk. With `false` nothing of them stays there.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 
