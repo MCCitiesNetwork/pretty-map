@@ -16,7 +16,9 @@ import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
 import org.eclipse.jetty.http2.server.AbstractHTTP2ServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.http2.server.internal.HTTP2ServerConnection;
 import org.eclipse.jetty.io.ArrayByteBufferPool;
+import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.io.WindowRateControl;
 import org.eclipse.jetty.server.DetectorConnectionFactory;
 import org.eclipse.jetty.server.Handler;
@@ -227,7 +229,22 @@ final class WebServer implements AutoCloseable {
      */
     private static <F extends AbstractHTTP2ServerConnectionFactory> @NotNull F patient(@NotNull F factory) {
         factory.setRateControlFactory(new WindowRateControl.Factory(MOST_TROUBLE));
+        factory.addEventListener(new Forgetful());
         return factory;
+    }
+
+    /**
+     * Jetty would keep what it needs for a request for the next one on the same connection, as many as there ever were at once. After a first
+     * visit that is up to 90 kB for as long as the page is open.
+     */
+    private static final class Forgetful implements Connection.Listener {
+
+        @Override
+        public void onOpened(@NotNull Connection connection) {
+            if (connection instanceof HTTP2ServerConnection visitor) {
+                visitor.setRecycleHttpChannels(false);
+            }
+        }
     }
 
     /** Certificates last weeks, and the tools that renew them write over the old files. */
