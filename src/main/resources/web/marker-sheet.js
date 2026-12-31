@@ -4,10 +4,14 @@ const WIDE = 2048, LEAST_HIGH = 1024, MOST_HIGH = 4096;
 const KEPT = 60;
 const UNIT = 2;
 const ICON = 36, DOT = 11, SMALL_DOT = 8, WIDEST_ICON = 144;
+/** Dots of icons that look nearly the same share one colour, or thousands of icons would need thousands of dots. */
+const COLOUR_STEP = 32;
 /** Pictures up to this height are pixel art, and keep their hard edges when they are drawn larger. */
 const PIXEL_ART = 32;
 const FONT = '600 %px Inter, system-ui, sans-serif', TEXT = 13, HALO = 3;
 const css = colour => `#${(colour ?? 0).toString(16).padStart(6, '0')}`;
+
+const widthOf = (image, size) => Math.min(WIDEST_ICON * size, ICON * size * image.width / image.height);
 
 export class Sheet {
 	#gl;
@@ -25,13 +29,17 @@ export class Sheet {
 	#slots = new Map();
 	#bottom = 0;
 	#frame = 0;
-	/** Whether something had no room, and in which picture everything was cleared away last. */
+	/** Sizes without any room in this picture. */
+	#full = new Set();
+	/** Whether something had no room that others will leave, and in which picture everything was cleared away last. */
 	#isShort = false;
 	#clearedIn = -Infinity;
 	density = 1;
 	/** How large icons and texts are, as a share of the usual. */
 	#iconSize = 1;
 	#textSize = 1;
+	/** How many milliseconds went into painting for this picture. */
+	spent = 0;
 	/** Goes up when everything has to be asked for again. */
 	version = 1;
 
@@ -69,7 +77,8 @@ export class Sheet {
 	/** Begins the next picture. What is used in it stays in the sheet until it is drawn. */
 	next() {
 		this.#frame++;
-		// Mostly what takes the room is long out of the picture, and only has another size
+		this.spent = 0;
+		this.#full.clear();
 		if (this.#isShort && this.#frame > this.#clearedIn + KEPT) this.clear();
 		this.#isShort = false;
 	}
@@ -103,27 +112,38 @@ export class Sheet {
 		this.version++;
 	}
 
+	/** How large the picture of a point is, in points of the screen, and whether it is only a dot. Nothing is painted for that. */
+	sizeOfPicture({ icon, size: own = 1 }) {
+		const size = own * this.#iconSize, image = this.#imageOf(icon), whole = points => Math.ceil(points * this.density) / this.density;
+		if (!image) return { width: whole(DOT * size), height: whole(DOT * size), isDot: true };
+		return { width: whole(widthOf(image, size)), height: whole(ICON * size), isDot: false };
+	}
+
 	/** The picture of a point: its icon, or a dot until that is there. Null when the sheet is full. */
 	picture({ icon, colour, size: own = 1 }) {
 		const size = own * this.#iconSize;
-		const image = icon && icon !== 'dot' && this.#icon(icon);
+		const image = this.#imageOf(icon);
 		if (image) {
-			const height = ICON * size, width = Math.min(WIDEST_ICON * size, height * image.width / image.height);
+			const height = ICON * size, width = widthOf(image, size);
 			return this.#entry(`icon ${icon} ${size}`, width, height, (brush, w, h) => {
 				brush.imageSmoothingEnabled = image.height > Math.min(h, PIXEL_ART);
 				brush.imageSmoothingQuality = 'high';
 				brush.drawImage(image, 0, 0, w, h);
 			});
 		}
-		const dot = this.#dotOf(css(colour), DOT * size);
-		return dot && Object.assign(dot, { isDot: true });
+		return this.#dotOf(css(colour), DOT * size);
 	}
 
-	/** What is left of an icon without room for it: a dot in its colour. Its width is a whole number, so that there are only a few of them. */
-	dot({ icon, colour }, size) {
-		const image = this.#icon(icon);
+	/** How wide `dot` is, in points of the screen. One of few sizes, and always whole pixels. */
+	widthOfDot(size) {
+		return Math.ceil(Math.round(SMALL_DOT * size * this.#iconSize) * this.density) / this.density;
+	}
+
+	/** What is left of an icon without room for it: a dot in about its colour. */
+	dot({ icon, colour }, width) {
+		const image = this.#imageOf(icon);
 		if (image && !this.#colours.has(icon)) this.#colours.set(icon, colourOf(image));
-		return this.#dotOf(this.#colours.get(icon) ?? css(colour), Math.round(SMALL_DOT * size * this.#iconSize));
+		return this.#dotOf(this.#colours.get(icon) ?? css(colour), width);
 	}
 
 	#dotOf(colour, width) {
@@ -137,6 +157,10 @@ export class Sheet {
 			brush.fillStyle = colour;
 			brush.fill();
 		});
+	}
+
+	#imageOf(icon) {
+		return icon && icon !== 'dot' ? this.#icon(icon) : null;
 	}
 
 	#icon(name) {
@@ -190,7 +214,7 @@ export class Sheet {
 		if (known) return known;
 		const w = Math.ceil(width * this.density), h = Math.ceil(height * this.density), slot = this.#findSlot(w + 1, h + 1);
 		if (!slot) return null;
-		const place = [slot.left, slot.top];
+		const place = [slot.left, slot.top], start = performance.now();
 		slot.name = name;
 		slot.usedIn = this.#frame;
 		const canvas = this.#brush.canvas;
@@ -205,6 +229,7 @@ export class Sheet {
 		const entry = { slot, width: w / this.density, height: h / this.density,
 			from: [...place, w, h] };
 		this.#entries.set(name, entry);
+		this.spent += performance.now() - start;
 		return entry;
 	}
 
@@ -212,6 +237,7 @@ export class Sheet {
 	#findSlot(w, h) {
 		// Few different sizes, so that what comes fits where something else went
 		const width = Math.min(WIDE, Math.ceil(w / 32) * 32), height = Math.ceil(h / 4) * 4, size = `${width} ${height}`;
+		if (this.#full.has(size)) return null;
 		if (!this.#slots.has(size)) this.#slots.set(size, []);
 		const slots = this.#slots.get(size), oldest = slots.reduce((a, b) => a && a.usedIn <= b.usedIn ? a : b, null);
 		if (oldest?.name === null) return oldest;
@@ -224,9 +250,18 @@ export class Sheet {
 		}
 		// What was in the last picture may still be needed for this one
 		if (oldest?.usedIn < this.#frame - 1) return this.#empty(oldest);
-		this.#isShort = true;
-		this.#onLoad();
+		this.#full.add(size);
+		if (!this.#isShort && this.#isMostlyOld()) {
+			this.#isShort = true;
+			this.#onLoad();
+		}
 		return null;
+	}
+
+	/** Whether most of what takes the room is long out of the picture, and only has another size. Otherwise clearing everything away would bring nothing. */
+	#isMostlyOld() {
+		const taken = [...this.#slots.values()].flat().filter(({ name }) => name !== null);
+		return taken.filter(({ usedIn }) => usedIn < this.#frame - 1).length > taken.length / 2;
 	}
 
 	#empty(slot) {
@@ -247,5 +282,5 @@ function colourOf(image) {
 		pixel.forEach((part, j) => { sum[j] += part * weight; });
 		all += weight;
 	}
-	return all ? `rgb(${sum.map(part => Math.round(part / all))})` : '#fff';
+	return all ? `rgb(${sum.map(part => Math.min(255, Math.round(part / all / COLOUR_STEP) * COLOUR_STEP))})` : '#fff';
 }
