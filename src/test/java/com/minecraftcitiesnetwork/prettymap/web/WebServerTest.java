@@ -1,14 +1,19 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -150,6 +155,42 @@ class WebServerTest {
         // The client asks for it with its first request, and goes on with it if the server agrees
         HttpResponse<Void> answer = get("http://127.0.0.1:" + this.server.port() + "/", null);
         Assertions.assertEquals(HttpClient.Version.HTTP_2, answer.version());
+    }
+
+    /** One part of what goes over a connection with HTTP/2. */
+    private static byte @NotNull [] frame(int type, int flags, int stream, byte @NotNull ... content) {
+        return ByteBuffer.allocate(9 + content.length).putShort((short) (content.length >> 8)).put((byte) content.length).put((byte) type).put((byte) flags)
+                .putInt(stream).put(content).array();
+    }
+
+    /**
+     * Some browsers and web servers in front say for each file that they take more of it, often when all of it is on the way already. Jetty itself
+     * cuts the connection after 128 of those within a second, and a first visit has more files.
+     */
+    @Test
+    void manySmallFilesInASecondAreNoAttack() throws IOException {
+        this.server.moveTo(new WebAddress(HERE, 0, null));
+        try (Socket socket = new Socket(HERE, this.server.port())) {
+            OutputStream out = socket.getOutputStream();
+            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0));
+            for (int stream = 1; stream < 800; stream += 2) {
+                // GET http://a/
+                out.write(frame(1, 5, stream, (byte) 0x82, (byte) 0x86, (byte) 0x84, (byte) 0x41, (byte) 1, (byte) 'a'));
+                boolean isAnswered = false;
+                while (!isAnswered) {
+                    int length = in.readUnsignedShort() << 8 | in.readUnsignedByte();
+                    int type = in.readUnsignedByte();
+                    boolean isLast = (in.readUnsignedByte() & 1) == 1;
+                    int about = in.readInt();
+                    in.skipNBytes(length);
+                    Assertions.assertNotEquals(7, type, "the server ends the connection after " + stream / 2 + " files");
+                    isAnswered = type < 2 && isLast && about == stream;
+                }
+                out.write(frame(8, 0, stream, (byte) 0, (byte) 1, (byte) 0, (byte) 0));
+            }
+        }
     }
 
     @Test

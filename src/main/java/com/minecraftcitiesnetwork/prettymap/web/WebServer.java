@@ -13,8 +13,10 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
+import org.eclipse.jetty.http2.server.AbstractHTTP2ServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.io.WindowRateControl;
 import org.eclipse.jetty.server.DetectorConnectionFactory;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -42,6 +44,8 @@ final class WebServer implements AutoCloseable {
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
+    /** A connection with HTTP/2 that makes more trouble than this in a second is an attack. */
+    private static final int MOST_TROUBLE = 2000;
     /** So many visitors over https are remembered, with about 1 kB each. Java itself would take 20,480 and keep them for a day. */
     private static final int MOST_SESSIONS = 1000;
     /** Also ends requests that never get finished. Open pages hear something more often than that. */
@@ -185,7 +189,7 @@ final class WebServer implements AutoCloseable {
         if (address.certificate() == null) {
             connector = new ServerConnector(this.server, 1, 2, new HttpConnectionFactory(http),
                     // Browsers never use it like this, but a web server in front may
-                    new HTTP2CServerConnectionFactory(http));
+                    patient(new HTTP2CServerConnectionFactory(http)));
         } else {
             http.setSecurePort(address.port() == 0 ? DEFAULT_HTTPS_PORT : address.port());
             SecureRequestCustomizer secure = new SecureRequestCustomizer();
@@ -197,7 +201,7 @@ final class WebServer implements AutoCloseable {
             https.setKeyStorePassword(CertificateReader.PASSWORD);
             https.setSslSessionCacheSize(MOST_SESSIONS);
             HttpConnectionFactory older = new HttpConnectionFactory(http);
-            HTTP2ServerConnectionFactory newer = new HTTP2ServerConnectionFactory(http);
+            HTTP2ServerConnectionFactory newer = patient(new HTTP2ServerConnectionFactory(http));
             // The first one that the browser knows is taken. It has to be written in the same letters, and Jetty itself says HTTP/1.1
             ALPNServerConnectionFactory choice =
                     new ALPNServerConnectionFactory(newer.getProtocol(), older.getProtocol().toLowerCase(Locale.ROOT));
@@ -212,6 +216,15 @@ final class WebServer implements AutoCloseable {
         connector.setAcceptQueueSize(WAITING_CONNECTIONS);
         connector.setIdleTimeout(SILENCE.toMillis());
         return new Door(address, connector, https);
+    }
+
+    /**
+     * Some browsers say for each file that they take more of it, and what comes after the end of a small file counts as trouble. Jetty itself allows
+     * 128 of those in a second, but a first visit has more files, and all visitors of a web server in front may share one connection.
+     */
+    private static <F extends AbstractHTTP2ServerConnectionFactory> @NotNull F patient(@NotNull F factory) {
+        factory.setRateControlFactory(new WindowRateControl.Factory(MOST_TROUBLE));
+        return factory;
     }
 
     /** Certificates last weeks, and the tools that renew them write over the old files. */
