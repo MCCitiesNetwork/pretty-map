@@ -187,6 +187,18 @@ class MountWatchTest {
         assertTold();
     }
 
+    /** Reading that takes longest, so it may come some seconds later. */
+    @Test
+    void anotherLookIsToldWithinSeconds() throws Exception {
+        assertTold();
+        this.boat.put("getType", EntityType.BIRCH_BOAT);
+        StringBuilder heard = new StringBuilder();
+        for (int i = 0; i < 5; i++) {
+            heard.append(hear());
+        }
+        Assertions.assertTrue(heard.toString().contains("{\"movedBy\":[],\"mounts\":[[7,\"boat\",\"boat-birch\","), heard.toString());
+    }
+
     @Test
     void withoutTheSettingOpenPagesForgetThemAndWithItTheyComeBack() throws Exception {
         assertTold();
