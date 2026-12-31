@@ -197,6 +197,39 @@ class SettingsLoaderTest {
         Assertions.assertEquals("day", loader.load().with(choices).page().timeOfDay());
     }
 
+    @Test
+    void whatTheOwnerChangedIsKnownUntilTheMapFollowsIt() throws IOException {
+        SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
+        loader.loadToFollow();
+        Assertions.assertEquals(List.of(), loader.changedFiles(), "the files that it wrote itself are no news");
+        Path web = this.folder.resolve("settings/web.yml");
+        String before = Files.readString(web);
+        Files.writeString(web, before.replace("link: ''", "link: https://map.example.com"));
+        Assertions.assertEquals(List.of("web.yml"), loader.changedFiles());
+        // As for a choice by command, after which the map does not follow everything
+        loader.load();
+        Assertions.assertEquals(List.of("web.yml"), loader.changedFiles());
+        Files.writeString(web, before);
+        Assertions.assertEquals(List.of(), loader.changedFiles(), "saved again, but as it was");
+
+        Files.writeString(web, before.replace("link: ''", "link: https://map.example.com"));
+        Path page = this.folder.resolve("settings/page.yml");
+        String usual = Files.readString(page);
+        Files.writeString(page, "hide: [clock\n");
+        Assertions.assertThrows(IOException.class, loader::loadToFollow);
+        Assertions.assertEquals(List.of("page.yml", "web.yml"), loader.changedFiles(), "a mistake in one file keeps all the old settings");
+        Files.writeString(page, usual);
+        Assertions.assertEquals("https://map.example.com", loader.loadToFollow().web().link());
+        Assertions.assertEquals(List.of(), loader.changedFiles());
+
+        Path style = this.folder.resolve("settings/style.css");
+        Files.writeString(style, "a {}");
+        Assertions.assertEquals(List.of("style.css"), loader.changedFiles());
+        loader.loadToFollow();
+        Files.delete(style);
+        Assertions.assertEquals(List.of("style.css"), loader.changedFiles());
+    }
+
     private @NotNull PrettyMapSettings with(@NotNull String file, @NotNull String more) throws IOException {
         SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
         loader.load();
