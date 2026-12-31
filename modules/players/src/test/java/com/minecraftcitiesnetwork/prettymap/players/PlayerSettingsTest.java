@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +27,7 @@ class PlayerSettingsTest {
 
     @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
-        PlayerSettings usual = new PlayerSettings(true, Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
+        PlayerSettings usual = new PlayerSettings(true, SkinWebsites.USUAL.skins(), Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
         Assertions.assertEquals(usual, file("/config.yml"));
         Assertions.assertEquals(usual, file("/config-0.1.4.yml"));
         Assertions.assertEquals(usual, settings(""));
@@ -41,6 +42,15 @@ class PlayerSettingsTest {
         Assertions.assertEquals(Share.PIN, wrong.atMost());
         Assertions.assertEquals(10, wrong.every());
         Assertions.assertEquals(3, this.problems.size());
+    }
+
+    @Test
+    void whoIsAskedForSkinsIsUpToTheOwner() throws ConfigurateException {
+        Assertions.assertEquals("", settings("skins-from: none").skinsFrom());
+        Assertions.assertEquals("https://example.org/{skin}.png", settings("skins-from: 'https://example.org/{skin}.png'").skinsFrom());
+        Assertions.assertEquals(List.of(), this.problems);
+        Assertions.assertEquals(SkinWebsites.USUAL.skins(), settings("skins-from: 'https://example.org/'").skinsFrom());
+        Assertions.assertEquals(1, this.problems.size());
     }
 
     @Test

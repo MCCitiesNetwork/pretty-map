@@ -1,5 +1,7 @@
-# Skins and faces. Your server gets them from Mojang, so visitors never ask there themselves.
+# Skins and faces. Your server gets them, so visitors never ask anybody else.
 faces: true
+# Who has the pictures of skins. It is sent the id of the skin, and not whose it is. With none, all players look plain.
+skins-from: "https://crafthead.net/skin/{skin}"
 
 # What the map shows of players who never chose, and the most it shows of anybody: full, pin or hidden.
 at-first: full

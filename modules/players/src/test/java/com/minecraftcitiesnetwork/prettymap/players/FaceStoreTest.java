@@ -49,6 +49,7 @@ class FaceStoreTest {
     /** What every answer waits for. */
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private HttpServer skins;
+    private volatile String website;
     private FaceStore store;
 
     @BeforeEach
@@ -57,6 +58,7 @@ class FaceStoreTest {
         this.skins.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         this.skins.createContext("/", this::answer);
         this.skins.start();
+        this.website = "http://127.0.0.1:" + this.skins.getAddress().getPort() + "/texture/{skin}";
         this.store = open();
     }
 
@@ -72,7 +74,7 @@ class FaceStoreTest {
 
     private @NotNull FaceStore open(@NotNull Duration patience) {
         return new FaceStore(this.folder.resolve("faces"),
-                URI.create("http://127.0.0.1:" + this.skins.getAddress().getPort() + "/texture/"),
+                () -> this.website,
                 patience, Logger.getLogger("test"));
     }
 
@@ -236,6 +238,21 @@ class FaceStoreTest {
         Assertions.assertNull(waitForKey());
         Assertions.assertEquals(1, this.asked.size());
         Assertions.assertNull(this.store.read(KEY));
+    }
+
+    @Test
+    void anotherWebsiteIsAskedAtOnceAndNoneIsLeftAlone() throws IOException, InterruptedException {
+        this.answer = png(skin(64));
+        this.status = 404;
+        Assertions.assertNull(waitForKey());
+        this.status = 200;
+        String before = this.website;
+        this.website = "";
+        Assertions.assertNull(waitForKey());
+        Assertions.assertEquals(1, this.asked.size());
+        this.website = before.replace("/texture/{skin}", "/other/{skin}.png");
+        Assertions.assertEquals(KEY, waitForKey());
+        Assertions.assertEquals(List.of("/texture/" + TEXTURE, "/other/" + TEXTURE + ".png"), this.asked);
     }
 
     @Test

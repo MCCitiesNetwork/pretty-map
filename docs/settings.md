@@ -384,7 +384,8 @@ The name, colour and width of the border and whether it is on at first are in `m
 
 | Setting | What it does | Values |
 |---|---|---|
-| `faces` | Skins and faces, which your server gets from Mojang | `true` |
+| `faces` | Skins and faces, which your server gets for the page | `true` |
+| `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. It never learns whose skin it is. For those of Mojang write `https://textures.minecraft.net/texture/{skin}` | Crafthead |
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
 | `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |

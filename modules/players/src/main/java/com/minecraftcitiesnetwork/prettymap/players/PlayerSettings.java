@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.spongepowered.configurate.ConfigurationNode;
 /**
  * What stands in the module's config.yml.
  *
+ * @param skinsFrom the website that has the pictures of skins, as in {@link SkinWebsites#skins}
  * @param atFirst what the map shows of somebody who never chose
  * @param atMost what it shows of anybody
  * @param hide worlds and states in which nobody shows, in small letters
@@ -23,8 +25,8 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param areNamesShown whether pins have their names also without the mouse
  * @param every how many seconds lie between two looks at where everybody is
  */
-record PlayerSettings(boolean hasFaces, @NotNull Share atFirst, @NotNull Share atMost, @NotNull Set<String> hide,
-                      boolean showsInvisible, boolean hasPeople, boolean areNamesShown, int every) {
+record PlayerSettings(boolean hasFaces, @NotNull String skinsFrom, @NotNull Share atFirst, @NotNull Share atMost,
+                      @NotNull Set<String> hide, boolean showsInvisible, boolean hasPeople, boolean areNamesShown, int every) {
 
     private static final String WORLD = "world:";
     private static final String SNEAKING = "sneaking";
@@ -38,7 +40,8 @@ record PlayerSettings(boolean hasFaces, @NotNull Share atFirst, @NotNull Share a
                 .map(PlayerSettings::word).filter(entry -> !entry.isEmpty()).collect(Collectors.toUnmodifiableSet());
         hide.stream().filter(entry -> !entry.startsWith(WORLD) && !STATES.contains(entry))
                 .forEach(entry -> problems.accept("hide knows no \"" + entry + "\", so it hides nobody"));
-        return new PlayerSettings(file.node("faces").getBoolean(true), share(file.node("at-first"), Share.HIDDEN, problems),
+        return new PlayerSettings(file.node("faces").getBoolean(true),
+                SkinWebsites.of(null, file.node("skins-from").getString(), problems).skins(), share(file.node("at-first"), Share.HIDDEN, problems),
                 // Hiding everybody is what removing the module is for
                 share(file.node("at-most"), Share.PIN, problems), hide,
                 file.node("invisible").getBoolean(false), file.node("people").getBoolean(true),

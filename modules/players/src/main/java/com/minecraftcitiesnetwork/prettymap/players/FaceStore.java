@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URI;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -31,13 +33,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Gets the skins of players from Mojang, and keeps them and their faces on disk. Visitors get them from here, so their
- * browsers never ask Mojang. Only players on the map start a download, never a visitor.
+ * Gets the skins of players from a website, and keeps them and their faces on disk. Visitors get them from here, so their
+ * browsers never ask anybody else. Only players on the map start a download, never a visitor.
  */
 final class FaceStore implements AutoCloseable {
 
-    public static final URI MOJANG = URI.create("https://textures.minecraft.net/texture/");
-
+    /** Where profiles say that skins are. Nobody is asked there unless the owner wants it. */
+    private static final String MOJANG = "textures.minecraft.net";
     private static final Pattern PATH = Pattern.compile("/texture/([0-9a-f]{1,64})");
     /** The start of a texture's id tells skins apart well enough, and every page gets it for every player. */
     private static final int KEY_LENGTH = 20;
@@ -52,7 +54,7 @@ final class FaceStore implements AutoCloseable {
     private static final Duration RETRY = Duration.ofMinutes(10);
 
     private final Path folder;
-    private final URI skins;
+    private final Supplier<String> skins;
     private final Duration patience;
     private final Logger logger;
     private final HttpClient client;
@@ -71,10 +73,10 @@ final class FaceStore implements AutoCloseable {
     private volatile boolean hasWarned;
 
     /**
-     * @param skins    where skins come from; the id of a texture is added
+     * @param skins    where skins come from, as in {@link SkinWebsites#skins}, and may be another each time
      * @param patience how long one download may take in all
      */
-    FaceStore(@NotNull Path folder, @NotNull URI skins, @NotNull Duration patience, @NotNull Logger logger) {
+    FaceStore(@NotNull Path folder, @NotNull Supplier<String> skins, @NotNull Duration patience, @NotNull Logger logger) {
         this.folder = folder;
         this.skins = skins;
         this.patience = patience;
@@ -87,7 +89,7 @@ final class FaceStore implements AutoCloseable {
     /** The id of a skin. Null when the address is not one of Mojang's, as a player's profile can say anything. */
     public static @Nullable String textureIn(@Nullable URL skin) {
         if (skin == null || !skin.getProtocol().equals("https") && !skin.getProtocol().equals("http")
-                || !skin.getAuthority().equals(MOJANG.getHost())) {
+                || !skin.getAuthority().equals(MOJANG)) {
             return null;
         }
         Matcher path = PATH.matcher(skin.getFile());
@@ -100,15 +102,22 @@ final class FaceStore implements AutoCloseable {
      * @param isSlim whether the player's arms are slim
      */
     public @Nullable String keyOf(@NotNull String texture, boolean isSlim) {
+        String website = this.skins.get();
+        if (website.isEmpty()) {
+            return null;
+        }
         String key = texture.substring(0, Math.min(KEY_LENGTH, texture.length()));
         if (inMemory(key) != null) {
             return key;
         }
         Instant now = Instant.now();
-        Instant until = this.notBefore.get(key);
+        // Another website may have what the one before did not
+        String wanted = key + " " + website;
+        Instant until = this.notBefore.get(wanted);
         if (until == null || now.isAfter(until)) {
-            this.notBefore.put(key, Instant.MAX);
-            this.threads.execute(() -> fetchInTurn(texture, key, isSlim));
+            this.notBefore.put(wanted, Instant.MAX);
+            URI address = URI.create(website.replace(SkinWebsites.SKIN, texture));
+            this.threads.execute(() -> fetchInTurn(address, key, wanted, isSlim));
         }
         return null;
     }
@@ -132,7 +141,7 @@ final class FaceStore implements AutoCloseable {
         return this.folder.resolve(key + ".png");
     }
 
-    private void fetchInTurn(@NotNull String texture, @NotNull String key, boolean isSlim) {
+    private void fetchInTurn(@NotNull URI address, @NotNull String key, @NotNull String wanted, boolean isSlim) {
         try {
             this.free.acquire();
         } catch (InterruptedException ex) {
@@ -140,20 +149,20 @@ final class FaceStore implements AutoCloseable {
             return;
         }
         try {
-            fetch(texture, key, isSlim);
+            fetch(address, key, wanted, isSlim);
         } finally {
             this.free.release();
         }
     }
 
-    private void fetch(@NotNull String texture, @NotNull String key, boolean isSlim) {
+    private void fetch(@NotNull URI address, @NotNull String key, @NotNull String wanted, boolean isSlim) {
         try {
             Path file = file(key);
             byte[] face;
             if (Files.exists(file) && Files.exists(file(key + SKIN))) {
                 face = Files.readAllBytes(file);
             } else {
-                BufferedImage skin = Skin.read(download(texture));
+                BufferedImage skin = Skin.read(download(address));
                 face = Face.from(skin);
                 Files.createDirectories(this.folder);
                 write(key + SKIN, Skin.whole(skin, isSlim));
@@ -162,9 +171,9 @@ final class FaceStore implements AutoCloseable {
             synchronized (this.faces) {
                 this.faces.put(key, face);
             }
-            this.notBefore.remove(key);
+            this.notBefore.remove(wanted);
         } catch (IOException ex) {
-            this.notBefore.put(key, Instant.now().plus(RETRY));
+            this.notBefore.put(wanted, Instant.now().plus(RETRY));
             this.logger.log(this.hasWarned ? Level.FINE : Level.WARNING,
                     "Could not get a player's skin, so the map shows a plain one: " + ex.getMessage());
             this.hasWarned = true;
@@ -180,21 +189,21 @@ final class FaceStore implements AutoCloseable {
         Files.move(fresh, file(key), StandardCopyOption.REPLACE_EXISTING);
     }
 
-    private byte @NotNull [] download(@NotNull String texture) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(this.skins.resolve(texture)).build();
+    private byte @NotNull [] download(@NotNull URI address) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(address).build();
         CompletableFuture<HttpResponse<byte[]>> answer = this.client.sendAsync(request,
                 HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), LARGEST_SKIN));
         try {
             // The client's own time limit ends when the first bytes arrive; this one covers all of them
             HttpResponse<byte[]> whole = answer.get(this.patience.toMillis(), TimeUnit.MILLISECONDS);
             if (whole.statusCode() != 200) {
-                throw new IOException(this.skins.getHost() + " answered " + whole.statusCode());
+                throw new IOException(address.getHost() + " answered " + whole.statusCode());
             }
             return whole.body();
         } catch (ExecutionException ex) {
             throw new IOException(ex.getCause());
         } catch (TimeoutException ex) {
-            throw new IOException(this.skins.getHost() + " took too long", ex);
+            throw new IOException(address.getHost() + " took too long", ex);
         } finally {
             answer.cancel(true);
         }
