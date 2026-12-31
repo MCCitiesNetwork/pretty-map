@@ -1,7 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.shops;
 
+import com.minecraftcitiesnetwork.prettymap.settings.Currency;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -29,5 +32,17 @@ class OfferTest {
         Assertions.assertFalse(new Offer(2, null, PRICE, null, 1).canSell());
         Assertions.assertTrue(new Offer(2, null, PRICE, null, null).canSell());
         Assertions.assertEquals("2 for $8,000", values(new Offer(2, PRICE, null, null, null)).get("buy"));
+    }
+
+    @Test
+    void theSearchCanSortPricesInAllLanguages() {
+        Messages english = Messages.english();
+        for (String language : List.of("en", "de", "fr", "de-CH", "nb", "es", "pl")) {
+            Locale locale = Locale.forLanguageTag(language);
+            Messages words = new Messages(locale, english.clock(), english.texts(), english.changed());
+            Assertions.assertEquals("$1234567", new Offer(1, new BigDecimal("1234567"), null, null, null)
+                    .values(words, price -> new Currency("${amount}").of(price.doubleValue(), locale)).get("price"), language);
+        }
+        Assertions.assertEquals("0.125", new Offer(1, BigDecimal.ONE, null, null, null).values(english, price -> "0.125").get("price"));
     }
 }

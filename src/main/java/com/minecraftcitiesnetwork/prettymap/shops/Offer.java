@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.shops;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DecimalFormatSymbols;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -21,7 +22,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal sell, @Nullable Integer stock, @Nullable Integer room) {
 
-    private static final Pattern THOUSANDS = Pattern.compile("(?<=\\d)[,' ](?=\\d{3})");
+    /** What languages write between thousands. A dot is that only in some of them. */
+    private static final Pattern THOUSANDS = Pattern.compile("(?<=\\d)[,.'\u2019 \u00A0\u202F](?=\\d{3})");
     private static final BigDecimal LEAST = new BigDecimal("0.01");
     private static final String PRICE = "price";
 
@@ -54,7 +56,7 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
     public @NotNull Map<String, String> values(@NotNull Messages words, @NotNull Function<BigDecimal, String> money) {
         Map<String, String> values = new HashMap<>(Map.of("amount", String.valueOf(this.amount)));
         if (this.sell != null) {
-            String each = each(this.sell, money);
+            String each = each(this.sell, words, money);
             values.put(PRICE, words.of("cards.buys-for", PRICE, each));
             values.put("each", each);
             values.put("sellprice", money.apply(this.sell));
@@ -65,7 +67,7 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
             }
         }
         if (this.buy != null) {
-            String each = each(this.buy, money);
+            String each = each(this.buy, words, money);
             values.put(PRICE, each);
             values.put("each", each);
             values.put("buyprice", money.apply(this.buy));
@@ -83,9 +85,10 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
         return words.of("cards.deal", "amount", this.amount).replace("{price}", price);
     }
 
-    private @NotNull String each(@NotNull BigDecimal price, @NotNull Function<BigDecimal, String> money) {
+    private @NotNull String each(@NotNull BigDecimal price, @NotNull Messages words, @NotNull Function<BigDecimal, String> money) {
         BigDecimal one = price.divide(BigDecimal.valueOf(Math.max(1, this.amount)), 2, RoundingMode.HALF_UP);
         // Without what stands between thousands, or 1,200 would be listed before 900
-        return THOUSANDS.matcher(money.apply(price.signum() > 0 ? one.max(LEAST) : one)).replaceAll("");
+        return THOUSANDS.matcher(money.apply(price.signum() > 0 ? one.max(LEAST) : one))
+                .replaceAll(mark -> mark.group().equals(".") && DecimalFormatSymbols.getInstance(words.language()).getGroupingSeparator() != '.' ? "." : "");
     }
 }
