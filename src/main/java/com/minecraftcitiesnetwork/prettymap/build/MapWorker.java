@@ -403,6 +403,7 @@ public final class MapWorker implements Runnable {
         long due = Math.min(this.lastNotice + NOTICE_EVERY,
                 this.worlds.stream().mapToLong(WorldDrawing::newsDue).min().orElse(Long.MAX_VALUE));
         if (!isIdle) {
+            this.assets.relax();
             due = Math.min(due, now + Math.ceilDiv(wait, NANOS));
         } else if (hasTidied) {
             long end = System.nanoTime();
