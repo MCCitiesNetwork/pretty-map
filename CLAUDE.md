@@ -14,6 +14,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
+- What only drawing needs is large, so `MapWorker` gives it back (`relax`) once nothing was drawn for a minute and nothing packed for some seconds: buffers for reading, packing and differences, the
+  builder, models read from packs. Whoever keeps more than some kB for that needs a `relax` that `WorldDrawing.relax` calls, and makes it anew when it is needed. `PackFiles` keeps the lists of the packs, which are small.
 - Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
   packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
   pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
@@ -59,6 +61,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   stays until these are written. A file that breaks while the map runs is lost land (`hasLost`), never empty land. One that only cannot be opened right now makes `put` and `draw` fail before anything has changed.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
+  has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
@@ -154,7 +158,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   depth. Whoever binds another framebuffer binds the one from before again.
 - Asking the graphics chip anything about a program makes the page wait until it is made. `makePrograms` asks after all are
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
-- `file.js` fetches files, and only the differences when the browser has an older version.
+- `file.js` fetches files, and only the differences when the browser has an older version. `PieceStore` works those out only from versions that somebody has asked for, or that were there at its start.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
@@ -252,6 +256,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
   that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
+- New land is drawn with its heads, banners, signs and entities at once: whoever reads its chunks reads those as well (`WorldDetails.find`, `findIn`), or each patch would be drawn twice. A head whose skin is still on its way
+  comes later: the first of a patch at once, the next ones after growing pauses, all of them with the last (`WorldDetails.changed`), as each time the patch is drawn and pages wake up.
+- `WorldDetails` keeps the notes packed, and unpacks a region only when somebody asks (`detailsOf`): a city of 18 km has a million details. So go through them region by region, never ask for all of them often, and keep what is needed of all, such as which
+  chunks have heads, in a small list of its own. A region that is not noted yet stays unpacked.
+- What the server told of a chunk may be lost when it is killed. The notes say which chunks have not been read since then from what it saved (`Note.ahead`), and the next start reads those again. Notes that cannot be written must never keep the ledger from being saved.
 - Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.log` (`BannerBook`),
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
   all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is

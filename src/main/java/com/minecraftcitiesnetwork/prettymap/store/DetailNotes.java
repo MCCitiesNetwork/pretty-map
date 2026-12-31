@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -26,6 +28,7 @@ import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Which blocks of a world have a look of their own, or what hangs and stands there without being one, and up to when its region files were read for that. Only the thread of the map uses it. */
 public final class DetailNotes {
@@ -87,44 +90,69 @@ public final class DetailNotes {
         return this.salt.clone();
     }
 
+    /** Those with a note. */
+    public @NotNull List<ChunkPlace> regions() {
+        return this.file.places().stream().filter(region -> !region.equals(SALT)).toList();
+    }
+
     /** All that can be read. A region without a note is read again. */
     public @NotNull Map<ChunkPlace, Note> read(@NotNull Logger logger) {
         Map<ChunkPlace, Note> all = new HashMap<>();
-        for (ChunkPlace region : this.file.places()) {
-            if (region.equals(SALT)) {
-                continue;
-            }
-            try {
-                all.put(region, note(this.file.note(region)));
-            } catch (IOException | RuntimeException ex) {
-                logger.log(Level.FINE, "Looks at all blocks of region " + region + " again", ex);
+        for (ChunkPlace region : regions()) {
+            Note note = read(region, logger);
+            if (note != null) {
+                all.put(region, note);
             }
         }
         return all;
     }
 
-    private static @NotNull Note note(byte @NotNull [] bytes) throws IOException {
-        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            int area = in.readInt();
-            int readAt = in.readInt();
-            List<BlockDetail> details = new ArrayList<>();
-            BitSet ahead = new BitSet();
-            if (in.available() > 0) {
-                try (DataInputStream list = new DataInputStream(new InflaterInputStream(in))) {
-                    int count = list.readInt();
-                    if (count < 0) {
-                        details = columns(list, -count);
-                    }
-                    // As it was when there were only heads: one after another
-                    for (int left = count; left > 0; left--) {
-                        details.add(new BlockDetail(list.readInt(), list.readInt(), list.readInt(), list.readUTF()));
-                    }
-                    // Notes of older versions end here
-                    ahead = BitSet.valueOf(list.readAllBytes());
-                }
-            }
-            return new Note(area, readAt, List.copyOf(details), ahead);
+    /** Null when there is none, or it cannot be read. */
+    public @Nullable Note read(@NotNull ChunkPlace region, @NotNull Logger logger) {
+        byte[] bytes = this.file.note(region);
+        try {
+            return bytes == null ? null : note(bytes);
+        } catch (IOException | RuntimeException ex) {
+            logger.log(Level.FINE, "Looks at all blocks of region " + region + " again", ex);
+            return null;
         }
+    }
+
+    private static @NotNull Note note(byte @NotNull [] bytes) throws IOException {
+        ByteBuffer head = ByteBuffer.wrap(bytes);
+        int area = head.getInt();
+        int readAt = head.getInt();
+        if (!head.hasRemaining()) {
+            return new Note(area, readAt, List.of());
+        }
+        ByteBuffer in;
+        try (InputStream packed = new InflaterInputStream(new ByteArrayInputStream(bytes, head.position(), head.remaining()))) {
+            in = ByteBuffer.wrap(packed.readAllBytes());
+        }
+        int count = in.getInt();
+        // Above 0 as it was when there were only heads: one after another
+        List<int[]> columns = count < 0 ? columns(in, -count) : null;
+        List<BlockDetail> details = new ArrayList<>(Math.abs(count));
+        Map<ByteBuffer, String> looks = new HashMap<>();
+        for (int i = 0; i < Math.abs(count); i++) {
+            details.add(columns == null ? new BlockDetail(in.getInt(), in.getInt(), in.getInt(), look(in, looks))
+                    : new BlockDetail(columns.get(0)[i], columns.get(1)[i], columns.get(2)[i], look(in, looks)));
+        }
+        // Notes of older versions end here
+        return new Note(area, readAt, List.copyOf(details), BitSet.valueOf(in));
+    }
+
+    /** Most look like others in the same region, and making each text anew would take most of the time. @param known those that came before, as they are written */
+    private static @NotNull String look(@NotNull ByteBuffer in, @NotNull Map<ByteBuffer, String> known) throws IOException {
+        int from = in.position();
+        ByteBuffer written = in.slice(from, Short.BYTES + Short.toUnsignedInt(in.getShort(from)));
+        in.position(from + written.remaining());
+        String look = known.get(written);
+        if (look == null) {
+            look = new DataInputStream(new ByteArrayInputStream(in.array(), from, written.remaining())).readUTF();
+            known.put(written, look);
+        }
+        return look;
     }
 
     public void remove(@NotNull Collection<ChunkPlace> regions) throws IOException {
@@ -178,7 +206,7 @@ public final class DetailNotes {
         return bytes.toByteArray();
     }
 
-    private static @NotNull List<BlockDetail> columns(@NotNull DataInputStream in, int count) throws IOException {
+    private static @NotNull List<int[]> columns(@NotNull ByteBuffer in, int count) {
         List<int[]> columns = new ArrayList<>();
         for (int i = 0; i < COLUMNS.size(); i++) {
             int[] column = new int[count];
@@ -189,11 +217,7 @@ public final class DetailNotes {
             }
             columns.add(column);
         }
-        List<BlockDetail> all = new ArrayList<>();
-        for (int k = 0; k < count; k++) {
-            all.add(new BlockDetail(columns.get(0)[k], columns.get(1)[k], columns.get(2)[k], in.readUTF()));
-        }
-        return all;
+        return columns;
     }
 
     /** In one byte when it is between -64 and 63, and in more otherwise. */
@@ -205,12 +229,12 @@ public final class DetailNotes {
         out.writeByte(left);
     }
 
-    private static int readSmall(@NotNull DataInputStream in) throws IOException {
+    private static int readSmall(@NotNull ByteBuffer in) {
         int all = 0;
         int shift = 0;
         int next;
         do {
-            next = in.readByte();
+            next = in.get();
             all |= (next & SEVEN_BITS) << shift;
             shift += 7;
         } while (next < 0);

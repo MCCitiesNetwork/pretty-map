@@ -340,8 +340,9 @@ final class WorldDrawing {
             this.entities.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
         }
         boolean isOther = false;
-        // One patch after the other, as the skins of heads come in the order in which they are asked for
-        for (ChunkLedger.Place chunk : chunks.stream().sorted(Comparator.<ChunkLedger.Place>comparingInt(chunk -> Math.floorDiv(chunk.z(), CHUNKS))
+        // One patch after the other, as the skins of heads come in the order in which they are asked for, and one region after the other, as details are unpacked by region
+        for (ChunkLedger.Place chunk : chunks.stream().sorted(Comparator.<ChunkLedger.Place>comparingInt(chunk -> chunk.z() >> 5).thenComparingInt(chunk -> chunk.x() >> 5)
+                .thenComparingInt(chunk -> Math.floorDiv(chunk.z(), CHUNKS))
                 .thenComparingInt(chunk -> Math.floorDiv(chunk.x(), CHUNKS))).toList()) {
             if (this.ledger.noteProps(chunk, numberOf(new ChunkPlace(chunk.x(), chunk.z())))) {
                 ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());

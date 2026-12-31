@@ -44,13 +44,16 @@ final class WorldDetails {
     private static final long SAVE_EVERY = 10_000;
     /** A skin that has come shows after this at the latest, however slowly the others of its patch come. */
     private static final long LONGEST_WAIT = 30_000;
-    private static final int UNKNOWN = -1;
     private static final int REGION = 32;
+    /** So many regions stay unpacked. Each takes about 0.2 milliseconds, and those that are drawn one after another lie next to each other. */
+    private static final int UNPACKED = 16;
     private static final int PATCH = Patch.SIZE / 16;
     private static final int SECOND = 1000;
     /** Makes numbers that are next to each other very different ones. */
     private static final int SPREAD = 0x9e3779b9;
-    private static final Comparator<ChunkPlace> BY_PATCH = Comparator.<ChunkPlace>comparingInt(chunk -> Math.floorDiv(chunk.z(), PATCH))
+    /** One region after the other, and in each one patch after the other. */
+    private static final Comparator<ChunkPlace> BY_PATCH = Comparator.<ChunkPlace>comparingInt(chunk -> chunk.z() >> 5).thenComparingInt(chunk -> chunk.x() >> 5)
+            .thenComparingInt(chunk -> Math.floorDiv(chunk.z(), PATCH))
             .thenComparingInt(chunk -> Math.floorDiv(chunk.x(), PATCH));
 
     /** A region file that is just being read. */
@@ -106,7 +109,14 @@ final class WorldDetails {
     private final Logger logger;
     /** The patches on the map in each region, as a set of bits: which ones, row by row. */
     private final Map<ChunkPlace, Long> patches = new TreeMap<>(Comparator.comparingInt(ChunkPlace::z).thenComparingInt(ChunkPlace::x));
-    private final Map<ChunkPlace, List<BlockDetail>> details = new HashMap<>();
+    /**
+     * What is known of some regions, by chunk: of those that are not noted yet, and those that somebody asked for last. A city of 18 km has a million of such
+     * blocks, so of all others there are only the notes, which are packed.
+     */
+    private final Map<ChunkPlace, Map<ChunkPlace, List<BlockDetail>>> details = new LinkedHashMap<>(16, .75f, true);
+    /** The chunks with a head, and the numbers of the maps in each with some, so that nobody has to unpack everything for them. */
+    private final Set<ChunkPlace> heads = new HashSet<>();
+    private final Map<ChunkPlace, Set<Integer>> framed = new HashMap<>();
     private final Map<ChunkPlace, Read> read = new HashMap<>();
     private final Map<ChunkPlace, Known> known = new HashMap<>();
     /** When the server told of a chunk, in seconds. What was saved before that knows less. */
@@ -118,8 +128,10 @@ final class WorldDetails {
     private final Set<ChunkPlace> unsaved = new HashSet<>();
     /** Chunks with something else in them than the map was told. */
     private final Set<ChunkPlace> changed = new HashSet<>();
-    /** Chunks with heads whose skins are not here, and how many of those there are. */
-    private final Map<ChunkPlace, Integer> incomplete = new HashMap<>();
+    /** Chunks with heads whose skins are not here, and what those look like. */
+    private final Map<ChunkPlace, List<String>> incomplete = new HashMap<>();
+    /** Chunks with heads that nobody has asked for the skins of since the start, or since the owner wants them. */
+    private final Set<ChunkPlace> unasked = new HashSet<>();
     /** When the first skins of a patch came whose others are still on their way. */
     private final Map<ChunkLedger.Place, Long> since = new HashMap<>();
     /** What to look for. Null before anybody said so. */
@@ -150,36 +162,72 @@ final class WorldDetails {
         for (ChunkLedger.Place patch : patches) {
             this.patches.merge(new ChunkPlace(patch.x() * PATCH >> 5, patch.z() * PATCH >> 5), bit(patch.x(), patch.z()), (a, b) -> a | b);
         }
-        Map<ChunkPlace, DetailNotes.Note> noted = this.notes.read(logger);
-        dropOthers(noted);
-        noted.forEach((region, note) -> {
-            this.read.put(region, new Read(note.area(), note.readAt()));
-            for (BlockDetail detail : note.details()) {
-                ChunkPlace chunk = new ChunkPlace(detail.x() >> 4, detail.z() >> 4);
-                if (isOnMap(chunk)) {
-                    this.details.computeIfAbsent(chunk, place -> new ArrayList<>()).add(shared(detail));
-                }
+        dropOthers();
+        for (ChunkPlace region : this.notes.regions()) {
+            DetailNotes.Note note = this.patches.containsKey(region) ? this.notes.read(region, logger) : null;
+            if (note != null) {
+                this.read.put(region, new Read(note.area(), note.readAt()));
+                byChunk(note).forEach(this::remember);
+                note.ahead().stream().mapToObj(place -> chunkOf(region, place)).filter(this::isOnMap).forEach(this.ahead::add);
             }
-            note.ahead().stream().mapToObj(place -> chunkOf(region, place)).filter(this::isOnMap).forEach(this.ahead::add);
-        });
+        }
         lookAgain();
     }
 
     /** The map may have been larger, or had another middle. Nobody would look at those regions again, or take out of their notes what the owner does not want any more. */
-    private void dropOthers(@NotNull Map<ChunkPlace, DetailNotes.Note> noted) {
-        List<ChunkPlace> others = noted.keySet().stream().filter(region -> !this.patches.containsKey(region)).toList();
-        others.forEach(noted::remove);
+    private void dropOthers() {
         try {
-            this.notes.remove(others);
+            this.notes.remove(this.notes.regions().stream().filter(region -> !this.patches.containsKey(region)).toList());
         } catch (IOException ex) {
             // The next start tries it again
             this.logger.log(Level.FINE, "Could not take land outside the map out of the notes", ex);
         }
     }
 
-    /** A city has a hundred thousand of them, and most look just like some others, so each text is there only once. */
-    private static @NotNull BlockDetail shared(@NotNull BlockDetail detail) {
-        return new BlockDetail(detail.x(), detail.y(), detail.z(), detail.look().intern());
+    /** What is known of a region, by chunk. */
+    private @NotNull Map<ChunkPlace, List<BlockDetail>> detailsOf(@NotNull ChunkPlace region) {
+        Map<ChunkPlace, List<BlockDetail>> all = this.details.get(region);
+        if (all == null) {
+            // What is not noted yet is nowhere else
+            this.details.keySet().stream().filter(other -> !this.unsaved.contains(other)).limit(Math.max(0, this.details.size() + 1 - UNPACKED)).toList().forEach(this.details::remove);
+            DetailNotes.Note note = this.notes.read(region, this.logger);
+            all = note == null ? new HashMap<>() : byChunk(note);
+            this.details.put(region, all);
+        }
+        return all;
+    }
+
+    private @NotNull Map<ChunkPlace, List<BlockDetail>> byChunk(@NotNull DetailNotes.Note note) {
+        Map<ChunkPlace, List<BlockDetail>> all = new HashMap<>();
+        for (BlockDetail detail : note.details()) {
+            all.computeIfAbsent(new ChunkPlace(detail.x() >> 4, detail.z() >> 4), chunk -> new ArrayList<>()).add(detail);
+        }
+        all.keySet().removeIf(chunk -> !isOnMap(chunk));
+        return all;
+    }
+
+    private @NotNull List<BlockDetail> detailsIn(@NotNull ChunkPlace chunk) {
+        return isOnMap(chunk) ? detailsOf(regionOf(chunk)).getOrDefault(chunk, List.of()) : List.of();
+    }
+
+    /** All regions of which something may be known. */
+    private @NotNull Set<ChunkPlace> regions() {
+        Set<ChunkPlace> all = new HashSet<>(this.read.keySet());
+        all.addAll(this.details.keySet());
+        return all;
+    }
+
+    /** Has to follow whenever a chunk has other details than before. */
+    private void remember(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
+        this.heads.remove(chunk);
+        this.framed.remove(chunk);
+        for (BlockDetail detail : all) {
+            if (detail.kind() == BlockDetail.Kind.HEAD) {
+                this.heads.add(chunk);
+            } else if (detail.kind() == BlockDetail.Kind.MAP) {
+                this.framed.computeIfAbsent(chunk, place -> new HashSet<>()).add(HangingLooks.mapIn(detail));
+            }
+        }
     }
 
     private static @NotNull ChunkLedger.Place patchOf(@NotNull ChunkPlace chunk) {
@@ -210,7 +258,7 @@ final class WorldDetails {
     }
 
     boolean holds(@NotNull ChunkPlace chunk) {
-        return this.details.containsKey(chunk);
+        return !detailsIn(chunk).isEmpty();
     }
 
     /**
@@ -224,6 +272,8 @@ final class WorldDetails {
             return List.of();
         }
         this.sought = kinds;
+        // The others have only what is wanted now
+        List<ChunkPlace> others = regions().stream().filter(region -> !this.read.containsKey(region) || this.read.get(region).area != areaOf(region)).toList();
         if (!kinds.contains(BlockDetail.Kind.SIGN)) {
             this.signs.clear();
         }
@@ -236,15 +286,17 @@ final class WorldDetails {
         this.lastTouched.clear();
         this.lastLook = -LOOK_EVERY;
         this.read.replaceAll((region, read) -> knowsEnough(region, read) ? new Read(areaOf(region), read.at) : read);
-        for (Map.Entry<ChunkPlace, List<BlockDetail>> chunk : List.copyOf(this.details.entrySet())) {
-            List<BlockDetail> wanted = only(chunk.getValue());
-            if (wanted.size() < chunk.getValue().size()) {
-                this.isToForget = true;
-                set(chunk.getKey(), wanted);
+        for (ChunkPlace region : others) {
+            for (Map.Entry<ChunkPlace, List<BlockDetail>> chunk : List.copyOf(detailsOf(region).entrySet())) {
+                List<BlockDetail> wanted = only(chunk.getValue());
+                if (wanted.size() < chunk.getValue().size()) {
+                    this.isToForget = true;
+                    set(chunk.getKey(), wanted);
+                }
             }
         }
         if (this.isToForget) {
-            this.unsaved.addAll(this.read.keySet());
+            this.unsaved.addAll(this.notes.regions());
             // At once
             this.lastSave = 0;
         }
@@ -270,19 +322,20 @@ final class WorldDetails {
         return all.stream().filter(detail -> this.sought.contains(detail.kind())).toList();
     }
 
+    /** All with something in them. Unpacks everything for a moment. */
     @NotNull Collection<ChunkPlace> chunks() {
-        return this.details.keySet();
+        return regions().stream().flatMap(region -> List.copyOf(detailsOf(region).keySet()).stream()).toList();
     }
 
     /** The numbers of all maps in frames. */
     @NotNull Set<Integer> mapsInFrames() {
-        return this.details.values().stream().flatMap(List::stream).filter(detail -> detail.kind() == BlockDetail.Kind.MAP).map(HangingLooks::mapIn).collect(Collectors.toSet());
+        return this.framed.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
     }
 
     /** Those in a chunk that can be shown now: heads wait for their skins, and maps for what is on them. @param shown the kinds that the owner wants */
     @NotNull List<BlockDetail> in(@NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> shown) {
         List<BlockDetail> all = new ArrayList<>();
-        for (BlockDetail detail : this.details.getOrDefault(chunk, List.of())) {
+        for (BlockDetail detail : detailsIn(chunk)) {
             if (shown.contains(detail.kind()) && isHere(detail)) {
                 all.add(detail);
             }
@@ -347,18 +400,20 @@ final class WorldDetails {
 
     /** Returns whether something is different now. */
     private boolean set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
-        List<BlockDetail> before = this.details.getOrDefault(chunk, List.of());
+        List<BlockDetail> before = detailsIn(chunk);
         if (before.size() == all.size() && new HashSet<>(before).equals(new HashSet<>(all))) {
             return false;
         }
-        if (all.isEmpty()) {
-            this.details.remove(chunk);
-        } else {
-            this.details.put(chunk, all.stream().map(WorldDetails::shared).toList());
-        }
-        all.stream().filter(detail -> detail.kind() == BlockDetail.Kind.MAP).forEach(detail -> this.maps.need(HangingLooks.mapIn(detail)));
-        this.changed.add(chunk);
+        // First, or it may be forgotten before it is noted
         this.unsaved.add(regionOf(chunk));
+        if (all.isEmpty()) {
+            detailsOf(regionOf(chunk)).remove(chunk);
+        } else {
+            detailsOf(regionOf(chunk)).put(chunk, List.copyOf(all));
+        }
+        remember(chunk, all);
+        this.framed.getOrDefault(chunk, Set.of()).forEach(this.maps::need);
+        this.changed.add(chunk);
         return true;
     }
 
@@ -375,15 +430,12 @@ final class WorldDetails {
             this.news = news;
             this.lastTry = now;
             waiting.addAll(this.incomplete.keySet());
+            waiting.addAll(this.unasked);
             waiting.removeAll(this.changed);
         }
         if (this.maps.news() != this.newsOfMaps) {
             this.newsOfMaps = this.maps.news();
-            this.details.forEach((chunk, all) -> {
-                if (all.stream().anyMatch(detail -> detail.kind() == BlockDetail.Kind.MAP)) {
-                    this.changed.add(chunk);
-                }
-            });
+            this.changed.addAll(this.framed.keySet());
         }
         Map<ChunkPlace, Long> all = new LinkedHashMap<>();
         this.changed.forEach(chunk -> all.put(chunk, 0L));
@@ -391,19 +443,17 @@ final class WorldDetails {
         Set<ChunkLedger.Place> unfinished = new HashSet<>();
         // One patch after the other, as skins come in the order in which they are asked for
         for (ChunkPlace chunk : Stream.concat(this.changed.stream(), waiting.stream()).sorted(BY_PATCH).toList()) {
-            int missing = 0;
-            for (BlockDetail detail : this.details.getOrDefault(chunk, List.of())) {
-                if (detail.kind() == BlockDetail.Kind.HEAD && shown.contains(BlockDetail.Kind.HEAD) && this.skins.number(detail.look()) == null) {
-                    missing++;
-                    if (this.skins.isComing(detail.look())) {
-                        unfinished.add(patchOf(chunk));
-                    }
-                }
+            List<String> before = this.incomplete.remove(chunk);
+            List<String> missing = (before == null || this.changed.contains(chunk) ? headsIn(chunk, shown) : before).stream().filter(look -> this.skins.number(look) == null).toList();
+            if (!missing.isEmpty()) {
+                this.incomplete.put(chunk, missing);
             }
-            Integer before = missing > 0 ? this.incomplete.put(chunk, missing) : this.incomplete.remove(chunk);
-            if (before != null && before == UNKNOWN) {
+            if (missing.stream().anyMatch(this.skins::isComing)) {
+                unfinished.add(patchOf(chunk));
+            }
+            if (this.unasked.remove(chunk)) {
                 all.put(chunk, 0L);
-            } else if (before != null && missing < before) {
+            } else if (before != null && missing.size() < before.size()) {
                 came.add(chunk);
             }
         }
@@ -419,7 +469,13 @@ final class WorldDetails {
 
     /** Has to be told when the owner wants to see other kinds than before, as skins of heads may be missing now. */
     void lookAgain() {
-        this.details.keySet().forEach(chunk -> this.incomplete.put(chunk, UNKNOWN));
+        this.incomplete.clear();
+        this.unasked.addAll(this.heads);
+    }
+
+    private @NotNull List<String> headsIn(@NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> shown) {
+        return !shown.contains(BlockDetail.Kind.HEAD) || !this.heads.contains(chunk) ? List.of()
+                : detailsIn(chunk).stream().filter(detail -> detail.kind() == BlockDetail.Kind.HEAD).map(BlockDetail::look).toList();
     }
 
     /** Goes on for a moment. Returns whether there was anything to do. */
@@ -650,27 +706,21 @@ final class WorldDetails {
     }
 
     private @NotNull Map<ChunkPlace, DetailNotes.Note> fresh() {
-        Map<ChunkPlace, List<BlockDetail>> all = new HashMap<>();
-        this.unsaved.forEach(region -> all.put(region, new ArrayList<>()));
-        this.details.forEach((chunk, some) -> {
-            List<BlockDetail> of = all.get(regionOf(chunk));
-            if (of != null) {
-                of.addAll(some);
-            }
-        });
         Map<ChunkPlace, BitSet> ahead = new HashMap<>();
         this.ahead.forEach(chunk -> ahead.computeIfAbsent(regionOf(chunk), region -> new BitSet()).set(placeOf(chunk)));
         Map<ChunkPlace, DetailNotes.Note> fresh = new HashMap<>();
-        all.forEach((region, some) -> {
+        this.unsaved.forEach(region -> {
             // Without a time everything is read again
             Read read = this.read.getOrDefault(region, new Read(areaOf(region), 0));
+            List<BlockDetail> some = detailsOf(region).values().stream().flatMap(List::stream).toList();
             fresh.put(region, new DetailNotes.Note(read.area, read.at, some, ahead.getOrDefault(region, new BitSet())));
         });
         return fresh;
     }
 
-    /** Gives back the memory that only reading needs. */
+    /** Gives back the memory that only reading and drawing need. */
     void relax() {
+        this.details.keySet().retainAll(this.unsaved);
         this.regions.relax();
     }
 

@@ -48,6 +48,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.jetbrains.annotations.NotNull;
@@ -465,6 +466,45 @@ class DetailsOnMapTest {
         this.chunks.put(never, chunk("minecraft:white_banner[rotation=4]"));
         TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(newest) ? 100 : 1006, this.chunks, banners("red=cross", saved, lost, never));
         Assertions.assertEquals(Set.of(saved, lost, removed, never), start(Map.of(), Set.of(saved, lost, never)));
+    }
+
+    private WorldDetails manyRegions(int count) throws IOException {
+        List<ChunkLedger.Place> patches = IntStream.range(0, count).mapToObj(i -> new ChunkLedger.Place(i * 2, 0)).toList();
+        WorldDetails details = new WorldDetails(this.folder.resolve("region"), new RegionFolder(this.folder.resolve("region")), DetailNotes.ofBlocks(this.folder), patches, this.skins,
+                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
+        details.seek(Set.of(BlockDetail.Kind.BANNER, BlockDetail.Kind.HEAD));
+        return details;
+    }
+
+    @Test
+    void whatIsKnownOfManyRegionsIsUnpackedWhenItIsNeeded() throws IOException {
+        int count = 50;
+        Set<BlockDetail.Kind> shown = Set.of(BlockDetail.Kind.BANNER);
+        ChunkPlace[] chunks = IntStream.range(0, count).mapToObj(i -> new ChunkPlace(i * 32 + 3, 2)).toArray(ChunkPlace[]::new);
+        Map<ChunkPlace, List<BlockDetail>> known = new HashMap<>(banners("red=creeper", chunks));
+        WorldDetails details = manyRegions(count);
+        details.hear(known, 0);
+        for (int round = 1; round < 4; round++) {
+            known.forEach((chunk, all) -> Assertions.assertEquals(all, details.in(chunk, shown)));
+            // Some change before they are noted, and some after that
+            Map<ChunkPlace, List<BlockDetail>> news = new HashMap<>(banners("blue=cross", chunks[round], chunks[count - round]));
+            news.put(chunks[20 + round], List.of());
+            details.hear(news, round);
+            known.putAll(news);
+            details.save(round);
+            details.relax();
+        }
+        Assertions.assertEquals(List.of(), details.in(new ChunkPlace(-1, 0), shown), "outside the map");
+        details.close(9);
+        WorldDetails again = manyRegions(count);
+        known.values().removeIf(List::isEmpty);
+        Assertions.assertEquals(count - 3, known.size());
+        Assertions.assertEquals(known.keySet(), Set.copyOf(again.chunks()));
+        known.forEach((chunk, all) -> Assertions.assertEquals(all, again.in(chunk, shown)));
+        // Nobody wants them any more
+        again.seek(Set.of(BlockDetail.Kind.HEAD));
+        again.close(10);
+        Assertions.assertEquals(List.of(), List.copyOf(manyRegions(count).chunks()));
     }
 
     @Test
