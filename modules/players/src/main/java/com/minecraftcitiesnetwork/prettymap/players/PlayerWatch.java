@@ -138,15 +138,11 @@ final class PlayerWatch implements Runnable {
         }
         Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.isInWater(),
                 player.getPose());
-        return Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(),
-                doing == Doing.SLEEPING ? towardsFeet(at) : at.getYaw(), doing);
+        Spot spot = Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(), doing);
+        return doing == Doing.SLEEPING && at.getBlock().getBlockData() instanceof Bed bed ? spot.lying(towardsFeet(bed)) : spot;
     }
 
-    /** Whoever lies in a bed may look anywhere, so the bed says how they lie. */
-    private static float towardsFeet(@NotNull Location at) {
-        if (!(at.getBlock().getBlockData() instanceof Bed bed)) {
-            return at.getYaw();
-        }
+    private static float towardsFeet(@NotNull Bed bed) {
         Vector way = bed.getFacing().getOppositeFace().getDirection();
         return new Location(null, 0, 0, 0).setDirection(way).getYaw();
     }

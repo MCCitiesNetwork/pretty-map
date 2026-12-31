@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.google.gson.JsonElement;
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.lang.reflect.Proxy;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -129,6 +132,32 @@ class PlayerWatchTest {
             hear();
             Assertions.assertTrue(String.join("", new FeedPage(this.feed).heard()).contains(PIN), pose.toString());
         }
+    }
+
+    /** Pages draw them as the bed lies. What `turn` is for websites has to stay, as they count on it. */
+    @Test
+    void whoSleepsLooksElsewhereThanTheBedLies() throws Exception {
+        this.ann.putAll(Map.of("isFlying", false, "getPose", Pose.SLEEPING));
+        look(200);
+        CompletableFuture<JsonElement> asked = this.watch.ask();
+        Assertions.assertTrue(hear().contains("\"Ann\",10,900,0,90,7]"));
+        Assertions.assertTrue(asked.get(5, TimeUnit.SECONDS).toString()
+                .endsWith("\"turn\":200,\"doing\":\"on-foot\",\"pose\":\"sleeping\",\"feet\":90}]"));
+
+        look(150);
+        asked = this.watch.ask();
+        Assertions.assertEquals("", hear(), "pages show no difference");
+        Assertions.assertTrue(asked.get(5, TimeUnit.SECONDS).toString().contains("\"turn\":150,"));
+
+        use(Share.FULL, Share.PIN, Set.of(), 1);
+        asked = this.watch.ask();
+        hear();
+        Assertions.assertTrue(asked.get(5, TimeUnit.SECONDS).toString().endsWith("\"z\":0.0}]"), "a pin tells nothing of it");
+    }
+
+    private void look(float turn) {
+        Location at = (Location) this.ann.get("getLocation");
+        this.ann.put("getLocation", new Location(at.getWorld(), at.getX(), at.getY(), at.getZ(), turn, 0));
     }
 
     @Test

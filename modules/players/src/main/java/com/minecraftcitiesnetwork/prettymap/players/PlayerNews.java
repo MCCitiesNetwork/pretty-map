@@ -54,13 +54,13 @@ final class PlayerNews {
         for (int i = 0; i < now.size(); i++) {
             Spot spot = now.get(i);
             Spot was = before.get(i);
-            if (!spot.equals(was)) {
+            if (!spot.isSamePlace(was)) {
                 moved.add(i - last);
                 last = i;
                 moved.add(spot.x() - was.x());
                 moved.add(spot.y() - was.y());
                 moved.add(spot.z() - was.z());
-                moved.add(spot.turn() - was.turn());
+                moved.add(spot.shownTurn() - was.shownTurn());
                 moved.add(spot.doing().ordinal() - was.doing().ordinal());
             }
         }
@@ -160,7 +160,7 @@ final class PlayerNews {
         to.add(spot.x());
         to.add(spot.y());
         to.add(spot.z());
-        to.add(spot.turn());
+        to.add(spot.shownTurn());
         to.add(spot.doing().ordinal());
     }
 }

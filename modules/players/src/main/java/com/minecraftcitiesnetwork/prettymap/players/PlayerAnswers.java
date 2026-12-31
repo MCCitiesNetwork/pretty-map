@@ -61,6 +61,9 @@ final class PlayerAnswers {
                 if (spot.doing().isPose()) {
                     one.addProperty("pose", word(spot.doing()));
                 }
+                if (spot.feet() != null) {
+                    one.addProperty("feet", spot.feet());
+                }
             }
             if (ridden.containsKey(spot.id())) {
                 one.addProperty("mount", ridden.get(spot.id()));
