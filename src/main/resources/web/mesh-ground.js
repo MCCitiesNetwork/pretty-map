@@ -41,10 +41,11 @@ export function meshGround(bytes) {
 			const colour = packed(red[i], green[i], blue[i]);
 			const place = x - 1 | z - 1 << 6 | y << 12;
 			let higher = 0;
-			for (const [step] of AROUND) if (heights[i + step] > y + HIGHER) higher++;
+			for (let way = 0; way < AROUND.length; way++) if (heights[i + AROUND[way][0]] > y + HIGHER) higher++;
 			list.add((place | UP << 21) >>> 0, colour | higher << 25);
-			for (const [step, side] of AROUND) {
-				let low = heights[i + step];
+			for (let way = 0; way < AROUND.length; way++) {
+				const side = AROUND[way][1];
+				let low = heights[i + AROUND[way][0]];
 				if (isOnEdge(side, x, z)) low = Math.max(1, Math.min(low, y - SKIRT));
 				if (low && low < y) list.add((place | side << 21) >>> 0, colour | y - low << 16);
 			}
