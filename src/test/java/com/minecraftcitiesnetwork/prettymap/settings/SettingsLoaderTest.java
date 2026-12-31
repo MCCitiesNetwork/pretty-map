@@ -304,13 +304,12 @@ class SettingsLoaderTest {
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
         Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "sign-text", BlockDetail.Kind.SIGN, "paintings", BlockDetail.Kind.PAINTING,
-                "item-frames", BlockDetail.Kind.FRAME, "displays", BlockDetail.Kind.DISPLAY);
+                "item-frames", BlockDetail.Kind.FRAME, "displays", BlockDetail.Kind.DISPLAY, "display-text", BlockDetail.Kind.TEXT);
         for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
             Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
             Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
         }
-        Assertions.assertEquals(ALL, with("server", "display-text: false").server().drawing().details());
-        Assertions.assertTrue(with("server", "display-text: true").server().drawing().details().contains(BlockDetail.Kind.TEXT));
+        Assertions.assertEquals(Set.of(BlockDetail.Kind.values()), ALL, "all of them show until the owner says otherwise");
     }
 
     @Test

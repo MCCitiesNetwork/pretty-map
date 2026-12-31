@@ -85,7 +85,7 @@ public record ServerSettings(
         itemFrames = itemFrames == null || itemFrames;
         displays = displays == null || displays;
         // As with signs
-        displayText = displayText != null && displayText;
+        displayText = displayText == null || displayText;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
         headsFrom = websites.players();
         skinsFrom = websites.skins();

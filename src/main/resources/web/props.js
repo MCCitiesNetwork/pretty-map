@@ -6,6 +6,7 @@ import { cornerOrder, makeProgramAside } from './graphics.js';
 import { PROPS } from './levels.js';
 import { touch } from './redraw.js';
 import { FADE, FRAGMENT_START, LIGHT } from './shaders.js';
+import { areTextsShown } from './text-layer.js';
 
 const HEAD = 16, PER_MODEL = 12, PER_CORNER = 16;
 /** Numbers in a file for each that stands somewhere: place 3, turn 9, model, light. */
@@ -87,12 +88,12 @@ const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round
 
 /**
  * What has a picture of its own. Such things have the number of that where others have the number of a model, from `from` on.
- * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet.
+ * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet. `isShown` is asked where visitors can switch it.
  */
 const OWN_LOOKS = [
 	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
 	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
-	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.displayTexts },
+	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.displayTexts, isShown: areTextsShown },
 	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
 	{ from: Infinity, load: async gl => (await import('./signs.js')).makeSigns(gl), version: about => about.signs },
 ];
@@ -164,10 +165,10 @@ class Props {
 		this.#frame++;
 		this.#refreshModels();
 		const parts = items.map(item => this.#partOf(item)).filter(Boolean).slice(0, MOST_PIECES);
-		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { from, version }, kind) => {
+		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { from, version, isShown }, kind) => {
 			const now = version(this.#city.about), own = now === 0 || now === undefined ? [] : from === Infinity ? closeSigns(parts)
 				: parts.filter(part => part.owns[kind].length).map(part => ({ ...part, own: part.owns[kind] }));
-			if (!own.length) return faces;
+			if (isShown && !isShown(this.#city.about, own.length > 0) || !own.length) return faces;
 			if (this.#own[kind] === undefined) this.#loadOwn(kind);
 			return faces + (this.#own[kind]?.draw(own, camera, use, originFor(camera), now) ?? 0);
 		}, 0);

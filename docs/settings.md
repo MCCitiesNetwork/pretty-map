@@ -90,7 +90,7 @@ What visitors have switched on or off themselves counts more than `at-first` and
 
 | Layers | Ids |
 |---|---|
-| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, and `:time` for the buttons for day and night |
+| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, `:texts` for text displays, and `:time` for the buttons for day and night |
 | Of `markers.yml` | A colon and the name there, such as `:places` |
 | Of modules and plugins | `prettymap:griefprevention.claims`, `prettymap:realty.for-sale` and so on. `/prettymap layers` lists all of them |
 
@@ -142,7 +142,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
 | `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
 | `displays` | With `false` the map leaves out item displays and block displays. See below | `true` or `false`; usual `true` |
-| `display-text` | With `true` visitors can read text displays. See below | `true` or `false`; usual `false` |
+| `display-text` | With `false` nobody can read text displays on the map. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -195,7 +195,14 @@ A skin that few people ask for takes about a second. A city with 7,000 different
 
 Item displays and block displays that always face the player stand as they were put. 1,000 displays take about 0.08 MB on the disk. With `false` and `/prettymap reload` nothing of them stays there.
 
-**`display-text`:** visitors can read text displays from close by, large ones from farther away: with their colours, background, shadow and width, and turned towards the visitor where the game does that. It is off until you switch it on, because everybody who can open the map can then read them. For texts the same holds as for displays above, and also:
+**`display-text`:** visitors can read text displays from close by, large ones from farther away: with their colours, background, shadow and width, and turned towards the visitor where the game does that. The page hides them at first. Close to a place that has some, "Text displays" comes into the list of layers, and there each visitor can switch them on. To show them to everybody at once, write this into `page.yml`:
+
+```yaml
+layers:
+  ":texts": {show: at-first}
+```
+
+A layer that is hidden keeps nothing secret: whoever can open the map can switch it on. With `display-text: false` the texts never leave the server. For texts the same holds as for displays above, and also:
 
 - Texts that nobody can see from outside, such as those in closed rooms, never leave the server.
 - What they say reaches browsers as pictures. Letters that neither the game nor your resource packs have as a picture are left out, and so is scrambled text.
