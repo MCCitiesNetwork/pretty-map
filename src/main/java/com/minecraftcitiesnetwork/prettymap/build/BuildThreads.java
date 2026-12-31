@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
+import com.minecraftcitiesnetwork.prettymap.store.EarlyPacker;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.ArrayDeque;
@@ -39,7 +40,11 @@ final class BuildThreads implements AutoCloseable {
      * @param worked  the processor time it took, in nanoseconds
      */
     record Built(@NotNull Flight flight, @Nullable Patch patch, @Nullable Throwable failure, long worked,
-                 @NotNull PatchBuilder builder) {
+                 @NotNull Tools tools) {
+    }
+
+    /** What one patch at a time needs. Both keep their memory for the next one. */
+    private record Tools(@NotNull PatchBuilder builder, @NotNull EarlyPacker packer) {
     }
 
     private final ThreadMXBean clock = ManagementFactory.getThreadMXBean();
@@ -48,7 +53,7 @@ final class BuildThreads implements AutoCloseable {
             Thread.ofPlatform().name("PrettyMap builder").priority(Thread.MIN_PRIORITY).daemon().factory());
     private final Queue<Built> finished = new ConcurrentLinkedQueue<>();
     private final Runnable whenFinished;
-    private final Deque<PatchBuilder> spare = new ArrayDeque<>();
+    private final Deque<Tools> spare = new ArrayDeque<>();
     /** Patches that were handed over and did not come back yet. */
     private final Set<Flight> busy = new HashSet<>();
 
@@ -88,22 +93,22 @@ final class BuildThreads implements AutoCloseable {
         }
         this.threads.setCorePoolSize(count);
         this.threads.setMaximumPoolSize(count);
-        PatchBuilder builder = this.spare.isEmpty() ? new PatchBuilder(looks) : this.spare.pop();
+        Tools tools = this.spare.isEmpty() ? new Tools(new PatchBuilder(looks), new EarlyPacker()) : this.spare.pop();
         this.busy.add(flight);
-        this.threads.execute(() -> build(flight, builder));
+        this.threads.execute(() -> build(flight, tools));
     }
 
-    private void build(@NotNull Flight flight, @NotNull PatchBuilder builder) {
+    private void build(@NotNull Flight flight, @NotNull Tools tools) {
         long worked = this.clock.getCurrentThreadCpuTime();
         Patch patch = null;
         Throwable failure = null;
         try {
-            patch = flight.build(builder);
+            patch = flight.build(tools.builder, tools.packer);
         } catch (RuntimeException | Error ex) {
             // The thread that draws has to hear of it, or it would wait for this patch for ever
             failure = ex;
         }
-        this.finished.add(new Built(flight, patch, failure, this.clock.getCurrentThreadCpuTime() - worked, builder));
+        this.finished.add(new Built(flight, patch, failure, this.clock.getCurrentThreadCpuTime() - worked, tools));
         this.whenFinished.run();
     }
 
@@ -116,7 +121,7 @@ final class BuildThreads implements AutoCloseable {
     void giveBack(@NotNull Built built, int count) {
         this.busy.remove(built.flight);
         if (this.spare.size() + this.busy.size() < count) {
-            this.spare.push(built.builder);
+            this.spare.push(built.tools);
         }
     }
 

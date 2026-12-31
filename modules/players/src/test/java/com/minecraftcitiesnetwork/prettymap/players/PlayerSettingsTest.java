@@ -27,12 +27,18 @@ class PlayerSettingsTest {
 
     @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
-        PlayerSettings usual = new PlayerSettings(true, SkinWebsites.USUAL.skins(), Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
+        PlayerSettings usual = new PlayerSettings(true, SkinWebsites.USUAL.skins(), Share.FULL, Share.FULL, Set.of(), false, true, false, true, 1);
         Assertions.assertEquals(usual, file("/config.yml"));
         Assertions.assertEquals(usual, file("/config-0.1.4.yml"));
         Assertions.assertEquals(usual, settings(""));
         Assertions.assertEquals("", usual.look());
         Assertions.assertEquals(List.of(), this.problems);
+    }
+
+    @Test
+    void mountsShowUnlessTheOwnerSaysOtherwise() throws ConfigurateException {
+        Assertions.assertTrue(settings("people: true").hasMounts());
+        Assertions.assertFalse(settings("mounts: false").hasMounts());
     }
 
     @Test

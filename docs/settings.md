@@ -128,7 +128,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | Setting | What it does | Values |
 |---|---|---|
 | `accept-mojang-download` | Agrees that the server downloads Minecraft's textures from Mojang. `/prettymap accept` does the same | `true` or `false`; usual `false` |
-| `core-percent` | How much of one processor core drawing may use | 1 to 800; usual 50 |
+| `core-percent` | How much of one processor core drawing may use | From 1; usual 50. 100 is one whole core, 1000 is ten |
 | `core-percent-while-busy` | The same while the server is busy | 1 to `core-percent`; usual 5 |
 | `pause-above-mspt` | The server counts as busy while a tick takes more milliseconds than this. New land and pictures below links then wait | 10 to 50; usual 45 |
 | `redraw-same-place-every` | So many seconds pass before the same place is drawn again | From 0.4; usual 0.4 |
@@ -387,10 +387,11 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `faces` | Skins and faces, which your server gets for the page | `true` |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. It never learns whose skin it is. For those of Mojang write `https://textures.minecraft.net/texture/{skin}` | Crafthead |
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
-| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
+| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly, ride, sneak or sleep | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
 | `invisible` | With `true` players also show while they are invisible in the game, such as by a potion | `false` |
 | `people` | Little people close up. With `false` all are pins | `true` |
+| `mounts` | Whether what little people ride is drawn too. It never is while somebody sits on it whom the map does not show, or only as a pin | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 

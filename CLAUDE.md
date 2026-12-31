@@ -11,8 +11,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
-- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there: `takeOff` reads
-  the chunks and `land` writes the pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store.
+- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
+  packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
+  pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
   A patch in between is a `Flight`. It counts as shown, so what changes meanwhile is kept in `late` and drawn afterwards.
   Whatever makes a patch look different as a whole has to remove its flight.
 - A `PatchBuilder` uses the memory of its pieces again, so it gets its next patch only after `land`.
@@ -163,10 +164,17 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
+  New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
   Showing less counts within a second, however seldom `every` tells places. The news carry `look` only when a setting of the page is not the usual one.
 - `figures.js` is how each little person stands and walks, and `figure-painter.js`, which loads once somebody is near, draws them. It
   also asks the graphics chip who is hidden; the answer comes with a later picture. `Skin` turns every skin into one kind.
+- What players ride is told only while all who sit on it, also on each other, show in full (`MountReader`): a mount that is there gives away whoever is in a seat,
+  and one that turns alone, too. A new kind needs its look in `MountReader`, the names of its pictures in `MountPictures`, its boxes in `mount-models.js` and its seats and steps in
+  `rides.js`. Those numbers are the game's own, so compare them on a server when the game changes. A page leaves out kinds and pictures it does not know, and riders then look as without a mount.
+  Every message to pages without `all` has `movedBy`, or pages of older versions fail. `rides.js` places riders from the mount and draws both larger by the same amount, so nobody slides:
+  never place a rider by their own coordinates while the mount is drawn. Legs move only while the mount does, or the page never sleeps.
+  Boats and swimmers are drawn a little closer to the eye than they are, and as much smaller (`closerBy`): they look the same, but before the water that runs through them.
 - What moves in front of the city goes into `view.moving` and calls `stir()`, not `touch()`: `film.js` then keeps the picture of the
   city and its depth, and only what moves is drawn again. The next `touch()` ends that.
 - A module adds to the page with a `PagePart` (`PrettyMapPlugin.addPart`): scripts, styles, pictures, and news through

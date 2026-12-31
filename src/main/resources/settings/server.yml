@@ -2,7 +2,7 @@
 # /prettymap accept does the same.
 accept-mojang-download: false
 
-# How much of one processor core drawing may use. Up to 800 percent uses several.
+# How much of one processor core drawing may use. More than 100 uses several: 1000 is ten cores.
 # While a tick of the server takes longer than pause-above-mspt (10 to 50), new land and the pictures of links wait.
 core-percent: 50
 pause-above-mspt: 45
