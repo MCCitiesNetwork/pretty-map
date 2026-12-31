@@ -19,15 +19,15 @@ class LiveFeedTest {
     private final LiveFeed feed = new LiveFeed();
 
     /** Every message that a page has got, each as "kind data". */
-    private static @NotNull List<String> heard(@NotNull BlockingQueue<String> page) {
-        List<String> messages = new ArrayList<>();
-        page.drainTo(messages);
-        return messages.stream().map(text -> text.replace("event: ", "").replace("\ndata: ", " ").strip()).toList();
+    private static @NotNull List<String> heard(@NotNull BlockingQueue<News> page) {
+        List<News> heard = new ArrayList<>();
+        page.drainTo(heard);
+        return heard.stream().flatMap(news -> news.messages().stream()).map(text -> text.replace("event: ", "").replace("\ndata: ", " ").strip()).toList();
     }
 
     @Test
     void modulesDoNotWaitWhileAChangeIsWritten() throws InterruptedException {
-        BlockingQueue<String> page = this.feed.open();
+        BlockingQueue<News> page = this.feed.open();
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch written = new CountDownLatch(1);
         Thread map = Thread.ofPlatform().start(() -> this.feed.sendChange(() -> {
@@ -52,8 +52,8 @@ class LiveFeedTest {
 
     @Test
     void aPageThatComesWhileAChangeIsWrittenHearsOfIt() {
-        BlockingQueue<String> first = this.feed.open();
-        List<BlockingQueue<String>> late = new ArrayList<>();
+        BlockingQueue<News> first = this.feed.open();
+        List<BlockingQueue<News>> late = new ArrayList<>();
         this.feed.sendChange(() -> {
             late.add(this.feed.open());
             return "a";

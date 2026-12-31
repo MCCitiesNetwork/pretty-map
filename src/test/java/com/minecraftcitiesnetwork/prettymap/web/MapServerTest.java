@@ -486,7 +486,7 @@ class MapServerTest {
         Assertions.assertEquals("noindex", closed.headers().firstValue("X-Robots-Tag").orElse(""));
         Assertions.assertTrue(get("/map.json").headers().firstValue("Content-Security-Policy").isEmpty());
         // So many pages may be open already
-        this.feed.open(1);
+        this.feed.open(1, "");
         Assertions.assertEquals(503, get("/live").statusCode());
     }
 

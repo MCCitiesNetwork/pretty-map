@@ -5,7 +5,6 @@ import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -21,7 +20,6 @@ import java.util.SortedSet;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -31,7 +29,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.CRC32C;
-import java.util.zip.GZIPOutputStream;
 import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
@@ -84,17 +81,12 @@ public final class MapServer implements AutoCloseable {
     private static final String SECOND = "public, max-age=1";
     private static final String APP_ICON = "/app.png";
     private static final int BEAT_SECONDS = 20;
-    /** So many open pages get their news packed. Each takes about 256 kB outside the heap, so the others get them plain. */
-    private static final int MOST_PACKED = 256;
-    /** So many packed bytes go out together. Nearly all news are smaller. */
-    private static final int PACKED_AT_ONCE = 4096;
 
     private static final Duration RENEWAL = Duration.ofHours(1);
 
     private final WebServer server;
     /** One for each open page, waiting for news. */
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-    private final Semaphore packers = new Semaphore(MOST_PACKED);
     private final MapFiles files;
     private final Supplier<String> title;
     private final Supplier<String> open;
@@ -548,7 +540,8 @@ public final class MapServer implements AutoCloseable {
             empty(exchange, 404);
             return;
         }
-        BlockingQueue<String> news = feed.open(this.rules.get().livePages());
+        // A page from before an update may not be able to read the files of the map any more
+        BlockingQueue<News> news = feed.open(this.rules.get().livePages(), "retry: 5000\n\n" + LiveFeed.page(this.pageFiles.version()));
         if (news == null) {
             empty(exchange, 503);
             return;
@@ -559,24 +552,22 @@ public final class MapServer implements AutoCloseable {
         this.threads.execute(() -> tell(exchange, feed, news));
     }
 
-    private void tell(@NotNull Exchange exchange, @NotNull LiveFeed feed, @NotNull BlockingQueue<String> news) {
-        boolean isPacked = takesPacked(exchange) && this.packers.tryAcquire();
-        if (isPacked) {
+    private void tell(@NotNull Exchange exchange, @NotNull LiveFeed feed, @NotNull BlockingQueue<News> news) {
+        NewsStream packed = takesPacked(exchange) ? new NewsStream(feed.packer()) : null;
+        if (packed != null) {
             exchange.set(HttpHeader.CONTENT_ENCODING, "gzip");
         }
-        OutputStream plain = Content.Sink.asOutputStream(exchange.response);
-        // All news of a page are one packed stream, as each is much like those before
-        try (OutputStream out = isPacked ? new GZIPOutputStream(plain, PACKED_AT_ONCE, true) : plain) {
-            // A page from before an update may not be able to read the files of the map any more
-            String next = "retry: 5000\n\n" + LiveFeed.page(this.pageFiles.version());
-            while (next == null || !next.equals(LiveFeed.END)) {
-                // A beat now and then shows whether the page is still there
-                out.write((next == null ? ":\n\n" : next).getBytes(StandardCharsets.UTF_8));
-                out.flush();
+        try {
+            News next = news.take();
+            while (next != News.END) {
+                Content.Sink.write(exchange.response, false, packed == null ? ByteBuffer.wrap(next.text()) : packed.add(next));
                 next = news.poll(BEAT_SECONDS, TimeUnit.SECONDS);
+                if (next == null) {
+                    // Shows whether the page is still there
+                    next = feed.beat();
+                }
             }
-            out.close();
-            exchange.done.succeeded();
+            exchange.response.write(true, packed == null ? null : packed.end(), exchange.done);
         } catch (IOException ex) {
             // The visitor left, which happens all the time
             this.logger.log(Level.FINEST, "A page went away", ex);
@@ -585,10 +576,7 @@ public final class MapServer implements AutoCloseable {
             Thread.currentThread().interrupt();
             exchange.done.failed(ex);
         } finally {
-            if (isPacked) {
-                this.packers.release();
-            }
-            feed.close(news);
+            feed.leave(news);
         }
     }
 
