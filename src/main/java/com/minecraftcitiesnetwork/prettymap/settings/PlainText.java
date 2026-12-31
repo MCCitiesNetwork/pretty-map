@@ -1,12 +1,12 @@
-package com.minecraftcitiesnetwork.prettymap.towny;
+package com.minecraftcitiesnetwork.prettymap.settings;
 
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Takes the colours of the game out of a text that players wrote. */
-final class PlainText {
+/** Takes the colours of the game out of a text that players wrote. For modules. */
+public final class PlainText {
 
     private static final Pattern COLOURS = Pattern.compile("[&§](?:#[0-9a-fA-F]{6}|[0-9a-fk-orxA-FK-ORX])");
     private static final Pattern MARKS = Pattern.compile("[&§<]");
@@ -16,7 +16,7 @@ final class PlainText {
     }
 
     /** On one line, and empty for none. */
-    static @NotNull String of(@Nullable String text) {
+    public static @NotNull String of(@Nullable String text) {
         if (text == null || text.isEmpty()) {
             return "";
         }

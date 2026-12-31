@@ -240,7 +240,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `towny` copies what it needs of towns on the main thread, about a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
   (`TownReader.land`), where `TownMarkers` also makes the markers. Towny's events only say that something changed. Whatever hides something belongs into `Realm`: names, sums
   and allies come from there. Both layers of land hold all icons, so either can be looked at alone. 2,000 towns with 98,000 blocks took 4 to 17 ms in all on the main thread and about 0.4 s beside it.
-- `Piece` walks around joined town blocks. Blocks that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
+- `claims` is for modules that show land claimed in squares, such as `towny` and `lands`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, and for points also the lines of their card. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.
 - `spring.js` moves whatever goes to a goal on its own: the zoom of the wheel, buttons and keys, 2D and 3D, `travel.js` and following. It

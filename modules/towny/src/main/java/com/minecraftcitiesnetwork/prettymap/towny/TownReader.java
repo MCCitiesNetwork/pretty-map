@@ -1,5 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.towny;
 
+import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
+import com.minecraftcitiesnetwork.prettymap.settings.PlainText;
 import com.palmergames.bukkit.towny.TownyEconomyHandler;
 import com.palmergames.bukkit.towny.TownySettings;
 import com.palmergames.bukkit.towny.object.Government;

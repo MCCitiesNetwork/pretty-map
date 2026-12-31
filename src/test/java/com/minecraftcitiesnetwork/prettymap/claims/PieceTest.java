@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.towny;
+package com.minecraftcitiesnetwork.prettymap.claims;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;

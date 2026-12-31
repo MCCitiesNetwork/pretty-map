@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.towny;
 
+import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
