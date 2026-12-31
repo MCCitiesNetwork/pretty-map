@@ -476,6 +476,42 @@ class GroundMapTest {
         }
     }
 
+    /** As they are after version 0.1.4 made a map larger. */
+    @Test
+    void whenAllIsDrawnAnewFilesThatWereBehindAreRight() throws IOException {
+        Random random = new Random(9);
+        Path other = this.folder.resolve("map");
+        PieceStore stores = new PieceStore(other);
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        for (int i = 0; i < 30; i++) {
+            land.put(new GroundMap.Place(random.nextInt(12) - 6, random.nextInt(12) - 6), hills(random));
+        }
+        List<Map.Entry<GroundMap.Place, Patch.Ground>> all = List.copyOf(land.entrySet());
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : all.subList(0, 15)) {
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+        }
+        map.draw();
+        copy(other, this.folder.resolve("behind"));
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : all.subList(15, all.size())) {
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+        }
+        map.draw();
+        stores.save();
+        for (int level = 4; level <= 6; level++) {
+            for (String name : names(this.folder.resolve("behind"), level)) {
+                Files.copy(this.folder.resolve("behind").resolve(name), other.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        map = new GroundMap(new PieceStore(other), -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : all) {
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+            map.touch(one.getKey().x(), one.getKey().z());
+            map.draw();
+        }
+        compareWithFresh(land, other, map);
+    }
+
     @Test
     void whenAFileCannotBeOpenedPagesHearOfAllLater() throws IOException {
         this.store = new PieceStore(this.folder);

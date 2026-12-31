@@ -991,6 +991,10 @@ final class WorldDrawing {
             for (Patch.Ground ground : patch.ground()) {
                 this.ground.put(place.x(), place.z(), ground);
             }
+            if (!isChange) {
+                // Up to version 0.1.4 files from afar lost land when the map became larger, and all that is not touched stays as it is in them
+                this.ground.touch(place.x(), place.z());
+            }
             this.ledger.drawn().add(place);
             if (this.ground.hasLost()) {
                 drawLostLand();
