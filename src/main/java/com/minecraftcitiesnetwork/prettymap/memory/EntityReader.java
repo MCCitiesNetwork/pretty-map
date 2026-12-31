@@ -103,7 +103,7 @@ final class EntityReader implements Listener {
     private final Map<Integer, LiveChunks.Painted> painted = new ConcurrentHashMap<>();
 
     /** Main thread only. @param maps null when nobody can tell what maps show */
-    EntityReader(@NotNull Plugin plugin, @NotNull World world, @Nullable ServerMaps maps) {
+    EntityReader(@NotNull Plugin plugin, @NotNull World world, @NotNull BlockDefaults defaults, @Nullable ServerMaps maps) {
         this.plugin = plugin;
         this.world = world;
         this.maps = maps;
@@ -111,8 +111,7 @@ final class EntityReader implements Listener {
         Map<String, String> known = new HashMap<>(RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
                 .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight()))));
         // Files leave out the properties of a block that has the usual ones
-        RegistryAccess.registryAccess().getRegistry(RegistryKey.BLOCK).forEach(block ->
-                known.put(ItemLook.BLOCK + block.getKey().asString(), EntityLooks.state(block.createBlockData().getAsString())));
+        known.putAll(defaults.states());
         this.paintings = known;
     }
 

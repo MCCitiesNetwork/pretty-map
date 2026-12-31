@@ -37,7 +37,7 @@ public final class WorldWatch {
                                             @NotNull BlockDefaults defaults) {
         MapArea area = shown.area();
         BlockNames names = new BlockNames(defaults);
-        DetailReader details = new DetailReader(plugin, world, maps(plugin));
+        DetailReader details = new DetailReader(plugin, world, defaults, maps(plugin));
         plugin.getServer().getPluginManager().registerEvents(details, plugin);
         plugin.getServer().getPluginManager().registerEvents(details.entities(), plugin);
         if (!Boolean.getBoolean(API_ONLY)) {
