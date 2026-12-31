@@ -26,7 +26,7 @@ class PlayerSettingsTest {
 
     @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
-        PlayerSettings usual = new PlayerSettings(true, Share.FULL, Share.FULL, Set.of(), true, false, 1);
+        PlayerSettings usual = new PlayerSettings(true, Share.FULL, Share.FULL, Set.of(), false, true, false, 1);
         Assertions.assertEquals(usual, file("/config.yml"));
         Assertions.assertEquals(usual, file("/config-0.1.4.yml"));
         Assertions.assertEquals(usual, settings(""));
@@ -69,6 +69,13 @@ class PlayerSettingsTest {
     void pagesHearOnlyWhatIsOtherThanUsual() throws ConfigurateException {
         Assertions.assertEquals("{\"people\":false,\"names\":\"always\",\"every\":5}",
                 settings("people: false", "names: always", "every: 5", "at-most: pin").look());
+    }
+
+    @Test
+    void invisiblePlayersShowOnlyWhenTheOwnerClearlyWantsThat() throws ConfigurateException {
+        Assertions.assertTrue(settings("invisible: true").showsInvisible());
+        Assertions.assertFalse(settings("invisible: false").showsInvisible());
+        Assertions.assertFalse(settings("invisible: maybe").showsInvisible());
     }
 
     @Test

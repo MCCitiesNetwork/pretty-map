@@ -38,8 +38,9 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
         if (player.getGameMode() == GameMode.SPECTATOR) {
             return "spectator";
         }
-        // Vanish plugins mark their players this way
-        if (player.isInvisible() || player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean)) {
+        // Vanish plugins mark their players this way. No setting shows those
+        if (player.isInvisible() && !this.settings.get().showsInvisible()
+                || player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean)) {
             return "invisible";
         }
         if (!player.hasPermission(SHOWN)) {

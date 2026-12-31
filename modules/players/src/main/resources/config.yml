@@ -8,6 +8,9 @@ at-most: full
 # Never shows players there or then: world:world_nether, sneaking, creative, adventure, survival, underground.
 hide: []
 
+# With true players also show while they are invisible, such as by a potion. Spectators and whoever a vanish plugin hides never show.
+invisible: false
+
 # With people: false all are pins, also up close. Names of pins show under the mouse only (hover) or always.
 people: true
 names: hover
