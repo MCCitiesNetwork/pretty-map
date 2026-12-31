@@ -5,8 +5,11 @@ import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,6 +36,8 @@ public final class MarkerNews implements Runnable {
 
     /** A layer that is hidden at first comes along all the same when it has no more markers than this. */
     private static final int FEW = 100;
+    /** So many letters go to the packer together. */
+    private static final int AT_ONCE = 8192;
 
     /** A layer as pages know it, with its markers by world and id. */
     private static final class Known {
@@ -156,7 +161,8 @@ public final class MarkerNews implements Runnable {
     }
 
     private byte @NotNull [] pack(@NotNull String worldId, @NotNull World world, @NotNull Change change) throws IOException {
-        return Pack.zip(json(worldId, 0, world.version, change).getBytes(StandardCharsets.UTF_8));
+        // Straight into the packer, as a large layer has many megabytes. Without a size the buffer grows by a letter at a time on virtual threads
+        return Pack.zip(out -> write(new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), AT_ONCE), worldId, 0, world.version, change));
     }
 
     @Override
@@ -207,7 +213,7 @@ public final class MarkerNews implements Runnable {
             entry.getValue().layers.forEach(layer -> world.layers.remove(layer.head.id()));
             if (world.feed != null) {
                 int size = entry.getValue().layers.stream().mapToInt(layer -> layer.put.size()).sum();
-                world.feed.sendMarkers(newVersion(world.version), size > MOST_AT_ONCE ? newVersion(world.version)
+                world.feed.sendMarkers(newVersion(world.version), size > MOST_AT_ONCE || !world.feed.isWatched() ? newVersion(world.version)
                         : json(entry.getKey(), before, world.version, entry.getValue()));
             }
         }
@@ -281,6 +287,12 @@ public final class MarkerNews implements Runnable {
 
     private @NotNull String json(@NotNull String worldId, long from, long to, @NotNull Change change) throws IOException {
         StringWriter text = new StringWriter();
+        write(text, worldId, from, to, change);
+        return text.toString();
+    }
+
+    /** Closes the text as well. */
+    private void write(@NotNull Writer text, @NotNull String worldId, long from, long to, @NotNull Change change) throws IOException {
         try (JsonWriter json = new JsonWriter(text)) {
             json.beginObject().name("from").value(from).name("to").value(to);
             json.name("goneLayers").beginArray();
@@ -307,6 +319,5 @@ public final class MarkerNews implements Runnable {
             }
             json.endArray().endObject();
         }
-        return text.toString();
     }
 }

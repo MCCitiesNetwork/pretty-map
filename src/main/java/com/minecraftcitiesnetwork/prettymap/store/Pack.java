@@ -19,7 +19,7 @@ public final class Pack {
 
     /** Something that is written piece by piece, so that it never has to be in memory as a whole. */
     @FunctionalInterface
-    interface Content {
+    public interface Content {
 
         void writeTo(@NotNull OutputStream out) throws IOException;
     }
@@ -31,7 +31,7 @@ public final class Pack {
         return zip(out -> out.write(content));
     }
 
-    static byte @NotNull [] zip(@NotNull Content content) throws IOException {
+    public static byte @NotNull [] zip(@NotNull Content content) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
         try (GZIPOutputStream zip = new GZIPOutputStream(out, 8192) {
             {
