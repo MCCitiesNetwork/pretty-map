@@ -8,6 +8,7 @@ import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,8 +49,14 @@ class ClaimMarkersTest {
     private static Map<String, Marker> show(String... lines) throws ConfigurateException {
         List<String> problems = new ArrayList<>();
         Names names = new Names(Map.of(STEVE, "Steve", ALEX, "A*lex")::get);
-        Map<String, Marker> shown = new ClaimMarkers(settings(problems, lines), names, Messages.english())
-                .of(List.of("world", "minecraft:overworld"), List.of(OF_STEVE, OF_NOBODY, PART));
+        ClaimMarkers markers = new ClaimMarkers(settings(problems, lines), names, Messages.english());
+        Map<String, Marker> shown = new HashMap<>();
+        for (Land claim : List.of(OF_STEVE, OF_NOBODY, PART)) {
+            Marker marker = markers.of(List.of("world", "minecraft:overworld"), claim);
+            if (marker != null) {
+                shown.put(claim.key(), marker);
+            }
+        }
         Assertions.assertEquals(List.of(), problems);
         return shown;
     }
@@ -61,15 +68,6 @@ class ClaimMarkersTest {
         Assertions.assertEquals("**Size:** 10 x 5 blocks\n**Area:** 50 blocks\n**Subdivisions:** 2", claim.detail());
         Assertions.assertEquals(0xFAB005, claim.colour());
         Assertions.assertFalse(claim.toString().contains("Steve") || claim.toString().contains(STEVE.toString()));
-    }
-
-    @Test
-    void onlyClaimsThatChangedAreMadeAnew() throws ConfigurateException {
-        Names names = new Names(Map.of(STEVE, "Steve", ALEX, "Alex")::get);
-        ClaimMarkers markers = new ClaimMarkers(settings(new ArrayList<>(), "owners: true"), names, Messages.english());
-        Marker before = markers.of(List.of("world"), List.of(OF_STEVE)).get("7");
-        Assertions.assertSame(before, markers.of(List.of("world"), List.of(land("7", STEVE, false, false))).get("7"));
-        Assertions.assertTrue(markers.of(List.of("world"), List.of(land("7", ALEX, false, false))).get("7").label().contains("Alex"));
     }
 
     @Test
@@ -96,7 +94,7 @@ class ClaimMarkersTest {
                 new int[] {4, 49}, new int[] {0, 49});
         Land claim = new Land("7", "7", STEVE, false, 0, Outline.ofBlocks(bent), 40, 60, false, Trust.NOBODY);
         Marker marker = new ClaimMarkers(settings(new ArrayList<>(), "owners: true", "trusted: true"),
-                new Names(id -> "Steve"), Messages.english()).of(List.of("world"), List.of(claim)).get("7");
+                new Names(id -> "Steve"), Messages.english()).of(List.of("world"), claim);
         Assertions.assertEquals("Claim of Steve, up to 100 x 50 blocks", marker.label());
         Assertions.assertEquals("**Area:** 725 blocks\n**Trusted:** nobody", marker.detail());
     }
@@ -106,7 +104,7 @@ class ClaimMarkersTest {
         Trust many = new Trust(List.of(), IntStream.range(0, 32).mapToObj(i -> "name" + i).toList(), List.of(), List.of());
         Land claim = new Land("7", "7", STEVE, false, 0, Outline.ofBox(0, 0, 9, 9), 40, 60, false, many);
         Marker marker = new ClaimMarkers(settings(new ArrayList<>(), "trusted: true"), new Names(id -> null), Messages.english())
-                .of(List.of("world"), List.of(claim)).get("7");
+                .of(List.of("world"), claim);
         Assertions.assertTrue(marker.detail().endsWith(" and 12 more"), marker.detail());
     }
 
@@ -181,8 +179,8 @@ class ClaimMarkersTest {
             asked.incrementAndGet();
             return null;
         }), Messages.english());
-        markers.of(List.of("world"), List.of(OF_STEVE));
-        Assertions.assertEquals("", markers.of(List.of("world"), List.of(OF_STEVE)).get("7").label());
+        markers.of(List.of("world"), OF_STEVE);
+        Assertions.assertEquals("", markers.of(List.of("world"), OF_STEVE).label());
         Assertions.assertEquals(1, asked.get());
     }
 }
