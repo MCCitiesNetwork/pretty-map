@@ -23,7 +23,7 @@ class PropWriterTest {
         RandomWorld.KnownLooks looks = new RandomWorld.KnownLooks();
         PatchView view = new PatchView(0, 0, Sight.of(WorldKind.LAND), null);
         new PatchBuilder(looks).build(view, this.world);
-        List<Piece> pieces = new PropWriter(looks).write(view, List.of(props));
+        List<Piece> pieces = new PropWriter(looks).write(view, List.of(props), List.of(), new long[0]);
         Assertions.assertEquals(16, pieces.size());
         return pieces.getFirst().content();
     }
@@ -66,6 +66,19 @@ class PropWriterTest {
         Assertions.assertNotNull(out);
         Assertions.assertEquals(1f, out.getFloat(8 + 52));
         Assertions.assertEquals(-.2f, out.getFloat(8));
+    }
+
+    @Test
+    void signsComeInTheSameOrderHoweverTheyWereFound() {
+        flatten();
+        RandomWorld.KnownLooks looks = new RandomWorld.KnownLooks();
+        PatchView view = new PatchView(0, 0, Sight.of(WorldKind.LAND), null);
+        new PatchBuilder(looks).build(view, this.world);
+        List<PropWriter.Sign> signs = List.of(new PropWriter.Sign(20, -22, 3, 1, 0), new PropWriter.Sign(5, -22, 4, 2, 8), new PropWriter.Sign(4, -22, 4, 3, 16), new PropWriter.Sign(5, -23, 9, 4, 24));
+        ByteBuffer first = new PropWriter(looks).write(view, List.of(), signs, new long[16]).getFirst().content();
+        Assertions.assertNotNull(first);
+        Assertions.assertEquals(first, new PropWriter(looks).write(view, List.of(), signs.reversed(), new long[16]).getFirst().content());
+        Assertions.assertEquals(List.of(4, 3, 2, 1), SeenSigns.read(first).all().stream().map(SeenSigns.Sign::stand).toList(), "those of a chunk together, from below");
     }
 
     @Test

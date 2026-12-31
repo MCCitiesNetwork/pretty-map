@@ -4,11 +4,13 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
+import com.minecraftcitiesnetwork.prettymap.build.BannerFiles;
 import com.minecraftcitiesnetwork.prettymap.build.DrawnArea;
 import com.minecraftcitiesnetwork.prettymap.build.HeadSkins;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorker;
+import com.minecraftcitiesnetwork.prettymap.build.SignFiles;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.build.PropFiles;
 import com.minecraftcitiesnetwork.prettymap.build.ShapeFiles;
@@ -38,8 +40,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.IntSummaryStatistics;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -66,8 +68,9 @@ public final class PrettyMap implements AutoCloseable {
     private static final int MOST_TOPS = 1000;
     private static final int MOST_PLACES = 16;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
+    private static final Pattern SIGNS = Pattern.compile("signs/(-?\\d+)_(-?\\d+),(\\d+)\\.gz");
     private static final Pattern TOPS = Pattern.compile("(-?\\d{1,7})_(-?\\d{1,7})");
-    private static final Pattern HEAD = Pattern.compile("\\d+");
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** The level that a page loads before all others, and the most files of it that index.html names. */
     private static final int COARSEST = 6;
     private static final int MOST_COARSE = 300;
@@ -113,6 +116,8 @@ public final class PrettyMap implements AutoCloseable {
     private final ShapeFiles shapes;
     private final PropFiles props;
     private final HeadSkins heads;
+    private final BannerFiles banners;
+    private final SignFiles signs;
     private final MapWorker worker;
     private final Thread thread;
     private final MapServer server;
@@ -158,7 +163,9 @@ public final class PrettyMap implements AutoCloseable {
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
         this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
+        this.banners = new BannerFiles(folder);
+        this.signs = new SignFiles(logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, this.banners, this.signs, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
@@ -379,7 +386,10 @@ public final class PrettyMap implements AutoCloseable {
             return this.props.read(wanted, has);
         }
         if (path.startsWith("heads/")) {
-            return this.heads.read(HEAD.matcher(path).results().map(number -> (int) Long.parseLong(number.group())).toList());
+            return this.heads.read(numbersIn(path));
+        }
+        if (path.startsWith("banners/")) {
+            return this.banners.read(numbersIn(path), wanted);
         }
         Path own = ownPicture(path);
         if (own != null) {
@@ -400,6 +410,10 @@ public final class PrettyMap implements AutoCloseable {
         if (name.startsWith("light/")) {
             return LightFiles.read(this.folder.resolve(folder), name.substring("light/".length()), wanted);
         }
+        Matcher signs = SIGNS.matcher(name);
+        if (signs.matches()) {
+            return this.signs.read(files.store, Integer.parseInt(signs.group(1)), Integer.parseInt(signs.group(2)), Integer.parseInt(signs.group(3)), wanted);
+        }
         if (piece.matches()) {
             return files.store.read(new PieceStore.Key(Integer.parseInt(piece.group(1)),
                     Integer.parseInt(piece.group(2)), Integer.parseInt(piece.group(3))), wanted, has);
@@ -409,6 +423,10 @@ public final class PrettyMap implements AutoCloseable {
             case "rough.gz" -> new MapFile(files.ground.rough(), false);
             default -> null;
         };
+    }
+
+    private static @NotNull List<Integer> numbersIn(@NotNull String path) {
+        return NUMBER.matcher(path).results().map(number -> (int) Long.parseLong(number.group())).toList();
     }
 
     /** Where a picture of the server's owner lies: the icon of the server, and what chats show with a link to the map. */
@@ -477,6 +495,8 @@ public final class PrettyMap implements AutoCloseable {
         try {
             json.addProperty("shapes", this.shapes.version());
             json.addProperty("props", this.props.version());
+            json.addProperty("banners", this.banners.version());
+            json.addProperty("signs", this.signs.version());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }

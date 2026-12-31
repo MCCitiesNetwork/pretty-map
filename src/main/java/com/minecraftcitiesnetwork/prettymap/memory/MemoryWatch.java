@@ -3,7 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.FreshSaves;
-import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -61,18 +62,18 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     private MapArea area;
     private final ServerSections server;
     private final BlockNames names;
-    private final HeadReader heads;
+    private final DetailReader details;
     private final FreshSaves saves;
     private final Map<ChunkPlace, Loaded> chunks = new ConcurrentHashMap<>();
     private final Map<Object, String> nameOf = new IdentityHashMap<>();
     private int round;
 
     MemoryWatch(@NotNull World world, @NotNull ServerSections server, @NotNull BlockNames names,
-                @NotNull FreshSaves saves, @NotNull HeadReader heads) {
+                @NotNull FreshSaves saves, @NotNull DetailReader details) {
         this.world = world;
         this.server = server;
         this.names = names;
-        this.heads = heads;
+        this.details = details;
         this.saves = saves;
     }
 
@@ -98,6 +99,7 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     @Override
     public void stop() {
         HandlerList.unregisterAll(this);
+        this.details.stop();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -216,12 +218,32 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     }
 
     @Override
-    public void askForHeads(@NotNull ChunkPlace chunk) {
-        this.heads.ask(chunk);
+    public void seekDetails(@NotNull Set<BlockDetail.Kind> kinds) {
+        this.details.seek(kinds);
     }
 
     @Override
-    public @NotNull Map<ChunkPlace, List<PlacedHead>> heads() {
-        return this.heads.take();
+    public void askForDetails(@NotNull ChunkPlace chunk) {
+        this.details.ask(chunk);
+    }
+
+    @Override
+    public @NotNull Map<ChunkPlace, List<BlockDetail>> details() {
+        return this.details.take();
+    }
+
+    @Override
+    public void askForEntities(@NotNull ChunkPlace chunk) {
+        this.details.entities().ask(chunk);
+    }
+
+    @Override
+    public @NotNull Map<ChunkPlace, List<Entity>> entities() {
+        return this.details.entities().take();
+    }
+
+    @Override
+    public @NotNull Map<String, String> paintings() {
+        return this.details.entities().paintings();
     }
 }

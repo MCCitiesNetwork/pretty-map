@@ -1,6 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.shape;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import org.jetbrains.annotations.NotNull;
 
@@ -117,6 +119,18 @@ final class BoxModel {
         });
     }
 
+    /** The point in the middle between its outermost corners. */
+    double @NotNull [] middle() {
+        double[] middle = new double[3];
+        for (int i = 0; i < 3; i++) {
+            int axis = i;
+            DoubleSummaryStatistics all = this.sides.stream().flatMap(side -> Arrays.stream(side.corners))
+                    .mapToDouble(corner -> corner[axis]).summaryStatistics();
+            middle[i] = (all.getMin() + all.getMax()) / 2;
+        }
+        return middle;
+    }
+
     /** As seen in a mirror, with west and east swapped. */
     @NotNull BoxModel mirrored() {
         // The other way round, or the sides would look inwards
@@ -146,8 +160,8 @@ final class BoxModel {
     }
 
     /** Its faces for an item, still in sixteenths of a block. */
-    @NotNull List<ItemFaces.Quad> quads(@NotNull String picture) {
-        return each(corners -> { }).sides.stream().map(side -> new ItemFaces.Quad(side.corners, side.uv, picture, 0xffffff)).toList();
+    @NotNull List<ItemFaces.Quad> quads(@NotNull String picture, int paint) {
+        return each(corners -> { }).sides.stream().map(side -> new ItemFaces.Quad(side.corners, side.uv, picture, paint == Pictures.UNPAINTED ? 0xffffff : paint)).toList();
     }
 
     /** Its faces in this picture. */

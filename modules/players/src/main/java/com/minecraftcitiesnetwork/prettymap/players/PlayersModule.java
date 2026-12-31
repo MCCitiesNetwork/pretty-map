@@ -129,7 +129,10 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
         plugin.removePart(PlayerNews.PART);
         plugin.getServer().getPluginManager().removePermission(HIDE);
         plugin.getServer().getPluginManager().removePermission(PlayerRules.SHOWN);
-        this.shown.close();
+        if (this.shown != null) {
+            this.shown.close();
+            this.shown = null;
+        }
         super.shutdown(plugin);
     }
 }

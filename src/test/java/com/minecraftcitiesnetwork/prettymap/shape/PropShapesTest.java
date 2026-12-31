@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Logger;
 import javax.imageio.ImageIO;
@@ -98,6 +99,41 @@ class PropShapesTest {
         Assertions.assertEquals(-2048, lowest, "twice as large, and half a block up");
         Assertions.assertArrayEquals(new byte[] {0x10, 0x20, 0x30},
                 new byte[] {out.get(corner + 9), out.get(corner + 10), out.get(corner + 11)});
+    }
+
+    /** Of all corners of a model the least and the most, in 4096ths of a block: x, y and z. */
+    private static @NotNull List<Integer> reach(@NotNull ByteBuffer out, int faces) {
+        int[] all = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (int i = 0; i < faces * 12; i++) {
+            int place = out.getShort(HEAD + 16 + i / 3 * 16 + i % 3 * 2);
+            all[i % 3] = Math.min(all[i % 3], place);
+            all[3 + i % 3] = Math.max(all[3 + i % 3], place);
+        }
+        return Arrays.stream(all).boxed().toList();
+    }
+
+    @Test
+    void aBlockStandsAsItsStateSays() throws IOException {
+        write("blockstates/stool.json", """
+                {"variants": {"facing=north": {"model": "test:plain"}, "facing=east": {"model": "test:plain", "y": 90}}}""");
+        ByteBuffer north = content(ItemLook.block("test:stool[facing=north]"));
+        Assertions.assertEquals(1, north.getInt(4));
+        Assertions.assertEquals(List.of(-2048, -2048, -2048, 2048, 2048, -2048), reach(north, 1), "blocks are not turned around as items are");
+        Assertions.assertEquals(List.of(2048, -2048, -2048, 2048, 2048, 2048), reach(content(ItemLook.block("test:stool[facing=east]")), 1));
+        Assertions.assertEquals(0, content(ItemLook.block("test:nothing")).getInt(4));
+    }
+
+    @Test
+    void aPaintingIsAsLargeAsItSaysAndLooksNorth() throws IOException {
+        picture("painting/city", 64, 32);
+        ByteBuffer out = content(ItemLook.painting("test:city", 4, 2));
+        Assertions.assertEquals(1, out.getInt(4), "without the wood of the game there is only the picture");
+        Assertions.assertEquals(List.of(-8192, -4096, -128, 8192, 4096, -128), reach(out, 1));
+        Assertions.assertArrayEquals(new byte[] {0, 0, -127}, new byte[] {out.get(HEAD + 16 + 6), out.get(HEAD + 16 + 7), out.get(HEAD + 16 + 8)});
+        picture("../../minecraft/textures/painting/back", 16, 16);
+        out = content(ItemLook.painting("test:city", 4, 2));
+        Assertions.assertEquals(6, out.getInt(4), "with it, wood is all around and behind");
+        Assertions.assertEquals(List.of(-8192, -4096, -128, 8192, 4096, 128), reach(out, 6));
     }
 
     @Test

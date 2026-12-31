@@ -110,10 +110,14 @@ final class ItemModels {
     }
 
     private int grass(@NotNull JsonObject tint) {
+        return paints().grass(tint.get("temperature").getAsFloat(), tint.get("downfall").getAsFloat());
+    }
+
+    @NotNull BiomePaints paints() {
         if (this.paints == null) {
             this.paints = new BiomePaints(this.assets, Map.of());
         }
-        return this.paints.grass(tint.get("temperature").getAsFloat(), tint.get("downfall").getAsFloat());
+        return this.paints;
     }
 
     /** Colours stand there as one number, or as three from 0 to 1. */

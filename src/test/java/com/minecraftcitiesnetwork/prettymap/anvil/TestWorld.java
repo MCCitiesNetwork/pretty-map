@@ -20,6 +20,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
 import net.jpountz.lz4.LZ4BlockOutputStream;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Writes small worlds: every chunk is one section of one kind of block, with a second kind in the first place. */
 public final class TestWorld {
@@ -77,6 +78,10 @@ public final class TestWorld {
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             for (ChunkPlace chunk : region.getValue()) {
                 byte[] content = contents.of(chunk);
+                if (content.length == 0) {
+                    index.putInt(SECTOR + ((chunk.x() & 31) + (chunk.z() & 31) * 32) * 4, savedAt.applyAsInt(chunk));
+                    continue;
+                }
                 int sectors = Math.ceilDiv(content.length + 5, SECTOR);
                 int place = (chunk.x() & 31) + (chunk.z() & 31) * 32;
                 index.putInt(place * 4, 2 + all.size() / SECTOR << 8 | sectors);
@@ -90,31 +95,107 @@ public final class TestWorld {
         }
     }
 
-    /** The same with the heads of players that stand in the chunks. */
-    public static void writeWithHeads(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
-                                      @NotNull Map<ChunkPlace, List<PlacedHead>> heads) throws IOException {
+    /** The same with heads of players, banners and signs in the chunks. */
+    public static void writeWithDetails(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
+                                      @NotNull Map<ChunkPlace, List<BlockDetail>> details) throws IOException {
         write(folder, savedAt, chunks.keySet(), chunk -> chunk(chunks.get(chunk).stream()
-                .map(section -> new LitSection(section, null)).toList(), heads.getOrDefault(chunk, List.of())));
+                .map(section -> new LitSection(section, null)).toList(), details.getOrDefault(chunk, List.of())));
+    }
+
+    /**
+     * Writes the files of what is no block. A chunk without any has no place in its file, but a time, as the server does it.
+     *
+     * @param folder   the one beside that of the blocks
+     * @param entities the facts of each: numbers, texts, whole numbers in a row, lists and maps
+     */
+    public static void writeEntities(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<Map<String, Object>>> entities) throws IOException {
+        write(folder, savedAt, entities.keySet(), chunk -> {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            if (!entities.get(chunk).isEmpty()) {
+                try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+                    writeFact(out, "", Map.of("DataVersion", 5023, "Entities", entities.get(chunk)));
+                }
+            }
+            return bytes.toByteArray();
+        });
+    }
+
+    private static int kindOf(@NotNull Object value) {
+        return switch (value) {
+            case Byte ignored -> 1;
+            case Integer ignored -> 3;
+            case Float ignored -> 5;
+            case Double ignored -> 6;
+            case String ignored -> 8;
+            case List<?> ignored -> 9;
+            case Map<?, ?> ignored -> 10;
+            case int[] ignored -> 11;
+            default -> throw new IllegalArgumentException("No fact of an entity: " + value);
+        };
+    }
+
+    /** @param name null within a list */
+    private static void writeFact(@NotNull DataOutputStream out, @Nullable String name, @NotNull Object value) throws IOException {
+        if (name != null) {
+            out.writeByte(kindOf(value));
+            out.writeUTF(name);
+        }
+        switch (value) {
+            case Byte number -> out.writeByte(number);
+            case Integer number -> out.writeInt(number);
+            case Float number -> out.writeFloat(number);
+            case Double number -> out.writeDouble(number);
+            case String text -> out.writeUTF(text);
+            case List<?> list -> {
+                out.writeByte(list.isEmpty() ? 0 : kindOf(list.getFirst()));
+                out.writeInt(list.size());
+                for (Object one : list) {
+                    writeFact(out, null, one);
+                }
+            }
+            case Map<?, ?> map -> {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    writeFact(out, String.valueOf(entry.getKey()), entry.getValue());
+                }
+                out.writeByte(0);
+            }
+            default -> {
+                out.writeInt(((int[]) value).length);
+                for (int number : (int[]) value) {
+                    out.writeInt(number);
+                }
+            }
+        }
     }
 
     /** As the server writes them, but for what the map steps over. */
-    private static void writeHeads(@NotNull DataOutputStream out, @NotNull List<PlacedHead> heads) throws IOException {
+    private static void writeDetails(@NotNull DataOutputStream out, @NotNull List<BlockDetail> details) throws IOException {
         out.writeByte(9);
         out.writeUTF("block_entities");
         out.writeByte(10);
-        out.writeInt(heads.size());
-        for (PlacedHead head : heads) {
+        out.writeInt(details.size());
+        for (BlockDetail head : details) {
             for (Map.Entry<String, Integer> place : Map.of("x", head.x(), "y", head.y(), "z", head.z()).entrySet()) {
                 out.writeByte(3);
                 out.writeUTF(place.getKey());
                 out.writeInt(place.getValue());
             }
+            if (head.look().startsWith(BlockDetail.BANNER)) {
+                writePatterns(out, BannerPattern.all(head.look().substring(BlockDetail.BANNER.length())));
+                out.writeByte(0);
+                continue;
+            }
+            if (head.look().startsWith(BlockDetail.SIGN)) {
+                writeText(out, SignText.sides(head.look()));
+                out.writeByte(0);
+                continue;
+            }
             out.writeByte(10);
             out.writeUTF("profile");
-            if (head.skin().startsWith(PlacedHead.PLAYER)) {
+            if (head.look().startsWith(BlockDetail.PLAYER)) {
                 out.writeByte(8);
                 out.writeUTF("name");
-                out.writeUTF(head.skin().substring(PlacedHead.PLAYER.length()));
+                out.writeUTF(head.look().substring(BlockDetail.PLAYER.length()));
             } else {
                 out.writeByte(9);
                 out.writeUTF("properties");
@@ -125,10 +206,52 @@ public final class TestWorld {
                 out.writeUTF("textures");
                 out.writeByte(8);
                 out.writeUTF("value");
-                out.writeUTF(profileOf(head.skin().substring(PlacedHead.SKIN.length())));
+                out.writeUTF(profileOf(head.look().substring(BlockDetail.SKIN.length())));
                 out.writeByte(0);
             }
             out.writeByte(0);
+            out.writeByte(0);
+        }
+    }
+
+    /** Only the letters and the dyes, without styles. */
+    private static void writeText(@NotNull DataOutputStream out, @Nullable SignText @NotNull [] sides) throws IOException {
+        for (int i = 0; i < 2; i++) {
+            if (sides[i] == null) {
+                continue;
+            }
+            out.writeByte(10);
+            out.writeUTF(i == 0 ? "front_text" : "back_text");
+            out.writeByte(8);
+            out.writeUTF("color");
+            out.writeUTF(sides[i].colour());
+            out.writeByte(1);
+            out.writeUTF("has_glowing_text");
+            out.writeByte(sides[i].isGlowing() ? 1 : 0);
+            out.writeByte(9);
+            out.writeUTF("messages");
+            out.writeByte(8);
+            out.writeInt(sides[i].lines().size());
+            for (List<SignText.Run> line : sides[i].lines()) {
+                // Without a version of the data it passes for an old chunk, where lines were JSON
+                out.writeUTF('"' + line.stream().map(SignText.Run::text).collect(Collectors.joining()) + '"');
+            }
+            out.writeByte(0);
+        }
+    }
+
+    private static void writePatterns(@NotNull DataOutputStream out, @NotNull List<BannerPattern> patterns) throws IOException {
+        out.writeByte(9);
+        out.writeUTF("patterns");
+        out.writeByte(10);
+        out.writeInt(patterns.size());
+        for (BannerPattern pattern : patterns) {
+            out.writeByte(8);
+            out.writeUTF("pattern");
+            out.writeUTF("minecraft:" + pattern.name());
+            out.writeByte(8);
+            out.writeUTF("color");
+            out.writeUTF(pattern.colour());
             out.writeByte(0);
         }
     }
@@ -139,7 +262,7 @@ public final class TestWorld {
                 .getBytes(StandardCharsets.UTF_8));
     }
 
-    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<PlacedHead> heads) throws IOException {
+    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<BlockDetail> details) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeByte(10);
@@ -180,8 +303,8 @@ public final class TestWorld {
                 writeBiomes(out, section.biomes());
                 out.writeByte(0);
             }
-            if (!heads.isEmpty()) {
-                writeHeads(out, heads);
+            if (!details.isEmpty()) {
+                writeDetails(out, details);
             }
             out.writeByte(0);
         }

@@ -1,9 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +31,7 @@ final class ChunkReader {
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
     private final Set<ChunkPlace> changed = new HashSet<>();
-    private final Set<ChunkPlace> withHeads = new HashSet<>();
+    private final Map<ChunkPlace, Set<BlockDetail.Kind>> withDetails = new HashMap<>();
     private IOException failure;
 
     /**
@@ -66,8 +69,8 @@ final class ChunkReader {
             }
             if (this.ledger.look(x, z, savedAt, fingerprint)) {
                 this.changed.add(chunk);
-                if (savedAt < 0 && hasHead(sections)) {
-                    this.withHeads.add(chunk);
+                if (savedAt < 0) {
+                    this.withDetails.put(chunk, kindsIn(sections));
                 }
             }
             return sections == null ? List.of() : sections;
@@ -101,20 +104,25 @@ final class ChunkReader {
         return this.changed;
     }
 
-    private static boolean hasHead(@NotNull List<ChunkSection> sections) {
-        for (ChunkSection section : sections) {
+    private static @NotNull Set<BlockDetail.Kind> kindsIn(@Nullable List<ChunkSection> sections) {
+        Set<BlockDetail.Kind> all = EnumSet.noneOf(BlockDetail.Kind.class);
+        for (ChunkSection section : sections == null ? List.<ChunkSection>of() : sections) {
             for (String kind : section.kinds()) {
                 if (kind.startsWith("minecraft:player_")) {
-                    return true;
+                    all.add(BlockDetail.Kind.HEAD);
+                } else if (kind.contains("_banner[")) {
+                    all.add(BlockDetail.Kind.BANNER);
+                } else if (kind.contains("_sign[")) {
+                    all.add(BlockDetail.Kind.SIGN);
                 }
             }
         }
-        return false;
+        return all;
     }
 
-    /** Those of the changed ones that the server has in memory, and in which heads of players may stand. */
-    @NotNull Set<ChunkPlace> withHeads() {
-        return this.withHeads;
+    /** Whether a changed chunk is one that the server has in memory, with blocks of these kinds that may have a look of their own. */
+    boolean mayHaveDetails(@NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> kinds) {
+        return !Collections.disjoint(this.withDetails.getOrDefault(chunk, Set.of()), kinds);
     }
 
     /** Null when everything could be read. */

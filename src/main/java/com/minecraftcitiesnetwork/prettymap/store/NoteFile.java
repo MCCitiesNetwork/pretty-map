@@ -7,9 +7,9 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -17,7 +17,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Short notes about places, all in one file, as each would take a block of the disk on its own. A new note is added at the end, and
  * counts for more than those before it about the same place. The file is written as a whole only once a third of it counts no
- * more. When the server is killed, or the power fails, all is as it was up to the first note that did not arrive as a whole.
+ * more. When the server is killed, or the power fails, all is as it was up to the first note that did not arrive as a whole. One thread
+ * writes, and any may read.
  */
 final class NoteFile {
 
@@ -29,7 +30,7 @@ final class NoteFile {
 
     private final Path file;
     /** What counts. An empty note stands for none, and is never in here. */
-    private final Map<ChunkPlace, byte[]> notes = new HashMap<>();
+    private final Map<ChunkPlace, byte[]> notes = new ConcurrentHashMap<>();
     /** How long the file is, and how long it would be with only what counts. */
     private long size;
     private long needed;
@@ -120,6 +121,15 @@ final class NoteFile {
         if (isThere()) {
             writeAll();
         }
+    }
+
+    /** Writes the file as short as it can be, unless it is. Returns whether it was not. */
+    boolean shorten() throws IOException {
+        if (this.size == this.needed && !this.isTorn) {
+            return false;
+        }
+        writeAll();
+        return true;
     }
 
     private void writeAll() throws IOException {

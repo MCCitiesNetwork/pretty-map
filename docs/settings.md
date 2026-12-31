@@ -137,6 +137,10 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `player-heads` | With `false` all placed heads of players look like Steve. See below | `true` or `false`; usual `true` |
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
+| `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
+| `sign-text` | With `false` nobody can read signs on the map. See below | `true` or `false`; usual `true` |
+| `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
+| `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -154,7 +158,29 @@ When a plugin gives a head another skin without placing it anew, the map shows t
 
 The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and `https://crafthead.net/skin/{skin}`, so the server asks Mojang for nothing here. To get the pictures from Mojang all the same, write `https://textures.minecraft.net/texture/{skin}`. With `heads-from: none` heads that only name a player look like Steve, and with `skins-from: none` all that have no skin yet. A head that was looked up keeps that skin, also when the player changes theirs.
 
+**`banner-patterns`:** banners that stand in the world or hang on walls show their patterns, also those of your resource packs. Those from before are found while there is nothing to draw, and the map is not drawn anew for them. The server asks nobody for anything here. Around what a visitor looks at up to 576 different banners show their patterns; with more, some there stay plain. From far away, where the map has no real blocks, a banner has the colour of its cloth. In a city with 12,900 banners with patterns they took about 0.3 MB on the disk, half a percent of its map.
+
+When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
+
+**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. Everybody who can open the map can read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends, and switch it off if that is not for everybody.
+
+- Signs that nobody can see from outside, such as those in closed rooms, never leave the server.
+- What stands on signs reaches browsers as pictures. Nobody can put a link or a program into the page with a sign.
+- Letters come from the game and your resource packs. Those that neither has as a picture are left out, such as Chinese ones and most emoji. Scrambled text is left out as well, and so is text that depends on the language of a player.
+- Up to 256 signs show their text at once: the closest ones in the picture first.
+- Signs from before are found while there is nothing to draw, and the map is not drawn anew for them. What players write shows at once. Dye, glow ink and what commands or plugins write show about a minute after the server has saved the chunk.
+- In a city with 82,000 written signs they took about 0.5 MB on the disk, 0.8 percent of its map.
+
+The files of the map say where signs are, but never what stands on them: the server reads that from the world when somebody comes near. With `false` and `/prettymap reload` the text goes from open pages, and all about signs from the files of the map.
+
 A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
+
+**`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server.
+
+- An invisible frame shows only its item, and an item is turned as somebody turned it.
+- Of a map in a frame only the frame shows, not what is drawn on it. Shields, banners and heads with the skin of a player are left out of frames too.
+- Those from before are found while there is nothing to draw, and the map is not drawn anew for them. What players hang up, take down or turn shows at once. What commands or plugins change about one that hangs there shows about a minute after the server has saved it.
+- 10,000 frames with items and 5,000 paintings take about 0.5 MB on the disk. With `false` nothing of them stays there.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 

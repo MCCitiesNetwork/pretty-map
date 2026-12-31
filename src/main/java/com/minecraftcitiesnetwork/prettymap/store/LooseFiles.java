@@ -2,8 +2,6 @@ package com.minecraftcitiesnetwork.prettymap.store;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -33,8 +31,10 @@ final class LooseFiles<K> {
         /** What is to be in the file, or null when there is nothing to do. Only good until the next file is read or written. */
         @Nullable ByteBuffer open(@NotNull K file) throws IOException;
 
-        /** Where it lies. */
-        @NotNull Path path(@NotNull K file);
+        /** How many bytes it has now. */
+        long size(@NotNull K file) throws IOException;
+
+        void write(@NotNull K file, byte @NotNull [] content) throws IOException;
 
         /** What to write of the file that was opened last. @param zipped the smallest gzip of it */
         default byte @NotNull [] smallest(@NotNull K file, byte @NotNull [] zipped) {
@@ -100,10 +100,9 @@ final class LooseFiles<K> {
             return true;
         }
         byte[] zipped = this.source.smallest(file, this.squeezer.finish());
-        Path path = this.source.path(file);
         // Of very few bytes the usual gzip sometimes makes one or two less
-        if (zipped.length <= Files.size(path)) {
-            Pack.write(path, zipped);
+        if (zipped.length <= this.source.size(file)) {
+            this.source.write(file, zipped);
         }
         return true;
     }

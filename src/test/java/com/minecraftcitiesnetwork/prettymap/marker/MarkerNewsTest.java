@@ -227,4 +227,14 @@ class MarkerNewsTest {
         this.shops.setNamesShown(false);
         Assertions.assertFalse(changes().getFirst().getAsJsonArray("layers").get(0).getAsJsonObject().has("names"));
     }
+
+    @Test
+    void afterItsEndItKeepsNoMarkersAndNoFeeds() throws IOException {
+        this.news.close();
+        this.shops.put(CITY, "b", marker(2));
+        this.news.open("overworld", this.feed);
+        this.news.run();
+        Assertions.assertEquals(List.of(), this.page.heard());
+        Assertions.assertFalse(unpacked(this.news.all("overworld")).contains("Shop"));
+    }
 }
