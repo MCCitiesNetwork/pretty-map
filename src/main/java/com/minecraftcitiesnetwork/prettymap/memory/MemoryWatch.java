@@ -245,6 +245,11 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     }
 
     @Override
+    public @NotNull Map<Integer, Painted> maps() {
+        return this.details.entities().takeMaps();
+    }
+
+    @Override
     public @NotNull Map<String, String> paintings() {
         return this.details.entities().paintings();
     }

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -298,18 +299,25 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.displays(), all.displayText(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.mapsInFrames(), all.displays(), all.displayText(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
     }
 
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
         Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "sign-text", BlockDetail.Kind.SIGN, "paintings", BlockDetail.Kind.PAINTING,
-                "item-frames", BlockDetail.Kind.FRAME, "displays", BlockDetail.Kind.DISPLAY, "display-text", BlockDetail.Kind.TEXT);
+                "maps-in-frames", BlockDetail.Kind.MAP, "displays", BlockDetail.Kind.DISPLAY, "display-text", BlockDetail.Kind.TEXT);
         for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
             Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
             Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
         }
-        Assertions.assertEquals(Set.of(BlockDetail.Kind.values()), ALL, "all of them show until the owner says otherwise");
+        Assertions.assertEquals(EnumSet.allOf(BlockDetail.Kind.class), ALL, "all of them show until the owner says otherwise");
+    }
+
+    @Test
+    void mapsShowOnlyInFrames() throws IOException {
+        Set<BlockDetail.Kind> without = EnumSet.complementOf(EnumSet.of(BlockDetail.Kind.FRAME, BlockDetail.Kind.MAP));
+        Assertions.assertEquals(without, with("server", "item-frames: false").server().drawing().details());
+        Assertions.assertEquals(without, with("server", "maps-in-frames: true\nitem-frames: false").server().drawing().details());
     }
 
     @Test

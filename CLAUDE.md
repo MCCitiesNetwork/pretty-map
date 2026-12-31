@@ -21,7 +21,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the difference. On the page `web/marker-book.js` follows that, and loads `web/markers.js` once there are markers.
 - A layer that is hidden at first and has more than 100 markers comes without them (`MarkerNews.FEW`). `book.bring` sends for
   them once somebody switches it on or searches; until then `isHere` is false and `markers` is empty.
-- `memory` finds out what is built. `ServerSections` is the only class that knows the insides of the server; without it
+- `memory` finds out what is built. `ServerSections` and `ServerMaps` are the only classes that know the insides of the server; without the first
   `EventWatch` does the same with Bukkit alone. `-Dprettymap.api-only=true` forces that.
 - `Unseen` lists what changes about blocks without being seen, such as the age of sugar cane. `ChunkSection` leaves it out, or
   the map draws all day while nobody builds. A pack that shows such a thing does not get it on the map.
@@ -261,6 +261,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   draw, and `EntityReader` asks the main thread where an event says that something came, went or changed. It is no `Props`, so what plugins show with `showProps` stays apart. Each is a `Standing`: a model and how it stands. A new
   kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
   letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
+- What maps in frames show (`maps-in-frames`) belongs to no world: `MapPictures` knows it for all, on the thread of `MapWorker`, and `MapBook` keeps each different picture once. The notes of a frame only
+  name the map (`Kind.MAP`), so a repaint reads no chunk again. The server's files of maps are looked at every minute; `ServerMaps` tells sooner what one shows that was just hung up. It reaches into the
+  server, and without it (`-Dprettymap.api-only=true`) all comes from the files. The name of a picture is made from its colours and a number by chance. Browsers keep pictures by that name for good, so change
+  neither how it is made nor what a file of `/data/maps/` holds. A prop has no room for so long a name: `Prop.map` spreads it over the turn, and `web/map-names.js` puts it together. Change both together.
+- `web/maps.js` draws them with `own-looks.js`, in a sheet that grows with what is in the picture. Whoever renders for one player only is not known to the server, so such maps stay blank.
 - `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
 - Displays are such things, too: `DisplayLooks` works out how they stand, from files and for `DisplayReader`, which asks the main thread. A display counts once it is `YOUNG` ticks old, so numbers of hits never get onto the map. Files leave out what is
   usual, such as the background of a text or the properties of a block in its default state, so both ways have to fill that in alike.

@@ -165,7 +165,7 @@ public final class SmallMap {
         MarkerBook book = new MarkerBook();
         MarkerNews news = new MarkerNews(book, logger);
         PrettyMap map = new PrettyMap(settings, folder.resolve("map"), folder,
-                new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), () -> false), new OnlyMarkers(news, icons), logger);
+                new PrettyMap.Surroundings(List.of(folder.resolve("pack")), name -> Map.of(), Map.of(), null, () -> false), new OnlyMarkers(news, icons), logger);
         map.start(List.of());
         news.open("town", map.add(new MapWorld("town", folder.resolve("region"), new MapArea(0, 0, BLOCKS, -40), WorldKind.LAND),
                 new PrettyMap.Wish(0, town), new Memory(blocks)));

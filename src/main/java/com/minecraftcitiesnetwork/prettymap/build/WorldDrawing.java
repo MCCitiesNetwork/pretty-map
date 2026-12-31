@@ -135,6 +135,7 @@ final class WorldDrawing {
     private final EntityDetails entityFiles;
     private final HeadSkins skins;
     private final BannerFiles banners;
+    private final MapPictures maps;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
     private boolean areLooksUnsent;
     private int left;
@@ -151,7 +152,7 @@ final class WorldDrawing {
      * @param isStopped whether to leave everything as it is now, and only write it down
      */
     WorldDrawing(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull BannerFiles banners, @NotNull ReadThreads threads,
+                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull BannerFiles banners, @NotNull MapPictures maps, @NotNull ReadThreads threads,
                  @NotNull BooleanSupplier isStopped, @NotNull Logger logger) throws IOException {
         this.world = world;
         this.area = world.area();
@@ -167,11 +168,12 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
-        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, logger);
+        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
-        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, logger);
+        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
         this.skins = skins;
         this.banners = banners;
+        this.maps = maps;
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
 
             @Override
@@ -352,7 +354,10 @@ final class WorldDrawing {
     private int numberOf(@NotNull ChunkPlace chunk) {
         List<Object> all = new ArrayList<>(this.props.in(chunk));
         all.addAll(this.details.in(chunk, this.rules.details()));
-        all.addAll(this.entities.in(chunk, this.rules.details()));
+        for (BlockDetail one : this.entities.in(chunk, this.rules.details())) {
+            // Another one once something else is painted on a map
+            all.add(one.kind() == BlockDetail.Kind.MAP ? Map.entry(one, this.maps.pictureOf(HangingLooks.mapIn(one))) : one);
+        }
         int number = 0;
         for (Object one : all) {
             int own = one.hashCode() * 0x9e3779b9;
@@ -369,8 +374,13 @@ final class WorldDrawing {
         if (!this.rules.details().isEmpty()) {
             this.details.hear(this.live.details(), now);
             changed.addAll(this.details.changed(now, this.rules.details()));
+            // First the frames and then the maps: whatever is in the frames that came is among those maps
+            Map<ChunkPlace, List<LiveChunks.Entity>> hanging = this.live.entities();
+            if (this.rules.hasMaps()) {
+                this.maps.hear(this.live.maps());
+            }
             Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
-            this.live.entities().forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
+            hanging.forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
             this.entities.hear(told, now);
             changed.addAll(this.entities.changed(now, this.rules.details()));
         }
@@ -414,7 +424,9 @@ final class WorldDrawing {
                     all.add(new Prop(Prop.text(DisplayTexts.numberIn(one)), one.x(), one.y(), one.z(), numbers(one.turn())));
                     continue;
                 }
-                all.add(prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
+                all.add(detail.kind() == BlockDetail.Kind.MAP
+                        ? Prop.map(this.maps.pictureOf(HangingLooks.mapIn(detail)), one.x(), one.y(), one.z(), numbers(one.turn()), one.model().endsWith(BlockDetail.GLOWS))
+                        : prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
             }
             for (Props.Placed prop : this.props.in(chunk)) {
                 all.add(prop(prop.model(), prop.x(), prop.y(), prop.z(), prop.turn()));
@@ -529,6 +541,11 @@ final class WorldDrawing {
     /** What its displays say. Any thread may ask that. */
     @NotNull DisplayTexts texts() {
         return this.entities.texts();
+    }
+
+    /** The numbers of all maps in its frames. */
+    @NotNull Set<Integer> mapsInFrames() {
+        return this.entities.mapsInFrames();
     }
 
     /** What stands on its signs. Any thread may ask that. */

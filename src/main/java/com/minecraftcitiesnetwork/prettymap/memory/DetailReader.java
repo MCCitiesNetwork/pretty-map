@@ -71,10 +71,11 @@ final class DetailReader implements Listener {
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
 
-    DetailReader(@NotNull Plugin plugin, @NotNull World world) {
+    /** @param maps null when nobody can tell what maps show */
+    DetailReader(@NotNull Plugin plugin, @NotNull World world, @Nullable ServerMaps maps) {
         this.plugin = plugin;
         this.world = world;
-        this.entities = new EntityReader(plugin, world);
+        this.entities = new EntityReader(plugin, world, maps);
     }
 
     /** The same for what is no block. */

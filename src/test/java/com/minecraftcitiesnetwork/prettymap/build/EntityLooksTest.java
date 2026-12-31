@@ -62,7 +62,7 @@ class EntityLooksTest {
         for (int side = 0; side < 6; side++) {
             List<Long> out = away.get(side);
             Vector3d at = new Vector3d(5.5 - out.get(0) * .046875, 70.5 - out.get(1) * .046875, 9.5 - out.get(2) * .046875);
-            List<Standing> both = HangingLooks.frame(at, "minecraft:item_frame", side, 0, SWORD).stream().map(Standing::of).toList();
+            List<Standing> both = HangingLooks.frame(at, "minecraft:item_frame", side, 0, SWORD, null).stream().map(Standing::of).toList();
             Assertions.assertEquals(2, both.size());
             Standing back = both.getFirst();
             Assertions.assertEquals("#block:minecraft:item_frame[map=false] none 0.0 -1", back.model());
@@ -80,7 +80,7 @@ class EntityLooksTest {
     @Test
     void anItemIsTurnedInEighths() {
         Vector3d at = new Vector3d(5.5, 70.5, 9.03125);
-        Standing item = Standing.of(HangingLooks.frame(at, null, 3, 2, SWORD).getFirst());
+        Standing item = Standing.of(HangingLooks.frame(at, null, 3, 2, SWORD, null).getFirst());
         Assertions.assertEquals(List.of(5L, 0L, 0L), towards(item, 1), "up goes to the right of whoever looks at it from the south");
         Assertions.assertEquals(9, item.z(), 1e-4, "without a frame it hangs right on the wall");
     }
@@ -88,11 +88,54 @@ class EntityLooksTest {
     @Test
     void filesAndMemoryGiveTheSame() {
         Vector3d at = new Vector3d(12.5, -53.5, -28.96875);
-        Assertions.assertEquals(HangingLooks.frame(at, "minecraft:item_frame", 3, 0, SWORD), read(frame(), ""));
-        Assertions.assertEquals(HangingLooks.frame(at, null, 3, 5, SWORD), read(frame("Invisible", (byte) 1, "ItemRotation", (byte) 5), ""));
+        Assertions.assertEquals(HangingLooks.frame(at, "minecraft:item_frame", 3, 0, SWORD, null), read(frame(), ""));
+        Assertions.assertEquals(HangingLooks.frame(at, null, 3, 5, SWORD, null), read(frame("Invisible", (byte) 1, "ItemRotation", (byte) 5), ""));
         Map<String, Object> components = Map.of("minecraft:item_model", "city:lamp", "minecraft:custom_model_data", Map.of("floats", List.of(3f)), "minecraft:dyed_color", 0x102030);
-        Assertions.assertEquals(HangingLooks.frame(at, "minecraft:glow_item_frame", 3, 0, EntityLooks.item("minecraft:paper", "city:lamp", false, "fixed", 3, 0x102030)),
+        Assertions.assertEquals(HangingLooks.frame(at, "minecraft:glow_item_frame", 3, 0, EntityLooks.item("minecraft:paper", "city:lamp", false, "fixed", 3, 0x102030), null),
                 read(frame("id", "minecraft:glow_item_frame", "Item", Map.of("id", "minecraft:paper", "count", 1, "components", components)), ""));
+    }
+
+    /** Which way something goes, as a page has it in numbers. */
+    private static List<Long> across(@NotNull List<Long> a, @NotNull List<Long> b) {
+        return List.of(a.get(1) * b.get(2) - a.get(2) * b.get(1), a.get(2) * b.get(0) - a.get(0) * b.get(2), a.get(0) * b.get(1) - a.get(1) * b.get(0)).stream().map(part -> part / 10).toList();
+    }
+
+    private static Standing map(int side, int eighths, @NotNull String frame) {
+        Vector3d at = new Vector3d(5.5, 70.5, 9.5);
+        List<BlockDetail> both = HangingLooks.frame(at, frame.isEmpty() ? null : frame, side, eighths, new ItemLook("minecraft:filled_map", "fixed", 0, -1), "12");
+        Assertions.assertEquals(frame.isEmpty() ? 1 : 2, both.size());
+        Assertions.assertEquals(BlockDetail.Kind.MAP, both.getLast().kind());
+        return Standing.of(both.getLast());
+    }
+
+    @Test
+    void aMapFillsItsBlockAndLooksAwayFromTheWall() {
+        List<List<Long>> away = List.of(List.of(0L, -10L, 0L), List.of(0L, 10L, 0L), List.of(0L, 0L, -10L), List.of(0L, 0L, 10L), List.of(-10L, 0L, 0L), List.of(10L, 0L, 0L));
+        for (int side = 0; side < 6; side++) {
+            for (int turn = 0; turn < 8; turn++) {
+                Standing one = map(side, turn, "minecraft:item_frame");
+                Assertions.assertEquals(away.get(side), across(towards(one, 0), towards(one, 1)), "its picture looks into the room");
+                Assertions.assertEquals(towards(map(side, turn % 4, ""), 1), towards(one, 1), "four turns are a whole one");
+            }
+        }
+        Assertions.assertEquals(9 + 1 / 16. + 1 / 128., map(3, 0, "minecraft:item_frame").z(), 1e-4, "just before the frame");
+        Assertions.assertEquals(9 + 1 / 128., map(3, 0, "").z(), 1e-4);
+        Assertions.assertEquals(List.of(10L, 0L, 0L), towards(map(3, 0, ""), 0));
+        Assertions.assertEquals(List.of(10L, 0L, 0L), towards(map(3, 1, ""), 1), "up goes to the right of whoever looks at it from the south");
+    }
+
+    @Test
+    void filesAndMemoryGiveTheSameMap() {
+        Vector3d at = new Vector3d(12.5, -53.5, -28.96875);
+        ItemLook item = new ItemLook("minecraft:filled_map", "fixed", 0, -1);
+        List<BlockDetail> wanted = HangingLooks.frame(at, "minecraft:glow_item_frame", 3, 0, item, HangingLooks.map(12, true));
+        Assertions.assertEquals(wanted, read(frame("id", "minecraft:glow_item_frame", "Item", Map.of("id", "minecraft:filled_map", "components", Map.of("minecraft:map_id", 12))), ""));
+        Assertions.assertEquals(12, HangingLooks.mapIn(wanted.getLast()));
+        Assertions.assertTrue(Standing.of(wanted.getLast()).model().endsWith(BlockDetail.GLOWS));
+        Map<String, Object> old = frame("Item", Map.of("id", "minecraft:filled_map", "tag", Map.of("map", 7)));
+        Assertions.assertEquals(HangingLooks.frame(at, "minecraft:item_frame", 3, 0, item, "7"), read(old, ""));
+        Assertions.assertEquals(7, HangingLooks.mapIn(read(old, "").getLast()));
+        Assertions.assertEquals(1, EntityLooks.of(new SavedEntity(old, new byte[0]), Set.of(BlockDetail.Kind.FRAME), PAINTINGS).size(), "nobody wants to see it");
     }
 
     @Test

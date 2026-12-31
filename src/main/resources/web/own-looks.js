@@ -7,7 +7,7 @@ import { touch } from './redraw.js';
 import { BEND, FADE, FRAGMENT_START, LIGHT } from './shaders.js';
 import { Slots } from './slots.js';
 
-/** The sheet can be halved so often before the parts of a picture mix. */
+/** The sheet can mostly be halved so often before the parts of a picture mix. */
 const HALVINGS = 3;
 /** Numbers on the graphics chip for each: place 3, light, the way its east goes 2, the place of its picture, how much of it is shown. */
 const NUMBERS = 8;
@@ -113,16 +113,21 @@ class OwnLooks {
 	#version;
 	#frame = 0;
 	#isSheetOld = false;
+	/** How many pictures lie above each other now. */
+	#down;
 
 	/**
 	 * @param kind `corners`: those of all sides, `wide` and `high`: one picture, in dots, `across` and `down`: how many lie beside and
 	 *             above each other on the sheet, `bring`: promises the `pictures` with some names and a version, and `all` that has to be
-	 *             given back afterwards. `shaders`: its own ones, `isLaidOver`: whether they are half clear, as letters are
+	 *             given back afterwards. `shaders`: its own ones, `isLaidOver`: whether they are half clear, as letters are. `isSmooth`:
+	 *             whether dots mix where they are smaller than pixels, `halvings`: how often the sheet can be halved, `mostDown`: `down` grows
+	 *             up to this when there are more in the picture, `lookOf`: the two numbers for its shader, instead of the way its east goes
 	 */
 	constructor(gl, program, kind) {
 		this.#gl = gl;
 		this.#program = program;
 		this.#kind = kind;
+		this.#down = kind.down;
 		this.#count = kind.corners.length / PER_CORNER;
 		this.#corners = gl.createVertexArray();
 		gl.bindVertexArray(this.#corners);
@@ -161,13 +166,13 @@ class OwnLooks {
 	draw(parts, camera, use, origin, version = '') {
 		if (version !== this.#version || !this.#slots) {
 			this.#version = version;
-			const { across, down } = this.#kind, slots = this.#slots = new Slots(across * down, names => this.#fetch(names, slots, version));
+			const slots = this.#slots = new Slots(this.#kind.across * this.#down, names => this.#fetch(names, slots, version));
 			this.#shown = '';
 		}
 		this.#frame++;
 		this.#place(parts, origin);
 		if (!this.#total) return 0;
-		const gl = this.#gl, at = use(this.#program), { wide, high, across, down } = this.#kind;
+		const gl = this.#gl, at = use(this.#program), { wide, high, across } = this.#kind, down = this.#down;
 		gl.uniform3f(at.at, origin[0] - camera.eye[0], -camera.eye[1], origin[1] - camera.eye[2]);
 		gl.uniform3f(at.size, wide, high, across);
 		gl.uniform2f(at.whole, across * wide, down * high);
@@ -195,16 +200,17 @@ class OwnLooks {
 			for (const { at, name } of own) if (at < end) this.#slots.want(name, this.#frame);
 		}
 		this.#slots.send(this.#frame);
+		if (this.#slots.isShort) this.#grow();
 		const shown = `${origin} ${this.#slots.version} ${parts.map(part => `${part.id} ${part.amount}`).join()}`;
 		if (shown === this.#shown) return;
 		this.#shown = shown;
-		const all = [];
+		const all = [], { lookOf = (part, at) => [part[at + 3], part[at + 5]] } = this.#kind;
 		for (const { own, end, numbers, x, z, amount } of parts) {
 			for (const { at, name } of own) {
 				const slot = at < end ? this.#slots.at(name) : undefined;
 				if (slot === undefined) continue;
 				all.push(numbers[at] + x * 64 - origin[0], numbers[at + 1], numbers[at + 2] + z * 64 - origin[1], numbers[at + 13],
-					numbers[at + 3], numbers[at + 5], slot, amount);
+					...lookOf(numbers, at), slot, amount);
 			}
 		}
 		this.#total = all.length / NUMBERS;
@@ -234,12 +240,33 @@ class OwnLooks {
 		};
 	}
 
+	/** Doubles the sheet, as long as that is allowed, and keeps what is on it. */
+	#grow() {
+		const gl = this.#gl, { wide, high, across, mostDown = 0 } = this.#kind, before = this.#down, old = this.#sheet;
+		if (before * 2 > mostDown || before * 2 * high > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return;
+		this.#down = before * 2;
+		this.#slots.grow(across * this.#down);
+		if (old) {
+			gl.activeTexture(gl.TEXTURE0 + SHEET_UNIT);
+			this.#makeSheet();
+			const last = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), from = gl.createFramebuffer();
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+			gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, old, 0);
+			gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, across * wide, before * high);
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, last);
+			gl.deleteFramebuffer(from);
+			gl.deleteTexture(old);
+			this.#isSheetOld = true;
+		}
+		touch();
+	}
+
 	#makeSheet() {
-		const gl = this.#gl, { wide, high, across, down } = this.#kind;
+		const gl = this.#gl, { wide, high, across, halvings = HALVINGS, isSmooth = this.#kind.isLaidOver } = this.#kind, down = this.#down;
 		this.#sheet = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, this.#sheet);
-		gl.texStorage2D(gl.TEXTURE_2D, HALVINGS + 1, gl.RGBA8, across * wide, down * high);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, this.#kind.isLaidOver ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, this.#kind.isLaidOver ? gl.LINEAR : gl.NEAREST);
+		gl.texStorage2D(gl.TEXTURE_2D, halvings + 1, gl.RGBA8, across * wide, down * high);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isSmooth ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, isSmooth ? gl.LINEAR : gl.NEAREST);
 	}
 }

@@ -9,12 +9,14 @@ import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.CustomModelData;
 import io.papermc.paper.datacomponent.item.DyedItemColor;
+import io.papermc.paper.datacomponent.item.MapId;
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +63,8 @@ import org.joml.Vector3d;
 final class EntityReader implements Listener {
 
     private static final long NANOS_PER_TICK = 300_000;
+    /** What a map shows is copied again after so long at the earliest, in milliseconds, however often its frame is looked at. */
+    private static final long SAME_MAP_EVERY = 5000;
     private static final NamespacedKey FURNITURE = NamespacedKey.fromString(EntityLooks.FURNITURE);
     /** The sides in the order of their numbers in the game. */
     private static final List<BlockFace> SIDES = List.of(BlockFace.DOWN, BlockFace.UP, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST);
@@ -92,11 +96,17 @@ final class EntityReader implements Listener {
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
     private final DisplayReader displays;
     private @Nullable Work work;
+    private final @Nullable ServerMaps maps;
+    /** The numbers of maps whose colours are wanted, and when those were copied that were. Only the main thread uses both. */
+    private final Set<Integer> mapsWanted = new LinkedHashSet<>();
+    private final Map<Integer, Long> mapsSeen = new HashMap<>();
+    private final Map<Integer, LiveChunks.Painted> painted = new ConcurrentHashMap<>();
 
-    /** Main thread only. */
-    EntityReader(@NotNull Plugin plugin, @NotNull World world) {
+    /** Main thread only. @param maps null when nobody can tell what maps show */
+    EntityReader(@NotNull Plugin plugin, @NotNull World world, @Nullable ServerMaps maps) {
         this.plugin = plugin;
         this.world = world;
+        this.maps = maps;
         this.displays = new DisplayReader(plugin, this::ask);
         Map<String, String> known = new HashMap<>(RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
                 .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight()))));
@@ -198,6 +208,7 @@ final class EntityReader implements Listener {
         // Whoever asks from here on starts another round
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
+        copyMaps(end);
         goOn(end);
         for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
             ChunkPlace place = next.next();
@@ -215,9 +226,23 @@ final class EntityReader implements Listener {
                 break;
             }
         }
-        if ((this.work != null || !this.asked.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
+        if (!(this.work == null && this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
             // Without a delay the server would go on with this in the same tick
             schedule(1);
+        }
+    }
+
+    /** Those left over at the end of the time come in the next tick. */
+    private void copyMaps(long end) {
+        long now = System.currentTimeMillis();
+        this.mapsSeen.values().removeIf(at -> now - at >= SAME_MAP_EVERY);
+        for (Iterator<Integer> next = this.mapsWanted.iterator(); next.hasNext() && System.nanoTime() < end;) {
+            int map = next.next();
+            next.remove();
+            byte[] colours = this.maps == null || this.mapsSeen.putIfAbsent(map, now) != null ? null : this.maps.colours(map);
+            if (colours != null) {
+                this.painted.put(map, new LiveChunks.Painted(colours, now));
+            }
         }
     }
 
@@ -239,6 +264,8 @@ final class EntityReader implements Listener {
             }
         }
         if (now != null && now.chunk.isLoaded()) {
+            // First, so that a frame mostly comes together with what its map shows
+            copyMaps(end);
             this.found.put(new ChunkPlace(now.chunk.getX(), now.chunk.getZ()), now.found);
         }
         this.work = null;
@@ -258,7 +285,12 @@ final class EntityReader implements Listener {
                 int side = SIDES.indexOf(frame.getFacing());
                 int eighths = frame.getRotation().ordinal();
                 ItemStack item = frame.getItem();
-                yield () -> HangingLooks.frame(at, block, side, eighths, itemOf(item, HangingLooks.HELD));
+                MapId map = this.sought.contains(BlockDetail.Kind.MAP) ? item.getData(DataComponentTypes.MAP_ID) : null;
+                if (map != null) {
+                    this.mapsWanted.add(map.id());
+                }
+                boolean glows = frame instanceof GlowItemFrame;
+                yield () -> HangingLooks.frame(at, block, side, eighths, itemOf(item, HangingLooks.HELD), map == null ? null : HangingLooks.map(map.id(), glows));
             }
             case Display display -> DisplayReader.looks(display);
             default -> null;
@@ -275,6 +307,15 @@ final class EntityReader implements Listener {
         DyedItemColor dye = item.getData(DataComponentTypes.DYED_COLOR);
         return EntityLooks.item(item.getType().getKey().asString(), model == null ? null : model.asString(), item.hasData(DataComponentTypes.PROFILE), place,
                 numbers == null || numbers.floats().isEmpty() ? 0 : numbers.floats().getFirst(), dye == null ? -1 : dye.color().asRGB() & 0xffffff);
+    }
+
+    /** What maps in those frames show, when the server can tell. From the thread of the map. */
+    @NotNull Map<Integer, LiveChunks.Painted> takeMaps() {
+        Map<Integer, LiveChunks.Painted> taken = new HashMap<>();
+        for (Integer map : this.painted.keySet()) {
+            taken.put(map, Objects.requireNonNull(this.painted.remove(map)));
+        }
+        return taken;
     }
 
     /** What was found since this was last asked. From the thread of the map. */
