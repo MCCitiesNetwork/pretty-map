@@ -225,6 +225,24 @@ class GroundMapTest {
     }
 
     @Test
+    void whoeverAsksForTheSameHeightsGetsThoseOfNow() throws IOException {
+        GroundMap ground = open(2);
+        List<GroundMap.Place> places = List.of(new GroundMap.Place(0, 0));
+        byte[] empty = ground.topsAt(places);
+        ground.put(0, 0, land());
+        ground.draw();
+        byte[] now = ground.topsAt(List.copyOf(places));
+        Assertions.assertFalse(Arrays.equals(empty, now));
+        Assertions.assertSame(now, ground.topsAt(places), "packed once");
+        for (int x = -2; x < 2; x++) {
+            for (int z = -2; z < 2; z++) {
+                ground.topsAt(List.of(new GroundMap.Place(x, z)));
+            }
+        }
+        Assertions.assertArrayEquals(now, ground.topsAt(places), "also when it had to forget them");
+    }
+
+    @Test
     void manyWhoAskForRoughHeightsAtOnceGetTheSame() throws Exception {
         GroundMap ground = open(2);
         ground.put(0, 0, land());
