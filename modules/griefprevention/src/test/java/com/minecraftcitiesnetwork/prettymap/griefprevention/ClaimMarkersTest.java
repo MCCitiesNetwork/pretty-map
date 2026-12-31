@@ -64,6 +64,16 @@ class ClaimMarkersTest {
     }
 
     @Test
+    void claimsShowFromAnyDistanceUnlessTheOwnerSaysOtherwise() throws ConfigurateException {
+        double fartherThanAnybodyGoes = 500_000;
+        Assertions.assertTrue(show().get("7").farthest() > fartherThanAnybodyGoes);
+        ClaimSettings withoutTheLine = ClaimSettings.read(BasicConfigurationNode.root(), problem -> {
+        });
+        Assertions.assertTrue(withoutTheLine.farthest() > fartherThanAnybodyGoes);
+        Assertions.assertEquals(2500, show("farthest: 2500").get("7").farthest());
+    }
+
+    @Test
     void ownersAndTrustedAreNamedWhenAskedFor() throws ConfigurateException {
         Marker claim = show("owners: true", "trusted: true").get("7");
         Assertions.assertEquals("Claim of Steve, 10 x 5 blocks", claim.label());
@@ -151,7 +161,7 @@ class ClaimMarkersTest {
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
         List<String> problems = new ArrayList<>();
         ConfigurationNode old = YamlConfigurationLoader.builder().url(ClaimMarkersTest.class.getResource("/config-0.1.4.yml")).build().load();
-        Assertions.assertEquals(settings(problems), ClaimSettings.read(old, problems::add));
+        Assertions.assertEquals(settings(problems, "farthest: 2500"), ClaimSettings.read(old, problems::add), "claims showed only from near then");
         Assertions.assertEquals(settings(problems), ClaimSettings.read(BasicConfigurationNode.root(), problems::add));
         Assertions.assertEquals(List.of(), problems);
     }
