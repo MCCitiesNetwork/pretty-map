@@ -8,6 +8,11 @@ const CELL = 8, FADE = 130;
 const AROUND = 2, BESIDE_LABEL = 6;
 /** Between a picture and the name to its left or right. */
 const GAP = 2;
+/** From so many with the same icon in the picture they are a crowd. Each more adds as much empty space around them, up to MOST_AROUND, so that the
+ *  others can be seen between them. */
+const CROWD = 14, ADDS = .9, MOST_AROUND = 46;
+/** Above so many dots they are smaller and paler. */
+const MANY_DOTS = 250, PALE = .55;
 /** Painting text takes time. What does not fit into this many milliseconds comes with the next picture. */
 const PAINTING = 3;
 const ZERO = 64;
@@ -19,6 +24,10 @@ export class Signs {
 	#about;
 	/** The point under the mouse. Its name shows, also where there is no room for it. */
 	hovered = null;
+	/** Icons that found no room, and are only dots. */
+	#dots = [];
+	/** How many in the picture have each icon. */
+	#crowds = new Map();
 	#grid = new Uint8Array(0);
 	#columns = 0;
 	#rows = 0;
@@ -43,13 +52,13 @@ export class Signs {
 	take(points) {
 		this.#points = points.sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
 		for (const point of points) {
-			point.sign = { x: 0, y: 0, picture: 0, label: 0, box: null, labelBox: null, ...point.sign, version: 0 };
+			point.sign = { x: 0, y: 0, picture: 0, label: 0, box: null, labelBox: null, dot: null, ...point.sign, version: 0 };
 		}
 	}
 
 	/** Those in the picture, for finding what was clicked. */
 	get shown() {
-		return this.#points.filter(({ sign }) => sign.picture > 0 || sign.label > 0);
+		return this.#points.filter(({ sign }) => sign.picture > 0 || sign.label > 0 || sign.dot);
 	}
 
 	/** @param chosen gets room before all others */
@@ -61,8 +70,10 @@ export class Signs {
 		this.sheet.next();
 		this.#stop = performance.now() + PAINTING;
 		this.count = 0;
-		this.#raised.length = 0;
+		this.#raised.length = this.#dots.length = 0;
 		const step = dt / FADE, seen = findOnScreen(this.#points, camera, clientWidth, clientHeight);
+		this.#crowds.clear();
+		for (const { icon } of seen) this.#crowds.set(icon, (this.#crowds.get(icon) ?? 0) + 1);
 		const first = seen.indexOf(chosen);
 		if (first > 0) seen.unshift(...seen.splice(first, 1));
 		let end = 0;
@@ -74,6 +85,8 @@ export class Signs {
 				this.#placeOne(point, middle, step, point === chosen || point === this.hovered);
 			}
 		}
+		// They take only the room that all others have left
+		for (const point of this.#dots) this.#placeDot(point, middle);
 		for (const point of this.#raised) this.#write(point, middle, point.sign.text, point.sign.labelBox, point.sign.label);
 	}
 
@@ -101,7 +114,9 @@ export class Signs {
 		let bottom = sign.y;
 		if (picture?.isDot) bottom += picture.height / 2;
 		sign.box = picture && boxOver(x, bottom, picture);
-		let hasRoom = !picture || this.#isFree(sign.box, AROUND, sign.picture > 0);
+		// Whoever points at one wants to see it, also in a crowd
+		const around = isWanted ? 0 : Math.min(MOST_AROUND, Math.max(AROUND, (this.#crowds.get(point.icon) - CROWD) * ADDS));
+		let hasRoom = !picture || this.#isFree(sign.box, around, sign.picture > 0);
 		// Measuring text takes time, and of thousands of points only few have room
 		const needsLabel = point.label && (!picture || this.#isNameShown(point) || isWanted || sign.label > 0) && (hasRoom || sign.label > 0);
 		if (needsLabel) sign.size ??= this.sheet.sizeOf(point.label, point.size);
@@ -112,6 +127,8 @@ export class Signs {
 		if (!picture) hasRoom = false;
 		// Only now, as a label may touch its own picture
 		else if (hasRoom) this.#claim(sign.box);
+		sign.dot = null;
+		if (picture && !hasRoom && !picture.isDot && !sign.picture) this.#dots.push(point);
 		fade(sign, 'picture', hasRoom, step);
 		fade(sign, 'label', hasLabel, step);
 		if (sign.picture && picture) this.#write(point, middle, picture, sign.box, sign.picture);
@@ -123,6 +140,17 @@ export class Signs {
 			else if (isRaised) this.#raised.push(point);
 			else this.#write(point, middle, sign.text, labelBox, sign.label);
 		}
+	}
+
+	/** Says only that something is there. */
+	#placeDot(point, middle) {
+		const { sign } = point, isPale = this.#dots.length > MANY_DOTS, entry = this.sheet.dot(point, isPale);
+		if (!entry) return;
+		sign.box = boxOver(sign.x, sign.y + entry.height / 2, entry);
+		if (!this.#isFree(sign.box, 1, false)) return;
+		this.#claim(sign.box);
+		sign.dot = entry;
+		this.#write(point, middle, entry, sign.box, isPale ? PALE : 1);
 	}
 
 	/** @param bottom where the picture ends, or the name when there is none */
@@ -201,6 +229,7 @@ function findOnScreen(points, camera, width, height) {
 				&& far * lens >= nearest && far * lens <= farthest) return true;
 		}
 		sign.picture = sign.label = 0;
+		sign.dot = null;
 		return false;
 	});
 }

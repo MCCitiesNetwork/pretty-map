@@ -3,7 +3,7 @@ const WIDE = 2048, LEAST_HIGH = 1024, MOST_HIGH = 4096;
 /** What was used in one of so many pictures before is likely to come back, and keeps its place if there is another. */
 const KEPT = 60;
 const UNIT = 2;
-const ICON = 36, DOT = 11, WIDEST_ICON = 144;
+const ICON = 36, DOT = 11, SMALL_DOT = 8, SMALLEST_DOT = 5, WIDEST_ICON = 144;
 /** Pictures up to this height are pixel art, and keep their hard edges when they are drawn larger. */
 const PIXEL_ART = 32;
 const FONT = '600 %px Inter, system-ui, sans-serif', TEXT = 13, HALO = 3;
@@ -16,6 +16,8 @@ export class Sheet {
 	/** By name: { width, height } in points of the screen, `from`, its place in the sheet in pixels, and whether it `isGone`. */
 	#entries = new Map();
 	#icons = new Map();
+	/** The colours of icons, for those that are only dots. */
+	#colours = new Map();
 	#sizes = new Map();
 	#brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 	#onLoad;
@@ -113,17 +115,28 @@ export class Sheet {
 				brush.drawImage(image, 0, 0, w, h);
 			});
 		}
-		const width = DOT * size, dot = this.#entry(`dot ${colour} ${size}`, width, width, (brush, w) => {
+		const dot = this.#dotOf(css(colour), DOT * size);
+		return dot && Object.assign(dot, { isDot: true });
+	}
+
+	/** What is left of an icon without room for it: a dot in its colour. */
+	dot({ icon, colour }, isSmallest) {
+		const image = this.#icon(icon);
+		if (image && !this.#colours.has(icon)) this.#colours.set(icon, colourOf(image));
+		return this.#dotOf(this.#colours.get(icon) ?? css(colour), (isSmallest ? SMALLEST_DOT : SMALL_DOT) * this.#iconSize);
+	}
+
+	#dotOf(colour, width) {
+		return this.#entry(`dot ${colour} ${width}`, width, width, (brush, w) => {
 			brush.beginPath();
 			brush.arc(w / 2, w / 2, w / 2 - .5, 0, 7);
 			brush.fillStyle = '#fff';
 			brush.fill();
 			brush.beginPath();
 			brush.arc(w / 2, w / 2, w / 2 * .72, 0, 7);
-			brush.fillStyle = css(colour);
+			brush.fillStyle = colour;
 			brush.fill();
 		});
-		return dot && Object.assign(dot, { isDot: true });
 	}
 
 	#icon(name) {
@@ -221,4 +234,18 @@ export class Sheet {
 		this.#entries.delete(slot.name);
 		return slot;
 	}
+}
+
+/** The colour that a picture looks like: the average of its pixels, where strong colours count more than grey. */
+function colourOf(image) {
+	const brush = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d');
+	brush.drawImage(image, 0, 0, 16, 16);
+	const { data } = brush.getImageData(0, 0, 16, 16), sum = [0, 0, 0];
+	let all = 0;
+	for (let i = 0; i < data.length; i += 4) {
+		const pixel = [data[i], data[i + 1], data[i + 2]], weight = (Math.max(...pixel) - Math.min(...pixel) + 2) * data[i + 3];
+		pixel.forEach((part, j) => { sum[j] += part * weight; });
+		all += weight;
+	}
+	return all ? `rgb(${sum.map(part => Math.round(part / all))})` : '#fff';
 }
