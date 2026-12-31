@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.chestshop;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import io.paradaux.treasury.api.market.ShopResult;
 import java.io.BufferedReader;
 import java.io.StringReader;
@@ -43,7 +44,7 @@ class ShopMarkersTest {
     }
 
     private void use(ShopSettings settings) {
-        this.markers = new ShopMarkers(settings, new DecimalFormat("$#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT))::format);
+        this.markers = new ShopMarkers(settings, Messages.english(), new DecimalFormat("$#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT))::format);
     }
 
     private Marker shop(@Nullable String buy, @Nullable String sell, int batch, @Nullable Integer stock,

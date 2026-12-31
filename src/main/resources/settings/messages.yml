@@ -73,7 +73,7 @@ game:
   why-sneaking: while you sneak
   why-underground: while you are underground
 
-# Words that the plugin puts into texts about claims, plots and warps
+# Words that the plugin puts into texts about claims, plots, warps and shops
 cards:
   size: '{width} x {height} blocks'
   up-to: up to {size}
@@ -95,6 +95,12 @@ cards:
   plots: '{count} plots'
   chunk: 1 chunk
   chunks: '{count} chunks'
+  deal: '{amount} for {price}'
+  in-stock: '{deal} ({count} in stock)'
+  sold-out: '{deal} (sold out)'
+  full: '{deal} (full)'
+  buys-for: (buys for {price})
+  server-shop: Server shop
   day: 1 day
   days: '{count} days'
   hour: 1 hour
