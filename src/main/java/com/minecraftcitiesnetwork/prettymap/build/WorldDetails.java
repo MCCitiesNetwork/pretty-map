@@ -43,6 +43,8 @@ final class WorldDetails {
     private static final int SECOND = 1000;
     /** Makes numbers that are next to each other very different ones. */
     private static final int SPREAD = 0x9e3779b9;
+    private static final Comparator<ChunkPlace> BY_PATCH = Comparator.<ChunkPlace>comparingInt(chunk -> Math.floorDiv(chunk.z(), PATCH))
+            .thenComparingInt(chunk -> Math.floorDiv(chunk.x(), PATCH));
 
     /** A region file that is just being read. */
     private static final class Work {
@@ -124,6 +126,10 @@ final class WorldDetails {
             }
         });
         lookAgain();
+    }
+
+    private static @NotNull ChunkLedger.Place patchOf(@NotNull ChunkPlace chunk) {
+        return new ChunkLedger.Place(Math.floorDiv(chunk.x(), PATCH), Math.floorDiv(chunk.z(), PATCH));
     }
 
     private static long bit(int patchX, int patchZ) {
@@ -271,16 +277,19 @@ final class WorldDetails {
     }
 
     /**
-     * The chunks that look different since this was last asked. One waits until all its skins have come or cannot be had.
+     * The chunks that look different since this was last asked. One waits until all its skins have come or cannot be had. When nothing else in it
+     * is new, it also waits for the others of its patch, as each time all of the patch is drawn again and pages wake up.
      *
      * @param shown the kinds that the owner wants: nobody is asked for skins of heads that do not show
      */
     @NotNull Collection<ChunkPlace> changed(long now, @NotNull Set<BlockDetail.Kind> shown) {
+        Set<ChunkPlace> waiting = new HashSet<>();
         int news = this.skins.news();
         if (news != this.news || now - this.lastTry >= LOOK_EVERY) {
             this.news = news;
             this.lastTry = now;
-            this.changed.addAll(this.incomplete);
+            waiting.addAll(this.incomplete);
+            waiting.removeAll(this.changed);
         }
         if (this.maps.news() != this.newsOfMaps) {
             this.newsOfMaps = this.maps.news();
@@ -291,7 +300,9 @@ final class WorldDetails {
             });
         }
         List<ChunkPlace> ready = new ArrayList<>();
-        for (ChunkPlace chunk : this.changed) {
+        Set<ChunkLedger.Place> unfinished = new HashSet<>();
+        // One patch after the other, as skins come in the order in which they are asked for
+        for (ChunkPlace chunk : Stream.concat(this.changed.stream(), waiting.stream()).sorted(BY_PATCH).toList()) {
             int missing = 0;
             boolean isComing = false;
             for (BlockDetail detail : this.details.getOrDefault(chunk, List.of())) {
@@ -305,10 +316,15 @@ final class WorldDetails {
             } else {
                 this.incomplete.remove(chunk);
             }
-            if (!isComing) {
+            if (isComing) {
+                unfinished.add(patchOf(chunk));
+            } else {
                 ready.add(chunk);
             }
         }
+        List<ChunkPlace> early = ready.stream().filter(chunk -> waiting.contains(chunk) && unfinished.contains(patchOf(chunk))).toList();
+        ready.removeAll(new HashSet<>(early));
+        this.incomplete.addAll(early);
         // Those that still wait are in the other list
         this.changed.clear();
         return ready;

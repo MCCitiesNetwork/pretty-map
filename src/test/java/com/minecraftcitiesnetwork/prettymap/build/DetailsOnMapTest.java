@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
+import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
@@ -42,6 +43,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -82,6 +84,8 @@ class DetailsOnMapTest {
     private Path folder;
     private final Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
     private final Set<String> asked = ConcurrentHashMap.newKeySet();
+    /** The website waits with {@link #OTHER} until this is open. */
+    private CountDownLatch gate = new CountDownLatch(0);
     private final ReadThreads threads = new ReadThreads();
     private final Memory memory = new Memory();
     private HttpServer website;
@@ -157,9 +161,13 @@ class DetailsOnMapTest {
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
         this.website = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        this.website.setExecutor(Thread::startVirtualThread);
         this.website.createContext("/", exchange -> {
             String path = exchange.getRequestURI().toString();
             this.asked.add(path);
+            if (path.equals("/skins/34cd")) {
+                Assertions.assertDoesNotThrow(() -> this.gate.await());
+            }
             byte[] answer = path.equals("/who/Steve") ? "{\"skin\":\"https://textures.minecraft.net/texture/12ab\"}".getBytes(StandardCharsets.UTF_8)
                     : path.equals("/skins/12ab") || path.equals("/skins/34cd") ? skin(path.hashCode()) : null;
             exchange.sendResponseHeaders(answer == null ? 404 : 200, answer == null ? -1 : answer.length);
@@ -291,6 +299,33 @@ class DetailsOnMapTest {
         Assertions.assertEquals(List.of(X + .5, Y + .25, Z + .5), shown.get(HeadBook.numberOf(KNOWN)).subList(0, 3));
         MapFile skin = this.skins.read(List.of(HeadBook.numberOf(KNOWN)));
         Assertions.assertEquals(HeadSkin.BYTES, Pack.unzip(skin.packed()).length);
+    }
+
+    @Test
+    void headsOfTheSamePatchWaitForEachOther() throws IOException, InterruptedException {
+        this.gate = new CountDownLatch(1);
+        ChunkPlace beside = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
+        ChunkPlace elsewhere = new ChunkPlace(CHUNK.x() + 16, CHUNK.z());
+        List<ChunkLedger.Place> patches = List.of(new ChunkLedger.Place(0, 0), new ChunkLedger.Place(1, 0));
+        WorldDetails details = new WorldDetails(this.folder, new RegionFolder(this.folder), DetailNotes.ofBlocks(this.folder), patches, this.skins,
+                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
+        Set<BlockDetail.Kind> heads = Set.of(BlockDetail.Kind.HEAD);
+        details.seek(heads);
+        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)), beside, List.of(new BlockDetail(X + 16, Y, Z, OTHER)),
+                elsewhere, List.of(new BlockDetail(X + 256, Y, Z, KNOWN))), LATER);
+        Assertions.assertEquals(Set.of(), Set.copyOf(details.changed(LATER, heads)));
+        while (this.skins.isComing(KNOWN)) {
+            TimeUnit.MILLISECONDS.sleep(5);
+        }
+        Assertions.assertEquals(Set.of(elsewhere), Set.copyOf(details.changed(LATER + 100_000, heads)));
+        // Something else that is new there does not wait for a website
+        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, PATTERNS))), LATER);
+        Assertions.assertEquals(Set.of(CHUNK), Set.copyOf(details.changed(LATER + 100_000, heads)));
+        this.gate.countDown();
+        while (this.skins.isComing(OTHER)) {
+            TimeUnit.MILLISECONDS.sleep(5);
+        }
+        Assertions.assertEquals(Set.of(beside), Set.copyOf(details.changed(LATER + 200_000, heads)));
     }
 
     @Test
