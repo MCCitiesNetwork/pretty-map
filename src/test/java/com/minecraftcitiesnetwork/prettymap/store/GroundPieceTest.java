@@ -75,6 +75,28 @@ class GroundPieceTest {
         Assertions.assertNull(this.piece.content());
     }
 
+    /** Maps of older versions are read as they are, so every byte has to stay where it was. */
+    @Test
+    void aPieceIsWrittenAsItAlwaysWas() throws IOException {
+        this.piece.set(80, 0x0123, 0x456789, Floating.of(0x0156, 0x0145, 0xabcdef));
+        this.piece.set(200, 0x0044, 0x010203, 0);
+        this.piece.set(300, 0x0060, 0x040506, Floating.of(0x0099, 0x0077, 0x070809));
+        byte[] expected = new byte[5 * SPOTS + 2 * 9];
+        int[][] cells = {{80, 0x23, 0x01, 0x45, 0x67, 0x89}, {200, 0x44, 0, 1, 2, 3}, {300, 0x60, 0, 4, 5, 6}};
+        for (int[] cell : cells) {
+            for (int list = 0; list < 5; list++) {
+                expected[list * SPOTS + cell[0]] = (byte) cell[list + 1];
+            }
+        }
+        int[][] floating = {{80, 300 & 255}, {0, 300 >> 8}, {0x56, 0x99}, {1, 0}, {0x45, 0x77}, {1, 0}, {0xab, 7}, {0xcd, 8}, {0xef, 9}};
+        for (int i = 0; i < 9; i++) {
+            expected[5 * SPOTS + 2 * i] = (byte) floating[i][0];
+            expected[5 * SPOTS + 2 * i + 1] = (byte) floating[i][1];
+        }
+        Assertions.assertEquals(ByteBuffer.wrap(expected), this.piece.content());
+        Assertions.assertEquals(ByteBuffer.wrap(expected), GroundPiece.of(ByteBuffer.wrap(expected)).content());
+    }
+
     @Test
     void aBrokenPieceIsNoLand() {
         for (int size : new int[] {1, 5 * SPOTS - 1, 5 * SPOTS + 8}) {
