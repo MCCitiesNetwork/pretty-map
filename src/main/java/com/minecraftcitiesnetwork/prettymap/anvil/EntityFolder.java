@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.anvil;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -13,9 +14,40 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** The saved entities of a world, read straight from its files. For one thread at a time. */
 public final class EntityFolder {
+
+    /** The same chunk by chunk, for whoever knows which. */
+    public static final class Chunks implements Closeable {
+
+        private final RegionFolder regions;
+
+        /** @param folder the one with the region files */
+        public Chunks(@NotNull Path folder) {
+            this.regions = new RegionFolder(folder);
+        }
+
+        public @NotNull Path file(int regionX, int regionZ) {
+            return this.regions.file(regionX, regionZ);
+        }
+
+        /** When each chunk of a region was last saved, in seconds, also when that took all out of it. Null: there is no such region. */
+        public int @Nullable [] savedAt(int regionX, int regionZ) throws IOException {
+            return this.regions.savedAt(regionX, regionZ, true);
+        }
+
+        /** Null when there are none. */
+        public @Nullable List<SavedEntity> read(int chunkX, int chunkZ) throws IOException {
+            return this.regions.entities(chunkX, chunkZ);
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.regions.close();
+        }
+    }
 
     private static final Pattern FILE = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 

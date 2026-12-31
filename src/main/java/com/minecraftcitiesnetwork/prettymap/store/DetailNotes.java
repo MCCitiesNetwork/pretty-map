@@ -23,7 +23,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import org.jetbrains.annotations.NotNull;
 
-/** Which blocks of a world have a look of their own, and up to when its region files were read for that. Only the thread of the map uses it. */
+/** Which blocks of a world have a look of their own, or what hangs and stands there without being one, and up to when its region files were read for that. Only the thread of the map uses it. */
 public final class DetailNotes {
 
     /**
@@ -47,14 +47,23 @@ public final class DetailNotes {
     private final NoteFile file;
     private final byte[] salt;
 
-    /** @param map the folder in which the map of the world lies */
-    public DetailNotes(@NotNull Path map) throws IOException {
+    /** Those about blocks. @param map the folder in which the map of the world lies */
+    public static @NotNull DetailNotes ofBlocks(@NotNull Path map) throws IOException {
         Path file = map.resolve("details.log");
         // What it was called when it knew of nothing but heads
         Path before = map.resolve("heads.log");
         if (Files.exists(before) && Files.notExists(file)) {
             Files.move(before, file);
         }
+        return new DetailNotes(file);
+    }
+
+    /** Those about what is no block, such as paintings. */
+    public static @NotNull DetailNotes ofEntities(@NotNull Path map) throws IOException {
+        return new DetailNotes(map.resolve("entities.log"));
+    }
+
+    private DetailNotes(@NotNull Path file) throws IOException {
         this.file = new NoteFile(file);
         byte[] salt = this.file.note(SALT);
         if (salt == null) {

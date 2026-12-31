@@ -1,7 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.anvil;
 
 import java.io.ByteArrayInputStream;
-import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -27,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * time: a world has many thousand chunks, so the room for reading them is used again and again, and the last file stays
  * open for the next chunk. Close it whenever there is nothing more to read for now. It can still be used afterwards.
  */
-public final class RegionFolder implements Closeable {
+public final class RegionFolder implements DetailSource {
 
     public static final int CHUNKS = 1024;
     private static final int SECTOR = 4096;
@@ -53,12 +52,18 @@ public final class RegionFolder implements Closeable {
         this.folder = folder;
     }
 
+    @Override
     public @NotNull Path file(int regionX, int regionZ) {
         return this.folder.resolve("r." + regionX + "." + regionZ + ".mca");
     }
 
-    /** When each chunk of a region was last saved, in seconds. Zero: never. Null: there is no such region. */
+    @Override
     public int @Nullable [] savedAt(int regionX, int regionZ) throws IOException {
+        return savedAt(regionX, regionZ, false);
+    }
+
+    /** @param isEmptyToo whether chunks count that were saved and have nothing in them any more, as those of entities */
+    int @Nullable [] savedAt(int regionX, int regionZ, boolean isEmptyToo) throws IOException {
         try (FileChannel file = FileChannel.open(file(regionX, regionZ), StandardOpenOption.READ)) {
             ByteBuffer index = read(file, 0, SECTOR * 2);
             if (index == null) {
@@ -66,7 +71,7 @@ public final class RegionFolder implements Closeable {
             }
             int[] times = new int[CHUNKS];
             for (int i = 0; i < CHUNKS; i++) {
-                times[i] = index.getInt(i * 4) == 0 ? 0 : index.getInt(SECTOR + i * 4);
+                times[i] = index.getInt(i * 4) == 0 && !isEmptyToo ? 0 : index.getInt(SECTOR + i * 4);
             }
             return times;
         } catch (NoSuchFileException ex) {
@@ -85,8 +90,14 @@ public final class RegionFolder implements Closeable {
     }
 
     /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
+    @Override
     public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
         return read(chunkX, chunkZ, nbt -> this.reader.details(nbt, sought));
+    }
+
+    /** The entities of a chunk in a folder of those, or null when there are none. */
+    @Nullable List<SavedEntity> entities(int chunkX, int chunkZ) throws IOException {
+        return read(chunkX, chunkZ, this.reader::entities);
     }
 
     /**

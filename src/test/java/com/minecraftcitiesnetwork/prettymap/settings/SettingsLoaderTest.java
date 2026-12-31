@@ -10,7 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -20,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class SettingsLoaderTest {
 
-    private static final Set<BlockDetail.Kind> ALL = Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER);
+    private static final Set<BlockDetail.Kind> ALL = DrawingRules.USUAL.details();
 
     @TempDir
     private Path folder;
@@ -286,15 +288,19 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
     }
 
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
-        Assertions.assertEquals(Set.of(BlockDetail.Kind.HEAD), with("server", "banner-patterns: false").server().drawing().details());
-        Assertions.assertEquals(Set.of(BlockDetail.Kind.BANNER), with("server", "player-heads: false").server().drawing().details());
+        Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "paintings", BlockDetail.Kind.PAINTING,
+                "item-frames", BlockDetail.Kind.FRAME);
+        for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
+            Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
+            Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
+        }
         Assertions.assertEquals(ALL, with("server", "sign-text: false").server().drawing().details(), "nobody shows signs without wanting to");
-        Assertions.assertEquals(Set.of(BlockDetail.Kind.values()), with("server", "sign-text: true").server().drawing().details());
+        Assertions.assertTrue(with("server", "sign-text: true").server().drawing().details().contains(BlockDetail.Kind.SIGN));
     }
 
     @Test

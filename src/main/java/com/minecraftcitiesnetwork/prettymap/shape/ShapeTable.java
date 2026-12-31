@@ -88,6 +88,22 @@ final class ShapeTable {
         return faces;
     }
 
+    /** Where the corners lie on a texture that stays upright however the face was turned. */
+    static double @NotNull [] @NotNull [] lockedUv(double @NotNull [] @NotNull [] corners) {
+        double[] along = minus(corners[2], corners[1]);
+        double[] up = minus(corners[0], corners[1]);
+        double[] normal = {along[1] * up[2] - along[2] * up[1], along[2] * up[0] - along[0] * up[2], along[0] * up[1] - along[1] * up[0]};
+        int axis = 0;
+        for (int i = 1; i < 3; i++) {
+            axis = Math.abs(normal[i]) > Math.abs(normal[axis]) ? i : axis;
+        }
+        double[][] places = new double[4][];
+        for (int i = 0; i < 4; i++) {
+            places[i] = Geometry.lockedUv(axis * 2 + (normal[axis] > 0 ? 1 : 0), corners[i]);
+        }
+        return places;
+    }
+
     private @NotNull Face face(double @NotNull [] @NotNull [] corners, double @NotNull [] @NotNull [] places,
                                double @NotNull [] normal, int side, int texture, @NotNull Skin skin) {
         double[] corner = corners[1];

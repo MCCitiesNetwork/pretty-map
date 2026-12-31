@@ -231,4 +231,19 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     public @NotNull Map<ChunkPlace, List<BlockDetail>> details() {
         return this.details.take();
     }
+
+    @Override
+    public void askForEntities(@NotNull ChunkPlace chunk) {
+        this.details.entities().ask(chunk);
+    }
+
+    @Override
+    public @NotNull Map<ChunkPlace, List<Entity>> entities() {
+        return this.details.entities().take();
+    }
+
+    @Override
+    public @NotNull Map<String, String> paintings() {
+        return this.details.entities().paintings();
+    }
 }

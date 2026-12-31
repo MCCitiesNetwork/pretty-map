@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,6 +19,11 @@ final class ItemFaces {
     private static final int LAYERS = 5;
     private static final double SHEET_FROM = 7.5;
     private static final double SHEET_TO = 8.5;
+    /** Half of a block, and half of how thick a painting is, in sixteenths of a block. */
+    private static final double HALF = 8;
+    private static final double THICK = .5;
+    /** The number of that side. */
+    private static final int NORTH = 4;
 
     private final Assets assets;
     private final ModelReader reader;
@@ -37,13 +43,100 @@ final class ItemFaces {
 
     /** What the files of the packs say of it, held as it wants to be and with its middle in the middle, in blocks. */
     @NotNull List<Quad> of(@NotNull ItemLook look) {
+        if (look.item().startsWith(ItemLook.BLOCK)) {
+            return block(look.item().substring(ItemLook.BLOCK.length()));
+        }
+        if (look.item().startsWith(ItemLook.PAINTING)) {
+            return painting(look.item().substring(ItemLook.PAINTING.length()).split(":", 3));
+        }
         List<Quad> quads = new ArrayList<>();
         for (ItemModels.Part part : this.items.of(look)) {
-            if (part.drawn() == null) {
-                quads.addAll(of(part, look.place()));
-            }
+            quads.addAll(part.drawn() == null ? of(part, look.place()) : drawn(part, look.place(), null));
         }
         return quads;
+    }
+
+    /** A block as it is on its own, such as in a display. @param state its name and properties */
+    private @NotNull List<Quad> block(@NotNull String state) {
+        int from = state.indexOf('[');
+        String name = from < 0 ? state : state.substring(0, from);
+        String plain = name.replace("minecraft:", "");
+        Map<String, String> properties = new HashMap<>();
+        for (String pair : from < 0 ? new String[0] : state.substring(from + 1, state.length() - 1).split(",")) {
+            String[] parts = pair.split("=", 2);
+            properties.put(parts[0], parts[parts.length - 1]);
+        }
+        List<Quad> quads = new ArrayList<>();
+        JsonObject file = BlockStates.choose(this.assets.blockStates(name), properties);
+        for (JsonObject variant : file == null ? List.<JsonObject>of() : BlockStates.variants(file, properties)) {
+            quads.addAll(variant(variant, layer -> colour(Tints.of(plain, layer, properties))));
+        }
+        DrawnBlocks.parts(plain, properties).stream().filter(part -> hasPicture(part.picture())).forEach(part -> quads.addAll(part.model().quads(part.picture(), part.paint())));
+        centre(quads);
+        return quads;
+    }
+
+    private @NotNull List<Quad> variant(@NotNull JsonObject variant, @NotNull IntUnaryOperator tints) {
+        String id = variant.get("model").getAsString();
+        Map<String, String> textures = this.reader.textures(id);
+        List<Quad> quads = new ArrayList<>();
+        this.reader.elements(id).forEach(element -> addElement(element.getAsJsonObject(), textures, tints, quads));
+        for (int axis = 0; axis < 3; axis++) {
+            double turned = ModelReader.number(variant, String.valueOf((char) ('x' + axis)));
+            for (Quad quad : quads) {
+                Geometry.rotate(quad.corners, axis, -turned, ModelReader.MIDDLE);
+            }
+        }
+        if (!variant.has("uvlock") || !variant.get("uvlock").getAsBoolean()) {
+            return quads;
+        }
+        return quads.stream().map(quad -> new Quad(quad.corners, ShapeTable.lockedUv(quad.corners), quad.picture, quad.tint)).toList();
+    }
+
+    /** These are in no biome here, so they have the colours of plains. */
+    private int colour(@NotNull Tints.Tint tint) {
+        if (tint.paint() != Pictures.UNPAINTED) {
+            return tint.paint();
+        }
+        if (Tints.isOfBiome(tint.shade())) {
+            return this.items.paints().at("minecraft:plains", 0, 0).of(tint.shade());
+        }
+        int colour = 0;
+        for (double part : Tints.SHADES[tint.shade()]) {
+            colour = colour << 8 | (int) Math.round(part * 255);
+        }
+        return colour;
+    }
+
+    /** A picture that looks north, with wood around its edge. Nobody can see its back. @param parts how wide and high it is, and its name */
+    private @NotNull List<Quad> painting(@NotNull String @NotNull [] parts) {
+        double wide = Integer.parseInt(parts[0]) * HALF;
+        double high = Integer.parseInt(parts[1]) * HALF;
+        double[] from = {HALF - wide, HALF - high, HALF - THICK};
+        double[] to = {HALF + wide, HALF + high, HALF + THICK};
+        String picture = picture(inFolder(parts[2], "painting/"));
+        String wood = picture("painting/back");
+        List<Quad> quads = new ArrayList<>();
+        for (int side = 0; side < NORTH && picture != null && wood != null; side++) {
+            quads.add(new Quad(Geometry.corners(side, from, to), Geometry.uv(new double[] {0, 0, side < 2 ? 1 : 16, side < 2 ? 16 : 1}, 0), wood, WHITE));
+        }
+        if (picture != null) {
+            quads.add(new Quad(Geometry.corners(NORTH, from, to), Geometry.uv(new double[] {0, 0, 16, 16}, 0), picture, WHITE));
+        }
+        centre(quads);
+        return quads;
+    }
+
+    private static @NotNull String inFolder(@NotNull String name, @NotNull String folder) {
+        int colon = name.indexOf(':');
+        return name.substring(0, colon + 1) + folder + name.substring(colon + 1);
+    }
+
+    /** From sixteenths of a block to blocks, from the middle on. */
+    private static void centre(@NotNull List<Quad> quads) {
+        for (Quad quad : quads) {
+            hold(quad.corners, quad.uv, null);
+        }
     }
 
     /** What the item is made of. */
@@ -59,9 +152,43 @@ final class ItemFaces {
         if (elements.isEmpty()) {
             addSheets(textures, part.tints(), quads);
         }
-        elements.forEach(element -> addElement(element.getAsJsonObject(), textures, part.tints(), quads));
+        elements.forEach(element -> addElement(element.getAsJsonObject(), textures, tint -> tint < part.tints().size() ? part.tints().get(tint) : WHITE, quads));
         hold(quads, part.model(), place);
         return quads;
+    }
+
+    /** One that the game draws by code. Empty for what is not known here. @param ownSkin the picture that a player's head wears, or null */
+    @NotNull List<Quad> drawn(@NotNull ItemModels.Part part, @NotNull String place, @Nullable String ownSkin) {
+        JsonObject what = part.drawn();
+        String kind = text(what, "type");
+        String picture = text(what, "texture");
+        BoxModel model = switch (kind) {
+            case "player_head" -> DrawnModels.skull("player").turned(0, 180, 0).moved(8, 0, 8);
+            case "head" -> DrawnModels.skull(text(what, "kind")).turned(0, 180, 0).moved(8, 0, 8);
+            case "chest" -> DrawnModels.CHEST;
+            case "shulker_box" -> DrawnModels.SHULKER_BOX.moved(8, 8, 8);
+            default -> null;
+        };
+        String wanted = switch (kind) {
+            case "player_head" -> ownSkin != null ? ownSkin : DrawnBlocks.skullPicture("player");
+            case "head" -> DrawnBlocks.skullPicture(text(what, "kind"));
+            case "chest" -> "entity/chest/" + picture;
+            default -> "entity/shulker/" + picture;
+        };
+        if (model == null || !hasPicture(wanted)) {
+            return List.of();
+        }
+        List<Quad> quads = model.quads(wanted, Pictures.UNPAINTED);
+        hold(quads, part.model(), place);
+        return quads;
+    }
+
+    private boolean hasPicture(@Nullable String name) {
+        return name != null && (this.pictures.containsKey(name) || picture(name) != null);
+    }
+
+    private static @NotNull String text(@NotNull JsonObject from, @NotNull String name) {
+        return from.has(name) ? from.get(name).getAsString().replace("minecraft:", "") : "";
     }
 
     /** Turns and sizes faces that are still in sixteenths of a block. */
@@ -88,7 +215,7 @@ final class ItemFaces {
     }
 
     private void addElement(@NotNull JsonObject element, @NotNull Map<String, String> textures,
-                            @NotNull List<Integer> tints, @NotNull List<Quad> into) {
+                            @NotNull IntUnaryOperator tints, @NotNull List<Quad> into) {
         if (!element.has("faces")) {
             return;
         }
@@ -110,7 +237,7 @@ final class ItemFaces {
                     : Geometry.defaultUv(side, from, to);
             int tint = face.has("tintindex") ? face.get("tintindex").getAsInt() : -1;
             into.add(new Quad(corners, Geometry.uv(box, (int) ModelReader.number(face, "rotation") / 90), picture,
-                    tint >= 0 && tint < tints.size() ? tints.get(tint) : WHITE));
+                    tint >= 0 ? tints.applyAsInt(tint) : WHITE));
         }
     }
 

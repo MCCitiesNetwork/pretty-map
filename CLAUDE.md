@@ -240,6 +240,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   reads the fonts of the packs, and `SignPictures` paints both sides when a page asks (`SignFiles`). A piece of level 7 says behind its props where signs are (`SeenSigns`, `readSigns` in `web/signs.js`), and in one number whether any
   says something else. The text is nowhere in the files of the map: `SignTexts` notes one number for all signs of a chunk, made with a secret, and reads the region file again when a page asks. What it reads has to
   add up to the number in the piece, or the answer is 404 and the chunk is looked at once more: browsers keep each answer for good. `web/signs.js` shows those close to the eye.
+- What hangs or stands in a world without being a block goes the same way as details of blocks, through a second `WorldDetails` with files of its own: `EntityDetails` reads `entities/` of the world while there is nothing to
+  draw, and `EntityReader` asks the main thread where an event says that something came, went or changed. It is no `Props`, so what plugins show with `showProps` stays apart. Each is a `Standing`: a model and how it stands. A new
+  kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
+  letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
+- `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

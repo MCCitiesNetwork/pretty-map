@@ -65,6 +65,7 @@ final class DetailReader implements Listener {
 
     private final Plugin plugin;
     private final World world;
+    private final EntityReader entities;
     private volatile Set<BlockDetail.Kind> sought = Set.of();
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
@@ -73,11 +74,18 @@ final class DetailReader implements Listener {
     DetailReader(@NotNull Plugin plugin, @NotNull World world) {
         this.plugin = plugin;
         this.world = world;
+        this.entities = new EntityReader(plugin, world);
+    }
+
+    /** The same for what is no block. */
+    @NotNull EntityReader entities() {
+        return this.entities;
     }
 
     /** Which kinds of blocks to look at. From the thread of the map. */
     void seek(@NotNull Set<BlockDetail.Kind> kinds) {
         this.sought = kinds;
+        this.entities.seek(kinds);
     }
 
     /** Nobody writes before the sign stands there, and then its block stays the same. */
@@ -91,6 +99,7 @@ final class DetailReader implements Listener {
 
     void stop() {
         HandlerList.unregisterAll(this);
+        this.entities.stop();
     }
 
     /** From the thread of the map, and from the main thread. */

@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
+import com.minecraftcitiesnetwork.prettymap.anvil.Standing;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
@@ -14,6 +15,7 @@ import com.minecraftcitiesnetwork.prettymap.city.Prop;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
+import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
@@ -39,6 +41,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
@@ -127,6 +130,9 @@ final class WorldDrawing {
     private boolean arePropsNew = true;
     private PropWriter propWriter;
     private final WorldDetails details;
+    /** What hangs or stands there without being a block, and is not from another plugin. */
+    private final WorldDetails entities;
+    private final EntityDetails entityFiles;
     private final HeadSkins skins;
     private final BannerFiles banners;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
@@ -161,7 +167,9 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
-        this.details = new WorldDetails(world.regions(), folder, this.patches, skins, logger);
+        this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, logger);
+        this.entityFiles = new EntityDetails(world.regions(), live::paintings);
+        this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, logger);
         this.skins = skins;
         this.banners = banners;
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
@@ -316,6 +324,7 @@ final class WorldDrawing {
         this.props.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
         if (!this.rules.details().isEmpty()) {
             this.details.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
+            this.entities.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
         }
         boolean isOther = false;
         for (ChunkLedger.Place chunk : chunks) {
@@ -339,6 +348,7 @@ final class WorldDrawing {
     private int numberOf(@NotNull ChunkPlace chunk) {
         List<Object> all = new ArrayList<>(this.props.in(chunk));
         all.addAll(this.details.in(chunk, this.rules.details()));
+        all.addAll(this.entities.in(chunk, this.rules.details()));
         int number = 0;
         for (Object one : all) {
             int own = one.hashCode() * 0x9e3779b9;
@@ -355,6 +365,10 @@ final class WorldDrawing {
         if (!this.rules.details().isEmpty()) {
             this.details.hear(this.live.details(), now);
             changed.addAll(this.details.changed(now, this.rules.details()));
+            Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
+            this.live.entities().forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
+            this.entities.hear(told, now);
+            changed.addAll(this.entities.changed(now, this.rules.details()));
         }
         for (ChunkPlace chunk : changed) {
             int number = numberOf(chunk);
@@ -390,15 +404,23 @@ final class WorldDrawing {
                     all.add(prop);
                 }
             }
+            for (BlockDetail detail : this.entities.in(chunk, this.rules.details())) {
+                Standing one = Standing.of(detail);
+                all.add(prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
+            }
             for (Props.Placed prop : this.props.in(chunk)) {
-                float[] turn = new float[Prop.TURN];
-                for (int k = 0; k < turn.length; k++) {
-                    turn[k] = prop.turn().get(k);
-                }
-                all.add(new Prop(this.models.numberOf(prop.model()), prop.x(), prop.y(), prop.z(), turn));
+                all.add(prop(prop.model(), prop.x(), prop.y(), prop.z(), prop.turn()));
             }
         }
         return this.propWriter.write(view, all, signs, texts.stream().mapToLong(SignTexts::sum).toArray());
+    }
+
+    private @NotNull Prop prop(@NotNull String model, double x, double y, double z, @NotNull List<Float> turn) {
+        float[] numbers = new float[Prop.TURN];
+        for (int i = 0; i < numbers.length; i++) {
+            numbers[i] = turn.get(i);
+        }
+        return new Prop(this.models.numberOf(model), x, y, z, numbers);
     }
 
     /** Null when its block is another one now, or cannot be seen. */
@@ -501,13 +523,19 @@ final class WorldDrawing {
     void follow(@NotNull DrawingRules rules, long now) {
         if (!rules.details().equals(this.rules.details())) {
             this.details.lookAgain();
+            this.entities.lookAgain();
             this.arePropsNew = true;
             this.flights.clear();
         }
         this.live.seekDetails(rules.details());
-        this.details.seek(rules.details()).forEach(this.live::askForDetails);
+        this.details.seek(kinds(rules, false)).forEach(this.live::askForDetails);
+        this.entities.seek(kinds(rules, true)).forEach(this.live::askForEntities);
         this.rules = rules;
         this.waiting.setRest(rules.rest(), now);
+    }
+
+    private static @NotNull Set<BlockDetail.Kind> kinds(@NotNull DrawingRules rules, boolean areEntities) {
+        return rules.details().stream().filter(kind -> kind.isEntity() == areEntities).collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -952,6 +980,7 @@ final class WorldDrawing {
             this.light.close();
         }
         this.details.close(now);
+        this.entities.close(now);
     }
 
     /** Drawing may end wherever this is called. */
@@ -1090,9 +1119,9 @@ final class WorldDrawing {
         return this.light != null && this.rules.hasNight() && this.light.goOn(now);
     }
 
-    /** Looks for blocks with a look of their own for a moment. Returns whether there was still something to look at. */
+    /** Looks for blocks with a look of their own, and for what stands there without being a block, for a moment. Returns whether there was still something to look at. */
     boolean lookForDetails(long now) {
-        return this.details.goOn(now);
+        return this.details.goOn(now) || this.entities.goOn(now);
     }
 
     /** Goes on for a moment to make files smaller that were written in a hurry. Returns whether there was one. */

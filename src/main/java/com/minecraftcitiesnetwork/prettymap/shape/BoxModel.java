@@ -160,8 +160,8 @@ final class BoxModel {
     }
 
     /** Its faces for an item, still in sixteenths of a block. */
-    @NotNull List<ItemFaces.Quad> quads(@NotNull String picture) {
-        return each(corners -> { }).sides.stream().map(side -> new ItemFaces.Quad(side.corners, side.uv, picture, 0xffffff)).toList();
+    @NotNull List<ItemFaces.Quad> quads(@NotNull String picture, int paint) {
+        return each(corners -> { }).sides.stream().map(side -> new ItemFaces.Quad(side.corners, side.uv, picture, paint == Pictures.UNPAINTED ? 0xffffff : paint)).toList();
     }
 
     /** Its faces in this picture. */

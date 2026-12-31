@@ -449,7 +449,7 @@ class DetailsOnMapTest {
     /** All that is noted, however it was packed. */
     private Set<String> noted(@NotNull String name) throws IOException {
         Set<String> looks = new HashSet<>();
-        new DetailNotes(this.folder.resolve(name)).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> looks.add(detail.look())));
+        DetailNotes.ofBlocks(this.folder.resolve(name)).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> looks.add(detail.look())));
         return looks;
     }
 
@@ -487,7 +487,7 @@ class DetailsOnMapTest {
         Assertions.assertEquals(file.limit(), 16 + file.getInt(8), "nothing is left in notes from before in the same file");
         Assertions.assertEquals(Set.of(HeadBook.numberOf(KNOWN)), shown(map).keySet());
         int[] notes = new int[1];
-        new DetailNotes(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> notes[0] = note.readAt());
+        DetailNotes.ofBlocks(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> notes[0] = note.readAt());
         Assertions.assertEquals(100, notes[0], "what is known of heads stays, and nobody reads all of it again");
         map.close(this.clock);
         this.rules = nothing;
@@ -543,7 +543,7 @@ class DetailsOnMapTest {
         long[] versions = map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray();
         // As an older version of the map left them: it noted only which part of the region was on the map, here the first quarter
         Path notes = this.folder.resolve("map/details.log");
-        DetailNotes now = new DetailNotes(this.folder.resolve("map"));
+        DetailNotes now = DetailNotes.ofBlocks(this.folder.resolve("map"));
         Map<ChunkPlace, DetailNotes.Note> old = new HashMap<>();
         now.read(Logger.getLogger("test")).forEach((region, note) -> old.put(region, new DetailNotes.Note(1, note.readAt(),
                 note.details().stream().filter(detail -> detail.kind() == BlockDetail.Kind.HEAD).toList())));
@@ -577,7 +577,7 @@ class DetailsOnMapTest {
 
     private boolean isOnDisk(@NotNull String text) throws IOException {
         List<String> all = new ArrayList<>();
-        new DetailNotes(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> all.add(detail.look())));
+        DetailNotes.ofBlocks(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> all.add(detail.look())));
         return all.stream().anyMatch(look -> look.contains(text));
     }
 
@@ -749,7 +749,7 @@ class DetailsOnMapTest {
         // The same secret for the numbers of the texts, and nothing else
         Files.createDirectories(this.folder.resolve("anew"));
         Files.copy(this.folder.resolve("map/details.log"), this.folder.resolve("anew/details.log"));
-        new DetailNotes(this.folder.resolve("anew")).write(Map.of(new ChunkPlace(0, 0), new DetailNotes.Note(0, 0, List.of())));
+        DetailNotes.ofBlocks(this.folder.resolve("anew")).write(Map.of(new ChunkPlace(0, 0), new DetailNotes.Note(0, 0, List.of())));
         WorldDrawing anew = map(LiveChunks.NONE, "anew");
         settle(anew);
         Assertions.assertEquals(List.of(15, 15, 20 + 16 + 1), signs(anew).all().stream().map(SeenSigns.Sign::stand).toList());

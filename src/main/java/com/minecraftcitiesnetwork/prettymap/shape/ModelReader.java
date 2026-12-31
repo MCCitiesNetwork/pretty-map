@@ -17,7 +17,7 @@ final class ModelReader {
     static final String[] SIDES = {"west", "east", "down", "up", "north", "south"};
     private static final int UP = 3;
     private static final int DEEPEST = 20;
-    private static final double[] MIDDLE = {8, 8, 8};
+    static final double[] MIDDLE = {8, 8, 8};
 
     private final Assets assets;
     private final ShapeTable table;

@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,5 +61,27 @@ public interface LiveChunks {
     /** The answers that came since this was last asked: all such blocks of a chunk. */
     default @NotNull Map<ChunkPlace, List<BlockDetail>> details() {
         return Map.of();
+    }
+
+    /** The same as {@link #askForDetails} for what hangs or stands there without being a block. The answer comes from {@link #entities}. */
+    default void askForEntities(@NotNull ChunkPlace chunk) {
+    }
+
+    /** What hangs or stands in each chunk where something came or went, or where somebody asked. */
+    default @NotNull Map<ChunkPlace, List<Entity>> entities() {
+        return Map.of();
+    }
+
+    /** The paintings that the world can have, by name, each as {@link EntityLooks#modelOf} writes it. */
+    default @NotNull Map<String, String> paintings() {
+        return Map.of();
+    }
+
+    /**
+     * Something that is no block.
+     *
+     * @param looks all that can be seen of it: a frame and the item in it are two
+     */
+    record Entity(@NotNull UUID id, @NotNull List<BlockDetail> looks) {
     }
 }

@@ -4,7 +4,6 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.Prop;
 import com.minecraftcitiesnetwork.prettymap.city.SeenSigns;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -108,86 +107,70 @@ final class DrawnBlocks {
                 : TURN_OF.getOrDefault(properties.getOrDefault("facing", "south"), 0);
     }
 
+    /** A part of what the game draws by code. @param paint a dye, or {@link Pictures#UNPAINTED} */
+    record Part(@NotNull BoxModel model, @NotNull String picture, int paint) {
+    }
+
     /** Empty when the files of the game say all about the block. */
     static @NotNull List<Face> faces(@NotNull String block, @NotNull Map<String, String> properties, @NotNull ShapeTable table) {
+        return parts(block, properties).stream().flatMap(part -> part.model.faces(table, part.picture, part.paint).stream()).toList();
+    }
+
+    /** The same as boxes, in sixteenths of a block from its corner. */
+    static @NotNull List<Part> parts(@NotNull String block, @NotNull Map<String, String> properties) {
         double turn = turn(properties);
-        switch (block) {
-            case "decorated_pot" -> {
-                List<Face> faces = faces(table, DrawnModels.POT, 180 - turn, "decorated_pot/decorated_pot_base");
-                faces.addAll(faces(table, DrawnModels.POT_SIDES, 180 - turn, "decorated_pot/decorated_pot_side"));
-                return faces;
-            }
-            case "bell" -> {
-                return faces(table, DrawnModels.BELL, 0, "bell/bell_body");
-            }
-            case "conduit" -> {
-                return faces(table, DrawnModels.CONDUIT, 0, "conduit/base");
-            }
-            case "enchanting_table" -> {
-                return faces(table, DrawnModels.CLOSED_BOOK, 0, "enchantment/enchanting_table_book");
-            }
-            case "lectern" -> {
-                return "true".equals(properties.get("has_book"))
-                        ? faces(table, DrawnModels.OPEN_BOOK, -turn, "enchantment/enchanting_table_book") : List.of();
-            }
-            case "end_portal" -> {
-                return DrawnModels.END_PORTAL.faces(table, "entity/end_portal/end_portal", END_SKY);
-            }
-            case "end_gateway" -> {
-                return DrawnModels.END_GATEWAY.faces(table, "entity/end_portal/end_portal", END_SKY);
-            }
-            default -> {
-                return family(block, properties, turn, table);
-            }
-        }
+        return switch (block) {
+            case "decorated_pot" -> List.of(part(DrawnModels.POT, 180 - turn, "decorated_pot/decorated_pot_base"),
+                    part(DrawnModels.POT_SIDES, 180 - turn, "decorated_pot/decorated_pot_side"));
+            case "bell" -> List.of(part(DrawnModels.BELL, 0, "bell/bell_body"));
+            case "conduit" -> List.of(part(DrawnModels.CONDUIT, 0, "conduit/base"));
+            case "enchanting_table" -> List.of(part(DrawnModels.CLOSED_BOOK, 0, "enchantment/enchanting_table_book"));
+            case "lectern" -> "true".equals(properties.get("has_book")) ? List.of(part(DrawnModels.OPEN_BOOK, -turn, "enchantment/enchanting_table_book")) : List.of();
+            case "end_portal" -> List.of(new Part(DrawnModels.END_PORTAL, "entity/end_portal/end_portal", END_SKY));
+            case "end_gateway" -> List.of(new Part(DrawnModels.END_GATEWAY, "entity/end_portal/end_portal", END_SKY));
+            default -> family(block, properties, turn);
+        };
     }
 
     /** Blocks of which there are several kinds. */
-    private static @NotNull List<Face> family(@NotNull String block, @NotNull Map<String, String> properties, double turn,
-                                              @NotNull ShapeTable table) {
+    private static @NotNull List<Part> family(@NotNull String block, @NotNull Map<String, String> properties, double turn) {
         Matcher copper = COPPER.matcher(block);
         if (copper.matches()) {
             String stage = copper.group(1) == null ? "" : "_" + copper.group(1);
-            return copper.group(2).equals("chest") ? chest("copper" + stage, properties, turn, table)
-                    : faces(table, DrawnModels.golem(properties.getOrDefault("copper_golem_pose", "standing"))
-                            .moved(8, 0, 8), 180 - turn, "copper_golem/copper_golem" + stage);
+            return List.of(copper.group(2).equals("chest") ? chest("copper" + stage, properties, turn)
+                    : part(DrawnModels.golem(properties.getOrDefault("copper_golem_pose", "standing")).moved(8, 0, 8), 180 - turn, "copper_golem/copper_golem" + stage));
         }
         Matcher chest = CHEST.matcher(block);
         if (chest.matches()) {
-            return chest(chest.group(1) == null ? "normal" : chest.group(1).replace("_", ""), properties, turn, table);
+            return List.of(chest(chest.group(1) == null ? "normal" : chest.group(1).replace("_", ""), properties, turn));
         }
         Matcher skull = SKULL.matcher(block);
         if (skull.matches()) {
             BoxModel model = DrawnModels.skull(skull.group(1));
-            return faces(table, skull.group(2) == null ? model.moved(8, 0, 8) : model.turned(0, 180, 0).moved(8, 4, 4),
-                    -turn, SKULL_PICTURES.get(skull.group(1)));
+            return List.of(part(skull.group(2) == null ? model.moved(8, 0, 8) : model.turned(0, 180, 0).moved(8, 4, 4), -turn, SKULL_PICTURES.get(skull.group(1))));
         }
         Matcher banner = BANNER.matcher(block);
         if (banner.matches() && DYES.containsKey(banner.group(1))) {
-            return banner(DYES.get(banner.group(1)), banner.group(2) != null, turn, table);
+            return banner(DYES.get(banner.group(1)), banner.group(2) != null, turn);
         }
         Matcher shulker = SHULKER_BOX.matcher(block);
         if (shulker.matches()) {
-            return shulkerBox(shulker.group(1), properties.getOrDefault("facing", "up"), table);
+            return List.of(shulkerBox(shulker.group(1), properties.getOrDefault("facing", "up")));
         }
         return List.of();
     }
 
-    private static @NotNull List<Face> chest(@NotNull String picture, @NotNull Map<String, String> properties, double turn,
-                                             @NotNull ShapeTable table) {
+    private static @NotNull Part chest(@NotNull String picture, @NotNull Map<String, String> properties, double turn) {
         return switch (properties.getOrDefault("type", "single")) {
-            case "left" -> faces(table, DrawnModels.LEFT_CHEST, -turn, "chest/" + picture + "_left");
-            case "right" -> faces(table, DrawnModels.RIGHT_CHEST, -turn, "chest/" + picture + "_right");
-            default -> faces(table, DrawnModels.CHEST, -turn, "chest/" + picture);
+            case "left" -> part(DrawnModels.LEFT_CHEST, -turn, "chest/" + picture + "_left");
+            case "right" -> part(DrawnModels.RIGHT_CHEST, -turn, "chest/" + picture + "_right");
+            default -> part(DrawnModels.CHEST, -turn, "chest/" + picture);
         };
     }
 
-    private static @NotNull List<Face> banner(int dye, boolean isOnWall, double turn, @NotNull ShapeTable table) {
-        List<Face> faces = new ArrayList<>(standing(hung(isOnWall ? DrawnModels.WALL_BANNER_BAR : DrawnModels.BANNER_POLE), -turn)
-                .faces(table, "entity/banner/banner_base", Pictures.UNPAINTED));
-        faces.addAll(standing(hung(isOnWall ? DrawnModels.WALL_BANNER_CLOTH : DrawnModels.BANNER_CLOTH), -turn)
-                .faces(table, "entity/banner/base", dye));
-        return faces;
+    private static @NotNull List<Part> banner(int dye, boolean isOnWall, double turn) {
+        return List.of(new Part(standing(hung(isOnWall ? DrawnModels.WALL_BANNER_BAR : DrawnModels.BANNER_POLE), -turn), "entity/banner/banner_base", Pictures.UNPAINTED),
+                new Part(standing(hung(isOnWall ? DrawnModels.WALL_BANNER_CLOTH : DrawnModels.BANNER_CLOTH), -turn), "entity/banner/base", dye));
     }
 
     /** The game has banners upside down, and larger than they are. */
@@ -195,7 +178,7 @@ final class DrawnBlocks {
         return banner.scaled(2 / 3.).turned(180, 0, 0).moved(8, 0, 8);
     }
 
-    private static @NotNull List<Face> shulkerBox(@Nullable String colour, @NotNull String facing, @NotNull ShapeTable table) {
+    private static @NotNull Part shulkerBox(@Nullable String colour, @NotNull String facing) {
         BoxModel upright = DrawnModels.SHULKER_BOX;
         BoxModel turned = switch (facing) {
             case "down" -> upright.turned(180, 0, 0);
@@ -205,13 +188,11 @@ final class DrawnBlocks {
             case "east" -> upright.turned(0, 0, -90).turned(90, 0, 0);
             default -> upright;
         };
-        return turned.moved(8, 8, 8).faces(table, "entity/shulker/shulker" + (colour == null ? "" : "_" + colour),
-                Pictures.UNPAINTED);
+        return new Part(turned.moved(8, 8, 8), "entity/shulker/shulker" + (colour == null ? "" : "_" + colour), Pictures.UNPAINTED);
     }
 
-    private static @NotNull List<Face> faces(@NotNull ShapeTable table, @NotNull BoxModel model, double turn,
-                                             @NotNull String picture) {
-        return standing(model, turn).faces(table, "entity/" + picture, Pictures.UNPAINTED);
+    private static @NotNull Part part(@NotNull BoxModel model, double turn, @NotNull String picture) {
+        return new Part(standing(model, turn), "entity/" + picture, Pictures.UNPAINTED);
     }
 
     /** Turned around the middle of its block. */

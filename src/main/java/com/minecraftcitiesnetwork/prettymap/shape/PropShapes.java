@@ -111,9 +111,12 @@ public final class PropShapes {
         }
     }
 
-    /** What stands in the world shows its back to the way it looks. */
+    /** Items that stand in the world show their backs to the way they look. */
     private @NotNull List<ItemFaces.Quad> standing(@NotNull ItemLook look) {
         List<ItemFaces.Quad> quads = this.faces.of(look);
+        if (!look.isItem()) {
+            return quads;
+        }
         quads.forEach(quad -> Geometry.rotate(quad.corners(), 1, 180, new double[3]));
         return quads;
     }

@@ -38,6 +38,7 @@ public final class WorldWatch {
         BlockNames names = new BlockNames(defaults);
         DetailReader details = new DetailReader(plugin, world);
         plugin.getServer().getPluginManager().registerEvents(details, plugin);
+        plugin.getServer().getPluginManager().registerEvents(details.entities(), plugin);
         if (!Boolean.getBoolean(API_ONLY)) {
             try {
                 MemoryWatch watch = new MemoryWatch(world, ServerSections.find(chunkClass()), names,

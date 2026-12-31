@@ -352,6 +352,9 @@ eighth bit says that more follow.
   a number made of all their texts there with 16 bytes by chance, which are the note at the lowest x and z that there can be. No text of a sign is in any file of the map. A number above 0 is the older way: x, y, z and look by turns.
 - `props.log`: the files of level 7, as another such list, with x and z of the file. Each takes only some hundred bytes, and as a file of its own a whole block of the disk.
   Up to version 0.1.5 they lay in the folder `7/`. The plugin moves them here at its start.
+- `entities.log`: the same as `details.log` for what hangs or stands there without being a block, from the files in `entities/` of the world. What each looks like begins with `painting:`,
+  `frame:` or `display:`. Then come the name of its model, as in `props.txt`, and twelve whole numbers: where its middle is from the corner of the block at x, y and z, and where its own east, up and south go,
+  all in ten-thousandths of a block. A frame and the item in it are two.
 - `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0
   holds the first 256 designs, packed, and so on, with one line for each: the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when

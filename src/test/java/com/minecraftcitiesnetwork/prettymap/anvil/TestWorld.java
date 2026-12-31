@@ -77,6 +77,10 @@ public final class TestWorld {
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             for (ChunkPlace chunk : region.getValue()) {
                 byte[] content = contents.of(chunk);
+                if (content.length == 0) {
+                    index.putInt(SECTOR + ((chunk.x() & 31) + (chunk.z() & 31) * 32) * 4, savedAt.applyAsInt(chunk));
+                    continue;
+                }
                 int sectors = Math.ceilDiv(content.length + 5, SECTOR);
                 int place = (chunk.x() & 31) + (chunk.z() & 31) * 32;
                 index.putInt(place * 4, 2 + all.size() / SECTOR << 8 | sectors);
@@ -95,6 +99,72 @@ public final class TestWorld {
                                       @NotNull Map<ChunkPlace, List<BlockDetail>> details) throws IOException {
         write(folder, savedAt, chunks.keySet(), chunk -> chunk(chunks.get(chunk).stream()
                 .map(section -> new LitSection(section, null)).toList(), details.getOrDefault(chunk, List.of())));
+    }
+
+    /**
+     * Writes the files of what is no block. A chunk without any has no place in its file, but a time, as the server does it.
+     *
+     * @param folder   the one beside that of the blocks
+     * @param entities the facts of each: numbers, texts, whole numbers in a row, lists and maps
+     */
+    public static void writeEntities(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<Map<String, Object>>> entities) throws IOException {
+        write(folder, savedAt, entities.keySet(), chunk -> {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            if (!entities.get(chunk).isEmpty()) {
+                try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+                    writeFact(out, "", Map.of("DataVersion", 5023, "Entities", entities.get(chunk)));
+                }
+            }
+            return bytes.toByteArray();
+        });
+    }
+
+    private static int kindOf(@NotNull Object value) {
+        return switch (value) {
+            case Byte ignored -> 1;
+            case Integer ignored -> 3;
+            case Float ignored -> 5;
+            case Double ignored -> 6;
+            case String ignored -> 8;
+            case List<?> ignored -> 9;
+            case Map<?, ?> ignored -> 10;
+            case int[] ignored -> 11;
+            default -> throw new IllegalArgumentException("No fact of an entity: " + value);
+        };
+    }
+
+    /** @param name null within a list */
+    private static void writeFact(@NotNull DataOutputStream out, @Nullable String name, @NotNull Object value) throws IOException {
+        if (name != null) {
+            out.writeByte(kindOf(value));
+            out.writeUTF(name);
+        }
+        switch (value) {
+            case Byte number -> out.writeByte(number);
+            case Integer number -> out.writeInt(number);
+            case Float number -> out.writeFloat(number);
+            case Double number -> out.writeDouble(number);
+            case String text -> out.writeUTF(text);
+            case List<?> list -> {
+                out.writeByte(list.isEmpty() ? 0 : kindOf(list.getFirst()));
+                out.writeInt(list.size());
+                for (Object one : list) {
+                    writeFact(out, null, one);
+                }
+            }
+            case Map<?, ?> map -> {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    writeFact(out, String.valueOf(entry.getKey()), entry.getValue());
+                }
+                out.writeByte(0);
+            }
+            default -> {
+                out.writeInt(((int[]) value).length);
+                for (int number : (int[]) value) {
+                    out.writeInt(number);
+                }
+            }
+        }
     }
 
     /** As the server writes them, but for what the map steps over. */

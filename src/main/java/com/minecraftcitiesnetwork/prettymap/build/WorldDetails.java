@@ -2,7 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
-import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
+import com.minecraftcitiesnetwork.prettymap.anvil.DetailSource;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import java.io.IOException;
@@ -66,7 +66,7 @@ final class WorldDetails {
     private record Read(int area, int at) {
     }
 
-    private final RegionFolder regions;
+    private final DetailSource regions;
     private final DetailNotes notes;
     private final HeadSkins skins;
     private final SignTexts signs;
@@ -94,11 +94,15 @@ final class WorldDetails {
     private long lastTry;
     private int news = -1;
 
-    /** @param patches all that may be on the map */
-    WorldDetails(@NotNull Path regions, @NotNull Path folder, @NotNull List<ChunkLedger.Place> patches, @NotNull HeadSkins skins,
-               @NotNull Logger logger) throws IOException {
-        this.regions = new RegionFolder(regions);
-        this.notes = new DetailNotes(folder);
+    /**
+     * @param regions where the blocks of the world lie
+     * @param source  what to read
+     * @param patches all that may be on the map
+     */
+    WorldDetails(@NotNull Path regions, @NotNull DetailSource source, @NotNull DetailNotes notes, @NotNull List<ChunkLedger.Place> patches,
+                 @NotNull HeadSkins skins, @NotNull Logger logger) throws IOException {
+        this.regions = source;
+        this.notes = notes;
         this.skins = skins;
         this.signs = new SignTexts(regions, this.notes.salt());
         this.logger = logger;

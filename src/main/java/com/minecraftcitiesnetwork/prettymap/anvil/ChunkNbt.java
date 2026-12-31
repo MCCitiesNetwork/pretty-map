@@ -316,7 +316,7 @@ final class ChunkNbt {
     }
 
     /** The block's name with its properties in alphabetical order, as {@code name[a=1,b=2]}. */
-    private static @NotNull String stateName(@Nullable Object kind) {
+    static @NotNull String stateName(@Nullable Object kind) {
         if (!(kind instanceof Map<?, ?> map)) {
             return String.valueOf(kind);
         }

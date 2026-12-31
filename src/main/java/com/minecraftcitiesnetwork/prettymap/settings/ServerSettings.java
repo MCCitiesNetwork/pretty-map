@@ -21,6 +21,8 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param playerHeads           whether the heads of players show their skins
  * @param bannerPatterns        whether banners show their patterns
  * @param signText              whether pages show what stands on signs
+ * @param paintings             whether paintings show
+ * @param itemFrames            whether item frames show, with what is in them
  * @param headsFrom             the website that knows which skins players have, as in {@link SkinWebsites}
  * @param skinsFrom             the website that has the pictures of skins
  * @param hideBlocks            names of blocks, with their namespace
@@ -39,6 +41,8 @@ public record ServerSettings(
         @Setting("player-heads") @Nullable Boolean playerHeads,
         @Setting("banner-patterns") @Nullable Boolean bannerPatterns,
         @Setting("sign-text") @Nullable Boolean signText,
+        @Setting("paintings") @Nullable Boolean paintings,
+        @Setting("item-frames") @Nullable Boolean itemFrames,
         @Setting("heads-from") @Nullable String headsFrom,
         @Setting("skins-from") @Nullable String skinsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
@@ -76,6 +80,8 @@ public record ServerSettings(
         bannerPatterns = bannerPatterns == null || bannerPatterns;
         // Some write on signs what is not for everybody, so the owner has to want it
         signText = signText != null && signText;
+        paintings = paintings == null || paintings;
+        itemFrames = itemFrames == null || itemFrames;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
         headsFrom = websites.players();
         skinsFrom = websites.skins();
@@ -111,6 +117,12 @@ public record ServerSettings(
         if (this.signText) {
             details.add(BlockDetail.Kind.SIGN);
         }
+        if (this.paintings) {
+            details.add(BlockDetail.Kind.PAINTING);
+        }
+        if (this.itemFrames) {
+            details.add(BlockDetail.Kind.FRAME);
+        }
         return new DrawingRules(this.corePercent, this.corePercentWhileBusy, Math.round(this.redrawSamePlaceEvery * MILLIS),
                 Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, details);
     }
@@ -123,7 +135,7 @@ public record ServerSettings(
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.headsFrom, this.skinsFrom,
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.paintings, this.itemFrames, this.headsFrom, this.skinsFrom,
                 this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

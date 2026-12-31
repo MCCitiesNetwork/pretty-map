@@ -12,12 +12,13 @@ import org.jetbrains.annotations.NotNull;
  * @param rest           a place is drawn again after so many milliseconds at the earliest, however quickly somebody builds there
  * @param leisure        so many milliseconds changes wait for others in the same place while no page is open
  * @param hasNight       whether to find out where lamps shine
- * @param details        which kinds of blocks show the look of their own, such as the skins of heads
+ * @param details        which kinds of blocks show the look of their own, such as the skins of heads, and what else shows, such as paintings
  */
 public record DrawingRules(int share, int shareWhileBusy, long rest, long leisure, boolean hasNight, @NotNull Set<BlockDetail.Kind> details) {
 
     /** As it is when nothing is set. */
-    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER));
+    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER,
+            BlockDetail.Kind.PAINTING, BlockDetail.Kind.FRAME));
 
     /** Signs are not even read when the owner does not want them. */
     boolean hasSigns() {

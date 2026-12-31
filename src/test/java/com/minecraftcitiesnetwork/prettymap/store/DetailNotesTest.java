@@ -26,7 +26,7 @@ class DetailNotesTest {
     private Path folder;
 
     private DetailNotes.@NotNull Note read(@NotNull String name) throws IOException {
-        Map<ChunkPlace, DetailNotes.Note> all = new DetailNotes(this.folder.resolve(name)).read(Logger.getLogger("test"));
+        Map<ChunkPlace, DetailNotes.Note> all = DetailNotes.ofBlocks(this.folder.resolve(name)).read(Logger.getLogger("test"));
         Assertions.assertEquals(Set.of(REGION), all.keySet());
         return all.get(REGION);
     }
@@ -40,13 +40,13 @@ class DetailNotesTest {
                     List.of("skin:12", "banner:red=creeper", "sign:red\nä 中\f").get(i % 3) + i));
         }
         all.add(new BlockDetail(Integer.MIN_VALUE, Integer.MAX_VALUE, 0, "skin:"));
-        new DetailNotes(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, all)));
+        DetailNotes.ofBlocks(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, all)));
         DetailNotes.Note note = read("");
         Assertions.assertEquals(7, note.area());
         Assertions.assertEquals(9, note.readAt());
         Assertions.assertEquals(all.size(), note.details().size());
         Assertions.assertEquals(Set.copyOf(all), Set.copyOf(note.details()));
-        new DetailNotes(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, List.of())));
+        DetailNotes.ofBlocks(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, List.of())));
         Assertions.assertEquals(List.of(), read("").details());
     }
 
