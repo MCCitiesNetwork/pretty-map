@@ -15,7 +15,7 @@ class ItemPinTest {
     private static BufferedImage pin(int item, boolean hasCrown) throws IOException {
         int[] dots = new int[ItemPin.ITEM * ItemPin.ITEM];
         Arrays.fill(dots, item);
-        return ImageIO.read(new ByteArrayInputStream(ItemPin.png(dots, COLOUR, hasCrown)));
+        return ImageIO.read(new ByteArrayInputStream(ItemPin.png(dots, ItemPin.empty(COLOUR, hasCrown))));
     }
 
     @Test

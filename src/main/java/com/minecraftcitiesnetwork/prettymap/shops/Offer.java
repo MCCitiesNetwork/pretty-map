@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,6 +21,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal sell, @Nullable Integer stock, @Nullable Integer room) {
 
+    private static final Pattern THOUSANDS = Pattern.compile("(?<=\\d)[,' ](?=\\d{3})");
     private static final BigDecimal LEAST = new BigDecimal("0.01");
     private static final String PRICE = "price";
 
@@ -84,6 +86,6 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
     private @NotNull String each(@NotNull BigDecimal price, @NotNull Function<BigDecimal, String> money) {
         BigDecimal one = price.divide(BigDecimal.valueOf(Math.max(1, this.amount)), 2, RoundingMode.HALF_UP);
         // Without what stands between thousands, or 1,200 would be listed before 900
-        return money.apply(price.signum() > 0 ? one.max(LEAST) : one).replaceAll("(?<=\\d)[,' ](?=\\d{3})", "");
+        return THOUSANDS.matcher(money.apply(price.signum() > 0 ? one.max(LEAST) : one)).replaceAll("");
     }
 }

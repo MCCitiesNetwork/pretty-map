@@ -31,6 +31,9 @@ public final class ItemPictures {
     private static final String OWN_SKIN = "own skin";
 
     private final ItemFaces faces;
+    /** For the next picture again, as these are far larger than what comes out. */
+    private float[] dots = new float[0];
+    private double[] depth = new double[0];
 
     /** A face with the light on it. */
     private record Lit(@NotNull ItemFaces.Quad quad, double light) {
@@ -110,13 +113,16 @@ public final class ItemPictures {
 
     private int @NotNull [] draw(@NotNull List<Lit> all, int size) {
         int fine = size * FINE;
-        float[] dots = new float[fine * fine * CHANNELS];
-        double[] depth = new double[fine * fine];
-        Arrays.fill(depth, Double.NEGATIVE_INFINITY);
+        if (this.depth.length != fine * fine) {
+            this.dots = new float[fine * fine * CHANNELS];
+            this.depth = new double[fine * fine];
+        }
+        Arrays.fill(this.dots, 0);
+        Arrays.fill(this.depth, Double.NEGATIVE_INFINITY);
         // First what hides others, in the order of the model, as a layer may lie right on another one
-        all.forEach(face -> paint(face, true, fine, dots, depth));
-        all.stream().sorted(Comparator.comparingDouble(face -> middle(face.quad))).forEach(face -> paint(face, false, fine, dots, depth));
-        return shrink(dots, size);
+        all.forEach(face -> paint(face, true, fine));
+        all.stream().sorted(Comparator.comparingDouble(face -> middle(face.quad))).forEach(face -> paint(face, false, fine));
+        return shrink(this.dots, size);
     }
 
     private static double middle(@NotNull ItemFaces.Quad quad) {
@@ -124,7 +130,7 @@ public final class ItemPictures {
     }
 
     /** @param isSolid whether to draw what hides others, or else what shines through half */
-    private void paint(@NotNull Lit face, boolean isSolid, int fine, float @NotNull [] dots, double @NotNull [] depth) {
+    private void paint(@NotNull Lit face, boolean isSolid, int fine) {
         double[][] corners = face.quad.corners();
         double[][] uv = face.quad.uv();
         double[] from = corners[1];
@@ -136,6 +142,8 @@ public final class ItemPictures {
         if (Math.abs(area) < 1e-9) {
             return;
         }
+        float[] dots = this.dots;
+        double[] depth = this.depth;
         Picture picture = this.faces.pictures().get(face.quad.picture());
         int west = Integer.MAX_VALUE;
         int east = Integer.MIN_VALUE;
@@ -188,8 +196,9 @@ public final class ItemPictures {
     /** Colours count as much as they can be seen, which they already do in {@code dots}. */
     private static int @NotNull [] shrink(float @NotNull [] dots, int size) {
         int[] out = new int[size * size];
+        float[] sum = new float[CHANNELS];
         for (int i = 0; i < out.length; i++) {
-            float[] sum = new float[CHANNELS];
+            Arrays.fill(sum, 0);
             for (int k = 0; k < FINE * FINE; k++) {
                 int at = (i / size * FINE + k / FINE) * size * FINE + i % size * FINE + k % FINE;
                 for (int c = 0; c < CHANNELS; c++) {

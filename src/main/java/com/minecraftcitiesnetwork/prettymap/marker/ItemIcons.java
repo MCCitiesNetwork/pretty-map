@@ -7,13 +7,16 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,8 +40,8 @@ public final class ItemIcons {
         @NotNull String add(@NotNull String name, byte @NotNull [] png);
     }
 
-    /** Players choose the items, and each other one takes some memory until the server stops. */
-    private static final int MOST = 2000;
+    /** Players choose the items, and each other one takes some memory until the server stops. This is enough for all items of the game in three colours. */
+    private static final int MOST = 6000;
     private static final int NAME_LENGTH = 24;
 
     private final String prefix;
@@ -51,9 +54,13 @@ public final class ItemIcons {
     private final Set<Wanted> wanted = new LinkedHashSet<>();
     private final Set<Wanted> asked = new HashSet<>();
     private final Set<String> added = new LinkedHashSet<>();
+    private final Map<Ring, int[]> pins = new HashMap<>();
     private int edition = -1;
 
-    private record Wanted(@NotNull ItemIcon icon, int colour, boolean hasCrown) {
+    private record Ring(int colour, boolean hasCrown) {
+    }
+
+    private record Wanted(@NotNull ItemIcon icon, @NotNull Ring ring) {
     }
 
     /**
@@ -75,7 +82,7 @@ public final class ItemIcons {
      * @param hasCrown whether a crown stands on it
      */
     public @Nullable String of(@NotNull ItemIcon icon, int colour, boolean hasCrown) {
-        Wanted one = new Wanted(icon, colour, hasCrown);
+        Wanted one = new Wanted(icon, new Ring(colour, hasCrown));
         this.asked.add(one);
         String name = this.known.get(one);
         if (name == null) {
@@ -104,47 +111,49 @@ public final class ItemIcons {
     public boolean draw() {
         // Players may change icons as often as they like
         this.known.keySet().retainAll(this.asked);
-        Map<Wanted, byte[]> ready = new HashMap<>();
-        for (Wanted one : this.wanted) {
-            byte[] skin = one.icon.head().isEmpty() ? new byte[0] : this.skins.apply(one.icon.head());
-            if (skin != null) {
-                ready.put(one, skin);
-            }
-        }
-        if (ready.isEmpty()) {
+        Map<ItemIcon, List<Wanted>> items = this.wanted.stream().collect(Collectors.groupingBy(Wanted::icon, LinkedHashMap::new, Collectors.toList()));
+        Map<ItemIcon, byte[]> skins = new HashMap<>();
+        items.keySet().removeIf(icon -> {
+            byte[] skin = icon.head().isEmpty() ? new byte[0] : this.skins.apply(icon.head());
+            skins.put(icon, skin);
+            return skin == null;
+        });
+        if (items.isEmpty()) {
             return false;
         }
         try {
             // Packs that change just now are seen by the next look, as the edition is the one from before
-            if (this.packs.drawItems(pictures -> ready.forEach((one, skin) -> this.known.put(one, draw(pictures, one, skin)))) < 0) {
+            if (this.packs.drawItems(pictures -> items.forEach((icon, wanted) -> draw(pictures, icon, skins.get(icon), wanted))) < 0) {
                 return false;
             }
         } catch (IOException ex) {
             this.logger.log(Level.WARNING, "Could not draw items as icons. The usual ones show instead.", ex);
             return false;
         }
-        this.wanted.removeAll(ready.keySet());
+        items.values().forEach(this.wanted::removeAll);
         return true;
     }
 
-    private @NotNull String draw(@NotNull ItemPictures pictures, @NotNull Wanted one, byte @NotNull [] skin) {
+    private void draw(@NotNull ItemPictures pictures, @NotNull ItemIcon icon, byte @NotNull [] skin, @NotNull List<Wanted> wanted) {
+        wanted.forEach(one -> this.known.put(one, ""));
         try {
-            int[] item = pictures.of(one.icon.look(), skin.length == 0 ? null : skin, ItemPin.ITEM);
-            if (item == null) {
-                return "";
+            int[] item = pictures.of(icon.look(), skin.length == 0 ? null : skin, ItemPin.ITEM);
+            for (Wanted one : item == null ? List.<Wanted>of() : wanted) {
+                this.known.put(one, add(ItemPin.png(item, this.pins.computeIfAbsent(one.ring, ring -> ItemPin.empty(ring.colour, ring.hasCrown)))));
             }
-            byte[] png = ItemPin.png(item, one.colour, one.hasCrown);
-            // Browsers keep a picture by its name, so another one needs another name
-            String name = this.prefix + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png)).substring(0, NAME_LENGTH);
-            if (!this.added.contains(name) && this.added.size() >= MOST) {
-                return "";
-            }
-            this.added.add(name);
-            return this.shelf.add(name, png);
         } catch (IOException | RuntimeException | NoSuchAlgorithmException ex) {
             // Players and packs decide what is in there, so one of them must not stop all others
-            this.logger.log(Level.FINE, "Could not draw the icon " + one.icon.look(), ex);
+            this.logger.log(Level.FINE, "Could not draw the icon " + icon.look(), ex);
+        }
+    }
+
+    private @NotNull String add(byte @NotNull [] png) throws NoSuchAlgorithmException {
+        // Browsers keep a picture by its name, so another one needs another name
+        String name = this.prefix + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png)).substring(0, NAME_LENGTH);
+        if (!this.added.contains(name) && this.added.size() >= MOST) {
             return "";
         }
+        this.added.add(name);
+        return this.shelf.add(name, png);
     }
 }
