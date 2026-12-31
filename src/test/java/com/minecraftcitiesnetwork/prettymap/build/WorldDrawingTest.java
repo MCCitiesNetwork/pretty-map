@@ -96,7 +96,7 @@ class WorldDrawingTest {
         Packs packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), LOG);
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
-        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites("", ""), LOG);
+        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, LOG);
     }
 
     @AfterEach

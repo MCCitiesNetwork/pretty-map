@@ -229,7 +229,9 @@ three for the red, green and blue that its picture is dyed with, and two times t
 ## heads/
 
 `heads/<number>,<number>.gz` holds the skins of up to 32 heads of players, one after the other. A number stands for the same skin for good,
-on every server, so browsers may keep these files. When one of the skins is not there the answer is 404.
+on every server, so browsers may keep these files. The place of a skin that the server has not got is empty, all bytes 0, and then they must not keep the file.
+A piece names each head from the start, and the event `part` with the name `:skins` says which skins have come since: `[":skins",[<number>,...]]`, or `null` in place of
+the numbers to pages that have just connected, for which any may have come.
 
 Each skin is 64 dots wide and 16 high, with four bytes per dot: the upper quarter of a skin as the game has it, where the head and its hat are. A prop with
 such a number is a box half a block wide around its place, and the hat a slightly larger one. The piece of level 0 has a head of Steve in the same place, which

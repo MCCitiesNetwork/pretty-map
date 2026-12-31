@@ -18,6 +18,7 @@ import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
+import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.io.IOException;
@@ -32,7 +33,6 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +138,6 @@ final class WorldDrawing {
     /** What hangs or stands there without being a block, and is not from another plugin. */
     private final WorldDetails entities;
     private final EntityDetails entityFiles;
-    private final HeadSkins skins;
     private final BannerFiles banners;
     private final MapPictures maps;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
@@ -178,7 +177,6 @@ final class WorldDrawing {
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
-        this.skins = skins;
         this.banners = banners;
         this.maps = maps;
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
@@ -340,10 +338,8 @@ final class WorldDrawing {
             this.entities.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
         }
         boolean isOther = false;
-        // One patch after the other, as the skins of heads come in the order in which they are asked for, and one region after the other, as details are unpacked by region
-        for (ChunkLedger.Place chunk : chunks.stream().sorted(Comparator.<ChunkLedger.Place>comparingInt(chunk -> chunk.z() >> 5).thenComparingInt(chunk -> chunk.x() >> 5)
-                .thenComparingInt(chunk -> Math.floorDiv(chunk.z(), CHUNKS))
-                .thenComparingInt(chunk -> Math.floorDiv(chunk.x(), CHUNKS))).toList()) {
+        // One region after the other, as details are unpacked by region
+        for (ChunkLedger.Place chunk : chunks.stream().sorted(Comparator.<ChunkLedger.Place>comparingInt(chunk -> chunk.z() >> 5).thenComparingInt(chunk -> chunk.x() >> 5)).toList()) {
             if (this.ledger.noteProps(chunk, numberOf(new ChunkPlace(chunk.x(), chunk.z())))) {
                 ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());
                 this.ledger.drawn().remove(patch);
@@ -380,11 +376,10 @@ final class WorldDrawing {
         if (this.arePropsNew || !this.props.isReady()) {
             return;
         }
-        // And how long each may wait
-        Map<ChunkPlace, Long> changed = new LinkedHashMap<>();
+        Set<ChunkPlace> changed = new LinkedHashSet<>(this.props.changed());
         if (!this.rules.details().isEmpty()) {
             this.details.hear(this.live.details(), now);
-            changed.putAll(this.details.changed(now, this.rules.details()));
+            changed.addAll(this.details.changed(now));
             // First the frames and then the maps: whatever is in the frames that came is among those maps
             Map<ChunkPlace, List<LiveChunks.Entity>> hanging = this.live.entities();
             if (this.rules.hasMaps()) {
@@ -393,20 +388,19 @@ final class WorldDrawing {
             Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
             hanging.forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
             this.entities.hear(told, now);
-            changed.putAll(this.entities.changed(now, this.rules.details()));
+            changed.addAll(this.entities.changed(now));
         }
-        this.props.changed().forEach(chunk -> changed.put(chunk, 0L));
-        changed.forEach((chunk, later) -> {
+        for (ChunkPlace chunk : changed) {
             int number = numberOf(chunk);
             ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());
             if (this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), number)) {
                 this.isUnsaved = true;
                 this.broken.remove(patch);
                 if (isShown(patch)) {
-                    addWaiting(patch, chunk, now, later);
+                    addWaiting(patch, chunk, now, 0);
                 }
             }
-        });
+        }
     }
 
     private @NotNull List<Piece> drawProps(@NotNull ChunkLedger.Place place, @NotNull PatchView view) {
@@ -466,7 +460,7 @@ final class WorldDrawing {
             return null;
         }
         boolean isHead = detail.kind() == BlockDetail.Kind.HEAD;
-        Integer number = isHead ? this.skins.number(detail.look())
+        Integer number = isHead ? HeadBook.numberOf(detail.look())
                 : this.banners.numberOf(stand.colour(), detail.look().substring(BlockDetail.BANNER.length()));
         return number == null ? null : new Prop(isHead ? Prop.head(number) : Prop.banner(number), detail.x() + (double) stand.x(), detail.y() + (double) stand.y(),
                 detail.z() + (double) stand.z(), stand.turn());
@@ -587,8 +581,6 @@ final class WorldDrawing {
     /** What the owner has set is another thing now. */
     void follow(@NotNull DrawingRules rules, long now) {
         if (!rules.details().equals(this.rules.details())) {
-            this.details.lookAgain();
-            this.entities.lookAgain();
             this.arePropsNew = true;
             this.flights.clear();
         }

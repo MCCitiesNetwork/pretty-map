@@ -256,10 +256,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
   that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
-- New land is drawn with its heads, banners, signs and entities at once: whoever reads its chunks reads those as well (`WorldDetails.find`, `findIn`), or each patch would be drawn twice. A head whose skin is still on its way
-  comes later: the first of a patch at once, the next ones after growing pauses, all of them with the last (`WorldDetails.changed`), as each time the patch is drawn and pages wake up.
+- New land is drawn with its heads, banners, signs and entities at once: whoever reads its chunks reads those as well (`WorldDetails.find`, `findIn`), or each patch would be drawn twice.
+- A piece names each head at once, whether its skin is here or not, as its number comes from the name of the skin alone. So a skin that comes never draws anything again. The answer to a page leaves the place of a skin that is not here empty, and must not
+  be kept. `:skins` in `LiveFeed` says which have come, and `web/slots.js` asks for those again. `HeadSkins` fetches first what pages have asked for.
 - `WorldDetails` keeps the notes packed, and unpacks a region only when somebody asks (`detailsOf`): a city of 18 km has a million details. So go through them region by region, never ask for all of them often, and keep what is needed of all, such as which
-  chunks have heads, in a small list of its own. A region that is not noted yet stays unpacked.
+  chunks have maps in frames, in a small list of its own. A region that is not noted yet stays unpacked.
 - What the server told of a chunk may be lost when it is killed. The notes say which chunks have not been read since then from what it saved (`Note.ahead`), and the next start reads those again. Notes that cannot be written must never keep the ledger from being saved.
 - Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.log` (`BannerBook`),
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:

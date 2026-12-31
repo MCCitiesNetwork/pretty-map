@@ -187,7 +187,7 @@ class DetailsOnMapTest {
 
     private void openSkins() throws IOException {
         String address = "http://127.0.0.1:" + this.website.getAddress().getPort();
-        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites(address + "/who/" + SkinWebsites.PLAYER, address + "/skins/" + SkinWebsites.SKIN), Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites(address + "/who/" + SkinWebsites.PLAYER, address + "/skins/" + SkinWebsites.SKIN), numbers -> { }, Logger.getLogger("test"));
     }
 
     @AfterEach
@@ -248,14 +248,7 @@ class DetailsOnMapTest {
     /** What the thread of the map does until nothing happens any more. */
     private void settle(@NotNull WorldDrawing map) throws InterruptedException {
         for (int quiet = 0; quiet < 10; quiet++) {
-            this.clock += 100_000;
-            map.look(this.clock);
-            map.notice(this.clock);
-            for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
-                Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
-                quiet = 0;
-            }
-            while (map.lookForDetails(this.clock)) {
+            if (step(map)) {
                 quiet = 0;
             }
             // However long that takes, as other computers are slower
@@ -264,6 +257,22 @@ class DetailsOnMapTest {
             }
             TimeUnit.MILLISECONDS.sleep(20);
         }
+    }
+
+    /** Returns whether there was anything to do. */
+    private boolean step(@NotNull WorldDrawing map) {
+        boolean isBusy = false;
+        this.clock += 100_000;
+        map.look(this.clock);
+        map.notice(this.clock);
+        for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
+            Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
+            isBusy = true;
+        }
+        while (map.lookForDetails(this.clock)) {
+            isBusy = true;
+        }
+        return isBusy;
     }
 
     /** All heads on the map, by the numbers of their skins: where each is, and where its own north goes. */
@@ -306,35 +315,21 @@ class DetailsOnMapTest {
         Assertions.assertEquals(HeadSkin.BYTES, Pack.unzip(skin.packed()).length);
     }
 
-    private void waitFor(String skin) throws InterruptedException {
-        while (this.skins.isComing(skin)) {
-            TimeUnit.MILLISECONDS.sleep(5);
-        }
-    }
-
     @Test
-    void headsOfTheSamePatchShowTogetherAfterTheFirst() throws IOException, InterruptedException {
+    void aSkinThatComesLaterDrawsNothingAgain() throws IOException, InterruptedException {
         this.gate = new CountDownLatch(1);
-        ChunkPlace beside = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
-        ChunkPlace below = new ChunkPlace(CHUNK.x(), CHUNK.z() + 1);
-        ChunkPlace elsewhere = new ChunkPlace(CHUNK.x() + 16, CHUNK.z());
-        List<ChunkLedger.Place> patches = List.of(new ChunkLedger.Place(0, 0), new ChunkLedger.Place(1, 0));
-        WorldDetails details = new WorldDetails(this.folder, new RegionFolder(this.folder), DetailNotes.ofBlocks(this.folder), patches, this.skins,
-                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
-        Set<BlockDetail.Kind> heads = Set.of(BlockDetail.Kind.HEAD);
-        details.seek(heads);
-        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)), beside, List.of(new BlockDetail(X + 16, Y, Z, OTHER)),
-                elsewhere, List.of(new BlockDetail(X + 256, Y, Z, KNOWN))), LATER);
-        Assertions.assertEquals(Map.of(CHUNK, 0L, beside, 0L, elsewhere, 0L), details.changed(LATER, heads), "something else may be new there as well");
-        waitFor(KNOWN);
-        Assertions.assertEquals(Map.of(CHUNK, 0L, elsewhere, 0L), details.changed(LATER + 1000, heads), "the first shows at once");
-        details.hear(Map.of(below, List.of(new BlockDetail(X, Y, Z + 16, STEVE))), LATER);
-        Assertions.assertEquals(Map.of(below, 0L), details.changed(LATER + 1000, heads));
-        waitFor(STEVE);
-        Assertions.assertEquals(Map.of(below, 3000L), details.changed(LATER + 4000, heads), "the next after as long again");
+        save(100, head(0), new BlockDetail(X, Y, Z, OTHER));
+        WorldDrawing map = map(LiveChunks.NONE);
+        for (int i = 0; i < 5; i++) {
+            step(map);
+        }
+        Assertions.assertTrue(this.skins.isComing(OTHER));
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(OTHER)), shown(map).keySet(), "pages know where it stands before they can see it");
+        int drawn = map.store().version();
         this.gate.countDown();
-        waitFor(OTHER);
-        Assertions.assertEquals(Map.of(beside, 0L), details.changed(LATER + 5000, heads), "nothing has to wait after the last");
+        settle(map);
+        Assertions.assertFalse(this.skins.isComing(OTHER));
+        Assertions.assertEquals(drawn, map.store().version());
     }
 
     @Test
@@ -569,12 +564,15 @@ class DetailsOnMapTest {
     }
 
     @Test
-    void withoutItsSkinAHeadStaysAsItWas() throws IOException, InterruptedException {
+    void aSkinThatNobodyHasIsEmptyForPages() throws IOException, InterruptedException {
         save(100, head(0), new BlockDetail(X, Y, Z, UNKNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertTrue(this.asked.contains("/skins/dead"));
-        Assertions.assertEquals(Map.of(), shown(map));
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(UNKNOWN)), shown(map).keySet());
+        MapFile skin = this.skins.read(List.of(HeadBook.numberOf(UNKNOWN)));
+        Assertions.assertFalse(skin.isFixed());
+        Assertions.assertArrayEquals(new byte[HeadSkin.BYTES], Pack.unzip(skin.packed()));
     }
 
     @Test
