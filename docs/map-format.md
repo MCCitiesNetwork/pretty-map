@@ -193,8 +193,11 @@ the ones outside. Props that nobody can see are left out. Behind them come the s
 | --- | --- |
 | 12 | x and z from the corner of the piece, and the height above -64 between them: three floats |
 | 36 | how it is turned and sized: nine floats, where its x, y and z point to |
-| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set |
+| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set. From 3 x 2^29 on it is what a map in a frame shows |
 | 4 | how light it is there: a float |
+
+What a map shows has no turn. In place of the nine floats it has: where its east goes, where its up goes (0 to 5 for east, west, up, down, south and north), 1 if it
+glows and otherwise 0, 18 bits and then 17 bits of the name of its picture, and four times 0. The first 29 bits of that name are the number of the model less 3 x 2^29.
 
 Signs are only in there while `sign-text` is on. What they say is not in the piece, only where they are:
 
@@ -240,6 +243,14 @@ until the plugin has read the pictures of the game. Another resource pack makes 
 Each cloth is 48 dots wide and high, with four bytes per dot, and lies there unfolded. From left to right it has its narrow west (1 dot), its front (20), its narrow east (1) and its
 back (20), below one row for its upper and lower end; each is 40 dots high. What lies beside them repeats their last dots, so that nothing else shines in from afar.
 A prop with such a number is a box around its place, 20 dots of 1/24 of a block wide, 40 high and one thick. The piece of level 0 has a plain banner of the same colour in the same place.
+
+## maps/
+
+`maps/<name>,<name>.gz` holds what up to 32 maps in frames show. A name is 16 hexadecimal digits and stands for the same picture for good, so browsers may keep these files. When one of the
+pictures is not there, or `maps-in-frames` is off, the answer is 404.
+
+First come the 256 colours that a map can have, with four bytes each. Then follow the pictures, one after the other: 128 x 128 bytes, each the number of a colour, from the upper left on.
+A picture covers a whole block, and what has no colour lets the frame show through.
 
 ## signs/
 
@@ -356,8 +367,12 @@ eighth bit says that more follow.
 - `entities.log`: the same as `details.log` for what hangs or stands there without being a block, from the files in `entities/` of the world. What each looks like begins with `painting:`,
   `frame:` or `display:`. Then come the name of its model, as in `props.txt`, and twelve whole numbers: where its middle is from the corner of the block at x, y and z, and where its own east, up and south go,
   all in ten-thousandths of a block. A frame and the item in it are two.
+  With `maps-in-frames` a map in a frame has one more, which begins with `map:` and the number of the map in the game.
 - `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0
   holds the first 256 designs, packed, and so on, with one line for each: the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
+- `maps.log`, only in `map/` itself: what maps in frames show, for all worlds. This is such a list, too. A note at the number of a map and z = 0 holds the name of its picture and when its file was saved, or
+  below 0 when the server told it. A note at any odd z is a picture, packed, and its place is its name. The note at x = -1 and z = 0 is a number by chance that all names are made with, so nobody can find out
+  the name of a picture that hangs where nobody sees it.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
   its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
   At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another

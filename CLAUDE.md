@@ -258,6 +258,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   draw, and `EntityReader` asks the main thread where an event says that something came, went or changed. It is no `Props`, so what plugins show with `showProps` stays apart. Each is a `Standing`: a model and how it stands. A new
   kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
   letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
+- What maps in frames show (`maps-in-frames`) belongs to no world: `MapPictures` knows it for all, on the thread of `MapWorker`, and `MapBook` keeps each different picture once. The notes of a frame only
+  name the map (`Kind.MAP`), so a repaint reads no chunk again. The server's files of maps are looked at every minute; `ServerMaps` tells sooner what one shows that was just hung up. It reaches into the
+  server, and without it (`-Dprettymap.api-only=true`) all comes from the files. The name of a picture is made from its colours and a number by chance. Browsers keep pictures by that name for good, so change
+  neither how it is made nor what a file of `/data/maps/` holds. A prop has no room for so long a name: `Prop.map` spreads it over the turn, and `nameOfMap` in `web/props.js` puts it together. Change both together.
+- `web/maps.js` draws them with `own-looks.js`, in a sheet that grows with what is in the picture. Whoever renders for one player only is not known to the server, so such maps stay blank.
 - `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.

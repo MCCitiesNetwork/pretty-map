@@ -33,7 +33,7 @@ public final class MapPictures {
     private static final long KEPT = 600_000;
     /** A change need not wait for longer than this and one file. */
     private static final long AT_ONCE = TimeUnit.MILLISECONDS.toNanos(8);
-    /** Each takes 2 to 12 kB, on the disk and in memory. */
+    /** Each takes 2 to 17 kB, on the disk and in memory. */
     private static final int MOST = 10_000;
     /** Instead of a picture: there is nothing on the map, or no room for one more. */
     private static final long EMPTY = 0;
