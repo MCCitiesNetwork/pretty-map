@@ -240,3 +240,21 @@ test('without a memory the map works all the same', context => {
 	for (const name of ['getItem', 'setItem', 'removeItem']) context.mock.method(localStorage, name, forbidden);
 	assert.equal(visit(CHIP, 60).last.blocks, BEST);
 });
+
+test('a sleep of the page is no slow screen, so a slow computer still gets less detail afterwards', () => {
+	/** Nothing changes for so long, and frames go on without a picture. */
+	const rest = (sharpness, from, seconds) => {
+		let now = from;
+		for (; now < from + seconds * SECOND; now += FRAME) sharpness.rest(now);
+		return now;
+	};
+	for (const awake of [.1, .3, .45, .7]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, OLD_CHIP.name), { blocks } = sharpness.detail;
+		let now = rest(sharpness, 0, awake);
+		// The page sleeps, the mouse moves for a moment, and then the map does
+		now = rest(sharpness, now + 6 * SECOND, .1);
+		for (let i = 0; i < 200; i++, now += FRAME * 3) sharpness.count(now, false);
+		assert.ok(sharpness.detail.blocks < blocks, `${sharpness.detail.blocks} of ${blocks} after ${awake} s`);
+	}
+});

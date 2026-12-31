@@ -29,6 +29,8 @@ const START = 4, MOST_ON_PHONES = { blocks: 2, cells: 6 };
 const MOST_WHEN_LOW = { blocks: 2, cells: 4 };
 /** Milliseconds between two looks, and the fewest frames that say anything. */
 const LOOK_EVERY = 500, FEWEST = 4;
+/** After so many milliseconds without any frame the page slept, or was not to be seen. */
+const ASLEEP = 200;
 /** After more slow or smooth looks than this, one after the other, there is less or more detail. */
 const SLOW_LOOKS = 1, SMOOTH_LOOKS = 5;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
@@ -59,6 +61,7 @@ export class Sharpness {
 	#possible = ENOUGH;
 	#restFrames = 0;
 	#restSince = 0;
+	#lastRest = 0;
 	/** The step and the best one at the last rest, and whether a limit was known then. */
 	#rested;
 	#fixed = null;
@@ -125,6 +128,9 @@ export class Sharpness {
 	/** Nothing was drawn. Shows how many frames there could be. */
 	rest(now) {
 		this.#since = null;
+		// The page slept, which says nothing about the screen: with that a slow computer would count as smooth
+		if (now - this.#lastRest > ASLEEP) this.#restSince = this.#restFrames = 0;
+		this.#lastRest = now;
 		if (!this.#restSince) this.#restSince = now;
 		this.#restFrames++;
 		if (now - this.#restSince < LOOK_EVERY) return;
