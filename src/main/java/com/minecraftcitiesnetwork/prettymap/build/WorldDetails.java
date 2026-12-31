@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,9 @@ final class WorldDetails {
     /** A change need not wait for longer than this and one chunk. */
     private static final long AT_ONCE = TimeUnit.MILLISECONDS.toNanos(8);
     private static final long SAVE_EVERY = 10_000;
+    /** A skin that has come shows after this at the latest, however slowly the others of its patch come. */
+    private static final long LONGEST_WAIT = 30_000;
+    private static final int UNKNOWN = -1;
     private static final int REGION = 32;
     private static final int PATCH = Patch.SIZE / 16;
     private static final int SECOND = 1000;
@@ -114,8 +118,10 @@ final class WorldDetails {
     private final Set<ChunkPlace> unsaved = new HashSet<>();
     /** Chunks with something else in them than the map was told. */
     private final Set<ChunkPlace> changed = new HashSet<>();
-    /** Chunks with a head whose skin is not here. */
-    private final Set<ChunkPlace> incomplete = new HashSet<>();
+    /** Chunks with heads whose skins are not here, and how many of those there are. */
+    private final Map<ChunkPlace, Integer> incomplete = new HashMap<>();
+    /** When the first skins of a patch came whose others are still on their way. */
+    private final Map<ChunkLedger.Place, Long> since = new HashMap<>();
     /** What to look for. Null before anybody said so. */
     private @Nullable Set<BlockDetail.Kind> sought;
     private @Nullable Work work;
@@ -357,18 +363,18 @@ final class WorldDetails {
     }
 
     /**
-     * The chunks that look different since this was last asked. One waits until all its skins have come or cannot be had. When nothing else in it
-     * is new, it also waits for the others of its patch, as each time all of the patch is drawn again and pages wake up.
+     * The chunks that look different since this was last asked, and how many milliseconds each may wait. Each time all of its patch is drawn again and
+     * pages wake up. So while the skins of a patch come, the first shows at once, the next after as long again, and so on, and all of them with the last.
      *
      * @param shown the kinds that the owner wants: nobody is asked for skins of heads that do not show
      */
-    @NotNull Collection<ChunkPlace> changed(long now, @NotNull Set<BlockDetail.Kind> shown) {
+    @NotNull Map<ChunkPlace, Long> changed(long now, @NotNull Set<BlockDetail.Kind> shown) {
         Set<ChunkPlace> waiting = new HashSet<>();
         int news = this.skins.news();
         if (news != this.news || now - this.lastTry >= LOOK_EVERY) {
             this.news = news;
             this.lastTry = now;
-            waiting.addAll(this.incomplete);
+            waiting.addAll(this.incomplete.keySet());
             waiting.removeAll(this.changed);
         }
         if (this.maps.news() != this.newsOfMaps) {
@@ -379,40 +385,41 @@ final class WorldDetails {
                 }
             });
         }
-        List<ChunkPlace> ready = new ArrayList<>();
+        Map<ChunkPlace, Long> all = new LinkedHashMap<>();
+        this.changed.forEach(chunk -> all.put(chunk, 0L));
+        Set<ChunkPlace> came = new HashSet<>();
         Set<ChunkLedger.Place> unfinished = new HashSet<>();
         // One patch after the other, as skins come in the order in which they are asked for
         for (ChunkPlace chunk : Stream.concat(this.changed.stream(), waiting.stream()).sorted(BY_PATCH).toList()) {
             int missing = 0;
-            boolean isComing = false;
             for (BlockDetail detail : this.details.getOrDefault(chunk, List.of())) {
                 if (detail.kind() == BlockDetail.Kind.HEAD && shown.contains(BlockDetail.Kind.HEAD) && this.skins.number(detail.look()) == null) {
                     missing++;
-                    isComing |= this.skins.isComing(detail.look());
+                    if (this.skins.isComing(detail.look())) {
+                        unfinished.add(patchOf(chunk));
+                    }
                 }
             }
-            if (missing > 0) {
-                this.incomplete.add(chunk);
-            } else {
-                this.incomplete.remove(chunk);
-            }
-            if (isComing) {
-                unfinished.add(patchOf(chunk));
-            } else {
-                ready.add(chunk);
+            Integer before = missing > 0 ? this.incomplete.put(chunk, missing) : this.incomplete.remove(chunk);
+            if (before != null && before == UNKNOWN) {
+                all.put(chunk, 0L);
+            } else if (before != null && missing < before) {
+                came.add(chunk);
             }
         }
-        List<ChunkPlace> early = ready.stream().filter(chunk -> waiting.contains(chunk) && unfinished.contains(patchOf(chunk))).toList();
-        ready.removeAll(new HashSet<>(early));
-        this.incomplete.addAll(early);
+        this.since.keySet().retainAll(unfinished);
+        for (ChunkPlace chunk : came) {
+            ChunkLedger.Place patch = patchOf(chunk);
+            all.putIfAbsent(chunk, unfinished.contains(patch) ? Math.min(now - this.since.computeIfAbsent(patch, place -> now), LONGEST_WAIT) : 0);
+        }
         // Those that still wait are in the other list
         this.changed.clear();
-        return ready;
+        return all;
     }
 
     /** Has to be told when the owner wants to see other kinds than before, as skins of heads may be missing now. */
     void lookAgain() {
-        this.incomplete.addAll(this.details.keySet());
+        this.details.keySet().forEach(chunk -> this.incomplete.put(chunk, UNKNOWN));
     }
 
     /** Goes on for a moment. Returns whether there was anything to do. */

@@ -305,10 +305,17 @@ class DetailsOnMapTest {
         Assertions.assertEquals(HeadSkin.BYTES, Pack.unzip(skin.packed()).length);
     }
 
+    private void waitFor(String skin) throws InterruptedException {
+        while (this.skins.isComing(skin)) {
+            TimeUnit.MILLISECONDS.sleep(5);
+        }
+    }
+
     @Test
-    void headsOfTheSamePatchWaitForEachOther() throws IOException, InterruptedException {
+    void headsOfTheSamePatchShowTogetherAfterTheFirst() throws IOException, InterruptedException {
         this.gate = new CountDownLatch(1);
         ChunkPlace beside = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
+        ChunkPlace below = new ChunkPlace(CHUNK.x(), CHUNK.z() + 1);
         ChunkPlace elsewhere = new ChunkPlace(CHUNK.x() + 16, CHUNK.z());
         List<ChunkLedger.Place> patches = List.of(new ChunkLedger.Place(0, 0), new ChunkLedger.Place(1, 0));
         WorldDetails details = new WorldDetails(this.folder, new RegionFolder(this.folder), DetailNotes.ofBlocks(this.folder), patches, this.skins,
@@ -317,19 +324,16 @@ class DetailsOnMapTest {
         details.seek(heads);
         details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)), beside, List.of(new BlockDetail(X + 16, Y, Z, OTHER)),
                 elsewhere, List.of(new BlockDetail(X + 256, Y, Z, KNOWN))), LATER);
-        Assertions.assertEquals(Set.of(), Set.copyOf(details.changed(LATER, heads)));
-        while (this.skins.isComing(KNOWN)) {
-            TimeUnit.MILLISECONDS.sleep(5);
-        }
-        Assertions.assertEquals(Set.of(elsewhere), Set.copyOf(details.changed(LATER + 100_000, heads)));
-        // Something else that is new there does not wait for a website
-        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, PATTERNS))), LATER);
-        Assertions.assertEquals(Set.of(CHUNK), Set.copyOf(details.changed(LATER + 100_000, heads)));
+        Assertions.assertEquals(Map.of(CHUNK, 0L, beside, 0L, elsewhere, 0L), details.changed(LATER, heads), "something else may be new there as well");
+        waitFor(KNOWN);
+        Assertions.assertEquals(Map.of(CHUNK, 0L, elsewhere, 0L), details.changed(LATER + 1000, heads), "the first shows at once");
+        details.hear(Map.of(below, List.of(new BlockDetail(X, Y, Z + 16, STEVE))), LATER);
+        Assertions.assertEquals(Map.of(below, 0L), details.changed(LATER + 1000, heads));
+        waitFor(STEVE);
+        Assertions.assertEquals(Map.of(below, 3000L), details.changed(LATER + 4000, heads), "the next after as long again");
         this.gate.countDown();
-        while (this.skins.isComing(OTHER)) {
-            TimeUnit.MILLISECONDS.sleep(5);
-        }
-        Assertions.assertEquals(Set.of(beside), Set.copyOf(details.changed(LATER + 200_000, heads)));
+        waitFor(OTHER);
+        Assertions.assertEquals(Map.of(beside, 0L), details.changed(LATER + 5000, heads), "nothing has to wait after the last");
     }
 
     @Test

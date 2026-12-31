@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -378,10 +379,11 @@ final class WorldDrawing {
         if (this.arePropsNew || !this.props.isReady()) {
             return;
         }
-        Set<ChunkPlace> changed = new LinkedHashSet<>(this.props.changed());
+        // And how long each may wait
+        Map<ChunkPlace, Long> changed = new LinkedHashMap<>();
         if (!this.rules.details().isEmpty()) {
             this.details.hear(this.live.details(), now);
-            changed.addAll(this.details.changed(now, this.rules.details()));
+            changed.putAll(this.details.changed(now, this.rules.details()));
             // First the frames and then the maps: whatever is in the frames that came is among those maps
             Map<ChunkPlace, List<LiveChunks.Entity>> hanging = this.live.entities();
             if (this.rules.hasMaps()) {
@@ -390,19 +392,20 @@ final class WorldDrawing {
             Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>();
             hanging.forEach((chunk, all) -> told.put(chunk, this.entityFiles.calm(all)));
             this.entities.hear(told, now);
-            changed.addAll(this.entities.changed(now, this.rules.details()));
+            changed.putAll(this.entities.changed(now, this.rules.details()));
         }
-        for (ChunkPlace chunk : changed) {
+        this.props.changed().forEach(chunk -> changed.put(chunk, 0L));
+        changed.forEach((chunk, later) -> {
             int number = numberOf(chunk);
             ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());
             if (this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), number)) {
                 this.isUnsaved = true;
                 this.broken.remove(patch);
                 if (isShown(patch)) {
-                    addWaiting(patch, chunk, now, 0);
+                    addWaiting(patch, chunk, now, later);
                 }
             }
-        }
+        });
     }
 
     private @NotNull List<Piece> drawProps(@NotNull ChunkLedger.Place place, @NotNull PatchView view) {
