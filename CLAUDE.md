@@ -259,6 +259,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
   letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
 - `ItemLook.block` and `ItemLook.painting` are models that are no items: their names in `props.txt` begin with `#`, which older versions take for items that nobody knows. `ItemFaces` makes the faces of all three.
+- Displays are such things, too: `DisplayLooks` works out how they stand, from files and for `DisplayReader`, which asks the main thread. A display counts once it is `YOUNG` ticks old, so numbers of hits never get onto the map. Files leave out what is
+  usual, such as the background of a text or the properties of a block in its default state, so both ways have to fill that in alike.
+- What displays of text say shows once a visitor switches on the layer `:texts` (`web/text-layer.js`): until then the page asks for none and does not even load `web/display-text.js`. When the owner switches off `display-text` it is as secret as what signs say. The files of the map know each text as a number made with the secret of that world (`DisplayTexts`), which is also its number in level 7 (`Prop.text`).
+  `DisplayFiles` reads the world again when a page asks for those numbers, and `DisplayPictures` paints them. `web/display-text.js` turns them to the camera. From above the camera stands far away and zooms in,
+  so what depends on how far something is has to count `camera.reach / camera.d`.
+- A task that a running task gives to Bukkit's scheduler without a delay runs in the same tick. Whoever spreads work over ticks has to ask for a delay of 1.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

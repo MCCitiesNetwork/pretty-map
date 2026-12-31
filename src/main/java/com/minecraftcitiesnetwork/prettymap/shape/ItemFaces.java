@@ -25,6 +25,8 @@ final class ItemFaces {
     /** The numbers of these sides. */
     private static final int NORTH = 4;
     private static final int SOUTH = 5;
+    private static final String LEFT_HAND = "_lefthand";
+    private static final String RIGHT_HAND = "_righthand";
 
     private final Assets assets;
     private final ModelReader reader;
@@ -280,10 +282,31 @@ final class ItemFaces {
         for (JsonObject one : this.reader.parents(model)) {
             JsonObject display = one.getAsJsonObject("display");
             if (display != null && display.has(place)) {
-                return display.getAsJsonObject(place);
+                return place.endsWith(LEFT_HAND) ? otherHand(display.getAsJsonObject(place)) : display.getAsJsonObject(place);
             }
         }
-        return null;
+        return place.endsWith(LEFT_HAND) ? otherHand(held(model, place.replace(LEFT_HAND, RIGHT_HAND))) : null;
+    }
+
+    /** The game mirrors what models say of the left hand, and takes the right one where they say nothing of it. */
+    private static @Nullable JsonObject otherHand(@Nullable JsonObject held) {
+        if (held == null) {
+            return null;
+        }
+        double[] move = numbers(held, "translation", 0);
+        double[] turn = numbers(held, "rotation", 0);
+        JsonObject other = held.deepCopy();
+        other.add("translation", list(-move[0], move[1], move[2]));
+        other.add("rotation", list(turn[0], -turn[1], -turn[2]));
+        return other;
+    }
+
+    private static @NotNull JsonArray list(double @NotNull ... numbers) {
+        JsonArray list = new JsonArray();
+        for (double number : numbers) {
+            list.add(number);
+        }
+        return list;
     }
 
     /** Puts the middle of the model into the middle of the place, in blocks, the way the game does. */
