@@ -23,6 +23,7 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param signText              whether pages show what stands on signs
  * @param paintings             whether paintings show
  * @param itemFrames            whether item frames show, with what is in them
+ * @param mapsInFrames          whether maps in item frames show what is on them
  * @param headsFrom             the website that knows which skins players have, as in {@link SkinWebsites}
  * @param skinsFrom             the website that has the pictures of skins
  * @param hideBlocks            names of blocks, with their namespace
@@ -43,6 +44,7 @@ public record ServerSettings(
         @Setting("sign-text") @Nullable Boolean signText,
         @Setting("paintings") @Nullable Boolean paintings,
         @Setting("item-frames") @Nullable Boolean itemFrames,
+        @Setting("maps-in-frames") @Nullable Boolean mapsInFrames,
         @Setting("heads-from") @Nullable String headsFrom,
         @Setting("skins-from") @Nullable String skinsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
@@ -79,6 +81,7 @@ public record ServerSettings(
         signText = signText == null || signText;
         paintings = paintings == null || paintings;
         itemFrames = itemFrames == null || itemFrames;
+        mapsInFrames = mapsInFrames != null && mapsInFrames;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
         headsFrom = websites.players();
         skinsFrom = websites.skins();
@@ -120,6 +123,9 @@ public record ServerSettings(
         if (this.itemFrames) {
             details.add(BlockDetail.Kind.FRAME);
         }
+        if (this.itemFrames && this.mapsInFrames) {
+            details.add(BlockDetail.Kind.MAP);
+        }
         return new DrawingRules(this.corePercent, this.corePercentWhileBusy, Math.round(this.redrawSamePlaceEvery * MILLIS),
                 Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, details);
     }
@@ -132,7 +138,7 @@ public record ServerSettings(
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.paintings, this.itemFrames, this.headsFrom, this.skinsFrom,
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.paintings, this.itemFrames, this.mapsInFrames, this.headsFrom, this.skinsFrom,
                 this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

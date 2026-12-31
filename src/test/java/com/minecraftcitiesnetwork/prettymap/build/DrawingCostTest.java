@@ -110,7 +110,7 @@ class DrawingCostTest {
     private long draw(@NotNull String name, @NotNull PatchBuilder builder, @NotNull ReadThreads threads) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(0, 0, BLOCKS, 63),
                 WorldKind.LAND), this.folder.resolve(name), LiveChunks.NONE, () -> false, new PropFiles(this.folder),
-                new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(this.folder), threads, () -> false, Logger.getLogger("test"));
+                new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")), threads, () -> false, Logger.getLogger("test"));
         map.showLooks(new RandomWorld.KnownLooks());
         long before = asked();
         draw(map, builder);

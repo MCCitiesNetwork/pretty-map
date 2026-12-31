@@ -65,6 +65,7 @@ public final class MapWorker implements Runnable {
     private final PropFiles propFiles;
     private final HeadSkins headSkins;
     private final BannerFiles bannerFiles;
+    private final MapPictures mapPictures;
     private final SignFiles signFiles;
     private final BooleanSupplier isServerBusy;
     private final Supplier<DrawingRules> wanted;
@@ -127,13 +128,14 @@ public final class MapWorker implements Runnable {
 
     /** @param rules what the owner has set. Asked again and again, as that may change */
     public MapWorker(@NotNull Packs packs, @NotNull ShapeFiles shapeFiles, @NotNull PropFiles propFiles, @NotNull HeadSkins headSkins, @NotNull BannerFiles bannerFiles,
-                     @NotNull SignFiles signFiles, @NotNull BooleanSupplier isServerBusy, @NotNull Supplier<DrawingRules> rules,
+                     @NotNull MapPictures mapPictures, @NotNull SignFiles signFiles, @NotNull BooleanSupplier isServerBusy, @NotNull Supplier<DrawingRules> rules,
                      @NotNull Consumer<Change> listener, @NotNull Logger logger) {
         this.packs = packs;
         this.shapeFiles = shapeFiles;
         this.propFiles = propFiles;
         this.headSkins = headSkins;
         this.bannerFiles = bannerFiles;
+        this.mapPictures = mapPictures;
         this.signFiles = signFiles;
         this.isServerBusy = isServerBusy;
         this.wanted = rules;
@@ -383,9 +385,9 @@ public final class MapWorker implements Runnable {
         long worked = this.clock.getCurrentThreadCpuTime();
         show();
         saveIfDue();
-        // With nothing to draw there is time to take away land outside the map, to look for heads, banners and lamps, and to make the files smaller, for some milliseconds in each turn
+        // With nothing to draw there is time to take away land outside the map, to look for heads, banners, lamps and what somebody painted on maps, and to make the files smaller, for some milliseconds in each turn
         boolean hasTidied = next == null && !isPaused && !isBusy && this.builders.busy() == 0 && this.pace.left(start, percent) <= 0
-                && this.worlds.stream().anyMatch(world -> world.trim() || world.lookForDetails(now) || world.light(now) || world.tidy(now));
+                && (lookAtMaps(now) || this.worlds.stream().anyMatch(world -> world.trim() || world.lookForDetails(now) || world.light(now) || world.tidy(now)));
         if (!isIdle || hasTidied) {
             this.pace.add(start, this.clock.getCurrentThreadCpuTime() - worked, percent);
         }
@@ -408,6 +410,12 @@ public final class MapWorker implements Runnable {
             due = Math.min(due, this.worlds.stream().mapToLong(WorldDrawing::changeDue).min().orElse(Long.MAX_VALUE));
         }
         rest(Math.clamp(due - System.currentTimeMillis(), 1, NOTICE_EVERY));
+    }
+
+    /** Returns whether there was anything to do. */
+    private boolean lookAtMaps(long now) {
+        return this.mapPictures.goOn(now, !this.rules.hasMaps() ? null : !this.mapPictures.isDue(now) ? List.of()
+                : this.worlds.stream().flatMap(world -> world.mapsInFrames().stream()).toList());
     }
 
     private void followRules() {
@@ -523,7 +531,7 @@ public final class MapWorker implements Runnable {
 
     private void open(@NotNull Added next) {
         try {
-            WorldDrawing drawing = new WorldDrawing(next.world, next.folder, next.live, next.isWatched, this.propFiles, this.headSkins, this.bannerFiles,
+            WorldDrawing drawing = new WorldDrawing(next.world, next.folder, next.live, next.isWatched, this.propFiles, this.headSkins, this.bannerFiles, this.mapPictures,
                     this.readers, this::isStopped, this.logger);
             drawing.follow(this.rules, System.currentTimeMillis());
             drawing.showLooks(this.shapes);

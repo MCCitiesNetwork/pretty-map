@@ -25,6 +25,11 @@ public record DrawingRules(int share, int shareWhileBusy, long rest, long leisur
         return this.details.contains(BlockDetail.Kind.SIGN);
     }
 
+    /** Whether it shows what maps in item frames show. */
+    boolean hasMaps() {
+        return this.details.contains(BlockDetail.Kind.MAP);
+    }
+
     /** The same with another share. */
     @NotNull DrawingRules withShare(int percent) {
         return new DrawingRules(percent, this.shareWhileBusy, this.rest, this.leisure, this.hasNight, this.details);

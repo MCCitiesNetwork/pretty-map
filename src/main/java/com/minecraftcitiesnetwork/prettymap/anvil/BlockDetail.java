@@ -11,8 +11,8 @@ import org.jetbrains.annotations.Nullable;
  * what stands on a sign. Also what hangs or stands in that place without being a block, such as a painting.
  *
  * @param x    where the block is, as the next two
- * @param look begins with {@link #SKIN}, {@link #PLAYER}, {@link #BANNER}, {@link #SIGN}, {@link #PAINTING}, {@link #FRAME} or
- *             {@link #DISPLAY}, and what comes then depends on that
+ * @param look begins with {@link #SKIN}, {@link #PLAYER}, {@link #BANNER}, {@link #SIGN}, {@link #PAINTING}, {@link #FRAME},
+ *             {@link #DISPLAY} or {@link #MAP}, and what comes then depends on that
  */
 public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
@@ -30,6 +30,10 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
     public static final String FRAME = "frame:";
     /** Text, an item or a block that a command or a plugin has put there. Nobody looks for these yet. */
     public static final String DISPLAY = "display:";
+    /** What the map in an item frame shows: the number of that map, then maybe {@link #GLOWS}, as {@link Standing} writes a model. */
+    public static final String MAP = "map:";
+    /** Behind the number of a map in a frame that glows. */
+    public static final String GLOWS = " glow";
     /** Ids of real players. Others only mean something on the server that made them. */
     private static final int RANDOM = 4;
     private static final Kind[] KINDS = Kind.values();
@@ -37,7 +41,7 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
     /** What it belongs to. Notes on disk go by the order of these. */
     public enum Kind {
-        HEAD(SKIN), BANNER(BlockDetail.BANNER), SIGN(BlockDetail.SIGN), PAINTING(BlockDetail.PAINTING), FRAME(BlockDetail.FRAME), DISPLAY(BlockDetail.DISPLAY);
+        HEAD(SKIN), BANNER(BlockDetail.BANNER), SIGN(BlockDetail.SIGN), PAINTING(BlockDetail.PAINTING), FRAME(BlockDetail.FRAME), DISPLAY(BlockDetail.DISPLAY), MAP(BlockDetail.MAP);
 
         private final String start;
 

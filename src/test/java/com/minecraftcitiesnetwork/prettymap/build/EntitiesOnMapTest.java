@@ -59,15 +59,19 @@ class EntitiesOnMapTest {
     private final ReadThreads threads = new ReadThreads();
     private final Memory memory = new Memory();
     private HeadSkins skins;
+    private MapPictures pictures;
     private BlockShapes shapes;
     private PatchBuilder builder;
     private long clock = LATER;
-    private DrawingRules rules = new DrawingRules(50, 5, 400, 0, true, DrawingRules.USUAL.details());
+    private DrawingRules rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.values()));
 
     /** What the server has in memory. */
+    private static final int MAP = 3 << 29;
+
     private static final class Memory implements LiveChunks {
 
         private final Map<ChunkPlace, List<Entity>> entities = new HashMap<>();
+        private final Map<Integer, Painted> maps = new HashMap<>();
 
         @Override
         public @NotNull Collection<ChunkPlace> changed() {
@@ -92,6 +96,13 @@ class EntitiesOnMapTest {
         }
 
         @Override
+        public @NotNull Map<Integer, Painted> maps() {
+            Map<Integer, Painted> all = Map.copyOf(this.maps);
+            this.maps.clear();
+            return all;
+        }
+
+        @Override
         public @NotNull Map<String, String> paintings() {
             return PAINTINGS;
         }
@@ -111,6 +122,7 @@ class EntitiesOnMapTest {
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
         this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+        this.pictures = new MapPictures(this.folder, this.folder.resolve("maps"), Logger.getLogger("test"));
         build(1);
     }
 
@@ -151,7 +163,7 @@ class EntitiesOnMapTest {
 
     private WorldDrawing map(@NotNull String name) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(128, 128, 60, 63), WorldKind.LAND),
-                this.folder.resolve(name), this.memory, () -> true, new PropFiles(this.folder), this.skins, new BannerFiles(this.folder), this.threads, () -> false, Logger.getLogger("test"));
+                this.folder.resolve(name), this.memory, () -> true, new PropFiles(this.folder), this.skins, new BannerFiles(this.folder), this.pictures, this.threads, () -> false, Logger.getLogger("test"));
         map.follow(this.rules, 0);
         map.showLooks(this.shapes);
         return map;
@@ -172,6 +184,10 @@ class EntitiesOnMapTest {
             while (map.lookForDetails(this.clock)) {
                 quiet = 0;
             }
+            boolean isAtMaps = true;
+            while (isAtMaps) {
+                isAtMaps = this.pictures.goOn(this.clock, this.rules.hasMaps() ? map.mapsInFrames() : null);
+            }
         }
         return drawn;
     }
@@ -186,7 +202,8 @@ class EntitiesOnMapTest {
             for (int part = 0; part < lengths.length; part++) {
                 for (int left = lengths[part] == 0 ? 0 : file.getInt() + file.getInt(); left > 0; left--) {
                     int from = file.position();
-                    all.add(models.get(file.getInt(from + 48)).split(" ")[0] + " " + (file.getFloat(from) + (state.key().x() * 2 + part % 2) * 64) + " "
+                    int model = file.getInt(from + 48);
+                    all.add((model < MAP ? models.get(model).split(" ")[0] : "map " + nameIn(file, from)) + " " + (file.getFloat(from) + (state.key().x() * 2 + part % 2) * 64) + " "
                             + (file.getFloat(from + 4) + PatchBuilder.BOTTOM));
                     file.position(from + NUMBERS * 4);
                 }
@@ -194,6 +211,11 @@ class EntitiesOnMapTest {
         }
         all.sort(null);
         return all;
+    }
+
+    /** The name of a picture, as a page finds it. */
+    private static long nameIn(@NotNull ByteBuffer file, int from) {
+        return (long) (file.getInt(from + 48) - MAP) << 35 | (long) file.getFloat(from + 24) << 17 | (long) file.getFloat(from + 28);
     }
 
     private boolean isOnDisk(@NotNull String text) throws IOException {
@@ -237,7 +259,7 @@ class EntitiesOnMapTest {
         save(100);
         WorldDrawing map = map("map");
         settle(map);
-        this.memory.entities.put(CHUNK, List.of(new LiveChunks.Entity(new UUID(1, 2), HangingLooks.frame(PLACE, "minecraft:item_frame", 3, 0, SWORD))));
+        this.memory.entities.put(CHUNK, List.of(new LiveChunks.Entity(new UUID(1, 2), HangingLooks.frame(PLACE, "minecraft:item_frame", 3, 0, SWORD, null))));
         Assertions.assertTrue(settle(map) > 0);
         Assertions.assertEquals(2, shown(map).size());
         save((int) (this.clock / 1000), frame("minecraft:diamond_sword"));
@@ -296,13 +318,100 @@ class EntitiesOnMapTest {
             Assertions.assertEquals(i < 3 ? 1 : 0, source.calm(List.of(new LiveChunks.Entity(id, moved(i)))).size(), "after " + i);
         }
         Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, moved(19)))).size(), "it stands still");
-        List<BlockDetail> frame = HangingLooks.frame(PLACE, null, 3, 0, SWORD);
+        List<BlockDetail> frame = HangingLooks.frame(PLACE, null, 3, 0, SWORD, null);
         for (int i = 0; i < 9; i++) {
-            Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, i % 2 == 0 ? frame : HangingLooks.frame(PLACE, null, 3, 1, SWORD)))).size(), "somebody turns it each time");
+            Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, i % 2 == 0 ? frame : HangingLooks.frame(PLACE, null, 3, 1, SWORD, null)))).size(), "somebody turns it each time");
         }
     }
 
     private static List<BlockDetail> moved(int by) {
         return List.of(new BlockDetail(1, 2, 3, BlockDetail.DISPLAY + "a none 0.0 -1 " + by + " 0 0 1 0 0 0 1 0 0 0 1"));
+    }
+
+    private static Map<String, Object> mapInFrame(int map) {
+        Map<String, Object> frame = new HashMap<>(frame("minecraft:filled_map"));
+        frame.put("Item", Map.of("id", "minecraft:filled_map", "count", 1, "components", Map.of("minecraft:map_id", map)));
+        return frame;
+    }
+
+    /** What stands on the map of the only frame, or an empty array for nothing. */
+    private byte[] picture(@NotNull WorldDrawing map) throws IOException {
+        List<String> all = shown(map).stream().filter(one -> one.startsWith("map ")).toList();
+        if (all.isEmpty()) {
+            return new byte[0];
+        }
+        byte[] file = Pack.unzip(this.pictures.read(List.of(Long.parseLong(all.getFirst().split(" ")[1]))).packed());
+        return Arrays.copyOfRange(file, 1024, file.length);
+    }
+
+    @Test
+    void aMapInAFrameShowsWhatItsFileSaysAndWhatSomebodyPaintsLater() throws IOException {
+        MapPicturesTest.save(this.folder.resolve("maps"), 12, MapPicturesTest.painted(1), 100_000);
+        save(100, mapInFrame(12));
+        WorldDrawing map = map("map");
+        settle(map);
+        Assertions.assertEquals(2, shown(map).size(), "with its frame");
+        Assertions.assertArrayEquals(MapPicturesTest.painted(1), picture(map));
+        Assertions.assertEquals(0, settle(map), "nothing is new");
+        MapPicturesTest.save(this.folder.resolve("maps"), 12, MapPicturesTest.painted(2), 200_000);
+        Assertions.assertEquals(1, settle(map));
+        Assertions.assertArrayEquals(MapPicturesTest.painted(2), picture(map));
+        map.close(this.clock);
+        this.pictures = new MapPictures(this.folder, this.folder.resolve("maps"), Logger.getLogger("test"));
+        map = map("map");
+        Assertions.assertEquals(0, settle(map), "a start finds all as it was");
+        Assertions.assertArrayEquals(MapPicturesTest.painted(2), picture(map));
+    }
+
+    @Test
+    void aMapThatIsHungNowShowsBeforeTheServerSavesIt() throws IOException {
+        save(100);
+        WorldDrawing map = map("map");
+        settle(map);
+        this.memory.entities.put(CHUNK, List.of(new LiveChunks.Entity(new UUID(1, 2),
+                HangingLooks.frame(PLACE, null, 3, 0, new ItemLook("minecraft:filled_map", HangingLooks.HELD, 0, -1), "5"))));
+        this.memory.maps.put(5, new LiveChunks.Painted(MapPicturesTest.painted(3), this.clock));
+        Assertions.assertEquals(1, settle(map), "drawn only once");
+        Assertions.assertArrayEquals(MapPicturesTest.painted(3), picture(map));
+    }
+
+    @Test
+    void aMapWithoutAFileLeavesItsFrameEmptyUntilThereIsOne() throws IOException {
+        save(100, mapInFrame(9));
+        WorldDrawing map = map("map");
+        settle(map);
+        Assertions.assertEquals(1, shown(map).size());
+        MapPicturesTest.save(this.folder.resolve("maps"), 9, MapPicturesTest.painted(4), 300_000);
+        settle(map);
+        Assertions.assertArrayEquals(MapPicturesTest.painted(4), picture(map));
+    }
+
+    @Test
+    void mapsThatAreSwitchedOffLeaveNothing() throws IOException {
+        MapPicturesTest.save(this.folder.resolve("maps"), 12, MapPicturesTest.painted(1), 100_000);
+        save(100, mapInFrame(12));
+        WorldDrawing map = map("map");
+        settle(map);
+        Assertions.assertTrue(isOnDisk(BlockDetail.MAP));
+        this.rules = DrawingRules.USUAL;
+        map.follow(this.rules, 0);
+        settle(map);
+        Assertions.assertEquals(List.of("#block:minecraft:item_frame[map=true] 37.5 65.5"), shown(map));
+        Assertions.assertFalse(isOnDisk(BlockDetail.MAP));
+        Assertions.assertEquals(0, Files.size(this.folder.resolve("maps.log")));
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.values()));
+        map.follow(this.rules, 0);
+        settle(map);
+        Assertions.assertArrayEquals(MapPicturesTest.painted(1), picture(map), "and comes back");
+    }
+
+    @Test
+    void aMapThatNobodyCanSeeIsNotTold() throws IOException {
+        build(8);
+        MapPicturesTest.save(this.folder.resolve("maps"), 12, MapPicturesTest.painted(1), 100_000);
+        save(100, mapInFrame(12));
+        WorldDrawing map = map("map");
+        settle(map);
+        Assertions.assertEquals(List.of(), shown(map));
     }
 }

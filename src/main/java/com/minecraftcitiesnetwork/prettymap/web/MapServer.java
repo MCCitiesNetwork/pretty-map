@@ -48,7 +48,7 @@ import org.jetbrains.annotations.Nullable;
 public final class MapServer implements AutoCloseable {
 
     private static final Pattern DATA =
-            Pattern.compile("/data/(shapes\\.json\\.gz|textures\\.gz|props\\.gz|(?:heads|banners)/\\d{1,10}(?:,\\d{1,10}){0,31}\\.gz|(worlds/[a-z0-9_][a-z0-9_.-]*/)?"
+            Pattern.compile("/data/(shapes\\.json\\.gz|textures\\.gz|props\\.gz|(?:heads|banners)/\\d{1,10}(?:,\\d{1,10}){0,31}\\.gz|maps/[0-9a-f]{16}(?:,[0-9a-f]{16}){0,31}\\.gz|(worlds/[a-z0-9_][a-z0-9_.-]*/)?"
                     + "(list\\.gz|rough\\.gz|(?:\\d|1[01])/-?\\d{1,7}_-?\\d{1,7}\\.gz"
                     + "|signs/-?\\d{1,7}_-?\\d{1,7},\\d{1,3}\\.gz"
                     + "|light/(?:list|[0-3]/-?\\d{1,7}_-?\\d{1,7})\\.gz"

@@ -298,7 +298,7 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.mapsInFrames(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
     }
 
     @Test
@@ -309,6 +309,13 @@ class SettingsLoaderTest {
             Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
             Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
         }
+    }
+
+    @Test
+    void mapsShowOnlyInFramesAndOnceTheOwnerWantsThat() throws IOException {
+        Assertions.assertFalse(with("server", "").server().drawing().details().contains(BlockDetail.Kind.MAP));
+        Assertions.assertTrue(with("server", "maps-in-frames: true").server().drawing().details().contains(BlockDetail.Kind.MAP));
+        Assertions.assertFalse(with("server", "maps-in-frames: true\nitem-frames: false").server().drawing().details().contains(BlockDetail.Kind.MAP));
     }
 
     @Test

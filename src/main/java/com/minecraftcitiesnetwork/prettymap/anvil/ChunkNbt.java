@@ -340,6 +340,28 @@ final class ChunkNbt {
         return null;
     }
 
+    /** @param nbt the file of a map that players can hold. Null when it says nothing of colours */
+    byte @Nullable [] colours(@NotNull ByteBuffer nbt) {
+        this.in = nbt;
+        this.in.get();
+        string();
+        for (int type = this.in.get(); type != 0; type = this.in.get()) {
+            if (!string().equals("data") || type != COMPOUND) {
+                skip(type);
+                continue;
+            }
+            for (int kind = this.in.get(); kind != 0; kind = this.in.get()) {
+                if (string().equals("colors") && kind == BYTE_ARRAY) {
+                    byte[] colours = new byte[this.in.getInt()];
+                    this.in.get(colours);
+                    return colours;
+                }
+                skip(kind);
+            }
+        }
+        return null;
+    }
+
     private @NotNull Object value(int type) {
         return switch (type) {
             case 1 -> this.in.get();

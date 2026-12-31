@@ -519,7 +519,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             List<Path> packs = this.packCopies.open(this.settings.get().server().resourcePacks(),
                     problem -> getLogger().warning(problem + " Drawing without it."));
             PrettyMap started = new PrettyMap(this.settings, mapFolder(), this.folder.settings(),
-                    new PrettyMap.Surroundings(aboveGame(packs), this.defaults, ServerBiomes.read(getLogger()), () -> this.isBusy),
+                    new PrettyMap.Surroundings(aboveGame(packs), this.defaults, ServerBiomes.read(getLogger()),
+                            getServer().getLevelDirectory().resolve("data/minecraft/maps"), () -> this.isBusy),
                     this.markers, getLogger());
             synchronized (this) {
                 if (this.isStopped) {

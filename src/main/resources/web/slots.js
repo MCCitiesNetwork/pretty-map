@@ -19,6 +19,8 @@ export class Slots {
 	version = 0;
 	/** Files on their way. */
 	coming = 0;
+	/** Whether something had no room that is in the picture. */
+	isShort = false;
 
 	/**
 	 * @param most how many places there are
@@ -27,6 +29,12 @@ export class Slots {
 	constructor(most, load) {
 		this.#most = most;
 		this.#load = load;
+	}
+
+	/** There is more room from now on. */
+	grow(most) {
+		this.#most = most;
+		this.isShort = false;
 	}
 
 	/** The place of one that is here. */
@@ -50,7 +58,10 @@ export class Slots {
 			const failed = this.#failed.get(name);
 			if (failed && failed.until > now) continue;
 			const slot = this.#takeSlot(frame);
-			if (slot === undefined) break;
+			if (slot === undefined) {
+				this.isShort = true;
+				break;
+			}
 			this.#here.set(name, { slot, used: frame, isHere: false });
 			if (failed) this.#bring([name]);
 			else names.push(name);

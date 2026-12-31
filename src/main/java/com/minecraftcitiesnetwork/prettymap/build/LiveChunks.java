@@ -72,9 +72,23 @@ public interface LiveChunks {
         return Map.of();
     }
 
+    /** What maps in frames show right now, by their numbers: some of those that {@link #entities} told of. Files know the others. */
+    default @NotNull Map<Integer, Painted> maps() {
+        return Map.of();
+    }
+
     /** The paintings that the world can have, by name, each as {@link EntityLooks#modelOf} writes it. */
     default @NotNull Map<String, String> paintings() {
         return Map.of();
+    }
+
+    /**
+     * What a map shows.
+     *
+     * @param colours as in {@link com.minecraftcitiesnetwork.prettymap.anvil.SavedMap#colours}
+     * @param at      when that was, in milliseconds
+     */
+    record Painted(byte @NotNull [] colours, long at) {
     }
 
     /**
