@@ -116,6 +116,7 @@ function addBanks(lists, visible, lowest) {
 				(BANK_COLOURS[bottom % kinds] | i - start - 1 << 16 | high - 1 << 21 | LIKE_TOP << 26) >>> 0);
 		}
 	}
+	free(bottoms);
 }
 
 /** Tells deep water (0) from shallow water (1) by its colour of 15 bits. */

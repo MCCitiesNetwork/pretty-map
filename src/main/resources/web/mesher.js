@@ -8,7 +8,7 @@ import { meshCells } from './mesh-cells.js';
 import { meshGround } from './mesh-ground.js';
 import { tableOf } from './quad-table.js';
 import { readQuickly } from './quick-faces.js';
-import { piecesOf, readRuns, widen } from './runs.js';
+import { freeRuns, piecesOf, readRuns, widen } from './runs.js';
 import { readPicture } from './piece.js';
 // Others use this. Named here as well, so that browsers ask for it together with the others
 import './mesh-parts.js';
@@ -54,7 +54,8 @@ onmessage = async ({ data: message }) => {
 		for (const [i, piece] of pieces.entries()) {
 			const id = message.ids[i];
 			if (!id || !piece) continue;
-			const start = performance.now(), mesh = build(message, piece, known);
+			const start = performance.now(), runs = message.kind === 'far' ? null : readRuns(piece), mesh = build(message, runs ?? piece, known);
+			if (runs) freeRuns(runs);
 			left.delete(id);
 			postMessage({ id, ms: performance.now() - start, isWorn: message.isWorn && !mesh.skin, ...mesh },
 				[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean).map(({ buffer }) => buffer));
@@ -87,13 +88,19 @@ function learn(tables) {
 async function loadPicture({ picture, url, base, isInCells }) {
 	try {
 		const { bytes, size } = await (base ? loadChange(url, base, isInCells ? widen : undefined) : load(url));
-		const skin = readPicture(bytes, isInCells ? piece => piece.length - readRuns(piece).rest.length : () => 0);
+		const skin = readPicture(bytes, isInCells ? endOfCells : () => 0);
 		postMessage({ picture, skin, size }, [skin.buffer]);
 		if (!base) free(bytes);
 	} catch (error) {
 		console.warn(error);
 		postMessage({ picture });
 	}
+}
+
+function endOfCells(piece) {
+	const runs = readRuns(piece);
+	freeRuns(runs);
+	return piece.length - runs.rest.length;
 }
 
 /** @param known the shapes of blocks, if they are here: with them a guessed file is read quickly */
@@ -107,7 +114,7 @@ async function loadRuns({ runs, url, base }) {
 			const { lowest, height, counts, kinds, lengths } = readRuns(piece);
 			return { lowest, height, counts, kinds, lengths };
 		});
-		postMessage({ runs, pieces });
+		postMessage({ runs, pieces }, pieces.flatMap(piece => piece ? [piece.counts, piece.kinds, piece.lengths].map(({ buffer }) => buffer) : []));
 	} catch (error) {
 		console.warn(error);
 		postMessage({ runs, pieces: null });

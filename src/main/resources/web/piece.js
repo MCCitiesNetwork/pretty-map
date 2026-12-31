@@ -1,4 +1,5 @@
 // Reads the pieces of the map. docs/map-format.md describes them.
+import { free } from './free.js';
 import { AIR, COLUMNS, readRuns } from './runs.js';
 export { AIR, COLUMNS, HIDDEN, WIDE } from './runs.js';
 
@@ -96,7 +97,9 @@ export function readPicture(file, startIn) {
 	for (let i = 0, from = 16; i < 4; i++) {
 		const piece = file.subarray(from, from += lengths.getInt32(i * 4, true)), at = ((i >> 1) * wide + (i & 1)) * SKIN;
 		const part = piece.length && readSkin(piece, startIn(piece));
-		if (part) for (let z = 0; z < SKIN; z++) all.set(part.subarray(z * SKIN, (z + 1) * SKIN), at + z * wide);
+		if (!part) continue;
+		for (let z = 0; z < SKIN; z++) all.set(part.subarray(z * SKIN, (z + 1) * SKIN), at + z * wide);
+		free(part);
 	}
 	return fillGaps(all);
 }
