@@ -615,13 +615,14 @@ class DetailsOnMapTest {
 
     @Test
     void picturesOfSignsAreOnlyForWhatThePieceShows() throws IOException, InterruptedException {
-        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT), new BlockDetail(X + 1, Y, Z, BlockDetail.SIGN + "black\nnothing here"));
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT), new BlockDetail(X - 1, Y, Z, BlockDetail.SIGN + "black\nnothing here"));
         this.rules = WITH_SIGNS;
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         SignFiles files = new SignFiles(Logger.getLogger("test"));
         files.open(map.store(), map.signs());
         SeenSigns signs = signs(map);
+        // It is the first of its chunk, so the number for all texts stands behind it
         Assertions.assertEquals(1, signs.all().size(), "a sign that is not there any more does not count");
         Assertions.assertNull(read(files, map, 0, signs.texts() + 1), "nobody wants them yet");
         Assertions.assertEquals(0, files.version());
