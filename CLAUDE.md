@@ -11,8 +11,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
-- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there: `takeOff` reads
-  the chunks and `land` writes the pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store.
+- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
+  packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
+  pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
   A patch in between is a `Flight`. It counts as shown, so what changes meanwhile is kept in `late` and drawn afterwards.
   Whatever makes a patch look different as a whole has to remove its flight.
 - A `PatchBuilder` uses the memory of its pieces again, so it gets its next patch only after `land`.
@@ -68,7 +69,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only after the first picture. What is painted over the city, such as the night, has its own step (`paintOver`), so it costs no detail without it.
   It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
   but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
+  Some seconds after the last slow look it goes back once to what was smooth before (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
+  `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
+- Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
+  blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.

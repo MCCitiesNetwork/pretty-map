@@ -41,6 +41,8 @@ public final class PieceStore {
     private static final String VERSION = "version";
     private static final String FILES = "files";
     private static final int HEAD = 16;
+    /** In each file. */
+    static final int PIECES = 4;
     /** The first line of the list of loose files. Without it, all were packed by an older version, and not as small as they get. */
     private static final String PACKING = "packing 4\n";
     /**
@@ -256,21 +258,52 @@ public final class PieceStore {
         return this.version;
     }
 
-    /** Puts freshly drawn pieces in place of the old ones. Returns which files are different now. */
-    public @NotNull List<Key> put(@NotNull Collection<Piece> pieces) throws IOException {
+    /** Which pieces go into which file. */
+    static @NotNull Map<Key, List<Piece>> files(@NotNull Collection<Piece> pieces) {
         Map<Key, List<Piece>> files = new LinkedHashMap<>();
         for (Piece piece : pieces) {
             files.computeIfAbsent(new Key(piece.level(), piece.x() >> 1, piece.z() >> 1), key -> new ArrayList<>())
                     .add(piece);
         }
+        return files;
+    }
+
+    /** Which of the four in its file a piece is. */
+    static int partOf(@NotNull Piece piece) {
+        return piece.x() & 1 | (piece.z() & 1) << 1;
+    }
+
+    /** What is in a file with these four pieces, before it is packed. It lies in the same memory when there is room. */
+    static @NotNull ByteBuffer join(@Nullable ByteBuffer @NotNull [] parts, @NotNull ByteBuffer room) {
+        return join(Arrays.stream(parts).map(Part::of).toArray(Part[]::new), room);
+    }
+
+    private static @NotNull ByteBuffer join(@NotNull Part @NotNull [] parts, @NotNull ByteBuffer room) {
+        ByteBuffer content = Packer.room(room, HEAD + Arrays.stream(parts).mapToInt(Part::length).sum());
+        for (Part part : parts) {
+            content.putInt(part.length);
+        }
+        for (Part part : parts) {
+            content.put(part.from, part.start, part.length);
+        }
+        return content.rewind();
+    }
+
+    /** Puts freshly drawn pieces in place of the old ones. Returns which files are different now. */
+    public @NotNull List<Key> put(@NotNull Collection<Piece> pieces) throws IOException {
+        return put(pieces, Map.of());
+    }
+
+    /** @param packed what {@link EarlyPacker} made of the same pieces */
+    public @NotNull List<Key> put(@NotNull Collection<Piece> pieces, @NotNull Map<Key, byte[]> packed) throws IOException {
         List<Key> changed = new ArrayList<>();
-        for (Map.Entry<Key, List<Piece>> file : files.entrySet()) {
+        for (Map.Entry<Key, List<Piece>> file : files(pieces).entrySet()) {
             boolean isThere = load(file.getKey());
             Part[] parts = split(isThere);
             for (Piece piece : file.getValue()) {
-                parts[piece.x() & 1 | (piece.z() & 1) << 1] = Part.of(piece.content());
+                parts[partOf(piece)] = Part.of(piece.content());
             }
-            if (put(file.getKey(), isThere, parts)) {
+            if (put(file.getKey(), isThere, parts, packed.get(file.getKey()))) {
                 changed.add(file.getKey());
             }
         }
@@ -289,21 +322,22 @@ public final class PieceStore {
         for (int i = 0; i < 4; i++) {
             parts[i] = (pieces >> i & 1) == 1 ? Part.NONE : parts[i];
         }
-        return put(key, isRead, parts);
+        return put(key, isRead, parts, null);
     }
 
     /** Returns whether anything is different now. */
     public boolean put(@NotNull Key key, @Nullable ByteBuffer @NotNull [] parts) throws IOException {
-        return put(key, load(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new));
+        return put(key, load(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new), null);
     }
 
-    /** @param isThere whether there is a file already, which was loaded just before */
-    private boolean put(@NotNull Key key, boolean isThere, @NotNull Part @NotNull [] parts) throws IOException {
+    /**
+     * @param isThere whether there is a file already, which was loaded just before
+     * @param packed  the file, or null when it has to be packed here
+     */
+    private boolean put(@NotNull Key key, boolean isThere, @NotNull Part @NotNull [] parts, byte @Nullable [] packed) throws IOException {
         int pieces = 0;
-        int size = HEAD;
         for (int i = 0; i < 4; i++) {
             pieces |= parts[i].length == 0 ? 0 : 1 << i;
-            size += parts[i].length;
         }
         Entry was = this.entries.get(key);
         if (pieces == 0) {
@@ -318,20 +352,13 @@ public final class PieceStore {
             Files.deleteIfExists(file(key));
             return true;
         }
-        ByteBuffer content = Packer.room(this.fresh, size);
+        ByteBuffer content = join(parts, this.fresh);
         this.fresh = content;
-        for (Part part : parts) {
-            content.putInt(part.length);
-        }
-        for (Part part : parts) {
-            content.put(part.from, part.start, part.length);
-        }
-        content.rewind();
         if (was != null && isThere && this.old.equals(content)) {
             return false;
         }
         Entry now = new Entry(pieces, this.version + 1, true);
-        byte[] zipped = this.packer.zip(content, true);
+        byte[] zipped = packed == null ? this.packer.zip(content, true) : packed;
         if (was != null && isThere) {
             this.steps.add(key, was.version, now.version, this.old, content);
             this.entries.put(key, new Entry(was.pieces, was.version, false));

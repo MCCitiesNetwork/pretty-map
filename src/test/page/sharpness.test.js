@@ -240,3 +240,76 @@ test('without a memory the map works all the same', context => {
 	for (const name of ['getItem', 'setItem', 'removeItem']) context.mock.method(localStorage, name, forbidden);
 	assert.equal(visit(CHIP, 60).last.blocks, BEST);
 });
+
+test('a sleep of the page is no slow screen, so a slow computer still gets less detail afterwards', () => {
+	/** Nothing changes for so long, and frames go on without a picture. */
+	const rest = (sharpness, from, seconds) => {
+		let now = from;
+		for (; now < from + seconds * SECOND; now += FRAME) sharpness.rest(now);
+		return now;
+	};
+	for (const awake of [.1, .3, .45, .7]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, OLD_CHIP.name), { blocks } = sharpness.detail;
+		let now = rest(sharpness, 0, awake);
+		// The page sleeps, the mouse moves for a moment, and then the map does
+		now = rest(sharpness, now + 6 * SECOND, .1);
+		for (let i = 0; i < 200; i++, now += FRAME * 3) sharpness.count(now, false);
+		assert.ok(sharpness.detail.blocks < blocks, `${sharpness.detail.blocks} of ${blocks} after ${awake} s`);
+	}
+});
+
+test('a quick computer that was busy for a few seconds gets its detail back without opening the page again', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, 0, 60, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
+	const { blocks } = sharpness.detail;
+	assert.ok(blocks < 3, blocks);
+	now = move(sharpness, now, 10, 60);
+	assert.equal(sharpness.detail.blocks, blocks, 'not at once, or slow computers would go up and down');
+	move(sharpness, now, 10, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	assert.equal(new Sharpness(undefined, CHIP.name).detail.blocks, BEST, 'and the next visit begins with it');
+});
+
+test('when the chip is still busy then, that is no limit for the next visit', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, move(sharpness, move(sharpness, 0, 60, 60), 8, 15), 1, 60);
+	kept.delete('sharpness-limit');
+	for (const { detail } = sharpness; sharpness.detail === detail;) now = move(sharpness, now, .1, 60);
+	assert.equal(sharpness.detail.blocks, BEST, 'all of it at once');
+	move(sharpness, now, 8, 15);
+	assert.ok(sharpness.detail.blocks < 3);
+	assert.ok(!kept.has('sharpness-limit'));
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
+});
+
+test('it also comes back when the night came and went meanwhile', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name), now = move(sharpness, move(sharpness, 0, 60, 60), 8, 15);
+	for (const isPainted of [true, false]) sharpness.paintOver(isPainted);
+	assert.ok(sharpness.detail.blocks < BEST);
+	move(sharpness, now, 25, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+});
+
+test('it comes back only once in a visit, also when the night comes and goes', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, 0, 60, 60);
+	now = move(sharpness, move(sharpness, now, 8, 15), 25, 60);
+	assert.equal(sharpness.detail.blocks, BEST);
+	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
+	const { blocks } = sharpness.detail;
+	now = move(sharpness, now, 200, 60);
+	assert.equal(sharpness.detail.blocks, blocks);
+	for (const isPainted of [true, false]) sharpness.paintOver(isPainted);
+	move(sharpness, now, 200, 60);
+	assert.equal(sharpness.detail.blocks, blocks);
+});
+
+test('a slow computer that knows its limit does not try more after a minute', () => {
+	visit(OLD_CHIP, 300);
+	assert.equal(kept.get('sharpness-limit'), '1');
+	const { slow } = visit(OLD_CHIP, 60), long = visit(OLD_CHIP, 600);
+	assert.ok(long.slow <= slow + 1, `${long.slow} seconds in ten minutes, and ${slow} in one`);
+});

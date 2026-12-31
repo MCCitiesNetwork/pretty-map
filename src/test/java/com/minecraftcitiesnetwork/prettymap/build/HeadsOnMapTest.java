@@ -39,6 +39,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -61,6 +62,8 @@ class HeadsOnMapTest {
     private static final int Y = 65;
     private static final String KNOWN = PlacedHead.SKIN + "12ab";
     private static final String OTHER = PlacedHead.SKIN + "34cd";
+    private static final String UNKNOWN = PlacedHead.SKIN + "dead";
+    private static final String STEVE = PlacedHead.PLAYER + "Steve";
     private static final int NUMBERS = 14;
 
     @TempDir
@@ -218,6 +221,10 @@ class HeadsOnMapTest {
             while (map.lookForHeads(this.clock)) {
                 quiet = 0;
             }
+            // However long that takes, as other computers are slower
+            if (Stream.of(KNOWN, OTHER, UNKNOWN, STEVE).anyMatch(this.skins::isComing)) {
+                quiet = 0;
+            }
             TimeUnit.MILLISECONDS.sleep(20);
         }
     }
@@ -302,9 +309,9 @@ class HeadsOnMapTest {
         WorldDrawing map = map(this.memory);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
-        this.memory.build(CHUNK, chunk(head(8)), List.of(new PlacedHead(X, Y, Z, PlacedHead.PLAYER + "Steve")));
+        this.memory.build(CHUNK, chunk(head(8)), List.of(new PlacedHead(X, Y, Z, STEVE)));
         settle(map);
-        Assertions.assertEquals(Set.of(HeadBook.numberOf(PlacedHead.PLAYER + "Steve")), shown(map).keySet());
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(STEVE)), shown(map).keySet());
         Assertions.assertTrue(this.asked.contains("/who/Steve"));
         this.memory.build(CHUNK, chunk(null), List.of());
         settle(map);
@@ -348,7 +355,7 @@ class HeadsOnMapTest {
 
     @Test
     void withoutItsSkinAHeadStaysAsItWas() throws IOException, InterruptedException {
-        save(100, head(0), new PlacedHead(X, Y, Z, PlacedHead.SKIN + "dead"));
+        save(100, head(0), new PlacedHead(X, Y, Z, UNKNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertTrue(this.asked.contains("/skins/dead"));
