@@ -1,0 +1,5 @@
+module-name: plotsquared
+entry-class: com.minecraftcitiesnetwork.prettymap.plotsquared.PlotSquaredModule
+author: MCCitiesNetwork
+expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
+reloadable: true
