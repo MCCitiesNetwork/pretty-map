@@ -34,7 +34,7 @@ const ASLEEP = 200;
 /** After more slow or smooth looks than this, one after the other, there is less or more detail. */
 const SLOW_LOOKS = 1, SMOOTH_LOOKS = 5;
 /** So many milliseconds after the last slow look more detail is tried again, once: maybe a game kept the graphics chip busy. */
-const AGAIN = 60_000;
+const AGAIN = 15_000;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
 const SETTLED = 10_000;
 /** Shares of the frames that the screen can show. */
@@ -53,6 +53,10 @@ export class Sharpness {
 	/** Nothing better than this step is tried, until all of them are tried once more or the page opens again. */
 	#best = 0;
 	#mayTryAgain = true;
+	/** Until that was smooth. When it is not, the chip may still be busy, which is no limit for the next visit. */
+	#isTrying = false;
+	/** The best step that was smooth for a while in this visit. */
+	#proven = Infinity;
 	#slowAt = 0;
 	#hasClimbed = false;
 	#frames = 0;
@@ -113,13 +117,16 @@ export class Sharpness {
 	/** The night and heights take time as well, and come and go. They must not cost any detail of the picture without them. */
 	paintOver(isPainted) {
 		if (isPainted === this.#isPainted) return;
-		const now = [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain], other = this.#other;
+		const now = [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain, this.#proven], other = this.#other;
 		this.#isPainted = isPainted;
 		this.#other = now;
 		// What is painted over begins with what was enough the last time, or with as much detail as without it
 		this.#startAt(this.#kept ?? this.#at);
-		if (other) [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain] = other;
-		else if (this.#kept === null) this.#best = now[1];
+		if (other) [this.#at, this.#best, this.#hasClimbed, this.#mayTryAgain, this.#proven] = other;
+		else if (this.#kept === null) {
+			this.#best = now[1];
+			this.#mayTryAgain &&= !this.#best;
+		}
 		this.#noteRest();
 		this.pause();
 	}
@@ -189,14 +196,23 @@ export class Sharpness {
 			this.#at = this.#best = Math.min(this.#steps.length - 1, this.#at + leap);
 			this.#slow = 0;
 			this.#remember();
-			if (this.#hasClimbed) forGood.set(this.#key + LIMIT, 1);
-			this.#hasClimbed = false;
+			if (this.#hasClimbed && !this.#isTrying) forGood.set(this.#key + LIMIT, 1);
+			this.#hasClimbed = this.#isTrying = false;
 		} else if (this.#quick > SMOOTH_LOOKS) {
 			this.#quick = 0;
+			this.#isTrying = false;
 			if (this.#at === this.#best && this.#best && this.#mayTryAgain && now - this.#slowAt > AGAIN) {
 				this.#best = 0;
 				this.#mayTryAgain = false;
+				this.#isTrying = true;
+				// Back at once to what was smooth before, and from there on step by step
+				if (this.#proven < this.#at) {
+					this.#at = this.#proven;
+					this.#hasClimbed = true;
+					return;
+				}
 			}
+			this.#proven = Math.min(this.#proven, this.#at);
 			if (this.#at > this.#best) {
 				this.#at--;
 				this.#hasClimbed = true;
@@ -229,7 +245,8 @@ export class Sharpness {
 		this.#at = step;
 		this.#best = this.#isLimited ? Math.max(0, step - 1) : 0;
 		this.#mayTryAgain = !this.#isLimited;
-		this.#hasClimbed = false;
+		this.#proven = Infinity;
+		this.#hasClimbed = this.#isTrying = false;
 		this.#slow = this.#quick = 0;
 		this.#noteRest();
 	}

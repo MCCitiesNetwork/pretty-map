@@ -266,25 +266,37 @@ test('a quick computer that was busy for a few seconds gets its detail back with
 	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
 	const { blocks } = sharpness.detail;
 	assert.ok(blocks < 3, blocks);
-	now = move(sharpness, now, 40, 60);
+	now = move(sharpness, now, 10, 60);
 	assert.equal(sharpness.detail.blocks, blocks, 'not at once, or slow computers would go up and down');
-	move(sharpness, now, 90, 60);
+	move(sharpness, now, 10, 60);
 	assert.equal(sharpness.detail.blocks, BEST);
 	assert.equal(new Sharpness(undefined, CHIP.name).detail.blocks, BEST, 'and the next visit begins with it');
+});
+
+test('when the chip is still busy then, that is no limit for the next visit', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = move(sharpness, move(sharpness, move(sharpness, 0, 60, 60), 8, 15), 1, 60);
+	kept.delete('sharpness-limit');
+	for (const { detail } = sharpness; sharpness.detail === detail;) now = move(sharpness, now, .1, 60);
+	assert.equal(sharpness.detail.blocks, BEST, 'all of it at once');
+	move(sharpness, now, 8, 15);
+	assert.ok(sharpness.detail.blocks < 3);
+	assert.ok(!kept.has('sharpness-limit'));
+	assert.equal(visit(CHIP, 90).last.blocks, BEST);
 });
 
 test('it also comes back when the night came and went meanwhile', () => {
 	const sharpness = new Sharpness(undefined, CHIP.name), now = move(sharpness, move(sharpness, 0, 60, 60), 8, 15);
 	for (const isPainted of [true, false]) sharpness.paintOver(isPainted);
 	assert.ok(sharpness.detail.blocks < BEST);
-	move(sharpness, now, 130, 60);
+	move(sharpness, now, 25, 60);
 	assert.equal(sharpness.detail.blocks, BEST);
 });
 
 test('it comes back only once in a visit, also when the night comes and goes', () => {
 	const sharpness = new Sharpness(undefined, CHIP.name);
 	let now = move(sharpness, 0, 60, 60);
-	now = move(sharpness, move(sharpness, now, 8, 15), 130, 60);
+	now = move(sharpness, move(sharpness, now, 8, 15), 25, 60);
 	assert.equal(sharpness.detail.blocks, BEST);
 	now = move(sharpness, move(sharpness, now, 8, 15), 1, 60);
 	const { blocks } = sharpness.detail;
