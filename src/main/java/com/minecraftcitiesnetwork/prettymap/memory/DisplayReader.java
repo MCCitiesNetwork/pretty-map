@@ -103,9 +103,9 @@ final class DisplayReader {
         return !(entity instanceof Display) || entity.getTicksLived() >= DisplayLooks.YOUNG;
     }
 
-    /** Whether each player can see it, and it stands still as far as anybody can tell. */
+    /** Whether players can see it, and it stands still as far as anybody can tell. */
     private static boolean belongsOnMap(@NotNull Display display) {
-        if (display.getTicksLived() < DisplayLooks.YOUNG || !display.isVisibleByDefault() || display.getViewRange() <= 0) {
+        if (display.getTicksLived() < DisplayLooks.YOUNG || display.getViewRange() <= 0) {
             return false;
         }
         // Statues of many parts ride on one of them. Whatever sits on a mob or a boat moves with it
