@@ -97,3 +97,11 @@ test('whoever waits hears once all heights are here', async () => {
 	assert.equal(calls, 2);
 	assert.equal(heights.at(0, 0, GROUND), 80 + BOTTOM);
 });
+
+test('a line without any width has heights as well, also where two of the rough numbers meet', () => {
+	const heights = open(server()), sides = [-512, -128, -65, -64, -63, 0, 64, 511, 512];
+	for (const side of sides) {
+		assert.deepEqual(heights.rangeIn(side, -100, side, 100), [80, 80], `x = ${side}`);
+		assert.deepEqual(heights.rangeIn(-100, side, 100, side), [80, 80], `z = ${side}`);
+	}
+});

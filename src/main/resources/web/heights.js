@@ -191,10 +191,11 @@ export class Heights {
 		return [lowest * 2, highest * 2];
 	}
 
+	/** Also of a line, which has no width: at least one block counts. */
 	#eachRough(x, z, width, plane, look, depth = width) {
 		const wide = this.#size >> ROUGH_BITS, rough = (at, from) => this.#spot(at, from) >> ROUGH_BITS;
-		const west = rough(x, this.#west), east = rough(x + width - 1, this.#west);
-		const north = rough(z, this.#north), south = rough(z + depth - 1, this.#north);
+		const west = rough(x, this.#west), east = rough(x + Math.max(width, 1) - 1, this.#west);
+		const north = rough(z, this.#north), south = rough(z + Math.max(depth, 1) - 1, this.#north);
 		for (let row = north; row <= south; row++) {
 			for (let column = west; column <= east; column++) look(this.#rough[(plane * wide + row) * wide + column]);
 		}

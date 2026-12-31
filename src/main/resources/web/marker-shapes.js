@@ -88,10 +88,13 @@ function layOnGround(marker, land) {
 	return shape;
 }
 
-/** From below the lowest ground to above the highest roof, so that all that can be seen there lies in between. */
+/**
+ * From below the lowest ground to above the highest roof, so that all that can be seen there lies in between. Also a block around it:
+ * a piece of outline alone has no width, and is painted on what stands on both of its sides.
+ */
 function rangeOf({ middle: [x, z], radius, rangeIn, sea }, west, north, east, south) {
 	const inside = at => Math.max(-radius, Math.min(radius, at));
-	const [low, high] = rangeIn(inside(west) + x, inside(north) + z, inside(east) + x, inside(south) + z);
+	const [low, high] = rangeIn(inside(west - 1) + x, inside(north - 1) + z, inside(east + 1) + x, inside(south + 1) + z);
 	return [low + BOTTOM - PIT, Math.max(high + BOTTOM, sea) + MAST];
 }
 

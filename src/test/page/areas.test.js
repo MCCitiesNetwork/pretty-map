@@ -166,3 +166,10 @@ test('on a ball no part is long, as it is flat', () => {
 });
 
 test('nothing is filled where nobody could see it', () => assert.equal(makeShape(claim(SHAPES.square, { opacity: 0 }), LAND).areas.length, 0));
+
+test('an outline is high enough for what stands on both sides of it', () => {
+	const asked = [];
+	makeShape(claim([[[-64, -64], [0, -64], [0, 0], [-64, 0]]]), { ...LAND, rangeIn: (...where) => asked.push(where) && [0, 0] });
+	for (const [west, north, east, south] of asked) assert.ok(east - west >= 2 && south - north >= 2, 'a block on each side');
+	assert.ok(asked.some(([west, , east]) => west < 936 && east > 936 && east < 1000), 'the one on the left');
+});
