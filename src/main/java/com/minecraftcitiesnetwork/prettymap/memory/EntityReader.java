@@ -156,13 +156,13 @@ final class EntityReader implements Listener {
     void ask(@NotNull ChunkPlace chunk) {
         this.asked.add(chunk);
         if (this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            schedule(0);
         }
     }
 
-    private void schedule() {
+    private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTask(this.plugin, this::answer);
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::answer, ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody looks at entities any more", ex);
@@ -193,7 +193,8 @@ final class EntityReader implements Listener {
             }
         }
         if (!(this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
-            schedule();
+            // Without a delay the server would go on with this in the same tick
+            schedule(1);
         }
     }
 
@@ -238,7 +239,8 @@ final class EntityReader implements Listener {
                 int side = SIDES.indexOf(frame.getFacing());
                 int eighths = frame.getRotation().ordinal();
                 ItemStack item = frame.getItem();
-                MapId map = this.sought.contains(BlockDetail.Kind.MAP) ? item.getData(DataComponentTypes.MAP_ID) : null;
+                // Not when a plugin shows the frame only to some
+                MapId map = this.sought.contains(BlockDetail.Kind.MAP) && frame.isVisibleByDefault() ? item.getData(DataComponentTypes.MAP_ID) : null;
                 if (map != null) {
                     this.mapsWanted.add(map.id());
                 }

@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 public record SavedEntity(@NotNull Map<String, Object> facts, byte @NotNull [] values) {
 
     static final Set<String> FACTS = Set.of("id", "UUID", "Pos", "Rotation", "transformation", "view_range", "variant", "Facing", "Invisible", "Item", "ItemRotation",
-            "item", "item_display", "block_state");
+            "item", "item_display", "block_state", "Bukkit.visibleByDefault");
 
     /** The name of a block with its properties, as chunks have it: {@code name[a=1,b=2]}. */
     public @NotNull String state(@NotNull String fact) {

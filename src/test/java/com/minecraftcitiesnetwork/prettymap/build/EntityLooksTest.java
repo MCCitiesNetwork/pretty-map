@@ -136,6 +136,10 @@ class EntityLooksTest {
         Assertions.assertEquals(HangingLooks.frame(at, "minecraft:item_frame", 3, 0, item, "7"), read(old, ""));
         Assertions.assertEquals(7, HangingLooks.mapIn(read(old, "").getLast()));
         Assertions.assertEquals(1, EntityLooks.of(new SavedEntity(old, new byte[0]), Set.of(BlockDetail.Kind.FRAME), PAINTINGS).size(), "nobody wants to see it");
+        old.put("Bukkit.visibleByDefault", (byte) 0);
+        Assertions.assertEquals(1, read(old, "").size(), "not everybody may see it");
+        old.put("Bukkit.visibleByDefault", (byte) 1);
+        Assertions.assertEquals(2, read(old, "").size());
     }
 
     @Test

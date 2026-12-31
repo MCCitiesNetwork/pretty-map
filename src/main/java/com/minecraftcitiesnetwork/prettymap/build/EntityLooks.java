@@ -43,7 +43,12 @@ public final class EntityLooks {
         return kind == BlockDetail.Kind.PAINTING ? HangingLooks.painting(at, yaw, paintings.get(named(String.valueOf(entity.facts().get("variant")))))
                 : HangingLooks.frame(at, entity.number("Invisible") != 0 ? null : "minecraft:" + id, (int) entity.number("Facing"), (int) entity.number("ItemRotation"),
                         item(entity.facts().get("Item"), HangingLooks.HELD),
-                        sought.contains(BlockDetail.Kind.MAP) ? map(entity.facts().get("Item"), id.startsWith("glow")) : null);
+                        sought.contains(BlockDetail.Kind.MAP) && !isForSome(entity) ? map(entity.facts().get("Item"), id.startsWith("glow")) : null);
+    }
+
+    /** Whether a plugin shows it only to some players. What it says is not for everybody then. */
+    private static boolean isForSome(@NotNull SavedEntity entity) {
+        return entity.facts().containsKey("Bukkit.visibleByDefault") && entity.number("Bukkit.visibleByDefault") == 0;
     }
 
     /** Null for an item that is no map. Chunks from before Minecraft 1.20.5 have its number elsewhere. */
