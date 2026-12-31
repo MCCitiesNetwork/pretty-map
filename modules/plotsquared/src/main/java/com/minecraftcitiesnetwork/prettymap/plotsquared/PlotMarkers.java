@@ -31,8 +31,12 @@ final class PlotMarkers {
     /** What the last look at each world showed, by the first plot of each group. Most plots stay as they are for long. */
     private final Map<String, Map<String, Shown>> last = new HashMap<>();
 
-    /** @param markers all that a group of plots looks like, by their ids. Empty when it must not be shown */
-    private record Shown(@NotNull List<PlotFacts> plots, @NotNull Shape.Corner middle, double height, @NotNull Map<String, Marker> markers) {
+    /**
+     * @param markers all that a group of plots looks like, by their ids. Empty when it must not be shown
+     * @param forSale the same for the layer of plots for sale. Empty when nobody can buy it
+     */
+    private record Shown(@NotNull List<PlotFacts> plots, @NotNull Shape.Corner middle, double height, @NotNull Map<String, Marker> markers,
+                         @NotNull Map<String, Marker> forSale) {
     }
 
     PlotMarkers(@NotNull PlotSettings settings, @NotNull Names names, @NotNull Messages messages, @NotNull ZoneId zone, @NotNull Heights heights) {
@@ -42,14 +46,19 @@ final class PlotMarkers {
         this.heights = heights;
     }
 
-    /** @param worlds all names of the world that the areas are in, the usual one first */
-    @NotNull Map<String, Marker> plots(@NotNull List<String> worlds, @NotNull List<AreaFacts> areas) {
+    /**
+     * All plots and those for sale.
+     *
+     * @param worlds all names of the world that the areas are in, the usual one first
+     */
+    @NotNull Map<PlotLayer, Map<String, Marker>> plots(@NotNull List<String> worlds, @NotNull List<AreaFacts> areas) {
         if (this.names.refresh()) {
             this.last.clear();
         }
         Map<String, Shown> before = this.last.getOrDefault(worlds.getFirst(), Map.of());
         Map<String, Shown> now = new HashMap<>();
         Map<String, Marker> markers = new HashMap<>();
+        Map<String, Marker> forSale = new HashMap<>();
         for (AreaFacts area : areas) {
             for (List<PlotFacts> plots : PlotGroup.join(area.plots())) {
                 String key = area.key(plots.getFirst().id());
@@ -59,10 +68,11 @@ final class PlotMarkers {
                 }
                 now.put(key, shown);
                 markers.putAll(shown.markers);
+                forSale.putAll(shown.forSale);
             }
         }
         this.last.put(worlds.getFirst(), now);
-        return markers;
+        return Map.of(PlotLayer.PLOTS, markers, PlotLayer.FOR_SALE, forSale);
     }
 
     private boolean isShown(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
@@ -80,10 +90,16 @@ final class PlotMarkers {
 
     private @NotNull Shown show(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
         double height = heightAt(area, group.middle());
-        return new Shown(group.plots(), group.middle(), height, isShown(worlds, area, group) ? markers(worlds, area, group, height) : Map.of());
+        if (!isShown(worlds, area, group)) {
+            return new Shown(group.plots(), group.middle(), height, Map.of(), Map.of());
+        }
+        boolean mayTell = !group.is(PlotFacts::hidesInfo);
+        PlotColours colours = this.settings.colours();
+        return new Shown(group.plots(), group.middle(), height, markers(area, group, height, colours.of(worlds, area, group, this.names, mayTell)),
+                mayTell && group.first().price() > 0 ? markers(area, group, height, colours.forSale()) : Map.of());
     }
 
-    private @NotNull Map<String, Marker> markers(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group, double height) {
+    private @NotNull Map<String, Marker> markers(@NotNull AreaFacts area, @NotNull PlotGroup group, double height, int colour) {
         Map<String, String> words = this.cards.plot(area, group);
         CardText text = this.settings.texts().withAlias();
         String title = words.getOrDefault("alias", "").isEmpty() ? "" : text.title(words);
@@ -92,7 +108,6 @@ final class PlotMarkers {
             title = text.title(words);
         }
         String detail = text.details(words, Marker::plain);
-        int colour = this.settings.colours().of(worlds, area, group, this.names, !group.is(PlotFacts::hidesInfo));
         String key = area.key(group.first().id());
         Map<String, Marker> markers = new HashMap<>();
         for (int i = 0; i < group.pieces().size(); i++) {

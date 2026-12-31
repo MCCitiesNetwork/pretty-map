@@ -3,6 +3,9 @@ layers:
   plots:
     name: Plots
     shown-at-first: true
+  for-sale:
+    name: Plots for sale
+    shown-at-first: false
   free-plots:
     name: Free plots
     shown-at-first: false
@@ -19,13 +22,13 @@ denied: false
 only: []
 hide: []
 
-# "none" leaves out the colours for-sale, done or server-plots. one-for-each-owner and of-owners work only with "owners: true".
+# for-sale is the colour of that layer. "none" leaves out the colours done or server-plots. one-for-each-owner and of-owners work only with "owners: true".
 # Your own choices look like  Steve: "#2b8a3e",  "3;4": "#2b8a3e"  or  plots: "#2b8a3e"
 colours:
   plots: "#339af0"
+  for-sale: "#ffd43b"
   free-plots: "#f1f3f5"
   server-plots: "#868e96"
-  for-sale: "#40c057"
   done: none
   one-for-each-owner: true
   of-owners: {}

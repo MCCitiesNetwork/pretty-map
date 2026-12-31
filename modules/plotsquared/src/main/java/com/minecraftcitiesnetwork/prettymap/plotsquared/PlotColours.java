@@ -13,13 +13,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Which colour a plot has. What stands first here counts first, but for the colour of all other plots.
  *
- * @param serverPlots        null when they look like all others, as with the next two
+ * @param forSale            only for the layer of plots for sale. Among all plots each keeps its other colour
+ * @param serverPlots        null when they look like all others, as with the next one
  * @param isOneForEachOwner  whether owners without a choice of their own get a colour made from their UUID
  * @param ofOwners           by the name in small letters or the UUID
  * @param ofPlots            by the id, with or without the name of the world
  * @param ofWorlds           by the name of the world, or of the world and the plot area
  */
-record PlotColours(int plots, int free, @Nullable Integer serverPlots, @Nullable Integer forSale, @Nullable Integer done,
+record PlotColours(int plots, int free, int forSale, @Nullable Integer serverPlots, @Nullable Integer done,
                    boolean isOneForEachOwner, @NotNull Map<String, Integer> ofOwners, @NotNull Map<String, Integer> ofPlots,
                    @NotNull Map<String, Integer> ofWorlds) {
 
@@ -38,9 +39,6 @@ record PlotColours(int plots, int free, @Nullable Integer serverPlots, @Nullable
             Integer chosen = owner == null ? null : first(this.ofOwners, Stream.of(owner.toString(), names.of(owner)));
             if (chosen != null) {
                 return chosen;
-            }
-            if (this.forSale != null && plot.price() > 0) {
-                return this.forSale;
             }
             if (this.done != null && plot.done() > 0) {
                 return this.done;

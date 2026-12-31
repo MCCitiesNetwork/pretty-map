@@ -28,7 +28,7 @@ record PlotSettings(@NotNull Map<PlotLayer, Head> layers, int mostFree, boolean 
     private static final int BLUE = 0x339AF0;
     private static final int WHITE = 0xF1F3F5;
     private static final int GREY = 0x868E96;
-    private static final int GREEN = 0x40C057;
+    private static final int YELLOW = 0xFFD43B;
 
     /** What stands in the page's list of layers. */
     record Head(@NotNull String name, boolean isShownAtFirst) {
@@ -49,7 +49,7 @@ record PlotSettings(@NotNull Map<PlotLayer, Head> layers, int mostFree, boolean 
         return new PlotSettings(Map.copyOf(layers), Math.max(0, file.node("most-free-plots").getInt(1000)), showsOwners,
                 file.node("trusted").getBoolean(false), file.node("denied").getBoolean(false), ShownFilter.read(file, reader),
                 new PlotColours(reader.colour(colours.node("plots"), BLUE), reader.colour(colours.node("free-plots"), WHITE),
-                        colourOrNone(colours.node("server-plots"), reader, GREY), colourOrNone(colours.node("for-sale"), reader, GREEN),
+                        reader.colour(colours.node("for-sale"), YELLOW), colourOrNone(colours.node("server-plots"), reader, GREY),
                         colourOrNone(colours.node("done"), reader, null),
                         // Colours would tell which plots belong to the same player
                         showsOwners && colours.node("one-for-each-owner").getBoolean(true),

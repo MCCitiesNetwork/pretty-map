@@ -381,13 +381,13 @@ Lands before 9.5 cannot say which admin lands are listed, so none show with `lis
 
 | Setting | What it does | Values |
 |---|---|---|
-| `layers` | The name of each layer, and whether it is on at first: `plots` and `free-plots` | Only `plots` is on |
+| `layers` | The name of each layer, and whether it is on at first: `plots`, `for-sale` and `free-plots` | Only `plots` is on |
 | `most-free-plots` | How many free plots the layer has in each plot world, from the middle outwards. Only those on drawn land count. `0` leaves them out | `1000` |
 | `owners` | Says whose each plot is | `true` |
 | `trusted` | Says who is trusted and who is added in a plot | `false` |
 | `denied` | Says who may not enter a plot | `false` |
 | `only`, `hide` | Also `server` for plots of the server, and `plot:3;4` or `plot:plots;3;4`, by id or by alias | Lists |
-| `colours` | `plots`, `free-plots`, `server-plots`, `for-sale` and `done`, where `none` leaves out one of the last three. `one-for-each-owner` gives each owner one that never changes. `of-owners`, `of-plots` and `of-worlds` are your own choices by player, by id and by world. `one-for-each-owner` and `of-owners` work only with `owners` | Colours |
+| `colours` | `plots`, `for-sale` for the layer of that name, `free-plots`, `server-plots` and `done`, where `none` leaves out one of the last two. `one-for-each-owner` gives each owner one that never changes. `of-owners`, `of-plots` and `of-worlds` are your own choices by player, by id and by world. `one-for-each-owner` and `of-owners` work only with `owners` | Colours |
 | `width`, `opacity` | See above | `2`, `0.25` |
 | `hide-from-afar` | Plots show only from as near as `farthest` says. Without it they show from any distance | `false` |
 | `farthest` | See above. Counts only with `hide-from-afar` | `2500` |
@@ -396,7 +396,7 @@ Lands before 9.5 cannot say which admin lands are listed, so none show with `lis
 | `currency` | See above | `"${amount}"` |
 | `read-again-after` | See above. Free plots on land that was drawn since show then, too | `10` |
 
-When more than one colour fits, the first of these counts: `of-plots`, `of-owners`, `for-sale`, `done`, `server-plots`, `of-worlds`, `one-for-each-owner`, `plots`.
+When more than one colour fits, the first of these counts: `of-plots`, `of-owners`, `done`, `server-plots`, `of-worlds`, `one-for-each-owner`, `plots`.
 
 Words for plots: `{id}` `{alias}` `{owner}` `{plots}` `{size}` `{area}` `{width}` `{height}` `{price}` `{rating}` `{done}` `{claimed}` `{description}` `{cluster}` `{visit}` `{world}` `{part}`. With `trusted` also `{trusted}` and `{members}`, and with `denied` also `{denied}`.
 

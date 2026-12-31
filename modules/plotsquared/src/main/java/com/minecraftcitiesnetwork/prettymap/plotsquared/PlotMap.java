@@ -123,7 +123,7 @@ final class PlotMap implements AutoCloseable {
         private void show() {
             this.worlds.forEach((world, areas) -> {
                 Rectangle land = this.maps.get(world);
-                PlotMap.this.layers.get(PlotLayer.PLOTS).replaceAll(world, this.markers.plots(names(world), areas));
+                this.markers.plots(names(world), areas).forEach((layer, markers) -> PlotMap.this.layers.get(layer).replaceAll(world, markers));
                 PlotMap.this.layers.get(PlotLayer.FREE).replaceAll(world, land == null ? Map.of()
                         : this.markers.free(areas, land, (name, x, z) -> PlotMap.this.map.heights(world, x, z).isPresent()));
             });

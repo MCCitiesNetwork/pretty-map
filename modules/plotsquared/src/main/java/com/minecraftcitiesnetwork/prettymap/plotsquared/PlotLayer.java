@@ -4,7 +4,7 @@ import org.jetbrains.annotations.NotNull;
 
 /** The layers of the module, in the order in which they are drawn. */
 enum PlotLayer {
-    PLOTS("plots", "Plots", true), FREE("free-plots", "Free plots", false);
+    PLOTS("plots", "Plots", true), FOR_SALE("for-sale", "Plots for sale", false), FREE("free-plots", "Free plots", false);
 
     private final String setting;
     private final String usualName;

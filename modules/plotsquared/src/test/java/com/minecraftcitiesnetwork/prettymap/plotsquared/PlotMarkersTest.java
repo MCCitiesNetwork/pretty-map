@@ -50,8 +50,16 @@ class PlotMarkersTest {
         return markers;
     }
 
+    private static Map<PlotLayer, Map<String, Marker>> all(PlotMarkers markers, AreaFacts... areas) {
+        return markers.plots(WORLD, List.of(areas));
+    }
+
+    private static Map<String, Marker> forSale(String... lines) throws ConfigurateException {
+        return all(markers(lines), Plots.area(OAK, SECRET, TOWN_HALL, PLAIN)).get(PlotLayer.FOR_SALE);
+    }
+
     private static Map<String, Marker> show(List<PlotFacts> plots, String... lines) throws ConfigurateException {
-        return markers(lines).plots(WORLD, List.of(Plots.area(plots.toArray(PlotFacts[]::new))));
+        return all(markers(lines), Plots.area(plots.toArray(PlotFacts[]::new))).get(PlotLayer.PLOTS);
     }
 
     private static Map<String, Marker> show(String... lines) throws ConfigurateException {
@@ -122,7 +130,7 @@ class PlotMarkersTest {
 
     @Test
     void withoutOwnersNothingTellsWhoseAPlotIs() throws ConfigurateException {
-        String[] without = {"owners: false", "colours:", "  of-owners:", "    Steve: \"#112233\"", "  for-sale: none", "  server-plots: none"};
+        String[] without = {"owners: false", "colours:", "  of-owners:", "    Steve: \"#112233\"", "  server-plots: none"};
         Map<String, Marker> all = show(without);
         Assertions.assertFalse(text(all).contains("Steve") || text(all).contains("Owner"), text(all));
         Assertions.assertEquals(Set.of(0x339AF0), all.values().stream().map(Marker::colour).collect(Collectors.toSet()));
@@ -161,16 +169,37 @@ class PlotMarkersTest {
 
     @Test
     void coloursFollowTheirOrder() throws ConfigurateException {
-        Assertions.assertEquals(0x40C057, show().get("1;1").colour(), "for sale");
+        Assertions.assertEquals(OwnColour.of(Plots.STEVE), show().get("1;1").colour(), "also while it is for sale");
         Assertions.assertEquals(OwnColour.of(Plots.ALEX), show().get("3;4").colour(), "its owner's own");
         Assertions.assertEquals(0x339AF0, show("colours:", "  one-for-each-owner: false").get("3;4").colour());
-        Assertions.assertEquals(0x111111, show("colours:", "  for-sale: none", "  done: \"#111111\"").get("1;1").colour());
+        Assertions.assertEquals(0x111111, show("colours:", "  done: \"#111111\"").get("1;1").colour());
         Assertions.assertEquals(0x222222, show("colours:", "  of-owners:", "    steve: \"#222222\"").get("1;1").colour());
         Assertions.assertEquals(0x333333, show("colours:", "  of-worlds:", "    PLOTS: \"#333333\"").get("3;4").colour());
         for (String id : List.of("3;4", "plots;3;4", "minecraft:plots;3;4")) {
             Assertions.assertEquals(0x444444, show("colours:", "  of-owners:", "    Alex: \"#222222\"", "  of-plots:", "    \"" + id + "\": \"#444444\"")
                     .get("3;4").colour(), id);
         }
+    }
+
+    @Test
+    void plotsForSaleAreInALayerOfTheirOwn() throws ConfigurateException {
+        Map<String, Marker> sale = forSale();
+        Assertions.assertEquals(Set.of("1;1", "name:1;1"), sale.keySet(), "and nothing of the plot that hides its price");
+        Assertions.assertEquals(0xFFD43B, sale.get("1;1").colour());
+        for (String id : sale.keySet()) {
+            // Only then does the search list it once
+            Marker same = show().get(id);
+            Assertions.assertEquals(List.of(same.label(), same.detail(), same.shape()), List.of(sale.get(id).label(), sale.get(id).detail(), sale.get(id).shape()));
+        }
+        Assertions.assertEquals(0x111111, forSale("colours:", "  for-sale: \"#111111\"", "  of-plots:", "    \"1;1\": \"#222222\"").get("1;1").colour());
+        Assertions.assertEquals(Map.of(), forSale("hide: [Steve]"));
+    }
+
+    @Test
+    void aPlotThatIsSoldLeavesItsLayer() throws ConfigurateException {
+        PlotMarkers markers = markers();
+        Assertions.assertEquals(2, all(markers, Plots.area(OAK)).get(PlotLayer.FOR_SALE).size());
+        Assertions.assertEquals(Map.of(), all(markers, Plots.area(Plots.plot(1, 1))).get(PlotLayer.FOR_SALE));
     }
 
     @Test
@@ -188,7 +217,7 @@ class PlotMarkersTest {
     void areasOfTheSameWorldKeepTheirPlotsApart() throws ConfigurateException {
         AreaFacts north = new AreaFacts("plots", "north", List.of(OAK), Plots.GRID, Plots.ENDLESS, 0);
         AreaFacts south = new AreaFacts("plots", "south", List.of(OAK), Plots.GRID, Plots.ENDLESS, 0);
-        Map<String, Marker> all = markers().plots(WORLD, List.of(north, south));
+        Map<String, Marker> all = all(markers(), north, south).get(PlotLayer.PLOTS);
         Assertions.assertEquals(Set.of("north;1;1", "name:north;1;1", "south;1;1", "name:south;1;1"), all.keySet());
         Assertions.assertTrue(all.get("south;1;1").detail().endsWith("/plot visit plots;south;1;1"));
     }
@@ -257,15 +286,15 @@ class PlotMarkersTest {
         double[] height = {80};
         PlotMarkers markers = new PlotMarkers(settings(new ArrayList<>()), new Names(memory::get, id -> null), Messages.english(), ZoneOffset.UTC,
                 (world, x, z) -> height[0]);
-        Map<String, Marker> before = markers.plots(WORLD, List.of(Plots.area(OAK, PLAIN)));
-        Map<String, Marker> after = markers.plots(WORLD, List.of(Plots.area(Plots.of(OAK, Plots.STEVE, "Elm"), PLAIN, TOWN_HALL)));
+        Map<String, Marker> before = all(markers, Plots.area(OAK, PLAIN)).get(PlotLayer.PLOTS);
+        Map<String, Marker> after = all(markers, Plots.area(Plots.of(OAK, Plots.STEVE, "Elm"), PLAIN, TOWN_HALL)).get(PlotLayer.PLOTS);
         Assertions.assertSame(before.get("3;4"), after.get("3;4"), "nobody makes it again");
         Assertions.assertEquals("Elm", after.get("1;1").label());
         Assertions.assertTrue(after.containsKey("3;1"));
         height[0] = 90;
-        Assertions.assertEquals(new Shape.Point(123, 90, 172), markers.plots(WORLD, List.of(Plots.area(PLAIN))).get("name:3;4").shape());
+        Assertions.assertEquals(new Shape.Point(123, 90, 172), all(markers, Plots.area(PLAIN)).get(PlotLayer.PLOTS).get("name:3;4").shape());
         memory.put(Plots.ALEX, "Alexandra");
-        Map<String, Marker> renamed = markers.plots(WORLD, List.of(Plots.area(PLAIN)));
+        Map<String, Marker> renamed = all(markers, Plots.area(PLAIN)).get(PlotLayer.PLOTS);
         Assertions.assertEquals(Set.of("3;4", "name:3;4"), renamed.keySet());
         Assertions.assertTrue(renamed.get("3;4").detail().contains("**Owner:** Alexandra"));
     }
