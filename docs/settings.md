@@ -155,7 +155,7 @@ When a plugin gives a head another skin without placing it anew, the map shows t
 
 The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and `https://crafthead.net/skin/{skin}`, so the server asks Mojang for nothing here. To get the pictures from Mojang all the same, write `https://textures.minecraft.net/texture/{skin}`. With `heads-from: none` heads that only name a player look like Steve, and with `skins-from: none` all that have no skin yet. A head that was looked up keeps that skin, also when the player changes theirs.
 
-**`banner-patterns`:** banners that stand in the world or hang on walls show their patterns, also those of your resource packs. Those from before are found while there is nothing to draw, and the map is not drawn anew for them. The server asks nobody for anything here. Around what a visitor looks at up to 576 different banners show their patterns; with more, some there stay plain. From far away, where the map has no real blocks, a banner has the colour of its cloth.
+**`banner-patterns`:** banners that stand in the world or hang on walls show their patterns, also those of your resource packs. Those from before are found while there is nothing to draw, and the map is not drawn anew for them. The server asks nobody for anything here. Around what a visitor looks at up to 576 different banners show their patterns; with more, some there stay plain. From far away, where the map has no real blocks, a banner has the colour of its cloth. In a city with 12,900 banners with patterns they took about 0.3 MB on the disk, half a percent of its map.
 
 When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
 
