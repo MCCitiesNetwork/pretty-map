@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,21 +35,35 @@ import org.jetbrains.annotations.Nullable;
 /** Finds out what players ride. What this version of the game does not have is only known by its name. Main thread only. */
 final class MountReader {
 
+    private static final String CAMEL = "camel";
     private static final int TENTHS = 10;
     private static final int CIRCLE = 360;
     private static final int SLOPE = 45;
     private static final int QUARTER = 90;
     /** Boats and camels seat somebody alone elsewhere than the first of two. */
-    private static final List<String> SHARED = List.of("boat", "raft", "camel", "sitting-camel");
+    private static final List<String> SHARED = List.of("boat", "raft", CAMEL, "sitting-camel");
 
     /** The number of the only seat beside a chest. */
     private static final int BEFORE_CHEST = 3;
+
+    /** What it looks like takes longest to find out and seldom changes, so it is read again only every so many seconds. */
+    private static final int LOOKS = 5;
 
     /** Without its place. */
     private record Seen(@NotNull String kind, @NotNull String look) {
     }
 
-    private MountReader() {
+    private Map<Integer, Seen> before = Map.of();
+    private Map<Integer, Seen> now = new HashMap<>();
+    private int time;
+    private int passed;
+
+    /** Has to be called before each look at all mounts. @param seconds since the last one */
+    void begin(int seconds) {
+        this.before = this.now;
+        this.now = new HashMap<>();
+        this.time += seconds;
+        this.passed = seconds;
     }
 
     /**
@@ -57,17 +72,24 @@ final class MountReader {
      *
      * @param shown how much the map shows of everybody in that world
      */
-    static @Nullable Mount read(@NotNull Entity mount, @NotNull Map<UUID, Share> shown) {
+    @Nullable Mount read(@NotNull Entity mount, @NotNull Map<UUID, Share> shown) {
         if (mount.isInsideVehicle() || mount.isInvisible() || !mount.isVisibleByDefault() || !areAllShown(mount, shown)
                 || mount instanceof LivingEntity animal && !isOfUsualSize(animal)) {
             return null;
         }
-        Seen seen = look(mount);
+        int id = mount.getEntityId();
+        Seen seen = this.before.get(id);
+        // Not all of them at once
+        if (seen == null || (id + this.time) % LOOKS < this.passed) {
+            seen = look(mount);
+        }
         if (seen == null) {
             return null;
         }
+        this.now.put(id, seen);
+        String kind = seen.kind.equals(CAMEL) && mount.getPose() == Pose.SITTING ? "sitting-camel" : seen.kind;
         List<Entity> on = mount.getPassengers();
-        int first = seen.look.startsWith("chest") ? BEFORE_CHEST : on.size() > 1 && SHARED.contains(seen.kind) ? 1 : 0;
+        int first = seen.look.startsWith("chest") ? BEFORE_CHEST : on.size() > 1 && SHARED.contains(kind) ? 1 : 0;
         List<Mount.Rider> riders = new ArrayList<>();
         for (int i = 0; i < on.size(); i++) {
             if (on.get(i) instanceof Player player) {
@@ -75,8 +97,8 @@ final class MountReader {
             }
         }
         Location at = mount.getLocation();
-        Rail.Shape rail = seen.kind.equals("minecart") ? railBelow(at) : null;
-        return new Mount(mount.getEntityId(), seen.kind, seen.look, tenths(at.getX()), tenths(at.getY()), tenths(at.getZ()),
+        Rail.Shape rail = kind.equals("minecart") ? railBelow(at) : null;
+        return new Mount(id, kind, seen.look, tenths(at.getX()), tenths(at.getY()), tenths(at.getZ()),
                 rail == null ? Math.floorMod(Math.round(at.getYaw()), CIRCLE) : turn(rail, at.getYaw()), rail == null ? 0 : tilt(rail), riders);
     }
 
@@ -112,7 +134,7 @@ final class MountReader {
                     + saddle(mount, "horsesaddle-" + type));
             case "skeleton_horse", "zombie_horse" -> new Seen(type.replace('_', '-'), "horse-" + type.replace("_horse", "") + armor(mount)
                     + saddle(mount, "horsesaddle-" + type.replace('_', '-')));
-            case "camel", "camel_husk" -> new Seen(mount.getPose() == Pose.SITTING ? "sitting-camel" : "camel", "camel-" + type.replace('_', '-')
+            case "camel", "camel_husk" -> new Seen(CAMEL, "camel-" + type.replace('_', '-')
                     + saddle(mount, "camelsaddle-" + type.replace('_', '-')));
             default -> boat(type);
         };

@@ -40,6 +40,7 @@ final class PlayerWatch implements Runnable {
     private Map<UUID, Share> shown = Map.of();
     private List<Spot> spots = List.of();
     private List<Mount> mounts = List.of();
+    private final MountReader reader = new MountReader();
     private int seconds;
     private PlayerSettings used;
 
@@ -102,11 +103,12 @@ final class PlayerWatch implements Runnable {
 
     /** Each only once, however many sit on it. */
     private @NotNull List<Mount> mounts(@NotNull Map<UUID, Share> shown) {
+        this.reader.begin(this.settings.get().every());
         Set<Entity> seen = new HashSet<>();
         List<Mount> mounts = new ArrayList<>();
         for (Player player : this.world.getPlayers()) {
             Entity on = shown.get(player.getUniqueId()) == Share.FULL && player.isInsideVehicle() ? player.getVehicle() : null;
-            Mount mount = on != null && seen.add(on) ? MountReader.read(on, shown) : null;
+            Mount mount = on != null && seen.add(on) ? this.reader.read(on, shown) : null;
             if (mount != null) {
                 mounts.add(mount);
             }
