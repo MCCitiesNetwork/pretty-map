@@ -66,6 +66,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   of which only the underground is in the picture come last. `fade.js` lets fine pieces replace rough ones, and
   `sharpness.js` picks how much detail a computer gets. Screens with many pixels get more from above (`detailFrom`), but
   only after the first picture. What is painted over the city, such as the night, has its own step (`paintOver`), so it costs no detail without it.
+  It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
+  but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
+  Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.
