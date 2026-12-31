@@ -121,11 +121,16 @@ final class WorldDetails {
             for (BlockDetail detail : note.details()) {
                 ChunkPlace chunk = new ChunkPlace(detail.x() >> 4, detail.z() >> 4);
                 if (isOnMap(chunk)) {
-                    this.details.computeIfAbsent(chunk, place -> new ArrayList<>()).add(detail);
+                    this.details.computeIfAbsent(chunk, place -> new ArrayList<>()).add(shared(detail));
                 }
             }
         });
         lookAgain();
+    }
+
+    /** A city has a hundred thousand of them, and most look just like some others, so each text is there only once. */
+    private static @NotNull BlockDetail shared(@NotNull BlockDetail detail) {
+        return new BlockDetail(detail.x(), detail.y(), detail.z(), detail.look().intern());
     }
 
     private static @NotNull ChunkLedger.Place patchOf(@NotNull ChunkPlace chunk) {
@@ -269,7 +274,7 @@ final class WorldDetails {
         if (all.isEmpty()) {
             this.details.remove(chunk);
         } else {
-            this.details.put(chunk, List.copyOf(all));
+            this.details.put(chunk, all.stream().map(WorldDetails::shared).toList());
         }
         all.stream().filter(detail -> detail.kind() == BlockDetail.Kind.MAP).forEach(detail -> this.maps.need(HangingLooks.mapIn(detail)));
         this.changed.add(chunk);
