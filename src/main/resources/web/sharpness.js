@@ -35,6 +35,8 @@ const ASLEEP = 200;
 const SLOW_LOOKS = 1, SMOOTH_LOOKS = 5;
 /** So many milliseconds after the last slow look more detail is tried again, once: maybe a game kept the graphics chip busy. */
 const AGAIN = 15_000;
+/** So many frames one after the other say how many the screen can show. */
+const IN_ONE_GO = 6;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
 const SETTLED = 10_000;
 /** Shares of the frames that the screen can show. */
@@ -45,6 +47,8 @@ const LEAPS = [[.15, 4], [.4, 2], [1, 1]];
 const CAPPED = .7;
 /** Nobody needs more frames per second than this, even if the screen can show them. */
 const ENOUGH = 60;
+/** No screen and no battery allows fewer. With less than this at rest something else keeps the chip busy, such as a game. */
+const BUSY = 20;
 
 export class Sharpness {
 	#kind;
@@ -67,9 +71,9 @@ export class Sharpness {
 	#isSettled = false;
 	/** The frames per second of the page while it rests: some screens and batteries allow only 30. */
 	#possible = ENOUGH;
-	#restFrames = 0;
-	#restSince = 0;
-	#lastRest = 0;
+	#resting = new Pace();
+	/** The same while only people move in the picture, which takes time as well. */
+	#stirring = new Pace();
 	/** The step and the best one at the last rest, and whether a limit was known then. */
 	#rested;
 	#fixed = null;
@@ -139,13 +143,8 @@ export class Sharpness {
 	/** Nothing was drawn. Shows how many frames there could be. */
 	rest(now) {
 		this.#since = null;
-		// The page slept, which says nothing about the screen: with that a slow computer would count as smooth
-		if (now - this.#lastRest > ASLEEP) this.#restSince = this.#restFrames = 0;
-		this.#lastRest = now;
-		if (!this.#restSince) this.#restSince = now;
-		this.#restFrames++;
-		if (now - this.#restSince < LOOK_EVERY) return;
-		const possible = Math.min(ENOUGH, (this.#restFrames - 1) * 1000 / (now - this.#restSince));
+		const possible = this.#resting.tick(now);
+		if (!possible) return;
 		// The battery allows fewer frames since the last rest. That looked like a slow computer, so what it cost comes back
 		if (possible < this.#possible * CAPPED) {
 			const { at, best, isLimited } = this.#rested;
@@ -158,17 +157,28 @@ export class Sharpness {
 		}
 		this.#possible = possible;
 		this.#noteRest();
-		this.#restSince = this.#restFrames = 0;
+	}
+
+	/** Only what moves in front of the city was drawn. That may take long, but there can be at least as many frames as it gets. */
+	stir(now) {
+		this.#since = null;
+		this.#resting.stop();
+		const possible = this.#stirring.tick(now);
+		if (!possible || possible < this.#possible * CAPPED) return;
+		this.#possible = Math.max(this.#possible, possible);
+		this.#noteRest();
 	}
 
 	/** Something was drawn that says nothing about how fast the city is. */
 	pause() {
 		this.#since = null;
-		this.#restSince = this.#restFrames = 0;
+		this.#resting.stop();
+		this.#stirring.stop();
 	}
 
 	count(now, isLoading) {
-		this.#restSince = this.#restFrames = 0;
+		this.#resting.stop();
+		this.#stirring.stop();
 		this.#isSettled ||= !isLoading || now > SETTLED;
 		if (this.#since === null) {
 			this.#since = now;
@@ -179,7 +189,11 @@ export class Sharpness {
 		if (now - this.#since <= LOOK_EVERY || this.#frames < FEWEST) return;
 		this.framesPerSecond = Math.round(this.#frames * 1000 / (now - this.#since));
 		// At the last rest something else kept the chip busy, such as a game. There may be no other rest for a long time
-		if (this.framesPerSecond * SMOOTH > this.#possible) this.#possible = Math.min(ENOUGH, this.framesPerSecond);
+		if (this.framesPerSecond * SMOOTH > this.#possible) {
+			// So what was tried since then only looked smooth
+			if (this.framesPerSecond * CAPPED > this.#possible) this.#at = Math.max(this.#at, this.#rested.at);
+			this.#possible = Math.min(ENOUGH, this.framesPerSecond);
+		}
 		if (this.#isSettled && this.#fixed === null) this.#adapt(now, isLoading);
 		this.#frames = 0;
 		this.#since = now;
@@ -191,7 +205,7 @@ export class Sharpness {
 		// Every missing frame counts while there is plenty of detail, or while fewer pixels may help
 		const isCheap = blocks > 3 || next?.blocks === blocks && next.cells === cells;
 		this.#slow = share < (isCheap ? SMOOTH : POOR) ? this.#slow + 1 : 0;
-		this.#quick = share > SMOOTH && !isLoading ? this.#quick + 1 : 0;
+		this.#quick = share > SMOOTH && !isLoading && this.#possible > BUSY ? this.#quick + 1 : 0;
 		if (this.#slow) this.#slowAt = now;
 		if (this.#slow > SLOW_LOOKS) {
 			const [, leap] = LEAPS.find(([below]) => share < below) ?? LEAPS.at(-1);
@@ -259,6 +273,41 @@ export class Sharpness {
 
 	#remember() {
 		if (forGood.get(this.#key) !== String(this.#at)) forGood.set(this.#key, this.#at);
+	}
+}
+
+/** Counts the frames that a screen shows while little or nothing is drawn. */
+class Pace {
+	#since = 0;
+	#last = -Infinity;
+	#begun = 0;
+	#frames = 0;
+	#most = 0;
+
+	/**
+	 * There was a frame. Returns now and then how many there are in a second, at the quickest: right after the map has moved a
+	 * busy chip still draws the last pictures, and nothing comes for a while.
+	 */
+	tick(now) {
+		// The page slept, which says nothing about the screen: with that a slow computer would count as smooth
+		if (now - this.#last > ASLEEP) {
+			this.#since = this.#begun = now;
+			this.#frames = this.#most = 0;
+		} else if (++this.#frames === IN_ONE_GO) {
+			this.#most = Math.max(this.#most, IN_ONE_GO * 1000 / (now - this.#begun));
+			this.#begun = now;
+			this.#frames = 0;
+		}
+		this.#last = now;
+		if (!this.#most || now - this.#since < LOOK_EVERY) return null;
+		const most = Math.min(ENOUGH, this.#most);
+		this.#since = now;
+		this.#most = 0;
+		return most;
+	}
+
+	stop() {
+		this.#last = -Infinity;
 	}
 }
 

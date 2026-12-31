@@ -318,7 +318,7 @@ function drawMoving(dt, now) {
 	const depth = film.beginAgain();
 	if (!depth) return draw(dt, now, true);
 	redraw.isStirred = false;
-	sharpness.pause();
+	sharpness.stir(now);
 	window.view.moving?.draw(camera, now, depth);
 	film.end();
 }
