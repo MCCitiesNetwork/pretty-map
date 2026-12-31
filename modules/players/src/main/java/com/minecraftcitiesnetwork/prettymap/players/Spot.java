@@ -21,7 +21,7 @@ record Spot(@NotNull UUID id, @NotNull String name, @Nullable String face, int x
         return new Spot(id, name, face, tenths(x), tenths(y), tenths(z), Math.floorMod(Math.round(turn), CIRCLE), doing);
     }
 
-    /** Of who wants to be only a pin. @param top the height of the ground or roof there, as theirs would tell that they fly */
+    /** Of who wants to be only a pin. @param top the height of the ground or roof there, not of trees, as theirs would tell that they fly */
     static @NotNull Spot pin(@NotNull UUID id, @NotNull String name, @Nullable String face, double x, double top, double z) {
         return of(id, name, face, x, top, z, 0, Doing.UNTOLD);
     }
