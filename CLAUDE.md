@@ -114,6 +114,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Never put a setting into the version of the scripts, or everybody loads all of them again.
 - `DrawingRules` and `WebRules` are what the drawing thread and the web server know of the settings. Both ask for them anew each time, so a reload needs nothing else.
   A setting that is only in `docs/settings.md` and not in the bundled file has to work when it is missing: `SettingsLoader` fills in only what is in the bundled file.
+- `SettingsLoader.loadToFollow` is for a start or a reload, and remembers what stood in the files, so that `/prettymap` can tell admins which ones changed since
+  (`changedFiles`). A choice by command while the map runs reads them with `load` alone, as nothing moves the web server or the worlds then.
 - What visitors and players read goes through `messages.yml` (`Messages`): `say('name', 'English')` or `data-say` on the page, `GameTexts` in the game, `cards.` in modules. The English of the page stands
   in both places, and `MessagesTest` fails when they differ. Write such a text into the page as text, never as HTML. Answers that only admins get stay in the code.
 - Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.

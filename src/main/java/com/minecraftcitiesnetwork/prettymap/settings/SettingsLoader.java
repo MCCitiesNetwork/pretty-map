@@ -3,9 +3,14 @@ package com.minecraftcitiesnetwork.prettymap.settings;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.BasicConfigurationNode;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -28,6 +33,8 @@ public final class SettingsLoader {
 
     private final PluginFolder folder;
     private final Logger logger;
+    /** What stood in the files that the map follows, by their names. */
+    private volatile Map<String, String> followed = Map.of();
 
     public SettingsLoader(@NotNull PluginFolder folder, @NotNull Logger logger) {
         this.folder = folder;
@@ -65,6 +72,42 @@ public final class SettingsLoader {
         }
         return new PrettyMapSettings(worlds, read(PAGE, PageSettings.class), read(WEB, WebSettings.class),
                 read(SERVER, ServerSettings.class), Messages.of(file(MESSAGES).read(), file(MESSAGES).bundledNode()), readStyle());
+    }
+
+    /** The same for a start or a reload, after which the map follows all of it. {@link #changedFiles} compares with these files. */
+    public @NotNull PrettyMapSettings loadToFollow() throws IOException {
+        // Before they are read: what somebody saves meanwhile is news rather than lost
+        Map<String, String> found = contents();
+        PrettyMapSettings settings = load();
+        // Reading writes those that are missing
+        contents().forEach(found::putIfAbsent);
+        this.followed = found;
+        return settings;
+    }
+
+    /** The names of the files that are no longer as they were when the map began to follow them, such as web.yml. */
+    public @NotNull List<String> changedFiles() {
+        Map<String, String> before = this.followed;
+        Map<String, String> now = contents();
+        return Stream.concat(before.keySet().stream(), now.keySet().stream()).distinct().sorted()
+                .filter(name -> !Objects.equals(before.get(name), now.get(name))).toList();
+    }
+
+    /** What stands in each file that is there, by its name. */
+    private @NotNull Map<String, String> contents() {
+        Map<String, String> contents = new HashMap<>();
+        for (Path file : Stream.concat(FILES.stream().map(this.folder::settings), Stream.of(this.folder.settings().resolve(STYLE))).toList()) {
+            try {
+                // Of any bytes, as some editors save other letters than the map can read
+                contents.put(file.getFileName().toString(), Files.readString(file, StandardCharsets.ISO_8859_1));
+            } catch (NoSuchFileException ex) {
+                // Then it has nothing to say
+            } catch (IOException ex) {
+                // The map does not read this one either, and a reload says why
+                contents.put(file.getFileName().toString(), String.valueOf(ex));
+            }
+        }
+        return contents;
     }
 
     private @NotNull String readStyle() throws IOException {

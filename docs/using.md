@@ -10,7 +10,7 @@ The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, t
 
 Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms, or what `pause-above-mspt` in `server.yml` says. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
 
-For the pictures, set `link` in `web.yml` to the address of the map, which chats have to be able to open without logging in. With `link-previews: false` there are none.
+For the pictures, set `link` in `web.yml` to the address of the map, which chats have to be able to open without logging in, and run `/prettymap reload`. With `link-previews: false` there are none.
 
 ## Large worlds
 
@@ -108,7 +108,7 @@ A link in a chat such as Discord shows the `title` of `page.yml` and a picture o
 | `/prettymap here` | Gives a link to the place where you stand. Only you see it | `prettymap.here` |
 | `/prettymap accept` | Agrees to the download of Minecraft's textures and starts the map; tries again when that went wrong | `prettymap.admin` |
 | `/prettymap link <address>` | Says where players can open the map | `prettymap.admin` |
-| `/prettymap status` | Says how much is left to draw, how many pages are open, and whether somebody from outside could open the map | `prettymap.moderate` |
+| `/prettymap status` | Says how much is left to draw, how many pages are open, and whether somebody from outside could open the map. Admins also hear which settings wait for a reload | `prettymap.moderate` |
 | `/prettymap redraw` | Draws everything again; the old map stays on show | `prettymap.moderate` |
 | `/prettymap pause` | Stops drawing, also after a restart. The map stays open | `prettymap.moderate` |
 | `/prettymap resume` | Goes on, and draws what was built meanwhile | `prettymap.moderate` |

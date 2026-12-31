@@ -126,7 +126,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             int[] area = Worlds.firstArea(first);
             this.loader.writeFirst(first.getName(), area[0], area[1], area[2]);
             this.choices = new Choices(this.folder);
-            this.settings.set(this.loader.load().with(this.choices));
+            this.settings.set(this.loader.loadToFollow().with(this.choices));
             this.isPaused = this.choices.isPaused();
             this.packCopies = new PackCopies(this.folder.packs(), getLogger());
         } catch (IOException ex) {
@@ -292,6 +292,14 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     @Override
+    public void findChangedFiles(@NotNull Consumer<List<String>> answer) {
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            List<String> changed = this.loader.changedFiles();
+            onMainThread(() -> answer.accept(changed));
+        });
+    }
+
+    @Override
     public @NotNull Map<String, String> layers() {
         Map<String, String> layers = new LinkedHashMap<>();
         if (this.parts.containsKey("players")) {
@@ -320,7 +328,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private synchronized boolean keep(@NotNull Choosing choosing) {
         try {
             choosing.in(this.choices);
-            this.settings.set(this.loader.load().with(this.choices));
+            // A map that runs hears only of the choice, and follows the files with the next reload
+            this.settings.set((this.map == null ? this.loader.loadToFollow() : this.loader.load()).with(this.choices));
             return true;
         } catch (IOException ex) {
             getLogger().log(Level.SEVERE, "Could not keep what was chosen.", ex);
@@ -695,7 +704,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** One at a time, or an older address could win. */
     private synchronized boolean readSettings(@NotNull List<String> said) {
         try {
-            this.settings.set(this.loader.load().with(this.choices));
+            this.settings.set(this.loader.loadToFollow().with(this.choices));
         } catch (IOException ex) {
             getLogger().log(Level.WARNING, "Could not read the settings; keeping the old ones.", ex);
             said.add(ex.getMessage() + "\nSo all settings and markers stay as they were.");

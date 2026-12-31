@@ -16,6 +16,8 @@ All settings are in `plugins/PrettyMap/settings/`. The plugin writes each file o
 
 `/prettymap reload` reads them again, and pages that are open follow at once. When a file has a mistake it says which, and all stays as it was. `map-folder`, `aliases` and new jars of modules need a restart.
 
+A change counts only after a reload or a restart. When `worlds.yml`, `page.yml`, `web.yml`, `server.yml`, `messages.yml` or `style.css` has changed since the last start or reload, `/prettymap` and `/prettymap status` tell admins so.
+
 A setting that is missing works as in the file that came with the plugin, or as the tables below say. Those files are in `generated/defaults/`, so after an update you can look up there what is new. Some settings are only in the tables: write them into the file yourself if you need them.
 
 `plugins/PrettyMap/generated/` is what the plugin makes itself: the map, and what it downloads. You can delete it while the server is off, and the map is drawn again. `plugins/PrettyMap/modules/` has only the jars of modules.

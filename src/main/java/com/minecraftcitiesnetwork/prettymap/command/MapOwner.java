@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.command;
 
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNull;
@@ -38,6 +39,13 @@ public interface MapOwner {
 
     /** The names of all layers that the map has now, by their ids. */
     @NotNull Map<String, String> layers();
+
+    /**
+     * Looks which files with settings are no longer as they were at the last start or reload, as nothing follows them until the next one.
+     *
+     * @param answer hears their names
+     */
+    void findChangedFiles(@NotNull Consumer<List<String>> answer);
 
     /** Reads the settings and markers again, and says how that went, maybe in several messages. */
     void reload(@NotNull Consumer<String> answer);
