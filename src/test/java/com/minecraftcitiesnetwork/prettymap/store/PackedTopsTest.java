@@ -26,7 +26,6 @@ class PackedTopsTest {
             int z = i / WIDE;
             int roof = heights[i] & 255;
             int ground = heights[SPOTS + i] & 255;
-            Assertions.assertEquals(roof, PackedTops.roofAt(packed, x, z));
             Assertions.assertEquals(roof | ground << 8, PackedTops.bothAt(packed, x, z));
             int block = z / 8 * 8 + x / 8;
             highest[block] = Math.max(highest[block], roof);

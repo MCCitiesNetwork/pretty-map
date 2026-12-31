@@ -71,7 +71,7 @@ final class GroundTops {
     /** Half of how high everything reaches at a spot, and 0 where there is nothing or no map. */
     int highestAt(int x, int z) {
         byte[] place = placeAt(x, z);
-        return place == null ? 0 : PackedTops.roofAt(place, x % WIDE, z % WIDE);
+        return place == null ? 0 : PackedTops.bothAt(place, x % WIDE, z % WIDE) & 255;
     }
 
     /** The same, and 256 times half of how high the ground around the spot is. Both are from the same moment. */
