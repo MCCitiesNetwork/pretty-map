@@ -7,20 +7,28 @@ import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.ShownLayer;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
+import net.kyori.adventure.key.Key;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -31,8 +39,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 class LandMarkersTest {
 
-    private static final List<String> WORLD = List.of("world", "minecraft:overworld");
-    private static final List<String> NETHER = List.of("world_nether", "minecraft:the_nether");
+    private static final Where WORLD = new Where(Key.key("overworld"), "world");
+    private static final Where NETHER = new Where(Key.key("the_nether"), "world_nether");
     private static final UUID STEVE = new UUID(1, 1);
     private static final UUID ALEX = new UUID(2, 2);
     private static final UUID ZOE = new UUID(3, 3);
@@ -43,18 +51,17 @@ class LandMarkersTest {
         return new Facts(id, name, name.equals("Oakford") ? "OAK" : "", colour, owner, members, NEW_YEAR, "Village", 1234.5, List.of(STEVE, ZOE), allies, List.of());
     }
 
-    private static LandFacts land(Facts facts, LandFacts.Kind kind, String nation, boolean isPublic, Map<String, long[]> chunks) {
+    private static LandFacts land(Facts facts, LandFacts.Kind kind, String nation, boolean isPublic, Map<String, Blocks> chunks) {
         return new LandFacts(facts, kind, kind != LandFacts.Kind.ADMIN, nation,
                 isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), new Icon(new ItemLook("minecraft:" + facts.id(), "gui", 0, -1), ""), 20.0, chunks);
     }
 
-    private static long[] chunks(int x, int z, int wide, int high) {
-        return LongStream.range(0, (long) wide * high).map(i -> Blocks.at(x + (int) (i % wide), z + (int) (i / wide))).toArray();
+    private static Blocks chunks(int x, int z, int wide, int high) {
+        return Blocks.of(LongStream.range(0, (long) wide * high).map(i -> Blocks.at(x + (int) (i % wide), z + (int) (i / wide))).toArray());
     }
 
     private static final LandFacts OAKFORD = land(facts("oak", "Oakford", 0x112233, STEVE, 3, List.of("hill", "rome")),
-            LandFacts.Kind.LAND, "isles", true, Map.of("world", LongStream.concat(LongStream.of(chunks(0, 0, 3, 3)),
-                    LongStream.of(chunks(40, 40, 2, 1))).toArray(), "world_nether", chunks(0, 0, 1, 1)));
+            LandFacts.Kind.LAND, "isles", true, Map.of("world", Blocks.together(List.of(chunks(0, 0, 3, 3), chunks(40, 40, 2, 1))), "world_nether", chunks(0, 0, 1, 1)));
     private static final LandFacts PINE_HILL = land(facts("hill", "Pine Hill", null, ALEX, 2, List.of()),
             LandFacts.Kind.LAND, "isles", false, Map.of("world", chunks(3, 0, 2, 2)));
     private static final LandFacts LONELY = land(facts("lonely", "Lonely", 0x445566, ZOE, 1, List.of()),
@@ -95,7 +102,23 @@ class LandMarkersTest {
     }
 
     private static Map<String, Map<LandLayer, Map<String, Marker>>> show(List<LandFacts> lands, String... lines) throws ConfigurateException {
-        return markers(lines).of(List.of(WORLD, NETHER), lands, NATIONS);
+        Map<LandLayer, ShownLayer> layers = layers();
+        show(markers(lines), new MarkerGroups<>(), layers, lands, NATIONS);
+        return shown(layers);
+    }
+
+    private static Map<LandLayer, ShownLayer> layers() {
+        return Arrays.stream(LandLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+    }
+
+    private static void show(LandMarkers markers, MarkerGroups<Object> on, Map<LandLayer, ShownLayer> layers, List<LandFacts> lands, List<NationFacts> nations) {
+        markers.show(on, new HashMap<>(layers), List.of(WORLD, NETHER), lands, nations);
+    }
+
+    /** By the name of the world. */
+    private static Map<String, Map<LandLayer, Map<String, Marker>>> shown(Map<LandLayer, ShownLayer> layers) {
+        return Stream.of(WORLD, NETHER).collect(Collectors.toMap(Where::name, world -> layers.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, layer -> Map.copyOf(layer.getValue().in(world.world()))))));
     }
 
     private static Map<String, Marker> layer(LandLayer layer, String... lines) throws ConfigurateException {
@@ -167,7 +190,7 @@ class LandMarkersTest {
 
     @Test
     void aGapInTheLandIsAHole() throws ConfigurateException {
-        long[] ring = LongStream.of(chunks(0, 0, 3, 3)).filter(chunk -> chunk != Blocks.at(1, 1)).toArray();
+        Blocks ring = Blocks.together(List.of(chunks(0, 0, 3, 1), chunks(0, 1, 1, 1), chunks(2, 1, 1, 1), chunks(0, 2, 3, 1)));
         LandFacts land = land(LONELY.facts(), LandFacts.Kind.LAND, null, false, Map.of("world", ring));
         Marker area = show(List.of(land)).get("world").get(LandLayer.LANDS).get("lonely/0,0");
         Assertions.assertEquals(1, ((Shape.Ground) area.shape()).holes().size());
@@ -286,15 +309,55 @@ class LandMarkersTest {
     }
 
     @Test
-    void landThatStayedIsNotMadeAnewAndAWorldWithoutLandIsThereToBeEmptied() throws ConfigurateException {
+    void landThatStayedIsNotMadeAnewAndAWorldWithoutLandIsEmptied() throws ConfigurateException {
         LandMarkers markers = markers();
-        Shape.Ground before = (Shape.Ground) markers.of(List.of(WORLD, NETHER), List.of(OAKFORD), NATIONS).get("world")
-                .get(LandLayer.LANDS).get("oak/0,0").shape();
-        Map<String, Map<LandLayer, Map<String, Marker>>> after = markers.of(List.of(WORLD, NETHER), List.of(OAKFORD), NATIONS);
-        Assertions.assertSame(before.corners(), ((Shape.Ground) after.get("world").get(LandLayer.LANDS).get("oak/0,0").shape()).corners());
-        Assertions.assertEquals(Set.of("oak", "oak/0,0", "isles"), after.get("world_nether").get(LandLayer.LANDS).keySet());
-        Assertions.assertEquals(Map.of(LandLayer.LANDS, Map.of(), LandLayer.NATIONS, Map.of()),
-                markers.of(List.of(WORLD), List.of(), NATIONS).get("world"));
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<LandLayer, ShownLayer> layers = layers();
+        show(markers, on, layers, List.of(OAKFORD), NATIONS);
+        Map<String, Map<LandLayer, Map<String, Marker>>> before = shown(layers);
+        Assertions.assertEquals(Set.of("oak", "oak/0,0", "isles"), before.get("world_nether").get(LandLayer.LANDS).keySet());
+        layers.values().forEach(ShownLayer::takeChanges);
+        show(markers, on, layers, List.of(OAKFORD), NATIONS);
+        Assertions.assertEquals(0, layers.values().stream().mapToInt(ShownLayer::takeChanges).sum());
+        LandFacts renamed = land(facts("oak", "Old Oakford", 0x112233, STEVE, 3, List.of()), LandFacts.Kind.LAND, "isles", true, OAKFORD.chunks());
+        show(markers, on, layers, List.of(renamed), NATIONS);
+        Assertions.assertSame(((Shape.Ground) before.get("world").get(LandLayer.LANDS).get("oak/0,0").shape()).corners(),
+                ((Shape.Ground) shown(layers).get("world").get(LandLayer.LANDS).get("oak/0,0").shape()).corners());
+        show(markers, on, layers, List.of(), NATIONS);
+        Assertions.assertEquals(Map.of(LandLayer.LANDS, Map.of(), LandLayer.NATIONS, Map.of()), shown(layers).get("world"));
+    }
+
+    /** Lands and nations are founded, renamed, moved, joined, hidden and removed, get icons and become allies. */
+    @Test
+    void whatIsNotMadeAnewIsTheSameAsWhenAllIsMadeAnew() throws ConfigurateException {
+        for (String[] lines : new String[][] {{}, {"members: true", "money: true", "admin-lands: listed", "hide: ['land:name1', 'nation:name2']"}}) {
+            Random random = new Random(5);
+            LandMarkers markers = markers(lines);
+            MarkerGroups<Object> on = new MarkerGroups<>();
+            Map<LandLayer, ShownLayer> layers = layers();
+            Map<Integer, LandFacts> lands = new HashMap<>();
+            Map<Integer, NationFacts> nations = new HashMap<>();
+            for (int round = 0; round < 300; round++) {
+                int number = random.nextInt(8);
+                String name = "name" + random.nextInt(3);
+                if (random.nextInt(4) == 0) {
+                    lands.remove(number);
+                } else if (random.nextInt(3) == 0) {
+                    nations.put(number % 3, new NationFacts(facts("nation" + number % 3, name, 5, ZOE, 2, List.of("land" + random.nextInt(8))),
+                            "land" + random.nextInt(8)));
+                } else {
+                    Blocks here = chunks(number * 10, 0, 1 + random.nextInt(2), 2);
+                    lands.put(number, land(facts("land" + number, name, random.nextInt(2), random.nextBoolean() ? STEVE : ALEX, random.nextInt(2),
+                            List.of("land" + random.nextInt(8), "nation" + random.nextInt(3))), LandFacts.Kind.values()[random.nextInt(3)],
+                            random.nextBoolean() ? "nation" + random.nextInt(3) : null, random.nextBoolean(),
+                            random.nextBoolean() ? Map.of("world", here) : Map.of("world", here, "world_nether", chunks(0, number * 10, 1, 1))));
+                }
+                show(markers, on, layers, List.copyOf(lands.values()), List.copyOf(nations.values()));
+                Map<LandLayer, ShownLayer> anew = layers();
+                show(markers(lines), new MarkerGroups<>(), anew, List.copyOf(lands.values()), List.copyOf(nations.values()));
+                Assertions.assertEquals(shown(anew), shown(layers));
+            }
+        }
     }
 
     @Test

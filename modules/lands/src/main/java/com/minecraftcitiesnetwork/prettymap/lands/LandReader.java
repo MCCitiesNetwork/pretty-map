@@ -2,7 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.settings.PlainText;
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,8 +12,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import me.angeschossen.lands.api.flags.type.Flags;
 import me.angeschossen.lands.api.land.Area;
+import me.angeschossen.lands.api.land.ChunkCoordinate;
 import me.angeschossen.lands.api.land.Container;
 import me.angeschossen.lands.api.land.Land;
 import me.angeschossen.lands.api.land.LandCategory;
@@ -25,17 +29,34 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Copies what is shown out of Lands. Whatever must not be told is not even asked for. Main thread only, as Lands promises other
- * threads no more than to look up what is at one place.
+ * threads no more than to look up what is at one place. What has nothing to do with Lands any more, such as taking the colours out of
+ * names, is left to whoever takes the facts.
  */
 final class LandReader {
 
     private static final int ALL_COLOURS = 0xFFFFFF;
     private static final int MOST_NAMES = 20_000;
+    /** How many chunks to read in one step. */
+    private static final int CHUNKS = 500;
+
+    /** The chunks of a land in one world. */
+    private static final class Chunks {
+        private final Object[] from;
+        private final long[] to;
+        private int count;
+
+        private Chunks(@NotNull Object @NotNull [] from) {
+            this.from = from;
+            this.to = new long[from.length];
+        }
+    }
 
     private final NewerLands newer;
     private final Function<Location, @Nullable Area> areaAt;
-    /** By names with their codes, as reading those takes time and all lands are read again and again. */
+    /** By names with their codes, as reading those takes time and all lands are read again and again. Not for the main thread. */
     private final Map<String, Optional<Integer>> colours = new HashMap<>();
+    /** The chunks of the land that was read last. */
+    private final Deque<Chunks> chunksLeft = new ArrayDeque<>();
     private final boolean wantsNames;
     private final boolean wantsTitle;
     private final boolean wantsTag;
@@ -62,25 +83,62 @@ final class LandReader {
         this.wantsEnemies = texts.want("enemies");
     }
 
-    /** @param worlds the names of the worlds of which anything shows */
-    @NotNull LandFacts land(@NotNull Land land, @NotNull Set<String> worlds) {
+    /** Reads some of the chunks of the lands that were read before, as one can have very many. Returns whether there were any. */
+    boolean readChunks() {
+        Chunks chunks = this.chunksLeft.peek();
+        if (chunks == null) {
+            return false;
+        }
+        for (int end = Math.min(chunks.count + CHUNKS, chunks.from.length); chunks.count < end; chunks.count++) {
+            ChunkCoordinate chunk = (ChunkCoordinate) chunks.from[chunks.count];
+            chunks.to[chunks.count] = Blocks.at(chunk.getX(), chunk.getZ());
+        }
+        if (chunks.count == chunks.from.length) {
+            this.chunksLeft.remove();
+        }
+        return true;
+    }
+
+    /** Lets go of what is left of a reading that failed. */
+    void forgetChunks() {
+        this.chunksLeft.clear();
+    }
+
+    /**
+     * Returns what makes the facts of all that was read here. Ask it on another thread, once {@link #readChunks} has read everything.
+     *
+     * @param worlds the names of the worlds of which anything shows
+     */
+    @NotNull Supplier<LandFacts> land(@NotNull Land land, @NotNull Set<String> worlds) {
         LandFacts.Kind kind = kind(land.getLandType());
         Nation nation = land.getNation();
-        LandCategory category = land.getCategory();
+        LandCategory ofLand = land.getCategory();
+        String category = ofLand == null ? null : ofLand.getName();
+        String title = this.wantsTitle ? land.getTitleMessage(null) : null;
         LandFacts.Spot spawn = publicSpawn(land);
         double upkeep = this.wantsUpkeep ? land.getUpkeepCosts() : 0;
         boolean isOfServer = kind == LandFacts.Kind.ADMIN;
-        Facts facts = facts(land, isOfServer, isOfServer ? land.getMembersAmount() : land.getPlayersAmount());
-        return new LandFacts(facts, kind, !isOfServer || this.newer.isListed(land),
-                nation == null ? null : this.newer.id(nation), spawn, category == null ? "" : PlainText.of(category.getName()),
-                this.wantsTitle ? PlainText.of(land.getTitleMessage(null)) : "",
-                this.wantsIcon ? Icon.of(this.newer.icon(land), this.showsOwners ? null : facts.owner()) : null, upkeep > 0 ? upkeep : null, chunks(land, worlds));
+        UUID owner = isOfServer ? null : land.getOwnerUID();
+        Supplier<Facts> facts = facts(land, owner, isOfServer ? land.getMembersAmount() : land.getPlayersAmount());
+        boolean isListed = !isOfServer || this.newer.isListed(land);
+        String nationId = nation == null ? null : this.newer.id(nation);
+        Icon icon = this.wantsIcon ? Icon.of(this.newer.icon(land), this.showsOwners ? null : owner) : null;
+        Map<String, Chunks> chunks = chunks(land, worlds);
+        return () -> {
+            Map<String, Blocks> blocks = new HashMap<>();
+            chunks.forEach((world, there) -> blocks.put(world, Blocks.of(there.to)));
+            return new LandFacts(facts.get(), kind, isListed, nationId, spawn, PlainText.of(category), PlainText.of(title), icon,
+                    upkeep > 0 ? upkeep : null, blocks);
+        };
     }
 
-    @NotNull NationFacts nation(@NotNull Nation nation) {
+    /** The same for a nation. */
+    @NotNull Supplier<NationFacts> nation(@NotNull Nation nation) {
         Land capital = nation.getCapital();
-        boolean isOfServer = kind(capital.getLandType()) == LandFacts.Kind.ADMIN;
-        return new NationFacts(facts(nation, isOfServer, nation.getPlayersAmount()), this.newer.id(capital));
+        String id = this.newer.id(capital);
+        Supplier<Facts> facts = facts(nation, kind(capital.getLandType()) == LandFacts.Kind.ADMIN ? null : nation.getOwnerUID(),
+                nation.getPlayersAmount());
+        return () -> new NationFacts(facts.get(), id);
     }
 
     private static @NotNull LandFacts.Kind kind(@NotNull LandType type) {
@@ -90,30 +148,37 @@ final class LandReader {
         return type == LandType.CAMP ? LandFacts.Kind.CAMP : LandFacts.Kind.LAND;
     }
 
-    /** @param isOfServer then its owner is nobody in particular */
-    private @NotNull Facts facts(@NotNull MemberHolder of, boolean isOfServer, int members) {
-        return new Facts(this.newer.id(of), PlainText.of(of.getName()), this.wantsTag ? PlainText.of(of.getTag()) : "", colour(of),
-                isOfServer ? null : of.getOwnerUID(), members, of.getCreationTime(), PlainText.of(of.getLevel().getName()),
-                this.wantsBank ? of.getBalance() : null, this.wantsNames ? List.<UUID>copyOf(of.getTrustedPlayers()) : List.of(),
-                this.wantsAllies ? ids(of.getAllies()) : List.of(), this.wantsEnemies ? ids(of.getEnemies()) : List.of());
+    /** @param owner null for one of the server, whose owner is nobody in particular */
+    private @NotNull Supplier<Facts> facts(@NotNull MemberHolder of, @Nullable UUID owner, int members) {
+        String id = this.newer.id(of);
+        String name = of.getName();
+        String tag = this.wantsTag ? of.getTag() : null;
+        String level = of.getLevel().getName();
+        String coloured = of.getColorName();
+        // What Lands has for web maps can be one colour for all, as its owner chose, so the colour of the name comes first
+        Integer fill = of.getWebMapFillColor();
+        Integer onMaps = fill == null ? of.getWebMapBorderColor() : fill;
+        long founded = of.getCreationTime();
+        Double bank = this.wantsBank ? of.getBalance() : null;
+        List<UUID> people = this.wantsNames ? List.copyOf(of.getTrustedPlayers()) : List.of();
+        List<String> allies = this.wantsAllies ? ids(of.getAllies()) : List.of();
+        List<String> enemies = this.wantsEnemies ? ids(of.getEnemies()) : List.of();
+        return () -> {
+            Integer ofName = colour(coloured);
+            Integer colour = ofName == null && onMaps != null ? Integer.valueOf(onMaps & ALL_COLOURS) : ofName;
+            return new Facts(id, PlainText.of(name), PlainText.of(tag), colour, owner, members, founded, PlainText.of(level), bank, people, allies, enemies);
+        };
     }
 
     private @NotNull List<String> ids(@NotNull Collection<? extends MemberHolder> of) {
         return of.stream().map(this.newer::id).toList();
     }
 
-    /** What Lands has for web maps can be one colour for all, as its owner chose, so the colour of the name comes first. */
-    private @Nullable Integer colour(@NotNull MemberHolder of) {
+    private @Nullable Integer colour(@NotNull String name) {
         if (this.colours.size() > MOST_NAMES) {
             this.colours.clear();
         }
-        Integer ofName = this.colours.computeIfAbsent(of.getColorName(), name -> Optional.ofNullable(PlainText.colourOf(name))).orElse(null);
-        if (ofName != null) {
-            return ofName;
-        }
-        Integer fill = of.getWebMapFillColor();
-        Integer colour = fill == null ? of.getWebMapBorderColor() : fill;
-        return colour == null ? null : colour & ALL_COLOURS;
+        return this.colours.computeIfAbsent(name, any -> Optional.ofNullable(PlainText.colourOf(name))).orElse(null);
     }
 
     /** Null unless all that Lands asks for before it takes a visitor there is given. */
@@ -141,12 +206,14 @@ final class LandReader {
                 && area.getVisitorRole().hasFlag(Flags.SPAWN_TELEPORT) && area.getVisitorRole().hasFlag(Flags.LAND_ENTER);
     }
 
-    private static @NotNull Map<String, long[]> chunks(@NotNull Land land, @NotNull Set<String> worlds) {
-        Map<String, long[]> chunks = new HashMap<>();
+    private @NotNull Map<String, Chunks> chunks(@NotNull Land land, @NotNull Set<String> worlds) {
+        Map<String, Chunks> chunks = new HashMap<>();
         for (Container container : land.getContainers()) {
             String world = container.getWorld().getName();
             if (worlds.contains(world)) {
-                chunks.put(world, container.getChunks().stream().mapToLong(chunk -> Blocks.at(chunk.getX(), chunk.getZ())).toArray());
+                Chunks there = new Chunks(container.getChunks().toArray());
+                chunks.put(world, there);
+                this.chunksLeft.add(there);
             }
         }
         return chunks;

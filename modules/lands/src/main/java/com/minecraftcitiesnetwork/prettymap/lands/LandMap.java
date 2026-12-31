@@ -1,10 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
-import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -15,7 +17,6 @@ import java.util.ConcurrentModificationException;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -43,8 +45,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class LandMap implements AutoCloseable {
 
-    /** How long to read in each tick, in nanoseconds. */
-    private static final long WORK = 1_000_000;
     /** Lands works on other threads as well. When it changes something that is being read, the next look comes soon enough. */
     private static final int LOOKS_THAT_MAY_FAIL = 5;
     /** Where the map knows no height yet. */
@@ -60,6 +60,8 @@ final class LandMap implements AutoCloseable {
     private final Map<LandLayer, MarkerLayer> layers = new EnumMap<>(LandLayer.class);
     private final Map<String, String> icons;
     private final Looks looks = new Looks();
+    /** For the worker only. */
+    private final MarkerGroups<Object> shown = new MarkerGroups<>();
     /** For the worker only. */
     private final Held held = new Held();
     /** For the worker only. */
@@ -79,46 +81,71 @@ final class LandMap implements AutoCloseable {
     private String lastProblem = "";
 
     /** What is being read. A land or nation that goes away meanwhile is gone after the next look. */
-    private final class Reading {
+    private final class Reading implements SmallSteps.Work {
 
         private final boolean isShown = LandMap.this.isReadingShown;
         private final LandReader reader = LandMap.this.reader;
         private final LandMarkers markers = LandMap.this.markers;
-        private final Map<String, World> worlds = new LinkedHashMap<>();
-        private final List<List<String>> names;
-        private final Set<String> open;
+        private final List<Where> worlds = LandMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
+        private final Set<String> open = this.worlds.stream().filter(world -> LandMap.this.settings.filter().mayShow(world.names())).map(Where::name)
+                .collect(Collectors.toSet());
         private final Iterator<Land> landsLeft = List.copyOf(LandMap.this.lands.getLands()).iterator();
         private final Iterator<Nation> nationsLeft = List.copyOf(LandMap.this.lands.getNations()).iterator();
-        private final List<LandFacts> lands = new ArrayList<>();
-        private final List<NationFacts> nations = new ArrayList<>();
+        private final List<Supplier<LandFacts>> lands = new ArrayList<>();
+        private final List<Supplier<NationFacts>> nations = new ArrayList<>();
 
-        private Reading() {
-            for (World world : LandMap.this.server.getWorlds()) {
-                this.worlds.put(world.getName(), world);
+        @Override
+        public boolean goOn() {
+            if (LandMap.this.reading != this) {
+                return false;
             }
-            this.names = this.worlds.values().stream().map(world -> List.of(world.getName(), world.getKey().toString())).toList();
-            this.open = this.names.stream().filter(LandMap.this.settings.filter()::mayShow).map(List::getFirst).collect(Collectors.toSet());
+            try {
+                if (readOne()) {
+                    return true;
+                }
+                LandMap.this.reading = null;
+                LandMap.this.failedLooks = 0;
+                LandMap.this.isShowing = true;
+                LandMap.this.worker.execute(() -> LandMap.this.show(this));
+            } catch (ConcurrentModificationException ex) {
+                dropReading();
+                LandMap.this.looks.change();
+                if (++LandMap.this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
+                    tell("Lands changes its lands whenever they are read. The map keeps those it has.", ex);
+                }
+            } catch (RuntimeException | LinkageError ex) {
+                dropReading();
+                tell("Could not read the lands of Lands. The map keeps those it has.", ex);
+            }
+            return false;
         }
 
-        /** Returns whether that was all. */
+        /** Returns whether there was something to read. */
         private boolean readOne() {
+            if (this.reader.readChunks()) {
+                return true;
+            }
             if (this.landsLeft.hasNext()) {
                 Land land = this.landsLeft.next();
                 if (land.exists()) {
                     this.lands.add(this.reader.land(land, this.open));
                 }
-            } else if (this.nationsLeft.hasNext()) {
+                return true;
+            }
+            if (this.nationsLeft.hasNext()) {
                 Nation nation = this.nationsLeft.next();
                 if (nation.exists()) {
                     this.nations.add(this.reader.nation(nation));
                 }
+                return true;
             }
-            return !this.landsLeft.hasNext() && !this.nationsLeft.hasNext();
+            return false;
         }
 
         /** Not on the main thread. */
         private void show() {
-            Found found = LandMap.this.held.next(new Found(this.lands, this.nations), this.isShown);
+            Found now = new Found(this.lands.stream().map(Supplier::get).toList(), this.nations.stream().map(Supplier::get).toList());
+            Found found = LandMap.this.held.next(now, this.isShown);
             if (found == null && LandMap.this.pictures.isBehind()) {
                 // Icons that have come meanwhile tell nothing new
                 found = LandMap.this.held.shown();
@@ -127,12 +154,7 @@ final class LandMap implements AutoCloseable {
                 return;
             }
             LandMap.this.pictures.begin();
-            Map<String, Map<LandLayer, Map<String, Marker>>> all = this.markers.of(this.names, found.lands(), found.nations());
-            if (LandMap.this.pictures.draw()) {
-                all = this.markers.of(this.names, found.lands(), found.nations());
-            }
-            all.forEach((world, layers) -> layers.forEach((layer, markers) ->
-                    LandMap.this.layers.get(layer).replaceAll(this.worlds.get(world), markers)));
+            this.markers.show(LandMap.this.shown, LandMap.this.layers, this.worlds, found.lands(), found.nations());
             LandMap.this.held.hasShown(found);
         }
     }
@@ -210,32 +232,15 @@ final class LandMap implements AutoCloseable {
     }
 
     private void tick() {
+        if (this.reading != null || this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
+                System.currentTimeMillis())) {
+            return;
+        }
+        this.isReadingShown = this.looks.takeShown(this.settings.secondsHeld());
         try {
-            if (this.reading == null) {
-                if (this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
-                        System.currentTimeMillis())) {
-                    return;
-                }
-                this.isReadingShown = this.looks.takeShown(this.settings.secondsHeld());
-                this.reading = new Reading();
-            }
-            long end = System.nanoTime() + WORK;
-            while (!this.reading.readOne()) {
-                if (System.nanoTime() >= end) {
-                    return;
-                }
-            }
-            Reading all = this.reading;
-            this.reading = null;
-            this.failedLooks = 0;
-            this.isShowing = true;
-            this.worker.execute(() -> show(all));
-        } catch (ConcurrentModificationException ex) {
-            dropReading();
-            this.looks.change();
-            if (++this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
-                tell("Lands changes its lands whenever they are read. The map keeps those it has.", ex);
-            }
+            this.reader.forgetChunks();
+            this.reading = new Reading();
+            this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
             dropReading();
             tell("Could not read the lands of Lands. The map keeps those it has.", ex);
@@ -275,6 +280,7 @@ final class LandMap implements AutoCloseable {
     @Override
     public void close() {
         this.ticks.cancel();
+        this.reading = null;
         this.news.close();
         this.worker.shutdownNow();
         this.heads.close();

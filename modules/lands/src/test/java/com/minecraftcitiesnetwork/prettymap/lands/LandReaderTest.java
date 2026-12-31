@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import me.angeschossen.lands.api.flags.type.Flags;
 import me.angeschossen.lands.api.flags.type.NaturalFlag;
 import me.angeschossen.lands.api.flags.type.RoleFlag;
@@ -94,8 +96,12 @@ class LandReaderTest {
 
     private LandFacts read(String... settings) throws ConfigurateException {
         LandSettings all = LandMarkersTest.settings(new ArrayList<>(), settings);
-        return new LandReader(all, NewerLands.find(StandIn.of(NaturalFlag.class, Map.of())), at -> at == SPAWN ? this.whereTheSpawnIs : null)
-                .land(StandIn.of(Land.class, this.land), WORLDS);
+        LandReader reader = new LandReader(all, NewerLands.find(StandIn.of(NaturalFlag.class, Map.of())), at -> at == SPAWN ? this.whereTheSpawnIs : null);
+        Supplier<LandFacts> read = reader.land(StandIn.of(Land.class, this.land), WORLDS);
+        while (reader.readChunks()) {
+            Assertions.assertNotNull(read);
+        }
+        return read.get();
     }
 
     @Test
@@ -110,7 +116,14 @@ class LandReaderTest {
         Assertions.assertEquals("Home of old trees", read.title());
         Assertions.assertNull(read.upkeep());
         Assertions.assertEquals(Set.of("world"), read.chunks().keySet(), "the other world does not show");
-        Assertions.assertEquals(Blocks.of(Blocks.at(1, -2), Blocks.at(0, 0)), Blocks.of(read.chunks().get("world")));
+        Assertions.assertEquals(Blocks.of(Blocks.at(1, -2), Blocks.at(0, 0)), read.chunks().get("world"));
+    }
+
+    @Test
+    void manyChunksAreReadInMoreThanOneStep() throws ConfigurateException {
+        List<ChunkCoordinate> chunks = IntStream.range(0, 1200).mapToObj(i -> chunk(i, -i)).toList();
+        this.land.put("getContainers", List.of(container("world", chunks)));
+        Assertions.assertEquals(Blocks.of(IntStream.range(0, 1200).mapToLong(i -> Blocks.at(i, -i)).toArray()), read().chunks().get("world"));
     }
 
     @Test
@@ -239,11 +252,11 @@ class LandReaderTest {
         LandFacts read = read();
         Assertions.assertEquals("01HZY3V5R8QK2M4N6P7S9T0AAA", read.nation());
         Assertions.assertEquals("Shops", read.category());
-        NationFacts facts = new LandReader(LandMarkersTest.settings(new ArrayList<>()), NewerLands.find(null), at -> null).nation(nation);
+        NationFacts facts = new LandReader(LandMarkersTest.settings(new ArrayList<>()), NewerLands.find(null), at -> null).nation(nation).get();
         Assertions.assertEquals(read.facts().id(), facts.capital());
         Assertions.assertEquals(STEVE, facts.facts().owner());
         this.land.put("getLandType", LandType.ADMIN);
-        Assertions.assertNull(new LandReader(LandMarkersTest.settings(new ArrayList<>()), NewerLands.find(null), at -> null).nation(nation)
+        Assertions.assertNull(new LandReader(LandMarkersTest.settings(new ArrayList<>()), NewerLands.find(null), at -> null).nation(nation).get()
                 .facts().owner(), "a nation of the server");
     }
 }

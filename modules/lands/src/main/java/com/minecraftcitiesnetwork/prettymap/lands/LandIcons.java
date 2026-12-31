@@ -77,6 +77,11 @@ final class LandIcons implements LandMarkers.Pictures {
         return name == null || name.isEmpty() ? null : name;
     }
 
+    @Override
+    public void drawAsked() {
+        draw();
+    }
+
     /** Whether some have to be drawn, or drawn anew. */
     boolean isBehind() {
         return !this.wanted.isEmpty() || this.edition != this.packs.edition();
