@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -444,26 +445,34 @@ final class WorldDetails {
     }
 
     /**
-     * Reads all of the region with this chunk, if nobody has done so yet. For entities in new land, which would be drawn twice otherwise: there are
-     * so few that it takes far less than drawing.
+     * Reads chunks of new land, unless somebody has done so. For entities, which nobody else reads while that is drawn.
+     *
+     * @param chunks    in the same region
+     * @param isStopped whether to leave the rest for the next start
      */
-    void findAround(@NotNull ChunkPlace chunk) {
-        ChunkPlace region = new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
-        if (this.sought == null || this.sought.isEmpty() || this.read.containsKey(region) || this.work != null && this.work.region.equals(region)) {
+    void findIn(@NotNull List<ChunkPlace> chunks, @NotNull BooleanSupplier isStopped) {
+        ChunkPlace region = new ChunkPlace(chunks.getFirst().x() >> 5, chunks.getFirst().z() >> 5);
+        if (this.sought == null || this.sought.isEmpty() || this.read.containsKey(region)) {
             return;
         }
+        Map<ChunkPlace, Found> found = new HashMap<>();
         try {
-            Work all = start(region);
-            boolean isDone = all == null;
-            while (!isDone) {
-                isDone = read(all);
+            int now = (int) (System.currentTimeMillis() / SECOND);
+            int[] savedAt = this.regions.savedAt(region.x(), region.z());
+            for (ChunkPlace chunk : savedAt == null ? List.<ChunkPlace>of() : chunks) {
+                int saved = savedAt[(chunk.x() & 31) + (chunk.z() & 31) * REGION];
+                if (saved != 0 && !isStopped.getAsBoolean()) {
+                    List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
+                    found.put(chunk, new Found(saved, now, all == null ? List.of() : all));
+                }
             }
         } catch (IOException | RuntimeException ex) {
-            // The next look finds it again
+            // The next look finds the others
             this.logger.log(Level.FINE, "Will look at region " + region + " again later", ex);
         } finally {
             letGoOfFiles();
         }
+        find(found);
     }
 
     private void look() {

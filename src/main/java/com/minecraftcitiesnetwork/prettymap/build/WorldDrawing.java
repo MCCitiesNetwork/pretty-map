@@ -1022,11 +1022,9 @@ final class WorldDrawing {
             return;
         }
         this.details.find(found);
-        this.entities.findAround(new ChunkPlace(place.x() * CHUNKS, place.z() * CHUNKS));
-        for (int i = 0; i < CHUNKS * CHUNKS; i++) {
-            ChunkPlace chunk = new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS);
-            this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), numberOf(chunk));
-        }
+        List<ChunkPlace> chunks = IntStream.range(0, CHUNKS * CHUNKS).mapToObj(i -> new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS)).toList();
+        this.entities.findIn(chunks, this.isStopped);
+        chunks.forEach(chunk -> this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), numberOf(chunk)));
     }
 
     /** Has the chunks of this patch read, and then those of so many patches after it. Returns whether that worked. */
