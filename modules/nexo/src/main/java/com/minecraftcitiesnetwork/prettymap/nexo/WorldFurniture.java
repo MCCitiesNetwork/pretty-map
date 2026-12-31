@@ -7,12 +7,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /** All furniture of one world. The main thread changes it, and the thread of the map reads it. */
 final class WorldFurniture implements Props {
@@ -66,12 +63,8 @@ final class WorldFurniture implements Props {
         return this.pieces.getOrDefault(chunk, List.of());
     }
 
-    /** Works out again what the map shows of a chunk. */
-    void place(@NotNull ChunkPlace chunk, @NotNull Function<Piece.Values, @Nullable Look> looks) {
-        List<Placed> now = pieces(chunk).stream().map(piece -> {
-            Look look = looks.apply(piece.values());
-            return look == null ? null : look.place(piece);
-        }).filter(Objects::nonNull).toList();
+    /** Takes what the map shows of a chunk from now on. */
+    void place(@NotNull ChunkPlace chunk, @NotNull List<Placed> now) {
         List<Placed> before = now.isEmpty() ? this.placed.remove(chunk) : this.placed.put(chunk, now);
         if (!now.equals(before == null ? List.of() : before)) {
             this.changed.add(chunk);
