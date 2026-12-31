@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param id      always the same for the same one, also when it gets another name
  * @param name    without colours
+ * @param tag     a short name that some have besides, or empty
  * @param colour  the one that Lands gives it, or null
  * @param owner   null for what belongs to the server
  * @param members with the owner
@@ -20,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * @param people  all who are in it
  * @param allies  ids of lands and nations, as are the enemies
  */
-record Facts(@NotNull String id, @NotNull String name, @Nullable Integer colour, @Nullable UUID owner, int members, long founded,
-             @NotNull String level, @Nullable Double bank, @NotNull List<UUID> people, @NotNull List<String> allies,
+record Facts(@NotNull String id, @NotNull String name, @NotNull String tag, @Nullable Integer colour, @Nullable UUID owner, int members,
+             long founded, @NotNull String level, @Nullable Double bank, @NotNull List<UUID> people, @NotNull List<String> allies,
              @NotNull List<String> enemies) {
 }

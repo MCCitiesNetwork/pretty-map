@@ -48,6 +48,8 @@ texts:
   land: "{land}"
   nation: "{nation}"
   land-details:
+    - "{title}"
+    - "**Tag:** {tag}"
     - "**Nation:** {nation}"
     - "**Owner:** {owner}"
     - "**Members:** {members}"
@@ -60,6 +62,7 @@ texts:
     - "**Who is in it:** {names}"
     - "**Go there:** /lands spawn {spawn}"
   nation-details:
+    - "**Tag:** {tag}"
     - "**Owner:** {owner}"
     - "**Capital:** {capital}"
     - "**Lands:** {lands}"

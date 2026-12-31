@@ -37,6 +37,8 @@ final class LandReader {
     /** By names with their codes, as reading those takes time and all lands are read again and again. */
     private final Map<String, Optional<Integer>> colours = new HashMap<>();
     private final boolean wantsNames;
+    private final boolean wantsTitle;
+    private final boolean wantsTag;
     private final boolean wantsBank;
     private final boolean wantsUpkeep;
     private final boolean wantsAllies;
@@ -48,6 +50,8 @@ final class LandReader {
         this.areaAt = areaAt;
         LandTexts texts = settings.texts();
         this.wantsNames = settings.showsMembers() && texts.want("names");
+        this.wantsTitle = texts.want("title");
+        this.wantsTag = texts.want("tag");
         this.wantsBank = settings.showsMoney() && texts.want("bank");
         this.wantsUpkeep = settings.showsMoney() && texts.want("upkeep");
         this.wantsAllies = texts.want("allies");
@@ -65,7 +69,7 @@ final class LandReader {
         Facts facts = facts(land, isOfServer, isOfServer ? land.getMembersAmount() : land.getPlayersAmount());
         return new LandFacts(facts, kind, !isOfServer || this.newer.isListed(land),
                 nation == null ? null : this.newer.id(nation), spawn, category == null ? "" : PlainText.of(category.getName()),
-                upkeep > 0 ? upkeep : null, chunks(land, worlds));
+                this.wantsTitle ? PlainText.of(land.getTitleMessage(null)) : "", upkeep > 0 ? upkeep : null, chunks(land, worlds));
     }
 
     @NotNull NationFacts nation(@NotNull Nation nation) {
@@ -83,8 +87,8 @@ final class LandReader {
 
     /** @param isOfServer then its owner is nobody in particular */
     private @NotNull Facts facts(@NotNull MemberHolder of, boolean isOfServer, int members) {
-        return new Facts(this.newer.id(of), PlainText.of(of.getName()), colour(of), isOfServer ? null : of.getOwnerUID(), members,
-                of.getCreationTime(), PlainText.of(of.getLevel().getName()),
+        return new Facts(this.newer.id(of), PlainText.of(of.getName()), this.wantsTag ? PlainText.of(of.getTag()) : "", colour(of),
+                isOfServer ? null : of.getOwnerUID(), members, of.getCreationTime(), PlainText.of(of.getLevel().getName()),
                 this.wantsBank ? of.getBalance() : null, this.wantsNames ? List.<UUID>copyOf(of.getTrustedPlayers()) : List.of(),
                 this.wantsAllies ? ids(of.getAllies()) : List.of(), this.wantsEnemies ? ids(of.getEnemies()) : List.of());
     }

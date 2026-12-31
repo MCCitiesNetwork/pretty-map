@@ -10,10 +10,10 @@ import org.spongepowered.configurate.ConfigurationNode;
 /** The words that the owner of the server wants for lands and nations. */
 record LandTexts(@NotNull CardText land, @NotNull CardText nation) {
 
-    private static final List<String> LAND = List.of("**Nation:** {nation}", "**Owner:** {owner}", "**Members:** {members}",
-            "**Size:** {size}", "**Level:** {level}", "**Category:** {category}", "**Founded:** {founded}",
+    private static final List<String> LAND = List.of("{title}", "**Tag:** {tag}", "**Nation:** {nation}", "**Owner:** {owner}",
+            "**Members:** {members}", "**Size:** {size}", "**Level:** {level}", "**Category:** {category}", "**Founded:** {founded}",
             "**Open to visitors:** {public}", "**Bank:** {bank}", "**Who is in it:** {names}", "**Go there:** /lands spawn {spawn}");
-    private static final List<String> NATION = List.of("**Owner:** {owner}", "**Capital:** {capital}", "**Lands:** {lands}",
+    private static final List<String> NATION = List.of("**Tag:** {tag}", "**Owner:** {owner}", "**Capital:** {capital}", "**Lands:** {lands}",
             "**Members:** {members}", "**Size:** {size}", "**Level:** {level}", "**Founded:** {founded}", "**Bank:** {bank}");
 
     static @NotNull LandTexts read(@NotNull ConfigurationNode texts, @NotNull SettingReader reader) {

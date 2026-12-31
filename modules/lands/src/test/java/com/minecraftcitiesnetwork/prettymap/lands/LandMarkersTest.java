@@ -38,12 +38,12 @@ class LandMarkersTest {
     private static final Function<UUID, @Nullable String> PLAYERS = Map.of(STEVE, "Steve", ALEX, "Alex", ZOE, "Zoe")::get;
 
     private static Facts facts(String id, String name, Integer colour, UUID owner, int members, List<String> allies) {
-        return new Facts(id, name, colour, owner, members, NEW_YEAR, "Village", 1234.5, List.of(STEVE, ZOE), allies, List.of());
+        return new Facts(id, name, name.equals("Oakford") ? "OAK" : "", colour, owner, members, NEW_YEAR, "Village", 1234.5, List.of(STEVE, ZOE), allies, List.of());
     }
 
     private static LandFacts land(Facts facts, LandFacts.Kind kind, String nation, boolean isPublic, Map<String, long[]> chunks) {
         return new LandFacts(facts, kind, kind != LandFacts.Kind.ADMIN, nation,
-                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", 20.0, chunks);
+                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), 20.0, chunks);
     }
 
     private static long[] chunks(int x, int z, int wide, int high) {
@@ -69,7 +69,7 @@ class LandMarkersTest {
             new NationFacts(facts("empire", "Empire", 0x010101, null, 6, List.of()), "arena"));
 
     private static LandFacts listed(LandFacts land) {
-        return new LandFacts(land.facts(), land.kind(), true, land.nation(), land.spawn(), land.category(), land.upkeep(),
+        return new LandFacts(land.facts(), land.kind(), true, land.nation(), land.spawn(), land.category(), land.title(), land.upkeep(),
                 land.chunks());
     }
 
@@ -120,6 +120,8 @@ class LandMarkersTest {
         Assertions.assertEquals("own:capital", icon.icon());
         Assertions.assertEquals("Oakford", icon.label());
         Assertions.assertEquals("""
+                Home of \\*old\\* trees
+                **Tag:** OAK
                 **Nation:** Northern Isles
                 **Owner:** Steve
                 **Members:** 3
@@ -133,6 +135,7 @@ class LandMarkersTest {
         Assertions.assertEquals(12, icon.importance());
         Assertions.assertEquals(5000, icon.farthest());
         Assertions.assertEquals("own:land", lands.get("hill").icon());
+        Assertions.assertTrue(lands.get("hill").detail().startsWith("**"), "a title that is only the name says nothing");
     }
 
     @Test

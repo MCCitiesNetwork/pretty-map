@@ -274,13 +274,15 @@ With `show-changes-every` the map, the cards, the search and [the web API](api.m
 
 With `only: ["land:Oakford"]` nothing names its nation. Add `nation:Northern_Isles` for that, which also brings all its lands.
 
-Words for lands: `{land}` `{nation}` `{capital}` `{owner}` `{members}` `{size}` `{area}` `{level}` `{category}` `{founded}` `{public}` `{spawn}` `{allies}` `{enemies}` `{world}`. With `members` also `{names}`, and with `money` also `{bank}` `{upkeep}`.
+Words for lands: `{land}` `{title}` `{tag}` `{nation}` `{capital}` `{owner}` `{members}` `{size}` `{area}` `{level}` `{category}` `{founded}` `{public}` `{spawn}` `{allies}` `{enemies}` `{world}`. With `members` also `{names}`, and with `money` also `{bank}` `{upkeep}`.
 
+- `{title}` is what the land says to whoever enters, without colours. Lands gives those that chose none the title that is usual on the server, so remove the line if that says nothing. It is missing when it is only the name of the land.
+- `{tag}` is the short name that a land or nation can have besides.
 - `{capital}` is the nation whose capital the land is.
 - `{public}` says `yes` when visitors may go to the spawn of the land: its level allows that, and the roles for visitors have both flags for it, `spawn_teleport` and `land_enter`. Otherwise the map never tells where the spawn is.
 - `{spawn}` is the name for `/lands spawn`, only when the land is public.
 
-Words for nations: `{nation}` `{owner}` `{capital}` `{lands}` `{members}` `{size}` `{area}` `{level}` `{founded}` `{allies}` `{enemies}` `{world}`, and as above `{names}` `{bank}`. `{members}` and `{names}` are missing when some lands of the nation are hidden, as they would tell of those.
+Words for nations: `{nation}` `{tag}` `{owner}` `{capital}` `{lands}` `{members}` `{size}` `{area}` `{level}` `{founded}` `{allies}` `{enemies}` `{world}`, and as above `{names}` `{bank}`. `{members}` and `{names}` are missing when some lands of the nation are hidden, as they would tell of those.
 
 Lands before 9.5 cannot say which admin lands are listed, so none show with `listed`. Before 9.0 it cannot say whether a level allows visitors either, so no land is public.
 

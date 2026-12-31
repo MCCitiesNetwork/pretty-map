@@ -37,8 +37,8 @@ class HeldTest {
     }
 
     private static LandFacts land(String name, int x, boolean isPublic, LandFacts.Kind kind, boolean isListed) {
-        return new LandFacts(new Facts(name, name, 1, null, 1, 0, "", null, List.of(), List.of(), List.of()), kind, isListed, null,
-                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", null, Map.of("world", new long[] {Blocks.at(x, 0)}));
+        return new LandFacts(new Facts(name, name, "", 1, null, 1, 0, "", null, List.of(), List.of(), List.of()), kind, isListed, null,
+                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", "", null, Map.of("world", new long[] {Blocks.at(x, 0)}));
     }
 
     private void use(String... lines) throws ConfigurateException {

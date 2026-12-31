@@ -42,6 +42,8 @@ final class LandCards {
             words.put("capital", nation.capital().equals(land.facts().id()) ? nation.facts().name() : "");
         }
         words.put("category", land.category());
+        // Many a server has the name alone for all who chose no title
+        words.put("title", land.title().equalsIgnoreCase(land.facts().name()) ? "" : land.title());
         words.put("public", this.messages.of(land.isPublic() ? "cards.yes" : "cards.no"));
         // In commands of Lands a name has no spaces
         words.put("spawn", land.isPublic() ? land.facts().name().replace(' ', '_') : "");
@@ -70,6 +72,7 @@ final class LandCards {
         words.put("area", number((long) chunks * CHUNK * CHUNK));
         words.put("founded", facts.founded() > 0 ? Instant.ofEpochMilli(facts.founded()).atZone(this.zone).toLocalDate().toString() : "");
         words.put("level", facts.level());
+        words.put("tag", facts.tag());
         words.put("allies", titles(realm, world, facts.allies()));
         words.put("enemies", titles(realm, world, facts.enemies()));
         words.put("bank", this.settings.showsMoney() && facts.bank() != null ? price(facts.bank()) : "");
