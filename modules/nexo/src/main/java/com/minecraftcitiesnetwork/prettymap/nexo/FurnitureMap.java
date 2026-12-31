@@ -15,7 +15,6 @@ import com.nexomc.nexo.api.events.resourcepack.NexoPackFinishedEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -103,12 +102,13 @@ final class FurnitureMap implements Listener, AutoCloseable {
         private final Spot spot;
         private final Chunk chunk;
         private final Entity[] entities;
-        private final List<Piece> found = new ArrayList<>();
+        private final Changes<Piece> found;
         private int next;
 
-        private Looking(@NotNull Spot spot, @NotNull Chunk chunk) {
+        private Looking(@NotNull Spot spot, @NotNull Chunk chunk, @NotNull List<Piece> before) {
             this.spot = spot;
             this.chunk = chunk;
+            this.found = new Changes<>(before);
             this.entities = chunk.getEntities();
         }
     }
@@ -118,12 +118,13 @@ final class FurnitureMap implements Listener, AutoCloseable {
 
         private final Spot spot;
         private final List<Piece> pieces;
-        private final List<Props.Placed> found = new ArrayList<>();
+        private final Changes<Props.Placed> found;
         private int next;
 
-        private Placing(@NotNull Spot spot, @NotNull List<Piece> pieces) {
+        private Placing(@NotNull Spot spot, @NotNull List<Piece> pieces, @NotNull List<Props.Placed> before) {
             this.spot = spot;
             this.pieces = pieces;
+            this.found = new Changes<>(before);
         }
     }
 
@@ -240,7 +241,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
             if (this.placing == null) {
                 Spot next = this.toPlace.remove();
                 WorldFurniture furniture = this.worlds.get(next.world);
-                this.placing = furniture == null ? null : new Placing(next, furniture.pieces(next.chunk));
+                this.placing = furniture == null ? null : new Placing(next, furniture.pieces(next.chunk), furniture.placed(next.chunk));
             }
             goOnPlacing(end);
         }
@@ -268,7 +269,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
         }
         WorldFurniture furniture = this.worlds.get(now.spot.world);
         if (furniture != null) {
-            furniture.place(now.spot.chunk, List.copyOf(now.found));
+            furniture.place(now.spot.chunk, now.found);
         }
         this.placing = null;
     }
@@ -334,7 +335,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
         if (!chunk.isEntitiesLoaded()) {
             return false;
         }
-        this.looking = new Looking(spot, chunk);
+        this.looking = new Looking(spot, chunk, furniture.pieces(spot.chunk));
         goOnLooking(end);
         return true;
     }
@@ -357,7 +358,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
             }
         }
         WorldFurniture furniture = this.worlds.get(now.spot.world);
-        if (isThere && furniture != null && furniture.see(now.spot.chunk, List.copyOf(now.found))) {
+        if (isThere && furniture != null && furniture.see(now.spot.chunk, now.found)) {
             this.toPlace.add(now.spot);
         }
         this.looking = null;

@@ -49,10 +49,21 @@ final class WorldFurniture implements Props {
     }
 
     /** Takes what stands in a chunk now. Returns whether that is anything else than before. */
-    boolean see(@NotNull ChunkPlace chunk, @NotNull List<Piece> now) {
+    boolean see(@NotNull ChunkPlace chunk, @NotNull Changes<Piece> now) {
         this.seen.add(chunk);
-        List<Piece> before = now.isEmpty() ? this.pieces.remove(chunk) : this.pieces.put(chunk, now);
-        return !now.equals(before == null ? List.of() : before);
+        if (now.isSameAs(pieces(chunk))) {
+            return false;
+        }
+        put(this.pieces, chunk, now.all());
+        return true;
+    }
+
+    private static <T> void put(@NotNull Map<ChunkPlace, List<T>> to, @NotNull ChunkPlace chunk, @NotNull List<T> now) {
+        if (now.isEmpty()) {
+            to.remove(chunk);
+        } else {
+            to.put(chunk, now);
+        }
     }
 
     @NotNull Set<ChunkPlace> withPieces() {
@@ -63,10 +74,15 @@ final class WorldFurniture implements Props {
         return this.pieces.getOrDefault(chunk, List.of());
     }
 
+    /** What the map shows of a chunk. */
+    @NotNull List<Placed> placed(@NotNull ChunkPlace chunk) {
+        return this.placed.getOrDefault(chunk, List.of());
+    }
+
     /** Takes what the map shows of a chunk from now on. */
-    void place(@NotNull ChunkPlace chunk, @NotNull List<Placed> now) {
-        List<Placed> before = now.isEmpty() ? this.placed.remove(chunk) : this.placed.put(chunk, now);
-        if (!now.equals(before == null ? List.of() : before)) {
+    void place(@NotNull ChunkPlace chunk, @NotNull Changes<Placed> now) {
+        if (!now.isSameAs(placed(chunk))) {
+            put(this.placed, chunk, now.all());
             this.changed.add(chunk);
         }
     }
@@ -91,7 +107,7 @@ final class WorldFurniture implements Props {
 
     @Override
     public @NotNull Collection<Placed> in(@NotNull ChunkPlace chunk) {
-        return this.placed.getOrDefault(chunk, List.of());
+        return placed(chunk);
     }
 
     @Override
