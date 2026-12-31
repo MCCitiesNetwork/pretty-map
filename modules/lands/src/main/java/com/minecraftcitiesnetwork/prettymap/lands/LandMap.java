@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
+import com.minecraftcitiesnetwork.prettymap.steps.EachOnce;
 import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
@@ -13,10 +14,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.ConcurrentModificationException;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -78,6 +79,8 @@ final class LandMap implements AutoCloseable {
     /** Whether what is being read may show, also when it changes what pages know. */
     private boolean isReadingShown;
     private int failedLooks;
+    /** Whether Lands has changed its lands while somebody went through them. Nobody promises that this works. */
+    private boolean hasToCopy;
     private String lastProblem = "";
 
     /** What is being read. A land or nation that goes away meanwhile is gone after the next look. */
@@ -89,9 +92,8 @@ final class LandMap implements AutoCloseable {
         private final List<Where> worlds = LandMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
         private final Set<String> open = this.worlds.stream().filter(world -> LandMap.this.settings.filter().mayShow(world.names())).map(Where::name)
                 .collect(Collectors.toSet());
-        /** Null until its first step, as copying them all takes a while. */
-        private @Nullable Iterator<Land> landsLeft;
-        private @Nullable Iterator<Nation> nationsLeft;
+        private final EachOnce<Land> landsLeft = each(LandMap.this.lands::getLands);
+        private final EachOnce<Nation> nationsLeft = each(LandMap.this.lands::getNations);
         private final List<Supplier<LandFacts>> lands = new ArrayList<>();
         private final List<Supplier<NationFacts>> nations = new ArrayList<>();
 
@@ -109,6 +111,7 @@ final class LandMap implements AutoCloseable {
                 LandMap.this.isShowing = true;
                 LandMap.this.worker.execute(() -> LandMap.this.show(this));
             } catch (ConcurrentModificationException ex) {
+                LandMap.this.hasToCopy = true;
                 dropReading();
                 LandMap.this.looks.change();
                 if (++LandMap.this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
@@ -126,22 +129,15 @@ final class LandMap implements AutoCloseable {
             if (this.reader.readChunks()) {
                 return true;
             }
-            if (this.landsLeft == null) {
-                this.landsLeft = List.copyOf(LandMap.this.lands.getLands()).iterator();
-                return true;
-            }
-            if (this.landsLeft.hasNext()) {
-                Land land = this.landsLeft.next();
+            Land land = this.landsLeft.next();
+            if (land != null) {
                 if (land.exists()) {
                     this.lands.add(this.reader.land(land, this.open));
                 }
                 return true;
             }
-            if (this.nationsLeft == null) {
-                this.nationsLeft = List.copyOf(LandMap.this.lands.getNations()).iterator();
-            }
-            if (this.nationsLeft.hasNext()) {
-                Nation nation = this.nationsLeft.next();
+            Nation nation = this.nationsLeft.next();
+            if (nation != null) {
                 if (nation.exists()) {
                     this.nations.add(this.reader.nation(nation));
                 }
@@ -232,6 +228,14 @@ final class LandMap implements AutoCloseable {
                 new Names(id -> this.server.getOfflinePlayer(id).getName()));
         this.reading = null;
         this.looks.showAtOnce();
+    }
+
+    private <T> @NotNull EachOnce<T> each(@NotNull Supplier<Collection<T>> all) {
+        if (!this.hasToCopy) {
+            return new EachOnce<>(all);
+        }
+        List<T> copy = List.copyOf(all.get());
+        return new EachOnce<>(() -> copy);
     }
 
     private double heightAt(@NotNull String world, int x, int z) {

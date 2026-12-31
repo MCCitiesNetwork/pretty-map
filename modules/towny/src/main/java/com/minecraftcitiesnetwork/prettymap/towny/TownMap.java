@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
+import com.minecraftcitiesnetwork.prettymap.steps.EachOnce;
 import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
@@ -18,7 +19,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,10 +77,9 @@ final class TownMap implements AutoCloseable {
         private final TownReader reader = new TownReader(TownMap.this.settings);
         private final TownMarkers markers = TownMap.this.markers;
         private final List<Where> worlds = TownMap.this.server.getWorlds().stream().map(world -> new Where(world.getKey(), world.getName())).toList();
-        /** Null until its first step, as copying them all takes a while. */
-        private @Nullable Iterator<Town> townsLeft;
-        private @Nullable Iterator<Nation> nationsLeft;
-        private final Map<Town, TownFacts> towns = new HashMap<>();
+        private final EachOnce<Town> townsLeft = new EachOnce<>(TownyUniverse.getInstance()::getTowns);
+        private final EachOnce<Nation> nationsLeft = new EachOnce<>(TownyUniverse.getInstance()::getNations);
+        private final Map<Town, TownFacts> towns = HashMap.newHashMap(TownyUniverse.getInstance().getTowns().size());
         private final List<NationFacts> nations = new ArrayList<>();
         private final int blockSize = TownySettings.getTownBlockSize();
 
@@ -93,20 +92,14 @@ final class TownMap implements AutoCloseable {
                 if (this.reader.readPeople()) {
                     return true;
                 }
-                if (this.townsLeft == null) {
-                    this.townsLeft = List.copyOf(TownyUniverse.getInstance().getTowns()).iterator();
-                    return true;
-                }
-                if (this.townsLeft.hasNext()) {
-                    Town town = this.townsLeft.next();
+                Town town = this.townsLeft.next();
+                if (town != null) {
                     this.towns.put(town, this.reader.town(town));
                     return true;
                 }
-                if (this.nationsLeft == null) {
-                    this.nationsLeft = List.copyOf(TownyUniverse.getInstance().getNations()).iterator();
-                }
-                if (this.nationsLeft.hasNext()) {
-                    this.nations.add(this.reader.nation(this.nationsLeft.next()));
+                Nation nation = this.nationsLeft.next();
+                if (nation != null) {
+                    this.nations.add(this.reader.nation(nation));
                     return true;
                 }
                 TownMap.this.isShowing = true;
