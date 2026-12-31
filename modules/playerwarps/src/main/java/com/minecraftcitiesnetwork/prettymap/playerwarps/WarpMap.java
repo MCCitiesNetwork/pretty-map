@@ -3,22 +3,35 @@ package com.minecraftcitiesnetwork.prettymap.playerwarps;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
+import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
 import com.olziedev.playerwarps.api.events.update.PlayerWarpUpdateEvent;
 import com.olziedev.playerwarps.api.events.warp.PlayerWarpCreateEvent;
 import com.olziedev.playerwarps.api.events.warp.PlayerWarpRemoveEvent;
+import com.olziedev.playerwarps.api.warp.Warp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import net.kyori.adventure.key.Key;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.event.Event;
@@ -27,8 +40,13 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-/** The warps of PlayerWarps on the map, from {@link #start} until {@link #close}. Main thread only. */
+/**
+ * The warps of PlayerWarps on the map, from {@link #start} until {@link #close}. Main thread only.
+ *
+ * <p>After a change only the warps that PlayerWarps names are read again. All of them are read now and then, a little in each tick.
+ */
 final class WarpMap implements AutoCloseable {
 
     private static final long TICKS_BETWEEN_LOOKS = 20;
@@ -47,15 +65,83 @@ final class WarpMap implements AutoCloseable {
     private final ExecutorService worker;
     private final MarkerLayer layer;
     private final Map<String, String> icons;
+    private final KeptMarkers<Place> shown;
     private WarpSettings settings;
-    private WarpMarkers markers;
+    private KeptMarkers.Look<Place> look;
     private final Listener changes = new Listener() {
     };
     private final BukkitTask looks;
-    /** PlayerWarps tells of some changes on other threads. */
-    private volatile int looksToTake;
+    /** The warps to read again, and at how many looks. PlayerWarps tells of some changes on other threads. */
+    private final Map<Long, Integer> changed = new ConcurrentHashMap<>();
+    private volatile boolean isAllChanged;
     private int looksSinceAll;
+    private Reading reading;
     private String lastProblem = "";
+
+    /** What is being read. What changes meanwhile is read at the next look. */
+    private final class Reading implements SmallSteps.Work {
+
+        private final KeptMarkers.Look<Place> look = WarpMap.this.look;
+        /** In their order, or null for all. */
+        private final long[] asked;
+        private final UUID ofServer;
+        private final Iterator<Warp> left;
+        private final Set<Key> worlds = new HashSet<>();
+        private final Map<World, Where> open = new HashMap<>();
+        private final List<KeptMarkers.Found<Place>> found = new ArrayList<>();
+
+        private Reading(@NotNull PlayerWarpsAPI api, long @Nullable [] asked) {
+            this.asked = asked;
+            this.ofServer = api.getConsoleUUID();
+            this.left = new ArrayList<>(api.getPlayerWarps(false)).iterator();
+            for (World world : WarpMap.this.server.getWorlds()) {
+                this.worlds.add(world.getKey());
+                Where where = new Where(world.getKey(), world.getName());
+                if (WarpMap.this.settings.filter().mayShow(where.names())) {
+                    this.open.put(world, where);
+                }
+            }
+        }
+
+        @Override
+        public boolean goOn() {
+            if (WarpMap.this.reading != this) {
+                return false;
+            }
+            try {
+                if (this.left.hasNext()) {
+                    read(this.left.next());
+                    return true;
+                }
+                WarpMap.this.worker.execute(this::show);
+                WarpMap.this.lastProblem = "";
+            } catch (RuntimeException | LinkageError ex) {
+                tell(ex);
+            }
+            WarpMap.this.reading = null;
+            return false;
+        }
+
+        private void read(@NotNull Warp warp) {
+            if (this.asked != null && Arrays.binarySearch(this.asked, warp.getID()) < 0) {
+                return;
+            }
+            KeptMarkers.Found<Place> one = WarpReader.read(warp, this.ofServer, this.open);
+            if (one != null) {
+                this.found.add(one);
+            }
+        }
+
+        /** Not on the main thread. */
+        private void show() {
+            try {
+                WarpMap.this.shown.show(this.worlds, this.asked == null ? null
+                        : Arrays.stream(this.asked).mapToObj(String::valueOf).collect(Collectors.toSet()), this.found, this.look);
+            } catch (RuntimeException ex) {
+                WarpMap.this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
+            }
+        }
+    }
 
     private WarpMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull WarpSettings settings,
                     @NotNull Map<String, String> icons) {
@@ -66,11 +152,12 @@ final class WarpMap implements AutoCloseable {
         this.worker = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().daemon().name("PrettyMap playerwarps").factory());
         this.layer = map.layer(plugin, "playerwarps.warps", settings.name());
+        this.shown = new KeptMarkers<>(this.layer);
         this.icons = icons;
         use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
-                    (ignored, event) -> this.looksToTake = LOOKS_AFTER_CHANGE, plugin);
+                    (ignored, event) -> hear(event), plugin);
         }
         this.looks = this.server.getScheduler().runTaskTimer(plugin, this::look, 0, TICKS_BETWEEN_LOOKS);
     }
@@ -98,17 +185,31 @@ final class WarpMap implements AutoCloseable {
         this.layer.setName(settings.name());
         this.layer.setShownAtFirst(settings.isShownAtFirst());
         this.settings = settings;
-        this.markers = new WarpMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages());
-        this.looksToTake = Math.max(1, this.looksToTake);
+        this.look = new WarpMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages())::of;
+        this.reading = null;
+        this.isAllChanged = true;
     }
 
-    private static @NotNull List<String> names(@NotNull World world) {
-        return List.of(world.getName(), world.getKey().toString());
+    /** From any thread. */
+    private void hear(@NotNull Event event) {
+        Warp warp = switch (event) {
+            case PlayerWarpCreateEvent created -> created.getPlayerWarp();
+            case PlayerWarpRemoveEvent removed -> removed.getPlayerWarp();
+            case PlayerWarpUpdateEvent updated -> updated.getUpdatedValue();
+            default -> null;
+        };
+        if (warp == null) {
+            this.isAllChanged = true;
+        } else {
+            this.changed.put(warp.getID(), LOOKS_AFTER_CHANGE);
+        }
     }
 
     /** Nothing is told when another server of the network changes a warp, or when a sponsored time ends. */
     private void look() {
-        if (this.looksToTake == 0 && ++this.looksSinceAll < this.settings.secondsBetweenAll()) {
+        this.looksSinceAll++;
+        boolean isAll = this.isAllChanged || this.looksSinceAll >= this.settings.secondsBetweenAll();
+        if (this.reading != null || !isAll && this.changed.isEmpty()) {
             return;
         }
         // Another one after each reload of PlayerWarps, and none while it is still starting
@@ -116,34 +217,34 @@ final class WarpMap implements AutoCloseable {
         if (api == null) {
             return;
         }
-        this.looksToTake = Math.max(0, this.looksToTake - 1);
-        this.looksSinceAll = 0;
+        long[] asked = this.changed.keySet().stream().mapToLong(Long::longValue).sorted().toArray();
+        for (long id : asked) {
+            this.changed.computeIfPresent(id, (any, looks) -> looks == 1 ? null : looks - 1);
+        }
+        if (isAll) {
+            this.isAllChanged = false;
+            this.looksSinceAll = 0;
+        }
         try {
-            Map<World, List<Place>> warps = WarpReader.read(api, this.server.getWorlds(),
-                    world -> this.settings.filter().mayShow(names(world)));
-            WarpMarkers now = this.markers;
-            this.worker.execute(() -> show(warps, now));
-            this.lastProblem = "";
+            this.reading = new Reading(api, isAll ? null : asked);
+            this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
-            // Said once, not at every look
-            if (!this.lastProblem.equals(ex.toString())) {
-                this.lastProblem = ex.toString();
-                this.logger.log(Level.WARNING, "Could not read the warps of PlayerWarps. The map keeps those it has.", ex);
-            }
+            tell(ex);
         }
     }
 
-    private void show(@NotNull Map<World, List<Place>> warps, @NotNull WarpMarkers now) {
-        try {
-            warps.forEach((world, ofWorld) -> this.layer.replaceAll(world, now.of(names(world), ofWorld)));
-        } catch (RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
+    /** Said once, not at every look. */
+    private void tell(@NotNull Throwable problem) {
+        if (!this.lastProblem.equals(problem.toString())) {
+            this.lastProblem = problem.toString();
+            this.logger.log(Level.WARNING, "Could not read the warps of PlayerWarps. The map keeps those it has.", problem);
         }
     }
 
     @Override
     public void close() {
         this.looks.cancel();
+        this.reading = null;
         HandlerList.unregisterAll(this.changes);
         this.worker.shutdownNow();
         this.layer.delete();
