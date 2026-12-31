@@ -63,6 +63,14 @@ final class DetailReader implements Listener {
         }
     }
 
+    /** A chunk that is just being looked at. That can take several ticks, as some builds have thousands of heads in one. */
+    private record Work(@NotNull ChunkPlace chunk, @NotNull Iterator<BlockState> left, @NotNull List<Seen> found) {
+
+        private Work(@NotNull ChunkPlace chunk, @NotNull Iterator<BlockState> left) {
+            this(chunk, left, new ArrayList<>());
+        }
+    }
+
     private final Plugin plugin;
     private final World world;
     private final EntityReader entities;
@@ -70,6 +78,8 @@ final class DetailReader implements Listener {
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
+    /** Main thread only. */
+    private @Nullable Work work;
 
     /** @param maps null when nobody can tell what maps show */
     DetailReader(@NotNull Plugin plugin, @NotNull World world, @NotNull BlockDefaults defaults, @Nullable ServerMaps maps) {
@@ -101,6 +111,7 @@ final class DetailReader implements Listener {
     void stop() {
         HandlerList.unregisterAll(this);
         this.entities.stop();
+        this.work = null;
     }
 
     /** From the thread of the map, and from the main thread. */
@@ -124,37 +135,56 @@ final class DetailReader implements Listener {
         // Whoever asks from here on starts another round
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); next.hasNext();) {
+        goOn(end);
+        for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
             ChunkPlace chunk = next.next();
             // First, as it may change once more and be asked for again
             next.remove();
             if (this.world.isChunkLoaded(chunk.x(), chunk.z())) {
-                this.found.put(chunk, look(chunk));
+                this.work = new Work(chunk, this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(block -> isSought(block.getType()), false).iterator());
+                goOn(end);
             }
             if (System.nanoTime() >= end) {
                 break;
             }
         }
-        if (!this.asked.isEmpty() && this.isScheduled.compareAndSet(false, true)) {
+        if (!(this.work == null && this.asked.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
             // Without a delay the server would go on with this in the same tick
             schedule(1);
         }
     }
 
-    private @NotNull List<Seen> look(@NotNull ChunkPlace chunk) {
-        List<Seen> all = new ArrayList<>();
-        for (BlockState block : this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(block -> isSought(block.getType()), false)) {
-            Supplier<@Nullable String> look = switch (block) {
-                case Skull skull -> head(skull.getProfile());
-                case Banner banner when banner.numberOfPatterns() > 0 -> banner(banner.getPatterns());
-                case Sign sign -> sign(sign);
-                default -> null;
-            };
+    /** Looks at the rest of a chunk, or as much of it as there is time for. */
+    private void goOn(long end) {
+        Work now = this.work;
+        if (now == null) {
+            return;
+        }
+        // Whatever unloads it saves it as well
+        boolean isThere = this.world.isChunkLoaded(now.chunk.x(), now.chunk.z());
+        while (isThere && now.left.hasNext()) {
+            BlockState block = now.left.next();
+            Supplier<@Nullable String> look = look(block);
             if (look != null) {
-                all.add(new Seen(block.getX(), block.getY(), block.getZ(), look));
+                now.found.add(new Seen(block.getX(), block.getY(), block.getZ(), look));
+            }
+            if (System.nanoTime() >= end && now.left.hasNext()) {
+                return;
             }
         }
-        return all;
+        if (isThere) {
+            this.found.put(now.chunk, now.found);
+        }
+        this.work = null;
+    }
+
+    private static @Nullable Supplier<@Nullable String> look(@NotNull BlockState block) {
+        return switch (block) {
+            case Skull skull -> head(skull.getProfile());
+            case Banner banner when banner.numberOfPatterns() > 0 -> banner(banner.getPatterns());
+            case Sign sign -> sign(sign);
+            default -> null;
+        };
     }
 
     private boolean isSought(@NotNull Material block) {
