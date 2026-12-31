@@ -1,7 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Arrays;
 
 /**
  * One height and one colour per spot of a square. Only the parts of the square where there is something take memory: a
@@ -12,12 +11,44 @@ final class GroundLevel {
     private static final int BITS = 6;
     private static final int WIDE = 1 << BITS;
 
+    /** What floats above the spots of a tile, in the order of those. A large map has millions, so each takes only ten bytes. */
+    private static final class Above {
+
+        private char[] spots = new char[4];
+        private long[] floating = new long[4];
+        private int count;
+
+        /** Where a spot is, or where it would come, as {@link Arrays#binarySearch} says it. */
+        private int find(int spot) {
+            return Arrays.binarySearch(this.spots, 0, this.count, (char) spot);
+        }
+
+        private void insert(int at, int spot, long what) {
+            if (this.count == this.spots.length) {
+                int room = Math.min(WIDE * WIDE, this.count + this.count / 4 + 4);
+                this.spots = Arrays.copyOf(this.spots, room);
+                this.floating = Arrays.copyOf(this.floating, room);
+            }
+            System.arraycopy(this.spots, at, this.spots, at + 1, this.count - at);
+            System.arraycopy(this.floating, at, this.floating, at + 1, this.count - at);
+            this.spots[at] = (char) spot;
+            this.floating[at] = what;
+            this.count++;
+        }
+
+        private void remove(int at) {
+            this.count--;
+            System.arraycopy(this.spots, at + 1, this.spots, at, this.count - at);
+            System.arraycopy(this.floating, at + 1, this.floating, at, this.count - at);
+        }
+    }
+
     private final int size;
     private final int tiles;
     private final short[][] heights;
     private final int[][] colours;
-    /** What floats above a spot, by row and column. Few spots have any. */
-    private final Map<Integer, Long> floating = new HashMap<>();
+    /** Few tiles have any. */
+    private final Above[] above;
 
     /** @param size how many spots wide and long, a multiple of 64 */
     GroundLevel(int size) {
@@ -25,6 +56,7 @@ final class GroundLevel {
         this.tiles = size >> BITS;
         this.heights = new short[this.tiles * this.tiles][];
         this.colours = new int[this.tiles * this.tiles][];
+        this.above = new Above[this.tiles * this.tiles];
     }
 
     int size() {
@@ -44,16 +76,36 @@ final class GroundLevel {
 
     /** As {@link com.minecraftcitiesnetwork.prettymap.city.Floating} packs it, or 0. */
     long floating(int x, int z) {
-        return this.floating.isEmpty() ? 0 : this.floating.getOrDefault(z * this.size + x, 0L);
+        Above above = this.above[tile(x, z)];
+        int at = above == null ? -1 : above.find(spot(x, z));
+        return at < 0 ? 0 : above.floating[at];
     }
 
     /** Returns whether something else floated there before. */
     boolean setFloating(int x, int z, long floating) {
-        if (floating == 0) {
-            return !this.floating.isEmpty() && this.floating.remove(z * this.size + x) != null;
+        int tile = tile(x, z);
+        Above above = this.above[tile];
+        int at = above == null ? -1 : above.find(spot(x, z));
+        if (at < 0) {
+            if (floating != 0) {
+                if (above == null) {
+                    above = new Above();
+                    this.above[tile] = above;
+                }
+                above.insert(-at - 1, spot(x, z), floating);
+            }
+            return floating != 0;
         }
-        Long before = this.floating.put(z * this.size + x, floating);
-        return before == null || before != floating;
+        boolean isOther = above.floating[at] != floating;
+        if (floating != 0) {
+            above.floating[at] = floating;
+        } else {
+            above.remove(at);
+            if (above.count == 0) {
+                this.above[tile] = null;
+            }
+        }
+        return isOther;
     }
 
     /** Returns whether the spot was different before. */

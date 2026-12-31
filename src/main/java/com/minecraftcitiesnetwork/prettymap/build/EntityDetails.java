@@ -53,7 +53,7 @@ final class EntityDetails implements DetailSource {
             return null;
         }
         List<LiveChunks.Entity> found = new ArrayList<>();
-        for (SavedEntity entity : entities) {
+        for (SavedEntity entity : DisplayLooks.withRiders(entities)) {
             List<BlockDetail> looks = EntityLooks.of(entity, sought, this.paintings.get());
             if (!looks.isEmpty()) {
                 double[] id = entity.numbers("UUID");

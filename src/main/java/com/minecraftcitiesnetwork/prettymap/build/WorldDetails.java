@@ -70,6 +70,7 @@ final class WorldDetails {
     private final DetailNotes notes;
     private final HeadSkins skins;
     private final SignTexts signs;
+    private final DisplayTexts texts;
     private final Logger logger;
     /** The patches on the map in each region, as a set of bits: which ones, row by row. */
     private final Map<ChunkPlace, Long> patches = new TreeMap<>(Comparator.comparingInt(ChunkPlace::z).thenComparingInt(ChunkPlace::x));
@@ -105,6 +106,7 @@ final class WorldDetails {
         this.notes = notes;
         this.skins = skins;
         this.signs = new SignTexts(regions, this.notes.salt());
+        this.texts = new DisplayTexts(regions, this.notes.salt());
         this.logger = logger;
         for (ChunkLedger.Place patch : patches) {
             this.patches.merge(new ChunkPlace(patch.x() * PATCH >> 5, patch.z() * PATCH >> 5), bit(patch.x(), patch.z()), (a, b) -> a | b);
@@ -161,6 +163,9 @@ final class WorldDetails {
         this.sought = kinds;
         if (!kinds.contains(BlockDetail.Kind.SIGN)) {
             this.signs.clear();
+        }
+        if (!kinds.contains(BlockDetail.Kind.TEXT)) {
+            this.texts.clear();
         }
         // Whatever is being read was begun for others
         this.work = null;
@@ -220,6 +225,9 @@ final class WorldDetails {
                 if (this.sought.contains(BlockDetail.Kind.SIGN)) {
                     this.signs.hear(chunk, wanted.stream().filter(detail -> detail.kind() == BlockDetail.Kind.SIGN).toList());
                 }
+                if (this.sought.contains(BlockDetail.Kind.TEXT)) {
+                    this.texts.hear(chunk, wanted.stream().filter(detail -> detail.kind() == BlockDetail.Kind.TEXT).toList());
+                }
                 set(chunk, withoutText(wanted));
             }
         });
@@ -228,7 +236,7 @@ final class WorldDetails {
     /** What players write is never noted. */
     private @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
         Map<Boolean, List<BlockDetail>> parts = all.stream().collect(Collectors.partitioningBy(detail -> detail.kind() == BlockDetail.Kind.SIGN));
-        return Stream.concat(parts.get(false).stream(), this.signs.withoutText(parts.get(true)).stream()).toList();
+        return Stream.concat(parts.get(false).stream().map(this.texts::withoutText), this.signs.withoutText(parts.get(true)).stream()).toList();
     }
 
     private void set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
@@ -297,6 +305,9 @@ final class WorldDetails {
         }
         if (this.sought.contains(BlockDetail.Kind.SIGN)) {
             this.signs.takeDoubtful().forEach(this::readDoubtful);
+        }
+        if (this.sought.contains(BlockDetail.Kind.TEXT)) {
+            this.texts.takeDoubtful().forEach(this::readDoubtful);
         }
         if (now - this.lastLook >= LOOK_EVERY) {
             this.lastLook = now;
@@ -370,6 +381,7 @@ final class WorldDetails {
         set(chunk, all == null ? List.of() : withoutText(all));
         this.toldAt.remove(chunk);
         this.signs.forget(chunk);
+        this.texts.forget(chunk);
     }
 
     /** Reads a chunk whose signs say something else than was noted. The file may have been saved just now, or have lost what the server told. */
@@ -389,6 +401,11 @@ final class WorldDetails {
     /** What stands on the signs. Any thread may ask that. */
     @NotNull SignTexts signs() {
         return this.signs;
+    }
+
+    /** What the displays say. Any thread may ask that. */
+    @NotNull DisplayTexts texts() {
+        return this.texts;
     }
 
     private void read(@NotNull Work work) {

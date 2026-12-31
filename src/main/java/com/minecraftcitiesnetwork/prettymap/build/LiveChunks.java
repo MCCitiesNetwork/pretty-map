@@ -72,7 +72,7 @@ public interface LiveChunks {
         return Map.of();
     }
 
-    /** The paintings that the world can have, by name, each as {@link EntityLooks#modelOf} writes it. */
+    /** The paintings that the world can have, by name, each as {@link EntityLooks#modelOf} writes it. Also how blocks are that say nothing of their properties, as {@link DisplayLooks#of} wants it. */
     default @NotNull Map<String, String> paintings() {
         return Map.of();
     }

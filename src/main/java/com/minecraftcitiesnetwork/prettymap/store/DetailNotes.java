@@ -73,7 +73,7 @@ public final class DetailNotes {
         this.salt = salt;
     }
 
-    /** By chance, and the same as long as there are signs in the notes. Without it nobody can tell what the numbers of their texts stand for. */
+    /** By chance, and the same as long as there are signs or texts in the notes. Without it nobody can tell what the numbers of their texts stand for. */
     public byte @NotNull [] salt() {
         return this.salt.clone();
     }
@@ -125,7 +125,7 @@ public final class DetailNotes {
         for (Map.Entry<ChunkPlace, Note> one : fresh.entrySet()) {
             notes.put(one.getKey(), bytes(one.getValue()));
         }
-        if (this.file.note(SALT) == null && fresh.values().stream().anyMatch(note -> note.details.stream().anyMatch(detail -> detail.kind() == BlockDetail.Kind.SIGN))) {
+        if (this.file.note(SALT) == null && fresh.values().stream().anyMatch(note -> note.details.stream().anyMatch(detail -> detail.kind() == BlockDetail.Kind.SIGN || detail.kind() == BlockDetail.Kind.TEXT))) {
             this.file.put(SALT, this.salt);
         }
         this.file.put(notes);

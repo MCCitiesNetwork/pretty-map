@@ -90,7 +90,7 @@ What visitors have switched on or off themselves counts more than `at-first` and
 
 | Layers | Ids |
 |---|---|
-| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, and `:time` for the buttons for day and night |
+| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, `:texts` for text displays, and `:time` for the buttons for day and night |
 | Of `markers.yml` | A colon and the name there, such as `:places` |
 | Of modules and plugins | `prettymap:griefprevention.claims`, `prettymap:realty.for-sale` and so on. `/prettymap layers` lists all of them |
 
@@ -141,6 +141,8 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `sign-text` | With `false` nobody can read signs on the map. See below | `true` or `false`; usual `true` |
 | `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
 | `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
+| `displays` | With `false` the map leaves out item displays and block displays. See below | `true` or `false`; usual `true` |
+| `display-text` | With `false` nobody can read text displays on the map. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -181,6 +183,34 @@ A skin that few people ask for takes about a second. A city with 7,000 different
 - Of a map in a frame only the frame shows, not what is drawn on it. Shields, banners and heads with the skin of a player are left out of frames too.
 - Those from before are found while there is nothing to draw, and the map is not drawn anew for them. What players hang up, take down or turn shows at once. What commands or plugins change about one that hangs there shows about a minute after the server has saved it.
 - 10,000 frames with items and 5,000 paintings take about 0.5 MB on the disk. With `false` nothing of them stays there.
+
+**`displays`:** many builds have statues, furniture and small things made of item displays and block displays. The map shows them where and how the game does: turned, stretched, mirrored and slanted, also with your resource packs. A new one shows after about ten seconds, and what a command or a plugin changes about one shows about a minute after the server has saved the chunk. The map leaves out:
+
+- displays that are gone within ten seconds, such as the numbers of hits, and those that look different each time the server saves
+- displays that a plugin shows only to some players, or that are not saved with the world
+- displays that ride on a mob, a boat or a player
+- furniture from Nexo, which the module `nexo` shows
+- heads with the skin of a player, shields and tridents
+- the glow around a display, and its own brightness
+
+Item displays and block displays that always face the player stand as they were put. 1,000 displays take about 0.08 MB on the disk. With `false` and `/prettymap reload` nothing of them stays there.
+
+**`display-text`:** visitors can read text displays from close by, large ones from farther away: with their colours, background, shadow and width, and turned towards the visitor where the game does that. The page hides them at first. Close to a place that has some, "Text displays" comes into the list of layers, and there each visitor can switch them on. To show them to everybody at once, write this into `page.yml`:
+
+```yaml
+layers:
+  ":texts": {show: at-first}
+```
+
+A layer that is hidden keeps nothing secret: whoever can open the map can switch it on. With `display-text: false` the texts never leave the server. For texts the same holds as for displays above, and also:
+
+- Texts that nobody can see from outside, such as those in closed rooms, never leave the server.
+- What they say reaches browsers as pictures. Letters that neither the game nor your resource packs have as a picture are left out, and so is scrambled text.
+- Up to 128 texts show at once: those that look largest first.
+- A text that is another one each time the server saves, such as a clock, is left out.
+- Many plugins for floating texts keep them out of the world and send them to players only. The map cannot know of those.
+
+As with signs, the files of the map never say what stands there.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 

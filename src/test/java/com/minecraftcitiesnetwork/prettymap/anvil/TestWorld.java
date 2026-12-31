@@ -135,7 +135,7 @@ public final class TestWorld {
     }
 
     /** @param name null within a list */
-    private static void writeFact(@NotNull DataOutputStream out, @Nullable String name, @NotNull Object value) throws IOException {
+    static void writeFact(@NotNull DataOutputStream out, @Nullable String name, @NotNull Object value) throws IOException {
         if (name != null) {
             out.writeByte(kindOf(value));
             out.writeUTF(name);

@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/`, `banners/` and `signs/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/`, `banners/`, `signs/` and `texts/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -193,7 +193,7 @@ the ones outside. Props that nobody can see are left out. Behind them come the s
 | --- | --- |
 | 12 | x and z from the corner of the piece, and the height above -64 between them: three floats |
 | 36 | how it is turned and sized: nine floats, where its x, y and z point to |
-| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set |
+| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set, or for the cloth of a banner the number of its design, with the second highest bit set; for a text display its number, with the third highest bit set |
 | 4 | how light it is there: a float |
 
 Signs are only in there while `sign-text` is on. What they say is not in the piece, only where they are:
@@ -249,6 +249,20 @@ while `sign-text` is off. For any other version, and for signs that are not in t
 
 Each picture is 96 dots wide and 96 high, with four bytes per dot: red, green, blue and how dense it is. Its upper half is the front and its lower half the back. There are 96
 dots to a block, and on hanging signs 71. The board itself is in the piece of level 0.
+
+## texts/
+
+`texts/<x>_<z>,<number>,<number>.gz?v=<version>` holds pictures of up to 32 text displays of a piece of level 7, one after the other. The numbers are those in the piece without the third highest bit.
+`displayTexts` in `map.json` is the version. It is another number when letters look different, and 0 while `display-text` is off. For any other version, and for texts that are not in the piece, the answer is 404.
+
+| Bytes | What |
+| --- | --- |
+| 12 | how many dots it is wide and high, and how it turns to whoever looks: 0 not at all, 1 around its height, 2 up and down, 3 both. Both sizes are 0 when there is nothing to see |
+| 8 | the yaw and the pitch of the display, in degrees: two floats |
+| 12 | how far it is moved from its place before it turns, in blocks: three floats |
+| 4 for each dot | red, green and blue, already multiplied with how dense it is, and how dense it is |
+
+There are 40 dots to a block before the nine floats in the piece turn and size it. The lowest line stands on its place, and one dot around the edge belongs to the background.
 
 ## shapes.json.gz
 
@@ -356,6 +370,7 @@ eighth bit says that more follow.
 - `entities.log`: the same as `details.log` for what hangs or stands there without being a block, from the files in `entities/` of the world. What each looks like begins with `painting:`,
   `frame:` or `display:`. Then come the name of its model, as in `props.txt`, and twelve whole numbers: where its middle is from the corner of the block at x, y and z, and where its own east, up and south go,
   all in ten-thousandths of a block. A frame and the item in it are two.
+  A text display begins with `text:#`, a number and the same twelve. The number is made of what the display says and looks like, with 16 bytes by chance as for signs, so no text is in any file of the map.
 - `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0
   holds the first 256 designs, packed, and so on, with one line for each: the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when

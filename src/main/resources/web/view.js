@@ -224,10 +224,11 @@ function takeBack() {
 	}
 }
 
-async function takeShapes({ shapes, props, banners, signs }) {
+async function takeShapes({ shapes, props, banners, signs, displayTexts }) {
 	city.about.props = props;
 	city.about.banners = banners;
 	city.about.signs = signs;
+	city.about.displayTexts = displayTexts;
 	if (await city.refresh(shapes)) await sendShapes();
 }
 
@@ -267,8 +268,8 @@ function renew(change) {
 	lastNews = lastNews.then(() => take(change, id)).catch(error => console.warn(error));
 }
 
-async function take({ shapes, props, banners, signs, files, version, tops, places }, id) {
-	await takeShapes({ shapes, props, banners, signs });
+async function take({ shapes, props, banners, signs, displayTexts, files, version, tops, places }, id) {
+	await takeShapes({ shapes, props, banners, signs, displayTexts });
 	if (city.about.id !== id) return;
 	if (tops) city.heights.change(tops);
 	else if (places) await city.heights.renew(places);
