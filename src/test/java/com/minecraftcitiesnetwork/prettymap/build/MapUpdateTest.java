@@ -109,6 +109,7 @@ class MapUpdateTest {
     @AfterEach
     void close() {
         this.threads.close();
+        this.world.checkThatNobodyWroteIntoIt();
     }
 
     private @NotNull WorldDrawing open(@NotNull String name, @NotNull LiveChunks live) throws IOException {
@@ -654,8 +655,13 @@ class MapUpdateTest {
         }
     }
 
-    @Test
-    void whatChangesWhilePatchesAreBuiltIsNotLost() throws IOException {
+    /** Twice, as most of what goes wrong here only does so when a change comes at the right moment. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void whatChangesWhilePatchesAreBuiltIsNotLost(int part) throws IOException {
+        if (part > 1) {
+            this.random.setSeed(this.random.nextLong() + part);
+        }
         saveWorld();
         WorldDrawing map = open("map", new Memory());
         int late = 0;

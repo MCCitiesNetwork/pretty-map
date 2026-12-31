@@ -10,11 +10,33 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  # Each part has a computer of its own, all at once. Together they do what `./gradlew build facesTest browserTest` does.
+  part:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 20
+    strategy:
+      # One that fails says nothing about the others
+      fail-fast: false
+      matrix:
+        include:
+          - part: maps
+            tasks: :test -Pprettymap.part=maps
+          - part: patches
+            tasks: :test -Pprettymap.part=patches
+          - part: other tests
+            tasks: :test -Pprettymap.part=rest :clockTest
+          # The jars, the style, and the tests of the modules and of the scripts of the page. Also whether the program that finds faces is the one its
+          # source makes
+          - part: jars
+            tasks: build facesTest collectJars -x :test -x :clockTest
+          # In the Chrome that GitHub's computers come with
+          - part: browser
+            tasks: browserTest
 
     steps:
       - name: Checkout
@@ -33,46 +55,87 @@ jobs:
         with:
           node-version: '24'
 
+      # One part keeps for the next runs what was downloaded and compiled, or each would keep nearly the same
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ matrix.part != 'jars' || github.ref_name != github.event.repository.default_branch }}
+
+      # Times depend on it
+      - name: Show how large this computer is
+        run: nproc && free -g
 
       # Tries more than a build at home, but the same each time, so that a failure comes from what was pushed.
-      - name: Build
+      - name: Build and test
         run: |
           chmod +x ./gradlew
-          ./gradlew build -Dprettymap.rounds=24 -Dprettymap.changes=80
-
-      - name: Compare the program that finds faces with its source
-        run: ./gradlew facesTest
-
-      # In the Chrome that GitHub's computers come with
-      - name: Open the page in a browser
-        run: ./gradlew browserTest
+          ./gradlew ${{ matrix.tasks }} --build-cache --continue -Dprettymap.rounds=24 -Dprettymap.changes=80
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: reports-${{ github.sha }}
+          name: reports-${{ matrix.part }}-${{ github.sha }}
           path: "**/build/reports/"
           retention-days: 14
 
-      - name: Collect JARs
+      # Only for the last job, as nobody should get them before everything has passed
+      - name: Hand on the jars
+        if: matrix.part == 'jars'
+        uses: actions/cache/save@v5
+        with:
+          path: build/jars
+          key: jars-${{ github.run_id }}
+
+  # Says whether all is well, and offers the jars only then
+  build:
+    needs: part
+    # Without this it would be left out after a failure, which counts as passed
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Look whether every part has passed
         run: |
-          mkdir -p jars
-          find . -path "*/build/libs/*.jar" -type f \
-            ! -name "*-sources.jar" \
-            ! -name "*-javadoc.jar" \
-            ! -name "*-tests.jar" \
-            ! -name "*-plain.jar" \
-            ! -name "*-unshaded.jar" \
-            ! -name "*-test-fixtures.jar" \
-            -exec cp {} jars/ \;
+          echo "All parts together: ${{ needs.part.result }}"
+          [ "${{ needs.part.result }}" = success ]
+
+      - name: Get the jars
+        id: jars
+        uses: actions/cache/restore@v5
+        with:
+          path: build/jars
+          key: jars-${{ github.run_id }}
+
+      # Pull requests from forks may not hand on anything, so their jars are built once more
+      - name: Checkout
+        if: steps.jars.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 25
+        if: steps.jars.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        if: steps.jars.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Build the jars
+        if: steps.jars.outputs.cache-hit != 'true'
+        run: |
+          chmod +x ./gradlew
+          ./gradlew collectJars --build-cache
 
       - name: Upload JARs
         uses: actions/upload-artifact@v6
         with:
           name: jars-${{ github.sha }}
-          path: jars/*.jar
+          path: build/jars/*.jar
           if-no-files-found: error
           retention-days: 14

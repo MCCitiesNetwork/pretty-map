@@ -9,7 +9,10 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
+@Execution(ExecutionMode.CONCURRENT)
 class PatchBuilderTest {
 
     /** Stone from the bottom up to 16 layers, with a closed cave in every chunk. */

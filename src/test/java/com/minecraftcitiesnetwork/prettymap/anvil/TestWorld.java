@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
+import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
 import net.jpountz.lz4.LZ4BlockOutputStream;
@@ -263,7 +264,7 @@ public final class TestWorld {
 
     private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<BlockDetail> details) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeByte(10);
             out.writeUTF("");
             out.writeByte(9);
@@ -307,7 +308,16 @@ public final class TestWorld {
             }
             out.writeByte(0);
         }
-        return bytes.toByteArray();
+        return deflate(bytes.toByteArray());
+    }
+
+    /** All at once, as many small steps would take longer than all else, and quickly, as nobody keeps these files. */
+    private static byte @NotNull [] deflate(byte @NotNull [] content) throws IOException {
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        try (Deflater quick = new Deflater(Deflater.BEST_SPEED); DeflaterOutputStream out = new DeflaterOutputStream(packed, quick)) {
+            out.write(content);
+        }
+        return packed.toByteArray();
     }
 
     private static void writeBiomes(@NotNull DataOutputStream out, @NotNull Biomes biomes) throws IOException {

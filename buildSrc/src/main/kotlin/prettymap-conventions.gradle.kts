@@ -40,6 +40,11 @@ tasks {
         useJUnitPlatform()
     }
 
+    // With --build-cache Gradle would believe that a test still passes. It knows nothing of the computer, the clock or Node
+    withType(Test::class) {
+        outputs.doNotCacheIf("tests are always run") { true }
+    }
+
     withType(JavaCompile::class) {
         options.release.set(targetJavaVersion)
         options.encoding = "UTF-8"

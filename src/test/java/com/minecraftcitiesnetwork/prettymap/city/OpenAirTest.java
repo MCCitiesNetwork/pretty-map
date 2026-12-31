@@ -6,10 +6,13 @@ import java.util.Random;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** One sees through below whatever floats, however wide it is, but not into halls and caves. */
+@Execution(ExecutionMode.CONCURRENT)
 class OpenAirTest {
 
     private static final int AIR = 0;
@@ -55,8 +58,11 @@ class OpenAirTest {
     private record Seen(@NotNull List<Integer> cells, int ground, boolean isFloating) {
     }
 
-    private @NotNull Seen look(@NotNull WorldKind kind, int x, int y) {
-        Patch patch = new PatchBuilder(new RandomWorld.KnownLooks()).build(new PatchView(0, 0, kind), this.world);
+    private @NotNull Patch draw(@NotNull WorldKind kind) {
+        return new PatchBuilder(new RandomWorld.KnownLooks()).build(new PatchView(0, 0, kind), this.world);
+    }
+
+    private static @NotNull Seen look(@NotNull Patch patch, int x, int y) {
         Patch.Ground ground = patch.ground().getFirst();
         int spot = MIDDLE / Patch.Ground.SPOT * ground.wide() + x / Patch.Ground.SPOT;
         return new Seen(List.of(cell(patch, 0, x, y), cell(patch, 1, x, y), cell(patch, 2, x, y)), ground.heights()[spot],
@@ -80,8 +86,9 @@ class OpenAirTest {
 
     /** At the ground, halfway up and right below the roof. */
     private void checkOpen(@NotNull WorldKind kind, int x, int high) {
+        Patch patch = draw(kind);
         for (int y : new int[] {LAND + 4, LAND + high / 2, LAND + high - 4}) {
-            Seen seen = look(kind, x, y);
+            Seen seen = look(patch, x, y);
             Assertions.assertEquals(List.of(Looks.AIR, Looks.AIR, Looks.AIR), seen.cells, "at layer " + y);
             Assertions.assertEquals(LAND + 1, seen.ground);
             Assertions.assertTrue(seen.isFloating);
@@ -89,7 +96,7 @@ class OpenAirTest {
     }
 
     private void checkClosed(@NotNull WorldKind kind, int high, int roof) {
-        Seen seen = look(kind, MIDDLE, LAND + high / 2);
+        Seen seen = look(draw(kind), MIDDLE, LAND + high / 2);
         Assertions.assertEquals(List.of(Looks.HIDDEN, Looks.HIDDEN, Looks.HIDDEN), seen.cells);
         Assertions.assertEquals(roof, seen.ground, "nothing hovers above a closed hall");
         Assertions.assertFalse(seen.isFloating);
@@ -109,7 +116,7 @@ class OpenAirTest {
         this.world.fill(MIDDLE - 38, LAND + 62, MIDDLE - 88, MIDDLE + 38, LAND + 128, MIDDLE + 88, AIR);
         this.world.fill(MIDDLE - 5, LAND + 50, MIDDLE - 90, MIDDLE + 5, LAND + 59, MIDDLE + 90, BRICKS);
         checkOpen(WorldKind.LAND, MIDDLE, 49);
-        Assertions.assertEquals(List.of(Looks.HIDDEN, Looks.HIDDEN, Looks.HIDDEN), look(WorldKind.LAND, MIDDLE, LAND + 95).cells);
+        Assertions.assertEquals(List.of(Looks.HIDDEN, Looks.HIDDEN, Looks.HIDDEN), look(draw(WorldKind.LAND), MIDDLE, LAND + 95).cells);
     }
 
     @Test
@@ -150,7 +157,7 @@ class OpenAirTest {
         int west = MIDDLE - 55;
         this.world.fill(west, LAND + 1, MIDDLE - 54, west, LAND + 60, MIDDLE + 53, AIR);
         checkOpen(WorldKind.LAND, MIDDLE, 60);
-        Assertions.assertEquals(LAND + 64, look(WorldKind.LAND, MIDDLE + 54, LAND + 30).ground);
+        Assertions.assertEquals(LAND + 64, look(draw(WorldKind.LAND), MIDDLE + 54, LAND + 30).ground);
     }
 
     @Test

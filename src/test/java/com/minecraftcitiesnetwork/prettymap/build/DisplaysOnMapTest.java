@@ -47,9 +47,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /** Displays from the files of the world, and from its memory, to those of the map. */
 @Timeout(60)
+@Execution(ExecutionMode.CONCURRENT)
 class DisplaysOnMapTest {
 
     private static final long LATER = 1L << 42;

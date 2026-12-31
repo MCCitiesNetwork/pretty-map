@@ -8,6 +8,7 @@ import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -39,14 +40,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
+/** What works against the clock mostly waits, so all of it runs at once, but in a task of its own ({@code clockTest}): never beside tests that keep every core busy. */
 @Timeout(60)
-@Isolated("It waits for a thread that works against the clock")
+@Tag("clock")
 class MapWorkerTest {
+
+    /** Those that use several cores, count such threads, or need to be on time go one after the other. */
+    private static final String CORES = "cores";
 
     @TempDir
     private Path folder;
@@ -340,13 +346,18 @@ class MapWorkerTest {
     @Test
     void bannersAndSignsStayAsTheyAreWithAStart() throws IOException, InterruptedException {
         ChunkPlace chunk = new ChunkPlace(1, 2);
-        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null)),
-                new ChunkPlace(2, 2), List.of(new ChunkSection(4, new String[] {"minecraft:oak_sign[rotation=0]"}, null))),
-                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper")),
-                        new ChunkPlace(2, 2), List.of(new BlockDetail(36, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
+        // In one chunk, or on a slow computer the first run ends before the second of them is found
+        long[] kinds = new long[256];
+        int sign = 15 << 8 | 8 << 4 | 6;
+        kinds[sign / 16] = 1L << sign % 16 * 4;
+        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100,
+                Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]", "minecraft:oak_sign[rotation=0]"}, kinds))),
+                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper"),
+                        new BlockDetail(22, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
         this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
         Path props = this.folder.resolve("map/props.log");
         run(worker -> waitFor(() -> Files.exists(props)));
+        Assertions.assertEquals(2, DetailNotes.ofBlocks(this.folder.resolve("map")).read(this.log.logger()).values().stream().mapToInt(note -> note.details().size()).sum());
         byte[] notes = Files.readAllBytes(this.folder.resolve("map/details.log"));
         Files.setLastModifiedTime(props, FileTime.fromMillis(5000));
         run(worker -> waitFor(() -> this.turns.get() > 20));
@@ -465,6 +476,7 @@ class MapWorkerTest {
 
     /** With several cores the map has to become the same as with one, whatever is built meanwhile. */
     @Test
+    @ResourceLock(CORES)
     void severalThreadsDrawTheSameMap() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         AtomicLong most = new AtomicLong();
@@ -508,6 +520,7 @@ class MapWorkerTest {
     }
 
     @Test
+    @ResourceLock(CORES)
     void severalThreadsStopAndGoOnWithAnotherPack() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         AtomicInteger first = new AtomicInteger();
@@ -531,6 +544,7 @@ class MapWorkerTest {
 
     /** Builders are at work on other land while the world is exchanged, and none of what they bring may end up in the new one. */
     @Test
+    @ResourceLock(CORES)
     void aWorldGetsAnotherAreaWhileItIsDrawn() throws IOException, InterruptedException {
         List<ChunkPlace> chunks = new ArrayList<>();
         for (int x = -16; x < 32; x++) {
@@ -617,6 +631,7 @@ class MapWorkerTest {
 
     /** With a share of one percent, drawing rests for a hundred times as long as it works. */
     @Test
+    @ResourceLock(CORES)
     void changesAreFoundAndShownWhileNewLandHasToWait() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         List<Long> asked = new CopyOnWriteArrayList<>();
