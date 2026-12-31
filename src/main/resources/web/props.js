@@ -4,8 +4,10 @@ import { load, loadChange } from './file.js';
 import { free } from './free.js';
 import { cornerOrder, makeProgramAside } from './graphics.js';
 import { PROPS } from './levels.js';
+import { nameOfMap } from './map-names.js';
 import { touch } from './redraw.js';
 import { FADE, FRAGMENT_START, LIGHT } from './shaders.js';
+import { areTextsShown } from './text-layer.js';
 
 const HEAD = 16, PER_MODEL = 12, PER_CORNER = 16;
 /** Numbers in a file for each that stands somewhere: place 3, turn 9, model, light. */
@@ -55,8 +57,9 @@ void main() {
 	mat3 turn = mat3(b.xyz, vec3(b.w, c.xy), vec3(c.zw, d.x));
 	gl_Position = matrix * vec4(turn * corner * 7.99976 + a.xyz + at, 1);
 
-	vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
-	vec3 n = normalize(turn * (normal / max(size, vec3(1e-9))));
+	// Right however a display is stretched, slanted or mirrored
+	mat3 sides = mat3(cross(turn[1], turn[2]), cross(turn[2], turn[0]), cross(turn[0], turn[1]));
+	vec3 n = normalize(sides * normal) * (dot(turn[0], sides[0]) < 0. ? -1. : 1.);
 	float direction = dot(n * n, vec3(n.x < 0. ? .66 : .78, n.y < 0. ? .55 : 1., n.z < 0. ? .72 : .9));
 	kind = vec4(tint * lightFrom(direction, 1., d.y), texelFetch(places, ivec2(int(a.w), 0), 0).x);
 	uv = place;
@@ -86,22 +89,17 @@ const originFor = ({ eye }) => [Math.round(eye[0] / STRIDE) * STRIDE, Math.round
 
 /**
  * What has a picture of its own. Such things have the number of that where others have the number of a model, from `from` on.
- * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet. `name` finds the name of a picture
- * when it is longer than such a number.
+ * `version` says when the same numbers have other pictures. Without one there is nothing to draw yet. `isShown` is asked where visitors can switch it.
+ * `name` finds the name of a picture when it is longer than such a number.
  */
 const OWN_LOOKS = [
 	{ from: 2 ** 31, load: async gl => (await import('./heads.js')).makeHeads(gl), version: () => '' },
 	{ from: 3 * 2 ** 29, load: async gl => (await import('./maps.js')).makeMaps(gl), version: () => '', name: nameOfMap },
 	{ from: 2 ** 30, load: async gl => (await import('./banners.js')).makeBanners(gl), version: about => about.banners },
+	{ from: 2 ** 29, load: async gl => (await import('./display-text.js')).makeDisplayTexts(gl), version: about => about.displayTexts, isShown: areTextsShown },
 	// What stands on signs has no numbers of its own: SeenSigns.java says how files list them
 	{ from: Infinity, load: async gl => (await import('./signs.js')).makeSigns(gl), version: about => about.signs },
 ];
-
-/** The name of what a map shows, out of the three numbers over which Prop.java spreads it. */
-export function nameOfMap(first, numbers, at) {
-	const middle = numbers[at + 6], hex = number => number.toString(16).padStart(8, '0');
-	return hex(first * 8 + Math.floor(middle / 2 ** 15)) + hex(middle % 2 ** 15 * 2 ** 17 + numbers[at + 7]);
-}
 
 /** For each kind of {@link OWN_LOOKS} those in a file: where their numbers begin, and which picture they have. */
 function ownIn(models, numbers) {
@@ -113,6 +111,13 @@ function ownIn(models, numbers) {
 		all[kind].push({ at, name: name(model - from, numbers, at) });
 	}
 	return all;
+}
+
+/** How much larger than its model something stands there, or 1 when it is smaller. `at` is where its nine numbers of turn begin. */
+function growthOf(numbers, at) {
+	let most = 1;
+	for (let i = at; i < at + 9; i += 3) most = Math.max(most, Math.hypot(numbers[i], numbers[i + 1], numbers[i + 2]));
+	return most;
 }
 
 /** Pieces with signs that somebody could read, once those are there as a whole. */
@@ -165,10 +170,10 @@ class Props {
 		this.#frame++;
 		this.#refreshModels();
 		const parts = items.map(item => this.#partOf(item)).filter(Boolean).slice(0, MOST_PIECES);
-		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { from, version }, kind) => {
+		return this.#drawModels(parts, camera, use) + OWN_LOOKS.reduce((faces, { from, version, isShown }, kind) => {
 			const now = version(this.#city.about), own = now === 0 || now === undefined ? [] : from === Infinity ? closeSigns(parts)
 				: parts.filter(part => part.owns[kind].length).map(part => ({ ...part, own: part.owns[kind] }));
-			if (!own.length) return faces;
+			if (isShown && !isShown(this.#city.about, own.length > 0) || !own.length) return faces;
 			if (this.#own[kind] === undefined) this.#loadOwn(kind);
 			return faces + (this.#own[kind]?.draw(own, camera, use, originFor(camera), now) ?? 0);
 		}, 0);
@@ -329,7 +334,7 @@ class Props {
 				for (let i = 0; i < part.end; i += NUMBERS) {
 					const model = part.models[i + 12];
 					// One that is not known yet comes with the next models
-					if (counts[model] && (part.reach || reaches[model] >= SMALL)) visit(model, part, i, piece);
+					if (counts[model] && (part.reach || reaches[model] * growthOf(part.numbers, i + 3) >= SMALL)) visit(model, part, i, piece);
 				}
 			}
 		};

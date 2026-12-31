@@ -165,6 +165,15 @@ public final class PropWriter {
         return HEAD + (piece.getInt(piece.position()) + piece.getInt(piece.position() + Integer.BYTES)) * BYTES;
     }
 
+    /** What each prop of a piece has for a model. */
+    public static @NotNull List<Integer> modelsIn(@NotNull ByteBuffer piece) {
+        List<Integer> all = new ArrayList<>();
+        for (int at = HEAD + (3 + Prop.TURN) * 4; at < bytesOfProps(piece); at += BYTES) {
+            all.add(piece.getInt(piece.position() + at));
+        }
+        return all;
+    }
+
     private static @NotNull ByteBuffer content(@NotNull List<Seen> all, @Nullable SeenSigns behind, int pieceX, int pieceZ) {
         all.sort(ORDER);
         ByteBuffer out = ByteBuffer.allocate(HEAD + all.size() * BYTES + (behind == null ? 0 : behind.bytes())).order(ByteOrder.LITTLE_ENDIAN);

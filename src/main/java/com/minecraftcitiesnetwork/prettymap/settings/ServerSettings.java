@@ -24,6 +24,8 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param paintings             whether paintings show
  * @param itemFrames            whether item frames show, with what is in them
  * @param mapsInFrames          whether maps in item frames show what is on them
+ * @param displays              whether displays of items and blocks show
+ * @param displayText           whether displays of text show
  * @param headsFrom             the website that knows which skins players have, as in {@link SkinWebsites}
  * @param skinsFrom             the website that has the pictures of skins
  * @param hideBlocks            names of blocks, with their namespace
@@ -45,6 +47,8 @@ public record ServerSettings(
         @Setting("paintings") @Nullable Boolean paintings,
         @Setting("item-frames") @Nullable Boolean itemFrames,
         @Setting("maps-in-frames") @Nullable Boolean mapsInFrames,
+        @Setting("displays") @Nullable Boolean displays,
+        @Setting("display-text") @Nullable Boolean displayText,
         @Setting("heads-from") @Nullable String headsFrom,
         @Setting("skins-from") @Nullable String skinsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
@@ -82,6 +86,9 @@ public record ServerSettings(
         paintings = paintings == null || paintings;
         itemFrames = itemFrames == null || itemFrames;
         mapsInFrames = mapsInFrames != null && mapsInFrames;
+        displays = displays == null || displays;
+        // As with signs
+        displayText = displayText == null || displayText;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
         headsFrom = websites.players();
         skinsFrom = websites.skins();
@@ -126,6 +133,12 @@ public record ServerSettings(
         if (this.itemFrames && this.mapsInFrames) {
             details.add(BlockDetail.Kind.MAP);
         }
+        if (this.displays) {
+            details.add(BlockDetail.Kind.DISPLAY);
+        }
+        if (this.displayText) {
+            details.add(BlockDetail.Kind.TEXT);
+        }
         return new DrawingRules(this.corePercent, this.corePercentWhileBusy, Math.round(this.redrawSamePlaceEvery * MILLIS),
                 Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, details);
     }
@@ -138,7 +151,7 @@ public record ServerSettings(
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.paintings, this.itemFrames, this.mapsInFrames, this.headsFrom, this.skinsFrom,
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.bannerPatterns, this.signText, this.paintings, this.itemFrames, this.mapsInFrames, this.displays, this.displayText, this.headsFrom, this.skinsFrom,
                 this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

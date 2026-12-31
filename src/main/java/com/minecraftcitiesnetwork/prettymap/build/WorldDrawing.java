@@ -416,6 +416,10 @@ final class WorldDrawing {
             }
             for (BlockDetail detail : this.entities.in(chunk, this.rules.details())) {
                 Standing one = Standing.of(detail);
+                if (detail.kind() == BlockDetail.Kind.TEXT) {
+                    all.add(new Prop(Prop.text(DisplayTexts.numberIn(one)), one.x(), one.y(), one.z(), numbers(one.turn())));
+                    continue;
+                }
                 all.add(detail.kind() == BlockDetail.Kind.MAP
                         ? Prop.map(this.maps.pictureOf(HangingLooks.mapIn(detail)), one.x(), one.y(), one.z(), numbers(one.turn()), one.model().endsWith(BlockDetail.GLOWS))
                         : prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
@@ -528,6 +532,11 @@ final class WorldDrawing {
     long changeDue() {
         ChunkLedger.Place built = this.waiting.first();
         return built == null ? Long.MAX_VALUE : this.waiting.dueAt(built) + leisure();
+    }
+
+    /** What its displays say. Any thread may ask that. */
+    @NotNull DisplayTexts texts() {
+        return this.entities.texts();
     }
 
     /** The numbers of all maps in its frames. */

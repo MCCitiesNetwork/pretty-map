@@ -102,7 +102,14 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
     private static final class Line {
 
         private final List<Run> runs = new ArrayList<>();
-        private int left = MOST_LETTERS;
+        private final boolean hasBreaks;
+        private int left;
+
+        /** @param most how many letters it may have. @param hasBreaks whether it may go on below, as in displays */
+        private Line(int most, boolean hasBreaks) {
+            this.left = most;
+            this.hasBreaks = hasBreaks;
+        }
 
         /** @param part a text, a list of parts, or a map with a text, its style and more parts */
         private void add(@Nullable Object part, @NotNull Style around, int depth) {
@@ -149,7 +156,7 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
                         close(same, style);
                         style = style.after(Character.toLowerCase(text.charAt(i++)), first);
                     }
-                } else if (!Character.isISOControl(letter) && Character.isDefined(letter) && Character.getType(letter) != Character.SURROGATE) {
+                } else if (letter == '\n' && this.hasBreaks || !Character.isISOControl(letter) && Character.isDefined(letter) && Character.getType(letter) != Character.SURROGATE) {
                     // What the game keeps scrambled nobody should read here
                     same.appendCodePoint(style.isHidden ? ' ' : letter);
                     this.left--;
@@ -186,7 +193,7 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
     public static @Nullable SignText of(@Nullable String colour, boolean isGlowing, @NotNull List<?> lines) {
         List<List<Run>> all = new ArrayList<>();
         for (Object one : lines.subList(0, Math.min(lines.size(), LINES))) {
-            Line line = new Line();
+            Line line = new Line(MOST_LETTERS, false);
             line.add(one, Style.PLAIN, 0);
             all.add(line.all());
         }
@@ -194,6 +201,13 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
             all.removeLast();
         }
         return all.isEmpty() ? null : new SignText(BannerPattern.isColour(colour) ? colour : USUAL_COLOUR, isGlowing, List.copyOf(all));
+    }
+
+    /** A text that may have several lines, each of which ends with a break. @param text as {@link Line#add} takes it */
+    static @NotNull List<Run> runs(@Nullable Object text, int most) {
+        Line line = new Line(most, true);
+        line.add(text, Style.PLAIN, 0);
+        return List.copyOf(line.runs);
     }
 
     /** One side as chunks have it since Minecraft 1.20. @param isJson whether lines are JSON, as they were before 1.21.5 */
@@ -218,7 +232,7 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
         return flag instanceof Number number && number.intValue() != 0;
     }
 
-    private static @NotNull Object parse(@Nullable Object json) {
+    static @NotNull Object parse(@Nullable Object json) {
         String text = json == null ? "" : json.toString();
         try {
             return tree(JsonParser.parseString(text));
@@ -251,14 +265,32 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
         StringBuilder out = new StringBuilder(this.colour).append(this.isGlowing ? GLOWING : "");
         for (List<Run> line : this.lines) {
             out.append('\n');
-            for (Run run : line) {
-                out.append(STYLE).append(run.isBold ? "l" : "").append(run.isItalic ? "o" : "").append(run.isUnderlined ? "n" : "")
-                        .append(run.isStruck ? "m" : "").append(run.colour == DYED ? "" : String.format("#%06x", run.colour))
-                        .append(STYLE_END).append(run.text);
-            }
+            out.append(written(line));
         }
         // Most lines have a single style, the usual one
         return out.toString().replace("\n§;", "\n");
+    }
+
+    static @NotNull String written(@NotNull List<Run> line) {
+        StringBuilder out = new StringBuilder();
+        for (Run run : line) {
+            out.append(STYLE).append(run.isBold ? "l" : "").append(run.isItalic ? "o" : "").append(run.isUnderlined ? "n" : "")
+                    .append(run.isStruck ? "m" : "").append(run.colour == DYED ? "" : String.format("#%06x", run.colour))
+                    .append(STYLE_END).append(run.text);
+        }
+        return out.toString();
+    }
+
+    /** What {@link #written} wrote. */
+    static @NotNull List<Run> readRuns(@NotNull String written) {
+        List<Run> runs = new ArrayList<>();
+        Matcher run = WRITTEN.matcher(written);
+        while (run.find()) {
+            String style = run.group(1);
+            runs.add(new Run(run.group(3), run.group(2) == null ? DYED : Integer.parseInt(run.group(2), 16), style.contains("l"),
+                    style.contains("o"), style.contains("n"), style.contains("m")));
+        }
+        return List.copyOf(runs);
     }
 
     /** The front and the back in a text that {@link #look} made. Null for a side without any. */
@@ -274,14 +306,7 @@ public record SignText(@NotNull String colour, boolean isGlowing, @NotNull List<
         }
         List<List<Run>> lines = new ArrayList<>();
         for (int i = 1; i < parts.length; i++) {
-            List<Run> runs = new ArrayList<>();
-            Matcher run = WRITTEN.matcher(parts[i].isEmpty() || parts[i].charAt(0) == STYLE ? parts[i] : "§;" + parts[i]);
-            while (run.find()) {
-                String style = run.group(1);
-                runs.add(new Run(run.group(3), run.group(2) == null ? DYED : Integer.parseInt(run.group(2), 16), style.contains("l"),
-                        style.contains("o"), style.contains("n"), style.contains("m")));
-            }
-            lines.add(List.copyOf(runs));
+            lines.add(readRuns(parts[i].isEmpty() || parts[i].charAt(0) == STYLE ? parts[i] : "§;" + parts[i]));
         }
         boolean isGlowing = parts[0].endsWith(GLOWING);
         return new SignText(isGlowing ? parts[0].substring(0, parts[0].length() - 1) : parts[0], isGlowing, List.copyOf(lines));

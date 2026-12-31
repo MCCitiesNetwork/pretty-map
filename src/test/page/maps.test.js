@@ -1,8 +1,8 @@
 // What maps in item frames show, and the room for it. Without a browser: node --test src/test/page/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { nameOfMap } from '../../main/resources/web/map-names.js';
 import { lookOf, readMaps } from '../../main/resources/web/maps.js';
-import { nameOfMap } from '../../main/resources/web/props.js';
 import { Slots } from '../../main/resources/web/slots.js';
 
 globalThis.requestAnimationFrame ??= () => 0;

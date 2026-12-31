@@ -34,10 +34,14 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.GlowItemFrame;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Painting;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -69,6 +73,20 @@ final class EntityReader implements Listener {
     private record Seen(@NotNull UUID id, @NotNull Supplier<List<BlockDetail>> looks) {
     }
 
+    /** A chunk that is just being looked at. That can take several ticks, as some builds have thousands of displays in one. */
+    private static final class Work {
+
+        private final Chunk chunk;
+        private final Entity[] entities;
+        private final List<Seen> found = new ArrayList<>();
+        private int next;
+
+        private Work(@NotNull Chunk chunk) {
+            this.chunk = chunk;
+            this.entities = chunk.getEntities();
+        }
+    }
+
     private final Plugin plugin;
     private final World world;
     private final Map<String, String> paintings;
@@ -76,6 +94,8 @@ final class EntityReader implements Listener {
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
+    private final DisplayReader displays;
+    private @Nullable Work work;
     private final @Nullable ServerMaps maps;
     /** The numbers of maps whose colours are wanted, and when those were copied that were. Only the main thread uses both. */
     private final Set<Integer> mapsWanted = new LinkedHashSet<>();
@@ -87,8 +107,13 @@ final class EntityReader implements Listener {
         this.plugin = plugin;
         this.world = world;
         this.maps = maps;
-        this.paintings = RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
-                .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight())));
+        this.displays = new DisplayReader(plugin, this::ask);
+        Map<String, String> known = new HashMap<>(RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
+                .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight()))));
+        // Files leave out the properties of a block that has the usual ones
+        RegistryAccess.registryAccess().getRegistry(RegistryKey.BLOCK).forEach(block ->
+                known.put(ItemLook.BLOCK + block.getKey().asString(), EntityLooks.state(block.createBlockData().getAsString())));
+        this.paintings = known;
     }
 
     private static @NotNull String nameOf(@NotNull Art art) {
@@ -104,8 +129,11 @@ final class EntityReader implements Listener {
         this.sought = kinds;
     }
 
+    /** Main thread only. */
     void stop() {
         HandlerList.unregisterAll(this);
+        this.displays.stop();
+        this.work = null;
     }
 
     /** Null for what the map does not show. */
@@ -113,6 +141,9 @@ final class EntityReader implements Listener {
         return switch (entity) {
             case Painting ignored -> BlockDetail.Kind.PAINTING;
             case ItemFrame ignored -> BlockDetail.Kind.FRAME;
+            case ItemDisplay ignored -> BlockDetail.Kind.DISPLAY;
+            case BlockDisplay ignored -> BlockDetail.Kind.DISPLAY;
+            case TextDisplay ignored -> BlockDetail.Kind.TEXT;
             default -> null;
         };
     }
@@ -132,7 +163,11 @@ final class EntityReader implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSpawn(@NotNull EntitySpawnEvent event) {
-        mark(event.getEntity());
+        if (!(event.getEntity() instanceof Display display)) {
+            mark(event.getEntity());
+        } else if (isSought(display) && display.getWorld().equals(this.world)) {
+            this.displays.appeared(display);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -142,7 +177,7 @@ final class EntityReader implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRemove(@NotNull EntityRemoveEvent event) {
-        if (event.getCause() != EntityRemoveEvent.Cause.UNLOAD) {
+        if (event.getCause() != EntityRemoveEvent.Cause.UNLOAD && DisplayReader.isKnown(event.getEntity())) {
             mark(event.getEntity());
         }
     }
@@ -174,7 +209,8 @@ final class EntityReader implements Listener {
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
         copyMaps(end);
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); next.hasNext();) {
+        goOn(end);
+        for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
             ChunkPlace place = next.next();
             // First, as it may change once more and be asked for again
             next.remove();
@@ -182,17 +218,15 @@ final class EntityReader implements Listener {
                 Chunk chunk = this.world.getChunkAt(place.x(), place.z());
                 // They come a little after their blocks, and until then the file knows best
                 if (chunk.isEntitiesLoaded()) {
-                    List<Seen> all = look(chunk);
-                    // First, so that a frame mostly comes together with what its map shows
-                    copyMaps(end);
-                    this.found.put(place, all);
+                    this.work = new Work(chunk);
+                    goOn(end);
                 }
             }
             if (System.nanoTime() >= end) {
                 break;
             }
         }
-        if (!(this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
+        if (!(this.work == null && this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
             // Without a delay the server would go on with this in the same tick
             schedule(1);
         }
@@ -212,17 +246,29 @@ final class EntityReader implements Listener {
         }
     }
 
-    private @NotNull List<Seen> look(@NotNull Chunk chunk) {
-        List<Seen> all = new ArrayList<>();
-        for (Entity entity : chunk.getEntities()) {
-            if (isSought(entity) && entity.isPersistent() && !entity.getPersistentDataContainer().has(FURNITURE)) {
+    /** Looks at the rest of a chunk, or as much of it as there is time for. */
+    private void goOn(long end) {
+        Work now = this.work;
+        // Whatever unloads it saves it as well
+        for (; now != null && now.chunk.isLoaded() && now.next < now.entities.length; now.next++) {
+            if (now.next > 0 && System.nanoTime() >= end) {
+                return;
+            }
+            Entity entity = now.entities[now.next];
+            // It may have gone since the first of these ticks
+            if (isSought(entity) && entity.isValid() && entity.isPersistent() && !entity.getPersistentDataContainer().has(FURNITURE)) {
                 Supplier<List<BlockDetail>> looks = looks(entity);
                 if (looks != null) {
-                    all.add(new Seen(entity.getUniqueId(), looks));
+                    now.found.add(new Seen(entity.getUniqueId(), looks));
                 }
             }
         }
-        return all;
+        if (now != null && now.chunk.isLoaded()) {
+            // First, so that a frame mostly comes together with what its map shows
+            copyMaps(end);
+            this.found.put(new ChunkPlace(now.chunk.getX(), now.chunk.getZ()), now.found);
+        }
+        this.work = null;
     }
 
     /** Asks the entity only for what another thread cannot. */
@@ -247,12 +293,13 @@ final class EntityReader implements Listener {
                 boolean glows = frame instanceof GlowItemFrame;
                 yield () -> HangingLooks.frame(at, block, side, eighths, itemOf(item, HangingLooks.HELD), map == null ? null : HangingLooks.map(map.id(), glows));
             }
+            case Display display -> DisplayReader.looks(display);
             default -> null;
         };
     }
 
     /** @param item one that nobody else has. @param place how it is held, as models name that */
-    private static @Nullable ItemLook itemOf(@NotNull ItemStack item, @NotNull String place) {
+    static @Nullable ItemLook itemOf(@NotNull ItemStack item, @NotNull String place) {
         if (item.isEmpty()) {
             return null;
         }

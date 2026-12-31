@@ -11,8 +11,8 @@ import org.jetbrains.annotations.Nullable;
  * what stands on a sign. Also what hangs or stands in that place without being a block, such as a painting.
  *
  * @param x    where the block is, as the next two
- * @param look begins with {@link #SKIN}, {@link #PLAYER}, {@link #BANNER}, {@link #SIGN}, {@link #PAINTING}, {@link #FRAME},
- *             {@link #DISPLAY} or {@link #MAP}, and what comes then depends on that
+ * @param look begins with {@link #SKIN}, {@link #PLAYER}, {@link #BANNER}, {@link #SIGN}, {@link #PAINTING}, {@link #FRAME}, {@link #DISPLAY},
+ *             {@link #TEXT} or {@link #MAP}, and what comes then depends on that
  */
 public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
@@ -24,12 +24,14 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
     public static final String BANNER = "banner:";
     /** Then what stands on it, as {@link SignText} writes it. */
     public static final String SIGN = "sign:";
-    /** Then its model and how that stands, as {@link Standing} writes both. So do the next two. */
+    /** Then its model and how that stands, as {@link Standing} writes both. So do the next three. */
     public static final String PAINTING = "painting:";
     /** An item frame, or the item in it. */
     public static final String FRAME = "frame:";
-    /** Text, an item or a block that a command or a plugin has put there. Nobody looks for these yet. */
+    /** An item or a block that a command or a plugin has put there. */
     public static final String DISPLAY = "display:";
+    /** Text that a command or a plugin has put there, as {@link DisplayText} writes it. */
+    public static final String TEXT = "text:";
     /** What the map in an item frame shows: the number of that map, then maybe {@link #GLOWS}, as {@link Standing} writes a model. */
     public static final String MAP = "map:";
     /** Behind the number of a map in a frame that glows. */
@@ -41,7 +43,7 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
     /** What it belongs to. Notes on disk go by the order of these. */
     public enum Kind {
-        HEAD(SKIN), BANNER(BlockDetail.BANNER), SIGN(BlockDetail.SIGN), PAINTING(BlockDetail.PAINTING), FRAME(BlockDetail.FRAME), DISPLAY(BlockDetail.DISPLAY), MAP(BlockDetail.MAP);
+        HEAD(SKIN), BANNER(BlockDetail.BANNER), SIGN(BlockDetail.SIGN), PAINTING(BlockDetail.PAINTING), FRAME(BlockDetail.FRAME), DISPLAY(BlockDetail.DISPLAY), TEXT(BlockDetail.TEXT), MAP(BlockDetail.MAP);
 
         private final String start;
 
@@ -51,7 +53,7 @@ public record BlockDetail(int x, int y, int z, @NotNull String look) {
 
         /** Whether it is something that plugins like to have moving about. */
         public boolean mayMove() {
-            return this == DISPLAY;
+            return this == DISPLAY || this == TEXT;
         }
 
         /** Whether it is no block, so that the world keeps it in other files. */
