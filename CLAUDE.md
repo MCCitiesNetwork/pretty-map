@@ -69,6 +69,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
   but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
+  `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
+- Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
+  blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.
