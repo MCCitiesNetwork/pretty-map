@@ -3,7 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.shape;
 import com.google.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.ClosedFileSystemException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -74,18 +73,18 @@ class AssetsTest {
     }
 
     @Test
-    void packsThatWereLetGoOfComeBack() throws IOException {
+    void whatWasReadOfAPackCanBeReadAgainUntilItIsClosed() throws IOException {
         Path zip = this.folder.resolve("pack.zip");
         try (FileSystem inside = FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
             write(inside.getPath("assets/test/models/thing.json"), "{\"from\": \"zip\"}");
         }
         Assets assets = new Assets(List.of(zip, this.game), Logger.getLogger("test"));
         JsonObject before = assets.model("test:thing");
-        assets.letGo();
+        assets.relax();
         Assertions.assertEquals(before, assets.model("test:thing"));
         Assertions.assertEquals(4, Objects.requireNonNull(assets.picture("block/wall")).wide());
         assets.close();
-        Assertions.assertThrows(ClosedFileSystemException.class, () -> assets.model("test:other"));
+        Assertions.assertThrows(IllegalStateException.class, () -> assets.model("test:other"));
     }
 
     private @Nullable String model(@NotNull String layers) throws IOException {

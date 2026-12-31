@@ -4,12 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.ClosedFileSystemException;
-import java.nio.file.FileSystem;
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -30,18 +23,16 @@ public final class Assets implements AutoCloseable {
     private static final int MOST_STATES = 100;
     private static final List<String> ATLASES = List.of("blocks", "items");
 
-    /** Nobody asks for anything more for a while after so long. Most servers know all their blocks soon after the start. */
-    private static final long KEEP = TimeUnit.SECONDS.toNanos(30);
+    /** @param folder of the pack, with a folder for each namespace in it */
+    private record Layer(@NotNull PackFiles pack, @NotNull String folder) {
 
-    /** @param packs the packs themselves. @param roots their layers with what is in them */
-    private record Opened(@NotNull List<Path> packs, @NotNull List<Path> roots, @NotNull List<FileSystem> zips) {
+        private @NotNull String name(@NotNull String file) {
+            return this.folder + "/" + file;
+        }
     }
 
-    private final List<Path> files;
-    /** The lists of what is in the zips take much memory, so they are open only while somebody asks. */
-    private @Nullable Opened opened;
-    private boolean isClosed;
-    private long lastAsked;
+    private final List<PackFiles> packs = new ArrayList<>();
+    private final List<Layer> layers = new ArrayList<>();
     /** Those asked for last: a block has many states, and all of them are in the same file. */
     private final Map<String, List<JsonObject>> lastStates = new LinkedHashMap<>(16, .75f, true) {
 
@@ -55,94 +46,37 @@ public final class Assets implements AutoCloseable {
     private final Logger logger;
     private @Nullable Sprites sprites;
 
-    /** Each pack is a folder or a zip with a folder named {@code assets} in it. One of them is the game itself. */
+    /** Each pack is a folder or a zip with a folder named {@code assets} in it. One of them is the game itself. They stay open until {@link #close}. */
     public Assets(@NotNull List<Path> packs, @NotNull Logger logger) throws IOException {
         this.logger = logger;
-        this.files = List.copyOf(packs);
-        this.opened = open();
-    }
-
-    private @NotNull Opened open() throws IOException {
-        List<Path> folders = new ArrayList<>();
-        List<FileSystem> zips = new ArrayList<>();
         try {
-            for (Path pack : this.files) {
-                if (Files.isDirectory(pack)) {
-                    folders.add(pack);
-                } else {
-                    FileSystem zip = FileSystems.newFileSystem(pack);
-                    zips.add(zip);
-                    folders.add(zip.getPath(""));
-                }
+            for (Path pack : packs) {
+                this.packs.add(PackFiles.open(pack));
             }
         } catch (IOException | RuntimeException ex) {
-            closeAll(zips);
+            close();
             throw ex;
         }
-        JsonObject game = folders.stream().map(folder -> json(folder.resolve("version.json"))).filter(Objects::nonNull)
-                .findFirst().orElse(null);
-        List<Path> roots = new ArrayList<>();
-        for (Path folder : folders) {
-            roots.addAll(layers(folder, game));
+        JsonObject game = this.packs.stream().map(pack -> json(pack, "version.json")).filter(Objects::nonNull).findFirst().orElse(null);
+        for (PackFiles pack : this.packs) {
+            layers(pack, game).forEach(folder -> this.layers.add(new Layer(pack, folder)));
         }
-        return new Opened(folders, roots, zips);
     }
 
-    private @NotNull Opened opened() {
-        this.lastAsked = System.nanoTime();
-        if (this.opened == null) {
-            if (this.isClosed) {
-                // Nobody would close them again
-                throw new ClosedFileSystemException();
-            }
-            try {
-                this.opened = open();
-            } catch (IOException ex) {
-                throw new UncheckedIOException("Could not open the resource packs again", ex);
-            }
-        }
-        return this.opened;
-    }
-
-    /** Lets go of the packs and of what was read of them, unless somebody has just asked for it. Whoever asks next brings them again. */
+    /** Forgets what was read of the packs. Whoever asks next reads it again. */
     public synchronized void relax() {
-        if (this.opened != null && System.nanoTime() - this.lastAsked >= KEEP) {
-            letGo();
-        }
-    }
-
-    synchronized void letGo() {
-        try {
-            close(this.opened);
-        } catch (IOException ex) {
-            // They were only read, so nothing is lost
-            this.logger.log(Level.FINE, "Could not close a resource pack", ex);
-        }
-        this.opened = null;
         this.models.clear();
         this.lastStates.clear();
         this.palettes.clear();
         this.sprites = null;
     }
 
-    private static void close(@Nullable Opened packs) throws IOException {
-        if (packs != null) {
-            closeAll(packs.zips);
-        }
-    }
-
-    private static void closeAll(@NotNull List<FileSystem> zips) throws IOException {
-        for (FileSystem zip : zips) {
-            zip.close();
-        }
-    }
-
-    private @NotNull List<Path> layers(@NotNull Path pack, @Nullable JsonObject game) {
+    private @NotNull List<String> layers(@NotNull PackFiles pack, @Nullable JsonObject game) {
         try {
-            return PackLayers.of(pack, json(pack.resolve("pack.mcmeta")), game);
+            return PackLayers.of(json(pack, "pack.mcmeta"), game);
         } catch (RuntimeException ex) {
             this.logger.warning("Left out the layers of a resource pack, which cannot be read: " + ex.getMessage());
-            return List.of(pack.resolve("assets"));
+            return List.of(PackLayers.ASSETS);
         }
     }
 
@@ -153,8 +87,8 @@ public final class Assets implements AutoCloseable {
 
     private @NotNull List<JsonObject> readBlockStates(@NotNull String block) {
         List<JsonObject> found = new ArrayList<>();
-        for (Path root : opened().roots) {
-            JsonObject json = json(root.resolve(path("blockstates", block, ".json")));
+        for (Layer layer : this.layers) {
+            JsonObject json = json(layer, path("blockstates", block, ".json"));
             if (json != null) {
                 found.add(json);
             }
@@ -165,8 +99,8 @@ public final class Assets implements AutoCloseable {
     synchronized @Nullable JsonObject model(@NotNull String id) {
         if (!this.models.containsKey(id)) {
             JsonObject found = null;
-            for (int i = 0; i < opened().roots.size() && found == null; i++) {
-                found = json(opened().roots.get(i).resolve(path("models", id, ".json")));
+            for (int i = 0; i < this.layers.size() && found == null; i++) {
+                found = json(this.layers.get(i), path("models", id, ".json"));
             }
             this.models.put(id, found);
         }
@@ -175,8 +109,8 @@ public final class Assets implements AutoCloseable {
 
     /** How it is in a biome. Only the game's own are in here, as its file holds its data pack too. */
     synchronized @Nullable Climate climate(@NotNull String biome) {
-        for (Path pack : opened().packs) {
-            JsonObject found = json(pack.resolve("data").resolve(path("worldgen/biome", biome, ".json")));
+        for (PackFiles pack : this.packs) {
+            JsonObject found = json(pack, "data/" + path("worldgen/biome", biome, ".json"));
             if (found != null) {
                 try {
                     return Climate.read(found);
@@ -190,8 +124,8 @@ public final class Assets implements AutoCloseable {
 
     /** The description of an item. */
     synchronized @Nullable JsonObject item(@NotNull String id) {
-        for (Path root : opened().roots) {
-            JsonObject found = json(root.resolve(path("items", id, ".json")));
+        for (Layer layer : this.layers) {
+            JsonObject found = json(layer, path("items", id, ".json"));
             if (found != null) {
                 return found;
             }
@@ -201,15 +135,15 @@ public final class Assets implements AutoCloseable {
 
     /** All versions of a font, the winning one first. What the first one lacks comes from the others. */
     synchronized @NotNull List<JsonObject> fonts(@NotNull String id) {
-        return opened().roots.stream().map(root -> json(root.resolve(path("font", id, ".json")))).filter(Objects::nonNull).toList();
+        return this.layers.stream().map(layer -> json(layer, path("font", id, ".json"))).filter(Objects::nonNull).toList();
     }
 
     /** The PNG file of a texture as it is, or null when there is none. */
     synchronized byte @Nullable [] textureFile(@NotNull String id) throws IOException {
-        for (Path root : opened().roots) {
-            Path file = root.resolve(path("textures", id, ".png"));
-            if (Files.exists(file)) {
-                return Files.readAllBytes(file);
+        for (Layer layer : this.layers) {
+            byte[] file = layer.pack.read(layer.name(path("textures", id, ".png")));
+            if (file != null) {
+                return file;
             }
         }
         return null;
@@ -261,9 +195,9 @@ public final class Assets implements AutoCloseable {
 
     private @NotNull Sprites readSprites() {
         List<JsonObject> atlases = new ArrayList<>();
-        for (Path root : opened().roots.reversed()) {
+        for (Layer layer : this.layers.reversed()) {
             for (String name : ATLASES) {
-                JsonObject atlas = json(root.resolve("minecraft/atlases/" + name + ".json"));
+                JsonObject atlas = json(layer, "minecraft/atlases/" + name + ".json");
                 if (atlas != null) {
                     atlases.add(atlas);
                 }
@@ -278,15 +212,16 @@ public final class Assets implements AutoCloseable {
     }
 
     private @Nullable Picture file(@NotNull String kind, @NotNull String id) {
-        for (Path root : opened().roots) {
-            Path file = root.resolve(path(kind, id, ".png"));
-            if (Files.exists(file)) {
-                try {
-                    boolean moves = Files.exists(root.resolve(path(kind, id, ".png.mcmeta")));
-                    return Texture.picture(Files.readAllBytes(file), moves);
-                } catch (IOException | RuntimeException ex) {
-                    this.logger.warning("The texture " + id + " cannot be read and stays empty: " + ex.getMessage());
-                }
+        for (Layer layer : this.layers) {
+            byte[] file = read(layer.pack, layer.name(path(kind, id, ".png")));
+            if (file == null) {
+                continue;
+            }
+            boolean moves = layer.pack.has(layer.name(path(kind, id, ".png.mcmeta")));
+            try {
+                return Texture.picture(file, moves);
+            } catch (IOException | RuntimeException ex) {
+                this.logger.warning("The texture " + id + " cannot be read and stays empty: " + ex.getMessage());
             }
         }
         return null;
@@ -297,21 +232,37 @@ public final class Assets implements AutoCloseable {
         return (colon < 0 ? "minecraft" : id.substring(0, colon)) + "/" + kind + "/" + id.substring(colon + 1) + ending;
     }
 
-    private @Nullable JsonObject json(@NotNull Path file) {
-        if (Files.notExists(file)) {
+    /** Null when there is no such file, or it cannot be read. After {@link #close} zips throw, as nobody may take that for a file that is not there. */
+    private byte @Nullable [] read(@NotNull PackFiles pack, @NotNull String name) {
+        try {
+            return pack.read(name);
+        } catch (IOException ex) {
+            this.logger.warning("Left out " + name + " of a resource pack, which cannot be read: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private @Nullable JsonObject json(@NotNull Layer layer, @NotNull String file) {
+        return json(layer.pack, layer.name(file));
+    }
+
+    private @Nullable JsonObject json(@NotNull PackFiles pack, @NotNull String name) {
+        byte[] file = read(pack, name);
+        if (file == null) {
             return null;
         }
         try {
-            return JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (IOException | JsonParseException | IllegalStateException ex) {
-            this.logger.warning("Left out " + file + ", which cannot be read: " + ex.getMessage());
+            return JsonParser.parseString(new String(file, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (JsonParseException | IllegalStateException ex) {
+            this.logger.warning("Left out " + name + " of a resource pack, which cannot be read: " + ex.getMessage());
             return null;
         }
     }
 
     @Override
     public synchronized void close() throws IOException {
-        this.isClosed = true;
-        close(this.opened);
+        for (PackFiles pack : this.packs) {
+            pack.close();
+        }
     }
 }
