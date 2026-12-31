@@ -199,7 +199,8 @@ final class WorldDrawing {
         Files.deleteIfExists(folder.resolve("tops.gz"));
         // After a kill the finest pictures may be new, and those made of them not. Drawn again, the finest come out the same
         this.pictures.note(this.store.unsure());
-        this.isUnsaved = !this.store.unsure().isEmpty();
+        // A ledger of an older version takes much memory until it is written anew
+        this.isUnsaved = !this.store.unsure().isEmpty() || this.ledger.isOld();
         drawLostLand();
         startAfterKill();
         if (isOther) {
@@ -630,8 +631,18 @@ final class WorldDrawing {
         this.broken.removeAll(around);
         around.removeIf(patch -> patch.equals(drawn) || !isShown(patch));
         if (!around.isEmpty()) {
-            long later = this.restless.delay(chunk, this.ledger.fingerprint(chunk.x(), chunk.z()), now);
+            long later = this.restless.delay(chunk, fingerprintNow(chunk), now);
             around.forEach(patch -> addWaiting(patch, chunk, now, later));
+        }
+    }
+
+    private int fingerprintNow(@NotNull ChunkPlace chunk) {
+        try {
+            return this.ledger.fingerprint(chunk.x(), chunk.z());
+        } catch (IOException ex) {
+            // Cannot be: it has just changed, so it is in memory. The change itself must not be lost over this
+            this.logger.log(Level.FINE, "Could not look up chunk " + chunk, ex);
+            return 0;
         }
     }
 
@@ -644,7 +655,9 @@ final class WorldDrawing {
         for (ChunkLedger.Place patch : this.patches) {
             places.add(new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5));
         }
-        for (ChunkPlace region : places) {
+        // Neighbours together, as they come from the same part of the ledger
+        List<ChunkPlace> inOrder = places.stream().sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
+        for (ChunkPlace region : inOrder) {
             if (this.isStopped.getAsBoolean()) {
                 return;
             }
@@ -667,7 +680,7 @@ final class WorldDrawing {
         }
     }
 
-    private boolean look(@NotNull ChunkPlace region, int @NotNull [] savedAt, boolean isFirst, long now) {
+    private boolean look(@NotNull ChunkPlace region, int @NotNull [] savedAt, boolean isFirst, long now) throws IOException {
         boolean isComplete = true;
         for (int i = 0; i < savedAt.length; i++) {
             int x = region.x() * 32 + i % 32;
