@@ -10,9 +10,10 @@ import { stir } from '../redraw.js';
 import { settings } from '../settings.js';
 import '../view.js';
 import { showFace } from './faces.js';
-import { canDraw, drawFigures, Figure } from './figures.js';
+import { canDraw, drawFigures, Figure, isNear, largerAt } from './figures.js';
 import { follow } from './follow.js';
 import { choose } from './player-card.js';
+import { canDrawRide, drawRides, findRides } from './rides.js';
 import { roster } from './roster.js';
 
 /** A pin or a name floats this far above the highest part of somebody, as a share of how tall they are. */
@@ -84,15 +85,14 @@ class Sign {
 	}
 
 	/** Finds out where in the picture the player is, and how large. */
-	look(now, isAllowed) {
-		const { matrix: m, lean, ball } = camera, { figure } = this;
-		figure.step(now);
+	look(now, isAllowed, seat) {
+		const { figure } = this;
+		figure.step(now, seat);
 		figure.isFollowed = this.player.id === follow.id;
 		const [x, y, z] = figure.at, feet = camera.toScreen(x, y, z), { depth } = feet;
 		this.seen = feet.seen;
 		this.isAhead = isAllowed && depth > 0 && this.seen > 0;
-		// While the world is curved everybody is a pin: one sees them from too far away to tell who stands how
-		figure.see(this.isAhead && !ball ? Math.hypot(m[1], m[5], m[9]) * innerHeight / 2 / depth : 0, lean);
+		figure.see(this.isAhead ? pixelsAt(depth) : 0, camera.lean);
 		if (!this.isAhead) return;
 		figure.listen(now);
 		this.depth = depth;
@@ -208,11 +208,31 @@ function isFree(taken, left, top, right, bottom) {
 	return true;
 }
 
+/** How many pixels a block is high so far before the eye. While the world is curved everybody is a pin: one sees them from too far away to tell who stands how. */
+function pixelsAt(depth) {
+	const { matrix: m, ball } = camera;
+	return depth > 0 && !ball ? Math.hypot(m[1], m[5], m[9]) * innerHeight / 2 / depth : 0;
+}
+
+/** Finds out how what players ride looks now, and who sits on what is drawn. */
+function lookAtRides(now) {
+	const riders = findRides(), drawn = new Map();
+	for (const { ride } of riders.values()) {
+		if (drawn.has(ride)) continue;
+		ride.step(now);
+		const high = pixelsAt(camera.toScreen(...ride.at).depth);
+		ride.see(largerAt(high), isNear(high, camera.lean, ride.isNear));
+		drawn.set(ride, ride.isNear && canDrawRide(ride, wake));
+	}
+	for (const [player, { ride }] of riders) if (!drawn.get(ride)) riders.delete(player);
+	return riders;
+}
+
 /** Finds out how everybody looks now. Returns the little people, the farthest first. */
 function look(now) {
 	if (now - rankedAt > RANK_EVERY) rank(now);
-	const areShown = isShown(LAYER);
-	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id);
+	const areShown = isShown(LAYER), riders = lookAtRides(now);
+	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, riders.get(sign.player));
 	const near = signs.filter(({ figure }) => figure.isNear);
 	if (!near.length || !canDraw(wake)) return [];
 	return near.sort((a, b) => b.depth - a.depth).map(({ figure }) => figure);
@@ -248,7 +268,9 @@ function renew() {
 	rankedAt = -Infinity;
 }
 
-const keyOf = figures => figures.map(figure => figure.look).join(' ');
+const ridesOf = figures => roster.mounts.length ? [...new Set(figures.map(({ ride }) => ride).filter(Boolean))] : [];
+
+const keyOf = figures => ridesOf(figures).concat(figures).map(({ look }) => look).join(' ');
 
 /** Runs only while somebody moves. */
 function glide(now) {
@@ -273,6 +295,8 @@ view.moving = {
 		camera = now;
 		drawnAt = time;
 		const figures = look(time);
+		// Before the players, as the edge around those would not stay on it
+		drawRides(ridesOf(figures), now, depth);
 		drawFigures(figures, now, depth);
 		drawn = keyOf(figures);
 		place(figures.length > 0, time);
