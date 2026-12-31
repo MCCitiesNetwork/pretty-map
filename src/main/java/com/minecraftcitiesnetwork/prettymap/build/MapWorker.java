@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.shape.Assets;
 import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
+import com.minecraftcitiesnetwork.prettymap.store.HeightNews;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -53,10 +54,10 @@ public final class MapWorker implements Runnable {
      * What open pages have to hear.
      *
      * @param files   those that are different now
-     * @param tops    the heights that are others now, as {@link GroundMap.Drawn} has them
+     * @param tops    the heights that are others now
      * @param version the highest version that any file has now
      */
-    public record Change(@NotNull String world, @NotNull List<PieceStore.State> files, @NotNull List<int[]> tops,
+    public record Change(@NotNull String world, @NotNull List<PieceStore.State> files, @NotNull HeightNews tops,
                          int version) {
     }
 

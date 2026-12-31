@@ -221,7 +221,7 @@ class GroundMapTest {
     void newLandNamesThePlacesInWhichItLies() throws IOException {
         GroundMap ground = open(2);
         ground.put(-1, 0, land());
-        List<GroundMap.Place> places = ground.placesOf(ground.draw().tops());
+        List<GroundMap.Place> places = ground.draw().tops().places();
         // A patch is as wide as a place, and what lies around it is ground for the heights close to it
         Assertions.assertTrue(places.contains(new GroundMap.Place(-1, 0)), places.toString());
         for (int z = -2; z <= 2; z++) {

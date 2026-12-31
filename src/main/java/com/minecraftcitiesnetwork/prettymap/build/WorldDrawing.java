@@ -18,6 +18,7 @@ import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
+import com.minecraftcitiesnetwork.prettymap.store.HeightNews;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.io.IOException;
@@ -118,7 +119,7 @@ final class WorldDrawing {
     private final Set<ChunkLedger.Place> broken = new HashSet<>();
     private final Set<PieceStore.Key> unsent = new HashSet<>();
     /** Heights that pages have not heard of yet. */
-    private final List<int[]> unsentTops = new ArrayList<>();
+    private HeightNews unsentTops = new HeightNews();
     /** All that are on the map. */
     private final List<ChunkLedger.Place> patches;
     /** Those that still have to be drawn, in their order. Large maps have so many that nobody should go through all of them in each turn. */
@@ -1133,10 +1134,10 @@ final class WorldDrawing {
         }
         this.lastShown = now;
         listener.accept(new MapWorker.Change(this.world.id(),
-                this.unsent.stream().map(this.store::stateOf).toList(), List.copyOf(this.unsentTops),
+                this.unsent.stream().map(this.store::stateOf).toList(), this.unsentTops,
                 this.store.version()));
         this.unsent.clear();
-        this.unsentTops.clear();
+        this.unsentTops = new HeightNews();
         this.isChangeUnsent = false;
         this.areLooksUnsent = false;
     }

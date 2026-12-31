@@ -51,7 +51,7 @@ public final class GroundMap {
     /** Where a file could not be read. */
     private final List<Box> lost = new ArrayList<>();
     /** What {@link #draw} has not told yet, as it could not do all. */
-    private Drawn untold = new Drawn(new ArrayList<>(), new ArrayList<>());
+    private Drawn untold = new Drawn(new ArrayList<>(), new HeightNews());
     private boolean isStarting = true;
     private final Box all;
     /** Counts how often the heights became others. */
@@ -70,10 +70,9 @@ public final class GroundMap {
      * What is different now.
      *
      * @param files the files to load again
-     * @param tops  for each height that is another one now its place, row by row through all roofs and then all ground, and the
-     *              new number
+     * @param tops  the heights that are other ones
      */
-    public record Drawn(@NotNull List<PieceStore.Key> files, @NotNull List<int[]> tops) {
+    public record Drawn(@NotNull List<PieceStore.Key> files, @NotNull HeightNews tops) {
     }
 
     /** The square from west and north, both multiples of {@link #STEP}, {@code steps} steps wide and long, as far as the store has land there. */
@@ -317,7 +316,7 @@ public final class GroundMap {
             throw ex.getCause();
         }
         Drawn drawn = this.untold;
-        this.untold = new Drawn(new ArrayList<>(), new ArrayList<>());
+        this.untold = new Drawn(new ArrayList<>(), new HeightNews());
         return drawn;
     }
 
@@ -425,8 +424,8 @@ public final class GroundMap {
         }
     }
 
-    /** Looks at the heights around a place again, and notes where they are others, if somebody wants to know. */
-    private void findTops(@NotNull Box changed, @Nullable List<int[]> different) {
+    /** Looks at the heights around a place again, and tells where they are others. */
+    private void findTops(@NotNull Box changed, @NotNull HeightNews different) {
         Box place = changed.grow(NEAR).in(this.all);
         Box around = place.grow(NEAR);
         byte[] near = new byte[around.columns()];
@@ -447,6 +446,7 @@ public final class GroundMap {
             int tileZ = tiles.z() + tile / tiles.wide();
             this.tops.read(tileX, tileZ, heights, 0);
             boolean isTileOther = false;
+            Place name = new Place(tileX + this.spotX / GroundTops.WIDE, tileZ + this.spotZ / GroundTops.WIDE);
             Box part = new Box(tileX * GroundTops.WIDE, tileZ * GroundTops.WIDE, GroundTops.WIDE, GroundTops.WIDE).in(place);
             for (int i = 0; i < part.columns(); i++) {
                 int x = part.x() + i % part.wide();
@@ -457,12 +457,12 @@ public final class GroundMap {
                 if (heights[at] != highest) {
                     heights[at] = highest;
                     isTileOther = true;
-                    note(different, z * this.size + x, highest);
+                    different.add(z * this.size + x, highest & 255, name);
                 }
                 if (heights[PackedTops.SPOTS + at] != lowest) {
                     heights[PackedTops.SPOTS + at] = lowest;
                     isTileOther = true;
-                    note(different, cells + z * this.size + x, lowest);
+                    different.add(cells + z * this.size + x, lowest & 255, name);
                 }
             }
             if (isTileOther) {
@@ -475,22 +475,9 @@ public final class GroundMap {
         }
     }
 
-    private static void note(@Nullable List<int[]> different, int at, byte height) {
-        if (different != null) {
-            different.add(new int[] {at, height & 255});
-        }
-    }
-
     /** How many files are in memory, of the level that has the most. */
     int filesHere() {
         return Arrays.stream(this.levels).mapToInt(GroundLevel::filesHere).max().orElse(0);
-    }
-
-    /** The places in which any of these heights lie, as {@link Drawn#tops} names them. */
-    public @NotNull List<Place> placesOf(@NotNull List<int[]> tops) {
-        int cells = this.size * this.size;
-        return tops.stream().map(top -> new Place(top[0] % this.size / GroundTops.WIDE + this.spotX / GroundTops.WIDE,
-                top[0] % cells / this.size / GroundTops.WIDE + this.spotZ / GroundTops.WIDE)).distinct().toList();
     }
 
     /** The file rough.gz as it is now: small enough to come before the first picture. Any thread may ask. */
