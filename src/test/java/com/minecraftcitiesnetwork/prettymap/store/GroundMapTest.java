@@ -6,12 +6,15 @@ import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
@@ -20,7 +23,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -29,6 +34,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Execution(ExecutionMode.CONCURRENT)
 class GroundMapTest {
@@ -296,60 +302,223 @@ class GroundMapTest {
         }
     }
 
-    /**
-     * Land that is read from its files again has to be the same as if it had stayed in memory. With room for only one file
-     * a start takes very long, as nearly every spot at an edge reads another one, so that is tried without any.
-     */
+    /** Land that is read from its files again has to be the same as if all of it had stayed in memory. */
     @ParameterizedTest
-    @CsvSource({"1, 8", "2, 40"})
+    @CsvSource({"1, 60", "3, 60", "1000, 40"})
     void withLittleInMemoryAllFilesAreTheSame(int atOnce, int rounds) throws IOException {
         Random random = new Random(3);
         Path other = this.folder.resolve("other");
         PieceStore stores = new PieceStore(other);
-        GroundMap all = open(2);
         GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         for (int round = 0; round < rounds; round++) {
             for (int i = 0; i < 6; i++) {
-                // Close together, so that many lie where files meet
-                int x = random.nextInt(12) - 6;
-                int z = random.nextInt(12) - 6;
+                // Close together, so that many lie where files meet, also those of the last level
+                GroundMap.Place place = new GroundMap.Place(random.nextInt(12) - 6, random.nextInt(12) - 6);
                 if (random.nextInt(5) == 0) {
-                    all.remove(x, z);
-                    few.remove(x, z);
+                    land.remove(place);
+                    few.remove(place.x(), place.z());
                 } else {
-                    Patch.Ground land = hills(random);
-                    all.put(x, z, land);
-                    few.put(x, z, land);
+                    land.put(place, hills(random));
+                    few.put(place.x(), place.z(), land.get(place));
                 }
             }
             if (random.nextInt(3) > 0) {
-                GroundMap.Drawn drawn = few.draw();
-                Assertions.assertEquals(all.draw().files(), drawn.files());
+                few.draw();
                 Assertions.assertTrue(few.filesHere() <= atOnce, "what is written need not stay");
             }
-            Assertions.assertArrayEquals(tops(all), tops(few));
-            if (round % 15 == 14) {
-                all.draw();
+            if (round % 5 == 4) {
                 few.draw();
-                this.store.save();
                 stores.save();
-                few = new GroundMap(new PieceStore(other), -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
-                Assertions.assertArrayEquals(tops(all), tops(few), "after a start");
-                stores = new PieceStore(other);
-                few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+                if (random.nextBoolean()) {
+                    stores = new PieceStore(other);
+                    few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+                    Assertions.assertFalse(few.isChanged());
+                }
+                compareWithFresh(land, other, few);
             }
         }
-        all.draw();
-        few.draw();
+    }
+
+    /** Whatever happened before, all files and heights have to be as if the same land was drawn in one go. */
+    private void compareWithFresh(Map<GroundMap.Place, Patch.Ground> land, Path other, GroundMap map) throws IOException {
+        Path fresh = Files.createTempDirectory(this.folder, "fresh");
+        PieceStore store = new PieceStore(fresh);
+        GroundMap once = new GroundMap(store, -GroundMap.STEP, -GroundMap.STEP, 2, 1000);
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
+            once.put(one.getKey().x(), one.getKey().z(), one.getValue());
+        }
+        once.draw();
+        Assertions.assertArrayEquals(tops(once), tops(map));
+        Assertions.assertArrayEquals(Pack.unzip(once.rough()), Pack.unzip(map.rough()));
+        compareFiles(fresh, other);
+    }
+
+    private static void compareFiles(Path expected, Path actual) throws IOException {
         for (int level = 3; level <= 6; level++) {
-            Assertions.assertFalse(this.store.filesOf(level).isEmpty());
-            Assertions.assertEquals(this.store.filesOf(level).stream().map(PieceStore.State::key).toList(),
-                    stores.filesOf(level).stream().map(PieceStore.State::key).toList());
-            for (PieceStore.State file : this.store.filesOf(level)) {
-                String name = level + "/" + file.key().x() + "_" + file.key().z() + ".gz";
-                Assertions.assertArrayEquals(Pack.unzip(Files.readAllBytes(this.folder.resolve(name))), Pack.unzip(Files.readAllBytes(other.resolve(name))), name);
+            Assertions.assertEquals(names(expected, level), names(actual, level));
+            for (String name : names(expected, level)) {
+                Assertions.assertArrayEquals(Pack.unzip(Files.readAllBytes(expected.resolve(name))), Pack.unzip(Files.readAllBytes(actual.resolve(name))), name);
             }
         }
+    }
+
+    private static List<String> names(Path folder, int level) throws IOException {
+        if (Files.notExists(folder.resolve(String.valueOf(level)))) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(folder.resolve(String.valueOf(level)))) {
+            return files.map(file -> level + "/" + file.getFileName()).sorted().toList();
+        }
+    }
+
+    /**
+     * The server may be killed before and after each file that a drawing writes. Whoever draws the map then draws those patches again that it
+     * had not noted as drawn. Once all files of the finest level are there, that is not even needed.
+     */
+    @Test
+    void aKillBetweenAnyTwoFilesLosesNothingAndDoublesNothing() throws IOException {
+        Random random = new Random(8);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        for (int i = 0; i < 40; i++) {
+            land.put(new GroundMap.Place(random.nextInt(14) - 7, random.nextInt(14) - 7), hills(random));
+        }
+        Path before = this.folder.resolve("before");
+        PieceStore stores = new PieceStore(before);
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+        }
+        map.draw();
+        stores.save();
+        Path after = this.folder.resolve("after");
+        copy(before, after);
+        PieceStore changed = new PieceStore(after);
+        map = new GroundMap(changed, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        // New land, other land, and one that goes, so that a file goes with it
+        Map<GroundMap.Place, Patch.Ground> news = new HashMap<>();
+        for (GroundMap.Place place : List.of(new GroundMap.Place(-1, -1), new GroundMap.Place(0, 3), new GroundMap.Place(4, 4), new GroundMap.Place(9, -9))) {
+            news.put(place, hills(random));
+            map.put(place.x(), place.z(), news.get(place));
+        }
+        land.putAll(news);
+        List<PieceStore.Key> written = map.draw().files();
+        compareWithFresh(land, after, map);
+        List<int[]> notes = new Journal(after.resolve("list.log"), 5).read();
+        Assertions.assertEquals(written, notes.stream().map(note -> new PieceStore.Key(note[0], note[1], note[2])).toList(), "in this order");
+        long finest = written.stream().filter(file -> file.level() == 3).count();
+        Assertions.assertTrue(finest > 3 && written.size() > finest + 6);
+        for (int done = 0; done <= written.size(); done++) {
+            Path killed = this.folder.resolve("killed" + done);
+            copy(before, killed);
+            for (int i = 0; i < done; i++) {
+                String name = written.get(i).level() + "/" + written.get(i).x() + "_" + written.get(i).z() + ".gz";
+                Files.createDirectories(killed.resolve(name).getParent());
+                Files.copy(after.resolve(name), killed.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            }
+            // Of every other one the note came to the disk, and the file did not
+            Journal journal = new Journal(killed.resolve("list.log"), 5);
+            for (int[] note : notes.subList(0, Math.min(notes.size(), done + done % 2))) {
+                journal.add(note);
+            }
+            map = new GroundMap(new PieceStore(killed), -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+            for (GroundMap.Place place : land.keySet()) {
+                // A new piece that was noted and is not in the file makes that file pass for a broken one
+                if (done < finest && news.containsKey(place) || map.isLost(place.x(), place.z())) {
+                    map.put(place.x(), place.z(), land.get(place));
+                }
+            }
+            map.draw();
+            compareWithFresh(land, killed, map);
+        }
+    }
+
+    private static void copy(Path from, Path to) throws IOException {
+        try (Stream<Path> files = Files.walk(from)) {
+            for (Path file : files.toList()) {
+                Files.copy(file, to.resolve(from.relativize(file).toString()));
+            }
+        }
+    }
+
+    /** All that the coarser levels hold is in the finest one as well, so none of this may ever be seen. */
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5, 6})
+    void aCoarseFileThatIsBrokenOrGoneIsMadeAgain(int level) throws IOException {
+        Random random = new Random(level);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        PieceStore stores = new PieceStore(this.folder.resolve("map"));
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 2);
+        for (int i = 0; i < 60; i++) {
+            GroundMap.Place place = new GroundMap.Place(random.nextInt(20) - 10, random.nextInt(20) - 10);
+            land.put(place, hills(random));
+            map.put(place.x(), place.z(), land.get(place));
+        }
+        map.draw();
+        for (boolean isGone : new boolean[] {false, true}) {
+            map.relax();
+            for (String name : names(this.folder.resolve("map"), level)) {
+                if (isGone) {
+                    Files.delete(this.folder.resolve("map").resolve(name));
+                } else {
+                    Files.write(this.folder.resolve("map").resolve(name), new byte[] {1, 2, 3});
+                }
+            }
+            // In the middle, where files of all levels meet
+            for (int k = 0; k < 4; k++) {
+                GroundMap.Place place = new GroundMap.Place(-(k & 1), -(k >> 1));
+                land.put(place, hills(random));
+                map.put(place.x(), place.z(), land.get(place));
+            }
+            map.draw();
+            Assertions.assertFalse(map.hasLost());
+            compareWithFresh(land, this.folder.resolve("map"), map);
+        }
+    }
+
+    @Test
+    void whenAFileCannotBeOpenedPagesHearOfAllLater() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        ground.put(0, 0, land());
+        ground.draw();
+        ground.relax();
+        Path file = this.folder.resolve("5/0_0.gz");
+        Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Files.setPosixFilePermissions(file, Set.of());
+        Assumptions.assumeFalse(Files.isReadable(file), "somebody who may read everything");
+        ground.put(1, 0, land());
+        byte[] tops = tops(ground);
+        Assertions.assertThrows(IOException.class, ground::draw);
+        Assertions.assertTrue(ground.isChanged());
+        Assertions.assertArrayEquals(tops, tops(ground), "nothing has changed");
+        Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        // Now one of the last ones cannot be written, when others are already
+        Path folder = this.folder.resolve("6");
+        Files.setPosixFilePermissions(folder, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE));
+        Assertions.assertThrows(IOException.class, ground::draw);
+        Files.setPosixFilePermissions(folder, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        GroundMap.Drawn drawn = ground.draw();
+        Assertions.assertEquals(Set.of(3, 4, 5, 6), drawn.files().stream().map(PieceStore.Key::level).collect(Collectors.toSet()));
+        Assertions.assertFalse(drawn.tops().isEmpty());
+        compareWithFresh(Map.of(new GroundMap.Place(0, 0), land(), new GroundMap.Place(1, 0), land()), this.folder, ground);
+        Assertions.assertTrue(ground.draw().files().isEmpty(), "each once");
+    }
+
+    @Test
+    void whatIsDrawnTheSameAgainDoesNotStayInMemory() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 6; i++) {
+                ground.put(i * 4 - 12, 0, land());
+            }
+            Assertions.assertEquals(round == 0, ground.isChanged());
+            Assertions.assertEquals(round == 0 ? 6 : 2, ground.filesHere());
+            ground.draw();
+        }
+        ground.relax();
+        Assertions.assertEquals(0, ground.filesHere());
     }
 
     @Test

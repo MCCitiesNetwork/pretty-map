@@ -1061,6 +1061,7 @@ final class WorldDrawing {
         this.details.relax();
         this.entities.relax();
         this.store.relax();
+        this.ground.relax();
         if (this.light != null) {
             this.light.relax();
         }
