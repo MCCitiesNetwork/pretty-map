@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -64,9 +65,16 @@ class MessagesTest {
     }
 
     private static @NotNull List<Path> files(@NotNull String ending) throws IOException {
-        try (Stream<Path> own = Files.walk(Path.of("src/main")); Stream<Path> modules = Files.walk(Path.of("modules"))) {
-            return Stream.concat(own, modules).filter(file -> file.toString().contains("src/main") && file.toString().endsWith(ending)).toList();
+        List<Path> all = new ArrayList<>();
+        try (Stream<Path> modules = Files.list(Path.of("modules"))) {
+            // Never into their folders "build", where Gradle may be at work now
+            for (Path sources : Stream.concat(Stream.of(Path.of("src/main")), modules.map(module -> module.resolve("src/main")).filter(Files::exists)).toList()) {
+                try (Stream<Path> files = Files.walk(sources)) {
+                    files.filter(file -> file.toString().endsWith(ending)).forEach(all::add);
+                }
+            }
         }
+        return all;
     }
 
     /** The English of the page stands where it is needed, and in the file for owners. Both have to be the same. */

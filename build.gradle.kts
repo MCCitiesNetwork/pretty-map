@@ -100,19 +100,51 @@ tasks {
         }
     }
 
+    // Side by side with each other. In "test" only those that say so are
+    val atOnce = { task: Test, count: Int ->
+        task.systemProperty("junit.jupiter.execution.parallel.enabled", true)
+        task.systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+        task.systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", count)
+    }
+
+    /**
+     * GitHub gives each of these a computer of its own: -Pprettymap.part=maps, patches or rest. A new test is in "rest" by itself. Without this,
+     * all of them run.
+     */
+    val parts = mapOf("maps" to "*.MapUpdateTest", "patches" to "*.PatchUpdateTest")
+
     test {
         maxHeapSize = "3g"
-        // Some read files that the tests of the page read as well
+        useJUnitPlatform { excludeTags("clock") }
+        val part = providers.gradleProperty("prettymap.part").orNull
+        require(part == null || part == "rest" || part in parts) { "There is no part $part" }
+        filter {
+            parts[part]?.let { includeTestsMatching(it) }
+            if (part == "rest") {
+                parts.values.forEach { excludeTestsMatching(it) }
+            }
+        }
+        // Some read files that the tests of the page read as well, and one all texts of the page and its modules
         inputs.dir("src/test/page").withPathSensitivity(PathSensitivity.RELATIVE)
-        // Only tests that say so run side by side: those that draw many patches
-        systemProperty("junit.jupiter.execution.parallel.enabled", true)
-        systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
-        systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
+        inputs.files(fileTree("modules") { include("*/src/main/**") }).withPathSensitivity(PathSensitivity.RELATIVE)
+        atOnce(this, Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
         // More changes than a normal build tries: -Dprettymap.changes=500 -Dprettymap.rounds=200 -Dprettymap.seed=1
         listOf("changes", "rounds", "every", "seed").forEach { name ->
             providers.systemProperty("prettymap.$name").orNull?.let { systemProperty("prettymap.$name", it) }
         }
         providers.environmentVariable("PRETTYMAP_PROFILE").orNull?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
+    }
+
+    /** What works against the clock. It mostly waits, so all of it does so at once, but not while other tests keep the computer busy. */
+    val clockTest = register<Test>("clockTest") {
+        testClassesDirs = test.get().testClassesDirs
+        classpath = test.get().classpath
+        // Each of them has a builder with its large memory
+        maxHeapSize = "3g"
+        useJUnitPlatform { includeTags("clock") }
+        atOnce(this, 16)
+        systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+        mustRunAfter(test)
     }
 
     /** The scripts of the page that work without a browser. Needs Node 22.18 or newer; without any it is left out, but never on GitHub. */
@@ -129,7 +161,7 @@ tasks {
     }
 
     check {
-        dependsOn(pageTest)
+        dependsOn(clockTest, pageTest)
     }
 
     val facesTools = register<Exec>("facesTools") {
@@ -163,7 +195,15 @@ tasks {
             environment("MAP_JAVA", java.get().executablePath.asFile.path)
             environment("MAP_CLASSES", classes.asPath)
         }
-        commandLine("node", "--test", "--test-reporter=spec", "src/test/browser/page.test.js")
+        // Both draw with all the computer has, and would only slow each other down
+        mustRunAfter(test, clockTest)
+        commandLine("node", "--test", "--test-reporter=spec", "src/test/browser/*.test.js")
+    }
+
+    /** All that a server needs, in one folder. GitHub offers these for download. */
+    register<Sync>("collectJars") {
+        from(shadowJar, modules)
+        into(layout.buildDirectory.dir("jars"))
     }
 
     /** Puts the modules into the test server, and leaves their settings alone. */

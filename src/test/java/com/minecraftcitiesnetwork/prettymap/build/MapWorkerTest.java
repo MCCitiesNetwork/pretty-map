@@ -37,14 +37,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
+/** What works against the clock mostly waits, so all of it runs at once, but in a task of its own ({@code clockTest}): never beside tests that keep every core busy. */
 @Timeout(60)
-@Isolated("It waits for a thread that works against the clock")
+@Tag("clock")
 class MapWorkerTest {
+
+    /** Those that use several cores, count such threads, or need to be on time go one after the other. */
+    private static final String CORES = "cores";
 
     @TempDir
     private Path folder;
@@ -316,7 +321,10 @@ class MapWorkerTest {
         run(world("one", "region"), live, 100, worker -> {
             worker.pause(true);
             live.build(new ChunkPlace(6, 6), "minecraft:gold_block");
-            Thread.sleep(1500);
+            waitFor(live.built::isEmpty);
+            // The turn in which it was noticed has to end as well
+            int turns = this.turns.get();
+            waitFor(() -> this.turns.get() > turns);
         });
         run(world("one", "region"), live, 100, worker -> waitFor(() -> worker.done() == 1));
     }
@@ -438,6 +446,7 @@ class MapWorkerTest {
 
     /** With several cores the map has to become the same as with one, whatever is built meanwhile. */
     @Test
+    @ResourceLock(CORES)
     void severalThreadsDrawTheSameMap() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         AtomicLong most = new AtomicLong();
@@ -481,6 +490,7 @@ class MapWorkerTest {
     }
 
     @Test
+    @ResourceLock(CORES)
     void severalThreadsStopAndGoOnWithAnotherPack() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         AtomicInteger first = new AtomicInteger();
@@ -504,6 +514,7 @@ class MapWorkerTest {
 
     /** Builders are at work on other land while the world is exchanged, and none of what they bring may end up in the new one. */
     @Test
+    @ResourceLock(CORES)
     void aWorldGetsAnotherAreaWhileItIsDrawn() throws IOException, InterruptedException {
         List<ChunkPlace> chunks = new ArrayList<>();
         for (int x = -16; x < 32; x++) {
@@ -590,6 +601,7 @@ class MapWorkerTest {
 
     /** With a share of one percent, drawing rests for a hundred times as long as it works. */
     @Test
+    @ResourceLock(CORES)
     void changesAreFoundAndShownWhileNewLandHasToWait() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         List<Long> asked = new CopyOnWriteArrayList<>();
