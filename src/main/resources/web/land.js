@@ -83,6 +83,8 @@ export function placeAt(clientX, clientY) {
 }
 
 const hearers = [];
+/** Hears of clicks that nobody else took. */
+let last = null;
 let hand = null;
 
 /**
@@ -90,7 +92,21 @@ let hand = null;
  * the click was meant for it: nobody else hears of it, and the panel stays open.
  */
 export function onClick(hear) {
-	if (hearers.push(hear) > 1) return;
+	hearers.push(hear);
+	listen();
+}
+
+/** Calls `hear` with every click on the map that was meant for nobody else, also not for a marker or a player. There is only one like this. */
+export function onOtherClick(hear) {
+	last = hear;
+	listen();
+}
+
+let isListening = false;
+
+function listen() {
+	if (isListening) return;
+	isListening = true;
 	// Markers and players listen to the canvas, and the panel to the window. In between it is known whose the click is
 	document.addEventListener('pointerdown', press);
 	document.addEventListener('pointerup', release);
@@ -124,5 +140,8 @@ function release(event) {
 	const place = placeAt(x, y);
 	if (!place) return;
 	const [east, south] = place, spot = { x: east, y: heightAt(Math.floor(east), Math.floor(south)), z: south };
-	if (hearers.some(hear => hear(spot) === true)) event.preventDefault();
+	if (hearers.some(hear => hear(spot) === true)) return event.preventDefault();
+	if (!last) return;
+	last(spot);
+	event.preventDefault();
 }

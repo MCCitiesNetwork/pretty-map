@@ -7,7 +7,7 @@ import { darkness, TIME, timeRow } from './time-of-day.js';
 import './view.js';
 
 /** No layer of markers can have these ids. They come after all others in the list. */
-const layer = (id, name, beside) => ({ id, name, beside, order: Infinity, shown: false });
+const layer = (id, name, beside) => ({ id, name, beside, order: Infinity, shown: false, over: true });
 /** So many blocks can the sea rise. More would leave too little of the slider for each block. */
 const RISE = 100;
 const TRY_AGAIN = 5000;

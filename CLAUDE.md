@@ -171,7 +171,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   moves. That part of the shader decides how long pictures with many pixels take: time them at 3200 pixels, also from straight above.
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
-  `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
+  `list.js` the faces that the panel starts with, `follow.js` moves the camera with a player, `following.js` says so at the top and ends it, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
   New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
@@ -192,7 +192,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `land.js` finds the land under a point of the window (`placeAt`): it follows the line of sight down to the hills, so ask it and
   never the flat ground of the camera. `onClick` there tells modules of clicks on the land. It listens to the
   document: markers and players listen to the canvas and come first, the panel listens to the window and comes last.
-- `layers.js` is the list of what can be switched on and off. `markers.js` puts the layers of markers there, and modules theirs.
+- `layers.js` is the list of what can be switched on and off. `markers.js` puts the layers of markers there, and modules theirs. They are in the panel, five at first and the rest behind "more"; those with `over`, which change how all of the map
+  looks, are in the box that `look.js` opens from the buttons at the right.
 - `layers` in `page.yml` is followed in two places: `MarkerNews` does it for layers of markers, so that hidden ones never leave the server, and `layers.js` for
   those that the page makes itself. `PageNews.OWN` has their ids: add new ones there.
 - `relief.js` lists the layers of heights, contour lines, the sea level and the grid of maps, and `relief-painter.js`, which loads with the first one of these that
@@ -211,11 +212,14 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `LightFiles.put` writes the roughest level first, and notes of what was read follow only after `saveList`: so whatever fails or is damaged is found again. Raise `LightDrawing.STYLE`
   when the same chunks are lit in another way.
 - `wishes.js` fetches the files of lamps and rooms: what is in the picture first, then what lies beside it, and several show in one picture.
-- `card.js` is what the panel says about one thing: `markers.js` and modules show theirs with it. `coordinates.js` tells and copies coordinates, there and in `where.js`.
+- `card.js` is what the panel says about one thing: `markers.js`, `place-card.js` for bare ground, and modules show theirs with it. `coordinates.js` tells and copies coordinates, there and in `where.js`. `ring.js` marks the place on the map.
+  "Copy link" adds `show=x,z` to the address: `view.toShow` has it at the start, whoever has something there opens its card, and the address loses it at once.
+- `around.js` lists what is in the picture. Modules take part with their finder in `parts.finders`, which then needs `kinds`, the name of all, and gives a `place` for each.
+- Small pictures in lists and on buttons come from `pictures-of.js`: an icon, a colour, or a sign of our own, which is a variable in `map.css`.
 - `where.js` tells the coordinates under the mouse, or in the middle of the picture without one, and the height of the ground, which
-  stays empty until it is known, and on the globe. Its x and z are fields: whoever types others goes there, and meanwhile they stand still. Heights for people and modules come from `steepLandOf` in `marker-ground.js`, as GROUND alone lies
+  stays empty until it is known, and on the globe. Whoever types coordinates does so in the search. Heights for people and modules come from `steepLandOf` in `marker-ground.js`, as GROUND alone lies
   deep inside hills.
-  A right-click opens its own small box, the only thing besides the panel that opens.
+  A right-click opens its own small box. That and `look.js` are the only things besides the panel that open.
 - `measure.js` measures lines and areas, and `where.js` loads it with the first click on the ruler. `measure-line.js` works out the numbers and
   `measure-picture.js` draws over the map. While it is open it hears of clicks before all others and calls `preventDefault()`, so
   whoever listens for clicks on the map has to look at `defaultPrevented` or `parts.claims`.
@@ -236,9 +240,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
-- `panel.js` opens and closes the one panel of the page, which also holds the field of the search: search, players, worlds, layers, or the marker that was clicked. A new
-  part is a button and an element in `index.html`, or `panel.add` from a module, or `panel.join` for a button elsewhere on the page; nothing opens anywhere else. Whoever takes a click on the map calls
-  `preventDefault()` on its `pointerup`, or the panel closes.
+- `panel.js` is the one panel of the page: the search and the switch between worlds always, below them what it starts with (`#start`: players, layers, the list of what is in view), and in place of that whatever is open, such as a card.
+  Each part that opens is a step in the history of the browser, so its way back closes it; the search is not. A new part is an element in `index.html`, or `panel.add` from a module, which gives it a button, or `panel.join` for a button
+  elsewhere on the page, and `panel.putFirst` is for what a module shows above all else. Whoever takes a click on the map calls `preventDefault()` on its `pointerup`, or the panel closes.
+- On a phone `sheet.js` makes the panel a sheet with three heights. It says how high it is in `--sheet`, and what lies at the bottom of the window counts with that.
 - `modules/*` are modules of plugin-infrastructure, loaded from `plugins/PrettyMap/modules/`. `Modules` owns their lifecycle:
   jars are read in `onEnable`, and start in the tick after the map begins. PrettyMap knows nothing of them.
   The entry class names no type of another plugin; a second class does. Their jars have to go through
