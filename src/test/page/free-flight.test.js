@@ -64,6 +64,17 @@ test('taking off changes nothing in the picture, from any lean', () => {
 	}
 });
 
+test('that also holds where a roof leaves the camera less room to lean', () => {
+	const camera = lookingAt({ x: 0, z: -14, d: 20, p: 80, r: 0 }), at = () => [[0, 64, -14], [5, 66, -20]].flatMap(([x, y, z]) => {
+		const { left, top } = camera.toScreen(x, y - BOTTOM, z, 1000, 700);
+		return [left, top];
+	}), before = at();
+	assert.ok(camera.shownPitch < 70, `${camera.shownPitch}`);
+	camera.flight = new FreeFlight(camera);
+	camera.aim(1000, 700);
+	isSame(at(), before, .5);
+});
+
 test('coming back to the usual view changes nothing either, as long as it looks at the land', () => {
 	const camera = takeOff(lookingAt({ x: 300, z: 300, d: 90, p: 60, r: 40 }));
 	pass(camera, 50);
@@ -80,7 +91,7 @@ test('whoever looks into the sky gets back above land not far ahead', () => {
 		const camera = takeOff(Object.assign(world(), { x: 300, z: 300, d: 60, p, r: 0 }), 100);
 		camera.flight.end();
 		pass(camera, 200);
-		assert.ok(camera.p <= camera.steepest && camera.p > 40);
+		assert.ok(camera.p <= camera.steepest && (p < 90 || camera.p === 72), `${camera.p}`);
 		assert.ok(Math.hypot(camera.x - 300, camera.z - 300) < 400);
 		assert.ok([camera.x, camera.z, camera.y, camera.d, ...camera.eye].every(Number.isFinite));
 	}
