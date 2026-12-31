@@ -14,6 +14,7 @@ test('the name of a picture comes together again out of three numbers', () => {
 	assert.equal(nameOfMap(0x1fffffff, numbers, 0), ((0x1fffffffn << 35n) | (0x2cdefn << 17n) | 0x10001n).toString(16));
 	assert.equal(nameOfMap(0, new Float32Array(14), 0), '0'.repeat(16));
 	assert.deepEqual(lookOf(numbers, 0), [3, 1]);
+	assert.deepEqual(lookOf([0, 0, 0, 5, 2, 0], 0), [17, 0], 'the shader takes both ways apart with 6');
 });
 
 test('each dot has the colour that the file says', () => {
