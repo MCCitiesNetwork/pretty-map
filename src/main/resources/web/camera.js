@@ -282,10 +282,15 @@ export class Camera {
 	}
 
 	/** The four sides of the picture as planes: a point is inside when its product with all of them is above 0. */
-	#edges(inset) {
+	#edges(across, along = across) {
 		const row = i => [0, 1, 2, 3].map(j => this.matrix[j * 4 + i]);
 		const w = row(3);
-		return [row(0), row(0).map(v => -v), row(1), row(1).map(v => -v)].map(side => side.map((v, i) => w[i] + v * inset));
+		return [row(0), row(0).map(v => -v), row(1), row(1).map(v => -v)].map((side, k) => side.map((v, i) => w[i] + v * (k < 2 ? across : along)));
+	}
+
+	/** The same with so many pixels of the page more on each side. */
+	edgesBeyond(pixels) {
+		return this.#edges(innerWidth / (innerWidth + 2 * pixels), innerHeight / (innerHeight + 2 * pixels));
 	}
 
 	/** Whether any of a box may be in the picture. Its corner is relative to the eye. */
@@ -363,9 +368,9 @@ export class Camera {
 		return this.seesSquare(west, north, width, this.wideEdges);
 	}
 
-	/** Whether anything within so many blocks of a straight way may be in the picture or just outside of it. Its ends are relative to the eye. */
-	isWayBeside(ends, around) {
-		return this.wideEdges.every(e => ends.some(([a, b, c]) => e[0] * a + e[1] * b + e[2] * c + e[3] > -around * Math.hypot(e[0], e[1], e[2])));
+	/** Whether anything within so many blocks of a straight way may lie inside these edges. Its ends are relative to the eye. */
+	isWayInside(ends, around, edges) {
+		return edges.every(e => ends.some(([a, b, c]) => e[0] * a + e[1] * b + e[2] * c + e[3] > -around * Math.hypot(e[0], e[1], e[2])));
 	}
 
 	seesSquare(west, north, width, edges = this.edges) {

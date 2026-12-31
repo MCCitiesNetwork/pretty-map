@@ -144,10 +144,11 @@ test('a way that never comes near the picture needs nothing drawn, and one that 
 	Object.assign(camera, { x: 0, z: 0, d: 100, p: 60, r: 0 });
 	camera.stand(16);
 	camera.aim(1000, 700);
-	const isBeside = (from, to) => camera.isWayBeside([from, to].map(([x, z]) => camera.from(x, LAND + 64, z)), 8);
+	const isBeside = (from, to) => camera.isWayInside([from, to].map(([x, z]) => camera.from(x, LAND + 64, z)), 8, camera.edgesBeyond(56));
 	assert.ok(isBeside([0, 0], [4, 0]));
 	assert.ok(!isBeside([400, 0], [405, 0]), 'far to the right');
 	assert.ok(!isBeside([0, 500], [4, 500]), 'behind the eye');
+	assert.ok(!isBeside([0, -3000], [4, -3000]), 'far above the picture, below the horizon');
 	assert.ok(isBeside([-400, 0], [400, 0]), 'right through the picture');
 	assert.ok(isBeside([400, 0], [10, 0]), 'on the way into it');
 });

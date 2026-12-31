@@ -88,14 +88,14 @@ class Sign {
 		this.width ??= this.name.offsetWidth;
 	}
 
-	/** Finds out where in the picture the player is, and how large. */
-	look(now, isAllowed, seat) {
+	/** Finds out where in the picture the player is, and how large. @param edges of the picture, with room for a pin around it */
+	look(now, isAllowed, edges, seat) {
 		const { figure } = this;
 		figure.step(now, seat);
 		figure.isFollowed = this.player.id === follow.id;
 		const [x, y, z] = figure.at, feet = camera.toScreen(x, y, z), { depth } = feet;
 		this.seen = feet.seen;
-		this.isBeside = camera.isWayBeside([[x, y, z], onMap(this.player.to)].map(at => camera.from(...at)), AWAY);
+		this.isBeside = camera.isWayInside([[x, y, z], onMap(this.player.to)].map(at => camera.from(...at)), AWAY, edges);
 		this.isAhead = isAllowed && depth > 0 && this.seen > 0 && this.isBeside;
 		figure.see(this.isAhead ? pixelsAt(depth) : 0, camera.lean);
 		if (!this.isAhead) return;
@@ -239,8 +239,8 @@ function lookAtRides(now) {
 /** Finds out how everybody looks now. Returns the little people, the farthest first. */
 function look(now) {
 	if (now - rankedAt > RANK_EVERY) rank(now);
-	const areShown = isShown(LAYER), riders = lookAtRides(now);
-	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, riders.get(sign.player));
+	const areShown = isShown(LAYER), riders = lookAtRides(now), edges = camera.edgesBeyond(pinWidth * 2);
+	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, edges, riders.get(sign.player));
 	const near = signs.filter(({ figure }) => figure.isNear);
 	if (!near.length || !canDraw(wake)) return [];
 	return near.sort((a, b) => b.depth - a.depth).map(({ figure }) => figure);
