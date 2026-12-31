@@ -178,17 +178,19 @@ class FigurePainter {
 	 */
 	draw(figures, camera, depth) {
 		if (!figures.length) return;
-		const gl = this.#gl, feet = figures.map(({ at }) => camera.from(...at));
+		const gl = this.#gl, places = figures.map(({ at }) => camera.from(...at));
+		// As much closer as what they sit on
+		const closer = figures.map(({ ride }) => ride ? ride.closer(camera.from(...ride.at)) : 1), feet = places.map((at, i) => at.map(value => value * closer[i]));
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.disable(gl.CULL_FACE);
 		gl.activeTexture(gl.TEXTURE0 + CITY_UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, depth);
-		this.#drawBodies(figures, feet, this.#use(this.#figure, camera, depth));
+		this.#drawBodies(figures, feet, closer, this.#use(this.#figure, camera, depth));
 		const at = this.#use(this.#flat, camera, depth);
 		gl.bindVertexArray(this.#nothing);
 		gl.depthMask(false);
-		this.#drawShadows(figures, feet, at);
+		this.#drawShadows(figures, camera, at);
 		this.#look(figures, feet, at, camera.matrix);
 		gl.depthMask(true);
 		gl.enable(gl.CULL_FACE);
@@ -205,7 +207,7 @@ class FigurePainter {
 		return at;
 	}
 
-	#drawBodies(figures, feet, at) {
+	#drawBodies(figures, feet, closer, at) {
 		const gl = this.#gl;
 		gl.disable(gl.BLEND);
 		gl.uniform1i(at.skin, SKIN_UNIT);
@@ -220,7 +222,7 @@ class FigurePainter {
 			const { pose } = figure, body = count - WING_CORNERS;
 			gl.uniform4f(at.limbs, pose.arms, pose.legs, pose.apart, pose.head);
 			gl.uniform3f(at.lean, Math.sin(pose.lean), Math.cos(pose.lean), pose.lower);
-			gl.uniform1f(at.dot_, figure.height / HEIGHT);
+			gl.uniform1f(at.dot_, figure.height / HEIGHT * closer[i]);
 			gl.uniform1f(at.glance, figure.glance);
 			this.#drawPart(figure, at, 0, body, 1);
 			const wings = pose.wings > 0 && this.#skins.elytra;
@@ -247,19 +249,20 @@ class FigurePainter {
 		gl.drawArrays(gl.TRIANGLES, first, count);
 	}
 
-	#drawShadows(figures, feet, at) {
+	#drawShadows(figures, camera, at) {
 		const gl = this.#gl;
 		gl.enable(gl.BLEND);
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-		figures.forEach(({ height, pose, ride }, i) => {
-			// The ground is far below who flies, and who rides leaves that to the mount
-			if (pose.air >= 1 || ride) return;
-			const size = SHADOW * height / HEIGHT * (1 - pose.air), [x, y, z] = feet[i];
+		const all = new Set(figures.map(figure => figure.ride ?? figure));
+		for (const one of all) {
+			// The ground is far below who flies. Of who rides only the mount has a shadow
+			const size = one.kind ? one.kind.shadow * one.scale : SHADOW * one.height / HEIGHT * (1 - one.pose.air), [x, y, z] = camera.from(...one.at);
+			if (size <= 0) continue;
 			gl.uniform3f(at.at, x, y + .02, z);
 			gl.uniform3f(at.right, size, 0, 0);
 			gl.uniform3f(at.up, 0, 0, size);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-		});
+		}
 		gl.disable(gl.BLEND);
 	}
 
@@ -273,8 +276,8 @@ class FigurePainter {
 		gl.colorMask(false, false, false, false);
 		figures.forEach((figure, i) => {
 			if (figure.question) return;
-			const dot = figure.height / HEIGHT, { head, pose } = figure;
-			const before = (BEFORE + (BEFORE_LYING - BEFORE) * Math.abs(Math.sin(pose.lean))) * dot;
+			const dot = figure.height / HEIGHT, { head, pose, ride } = figure;
+			const before = (BEFORE + (BEFORE_LYING - BEFORE) * (ride?.kind.hasNeck ? 1 : Math.abs(Math.sin(pose.lean)))) * dot;
 			// Towards the eye, which is at 0
 			const middle = feet[i].map((value, axis) => value + head[axis] * dot), share = 1 - before / Math.hypot(...middle);
 			gl.uniform3fv(at.at, middle.map(value => value * share));

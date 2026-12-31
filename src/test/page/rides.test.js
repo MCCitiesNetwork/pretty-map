@@ -144,6 +144,48 @@ test('on an animal the head follows the eyes, and the rest only when that is not
 	assert.ok(Math.abs(head) <= 85 && Math.abs(Math.abs(body + head) - 180) < 2);
 });
 
+/** Each kind with all it can wear. */
+function worns() {
+	const horses = ['horse', 'marks', 'armor', 'donkey', 'chests', 'horsesaddle'];
+	return Object.entries({
+		'happy-ghast': ['ghast', 'harness'], boat: ['boat', 'chestboat'], raft: ['raft', 'chestraft'], minecart: ['minecart'], cushion: ['cushion'],
+		pig: ['pig', 'pigsaddle'], strider: ['strider', 'stridersaddle'], llama: ['llama', 'llamachests', 'carpet'], horse: horses, donkey: horses,
+		mule: horses, 'skeleton-horse': horses, 'zombie-horse': horses, camel: ['camel', 'camelsaddle'], 'sitting-camel': ['camel', 'camelsaddle'],
+	}).flatMap(([body, words]) => words.map(word => [word, body]));
+}
+
+test('a cart points up its rail, to the side its x points to', () => {
+	const high = tilt => {
+		const places = placesOf(BODIES.minecart, {}, tilt), at = name => places[16 * Object.keys(BODIES.minecart.parts).indexOf(name) + 13];
+		return at('back') - at('front');
+	};
+	assert.equal(high(0), 0);
+	assert.ok(high(Math.PI / 4) > .7 && high(-Math.PI / 4) < -.7);
+});
+
+test('boats and carts look the way the game has them', () => {
+	const at = (kind, name) => [...placesOf(BODIES[kind]).slice(16 * Object.keys(BODIES[kind].parts).indexOf(name) + 12)].slice(0, 3);
+	assert.ok(at('boat', 'front')[2] > .9 && at('boat', 'back')[2] < -.9 && Math.abs(at('boat', 'front')[0]) < .1);
+	assert.ok(at('raft', 'left_paddle')[0] * at('raft', 'right_paddle')[0] < 0);
+	assert.ok(at('horse', 'head')[2] > .8 && at('camel', 'head')[2] > .6);
+});
+
+test('all that moves rests at last, or the page never sleeps', () => {
+	for (const kind of Object.keys(KINDS)) {
+		begin({ all: [player('a', 0)], mounts: [[7, kind, 'x', 0, 0, 0, 0, 0, 0, 0]] });
+		const { ride } = findRides().get(roster.players[0]);
+		tell({ movedBy: [], mountsBy: [0, 40, 0, 0, 90, 45] });
+		const seen = new Set();
+		for (; now < 4000; now += 16) {
+			ride.step(now);
+			ride.see(1, true);
+			seen.add(JSON.stringify(ride.turns));
+		}
+		assert.ok(!ride.isMoving, kind);
+		assert.ok(['minecart', 'cushion', 'sitting-camel'].includes(kind) ? seen.size === 1 : seen.size > 20, `${kind} moves its legs`);
+	}
+});
+
 test('each kind has a body, and all that it wears fits on it', () => {
 	assert.deepEqual(Object.keys(KINDS).sort(), Object.keys(BODIES).sort());
 	for (const [kind, body] of Object.entries(BODIES)) {
@@ -153,10 +195,11 @@ test('each kind has a body, and all that it wears fits on it', () => {
 		for (const name of Object.keys(KINDS[kind].turns(1, 1))) assert.ok(name in body.parts, `${kind} has no ${name}`);
 	}
 	const worn = new Set();
-	for (const { word, body } of [{ word: 'ghast', body: 'happy-ghast' }, { word: 'harness', body: 'happy-ghast' }]) {
+	for (const [word, body] of worns()) {
 		const corners = makeMount(BODIES[body], WEARS[word]);
 		worn.add(word);
 		assert.ok(corners.every(Number.isFinite));
+		for (let i = CORNER - 1; i < corners.length; i += CORNER) assert.ok(corners[i] >= 0, `${word} has a part that ${body} has not`);
 		for (let i = 0; i < corners.length; i += 3 * CORNER) {
 			const [a, b, c] = [0, 1, 2].map(k => corners.slice(i + k * CORNER, i + k * CORNER + 3));
 			const [u, v] = [b, c].map(end => end.map((value, k) => value - a[k]));
@@ -165,6 +208,7 @@ test('each kind has a body, and all that it wears fits on it', () => {
 		}
 	}
 	assert.deepEqual([...worn].sort(), Object.keys(WEARS).sort());
+	assert.deepEqual([...new Set(worns().map(([, body]) => body))].sort(), Object.keys(BODIES).sort());
 });
 
 test('the server has a picture for all that is worn', () => {

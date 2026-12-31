@@ -41,6 +41,9 @@ final class MountReader {
     /** Boats and camels seat somebody alone elsewhere than the first of two. */
     private static final List<String> SHARED = List.of("boat", "raft", "camel", "sitting-camel");
 
+    /** The number of the only seat beside a chest. */
+    private static final int BEFORE_CHEST = 3;
+
     /** Without its place. */
     private record Seen(@NotNull String kind, @NotNull String look) {
     }
@@ -64,7 +67,7 @@ final class MountReader {
             return null;
         }
         List<Entity> on = mount.getPassengers();
-        int first = on.size() > 1 && SHARED.contains(seen.kind) ? 1 : 0;
+        int first = seen.look.startsWith("chest") ? BEFORE_CHEST : on.size() > 1 && SHARED.contains(seen.kind) ? 1 : 0;
         List<Mount.Rider> riders = new ArrayList<>();
         for (int i = 0; i < on.size(); i++) {
             if (on.get(i) instanceof Player player) {

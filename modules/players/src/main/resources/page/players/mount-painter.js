@@ -160,10 +160,11 @@ class MountPainter {
 
 	#drawOne(ride, camera, at) {
 		const gl = this.#gl, { kind, look } = ride.mount;
-		gl.uniform3fv(at.at, camera.from(...ride.at));
+		const feet = camera.from(...ride.at), closer = ride.closer(feet);
+		gl.uniform3fv(at.at, feet.map(value => value * closer));
 		gl.uniform2f(at.pose, Math.sin(ride.turn), Math.cos(ride.turn));
-		gl.uniform1f(at.scale, ride.scale);
-		gl.uniformMatrix4fv(at['parts[0]'], false, placesOf(BODIES[kind], ride.turns));
+		gl.uniform1f(at.scale, ride.scale * closer);
+		gl.uniformMatrix4fv(at['parts[0]'], false, placesOf(BODIES[kind], ride.turns, ride.tilt));
 		for (const name of look.split(' ')) {
 			const picture = this.#pictureOf(name);
 			if (!picture) continue;
