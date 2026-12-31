@@ -272,9 +272,15 @@ class LandMarkersTest {
         List<String> problems = new ArrayList<>();
         Assertions.assertEquals(settings(problems), LandSettings.read(BasicConfigurationNode.root(), problems::add));
         Assertions.assertEquals(List.of(), problems);
-        LandSettings settings = settings(problems, "colours: {admin-lands: red}", "currency: coins", "read-again-after: 0", "admin-lands: some");
-        Assertions.assertEquals(3, problems.size(), problems.toString());
+        LandSettings settings = settings(problems, "colours: {admin-lands: red}", "currency: coins", "read-again-after: 0", "admin-lands: some",
+                "show-changes-every: 10m");
+        Assertions.assertEquals(4, problems.size(), problems.toString());
         Assertions.assertEquals(1, settings.secondsBetweenAll());
+        Assertions.assertEquals(0, settings.secondsHeld());
+        Assertions.assertEquals(0, settings(problems, "show-changes-every: -5").secondsHeld());
+        Assertions.assertEquals(5, problems.size(), "whoever wants changes to wait has to hear that they do not");
+        Assertions.assertEquals(600, settings(problems, "show-changes-every: 600").secondsHeld());
+        Assertions.assertEquals(5, problems.size());
         Assertions.assertEquals(0x9C36B5, settings.colourOfAdminLands());
         Assertions.assertEquals(LandSettings.AdminLands.LISTED, settings.adminLands());
     }

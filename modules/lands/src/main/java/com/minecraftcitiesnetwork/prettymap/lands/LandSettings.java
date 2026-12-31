@@ -21,13 +21,14 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param areNamesShown  whether names always stand at icons, and not only under the mouse
  * @param farthest       from how near icons show
  * @param nearestNations from how far away on the names of nations show
+ * @param secondsHeld    how long changes are held back, to show all together then. 0 shows each at once
  * @param secondsBetweenAll how often everything is read even if nothing was heard
  */
 record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, boolean showsMembers, boolean showsMoney,
                     boolean showsCamps, @NotNull AdminLands adminLands, @NotNull ShownFilter filter, boolean hasColoursOfLands,
                     int colourOfAdminLands, int colourWithoutNation, @NotNull Map<String, String> icons, boolean areNamesShown,
                     double width, double opacity, double size, double farthest, double nearestNations, @NotNull LandTexts texts,
-                    @NotNull Currency currency, int secondsBetweenAll) {
+                    @NotNull Currency currency, int secondsHeld, int secondsBetweenAll) {
 
     static final String LAND = "land";
     static final String CAPITAL = "capital";
@@ -58,6 +59,15 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
         }
     }
 
+    /** Whoever wants changes to wait has to hear that they do not. */
+    private static int secondsHeld(@NotNull ConfigurationNode from, @NotNull SettingReader reader) {
+        int seconds = from.empty() ? 0 : from.getInt(-1);
+        if (seconds < 0) {
+            reader.problems().accept("show-changes-every has to be a number of seconds, or 0, so changes show at once");
+        }
+        return Math.max(0, seconds);
+    }
+
     /** @param problems hears of each setting that makes no sense. The usual value then takes its place */
     static @NotNull LandSettings read(@NotNull ConfigurationNode file, @NotNull Consumer<String> problems) {
         SettingReader reader = new SettingReader(problems);
@@ -79,6 +89,7 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
                 file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("size").getDouble(1),
                 file.node("farthest").getDouble(5000), file.node("nearest-nations").getDouble(3000),
                 LandTexts.read(file.node("texts"), reader), Currency.read(file, reader, "${amount}"),
+                secondsHeld(file.node("show-changes-every"), reader),
                 Math.max(1, file.node("read-again-after").getInt(10)));
     }
 }

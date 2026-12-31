@@ -56,6 +56,8 @@ final class LandMap implements AutoCloseable {
     private final Map<LandLayer, MarkerLayer> layers = new EnumMap<>(LandLayer.class);
     private final Map<String, String> icons;
     private final Looks looks = new Looks();
+    /** For the worker only. */
+    private final Held held = new Held();
     private final LandsNews news;
     private final BukkitTask ticks;
     private LandSettings settings;
@@ -64,12 +66,15 @@ final class LandMap implements AutoCloseable {
     /** Whether the worker still has what was read last. */
     private volatile boolean isShowing;
     private Reading reading;
+    /** Whether what is being read may show, also when it changes what pages know. */
+    private boolean isReadingShown;
     private int failedLooks;
     private String lastProblem = "";
 
     /** What is being read. A land or nation that goes away meanwhile is gone after the next look. */
     private final class Reading {
 
+        private final boolean isShown = LandMap.this.isReadingShown;
         private final LandReader reader = LandMap.this.reader;
         private final LandMarkers markers = LandMap.this.markers;
         private final Map<String, World> worlds = new LinkedHashMap<>();
@@ -106,8 +111,13 @@ final class LandMap implements AutoCloseable {
 
         /** Not on the main thread. */
         private void show() {
-            this.markers.of(this.names, this.lands, this.nations).forEach((world, layers) -> layers.forEach((layer, markers) ->
+            Found found = LandMap.this.held.next(new Found(this.lands, this.nations), this.isShown);
+            if (found == null) {
+                return;
+            }
+            this.markers.of(this.names, found.lands(), found.nations()).forEach((world, layers) -> layers.forEach((layer, markers) ->
                     LandMap.this.layers.get(layer).replaceAll(this.worlds.get(world), markers)));
+            LandMap.this.held.hasShown(found);
         }
     }
 
@@ -126,7 +136,7 @@ final class LandMap implements AutoCloseable {
         use(settings);
         this.news = new LandsNews(plugin, this.looks::change);
         // Lands may still be reading its lands. Whether it says so when it has done that already is not known
-        lands.onLoad(this.looks::change);
+        lands.onLoad(this.looks::showAtOnce);
         this.ticks = this.server.getScheduler().runTaskTimer(plugin, this::tick, 0, 1);
     }
 
@@ -163,7 +173,7 @@ final class LandMap implements AutoCloseable {
         this.markers = new LandMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
                 new Names(id -> this.server.getOfflinePlayer(id).getName()));
         this.reading = null;
-        this.looks.change();
+        this.looks.showAtOnce();
     }
 
     private double heightAt(@NotNull String world, int x, int z) {
@@ -174,9 +184,11 @@ final class LandMap implements AutoCloseable {
     private void tick() {
         try {
             if (this.reading == null) {
-                if (this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll())) {
+                if (this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
+                        System.currentTimeMillis())) {
                     return;
                 }
+                this.isReadingShown = this.looks.takeShown(this.settings.secondsHeld());
                 this.reading = new Reading();
             }
             long end = System.nanoTime() + WORK;
@@ -191,14 +203,21 @@ final class LandMap implements AutoCloseable {
             this.isShowing = true;
             this.worker.execute(() -> show(all));
         } catch (ConcurrentModificationException ex) {
-            this.reading = null;
+            dropReading();
             this.looks.change();
             if (++this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
                 tell("Lands changes its lands whenever they are read. The map keeps those it has.", ex);
             }
         } catch (RuntimeException | LinkageError ex) {
-            this.reading = null;
+            dropReading();
             tell("Could not read the lands of Lands. The map keeps those it has.", ex);
+        }
+    }
+
+    private void dropReading() {
+        this.reading = null;
+        if (this.isReadingShown) {
+            this.looks.showNext();
         }
     }
 
@@ -207,6 +226,9 @@ final class LandMap implements AutoCloseable {
             all.show();
             tell("", null);
         } catch (RuntimeException | LinkageError ex) {
+            if (all.isShown) {
+                this.looks.showNext();
+            }
             tell("Could not show the lands of Lands. The map keeps those it has.", ex);
         } finally {
             this.isShowing = false;

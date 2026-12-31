@@ -264,7 +264,10 @@ texts:
 | `nearest-nations` | From how far away on the names of nations show, in blocks | `3000` |
 | `texts` | `land` and `nation` are the titles, `land-details` and `nation-details` the lines below | Texts |
 | `currency` | See above | `"${amount}"` |
+| `show-changes-every` | Holds all changes back and shows them together, at fixed times: with `600` at :00, :10, :20 and so on. Somebody would want this because a claim that shows at once tells everybody where a player is right now. `0` shows each change as soon as it is known | `0`, seconds |
 | `read-again-after` | See above | `10` |
+
+With `show-changes-every` the map, the cards, the search and [the web API](api.md) all know only what showed last. Land that was given up stays until the next time as well. Only what became private goes at once: a spawn that visitors may no longer go to, and an admin land that is no longer listed. After a start and after `/prettymap reload` everything shows as it is then, so each reload also shows the changes that were waiting. This has nothing to do with `read-again-after`, which finds changes that Lands does not tell of.
 
 With `only: ["land:Oakford"]` nothing names its nation. Add `nation:Northern_Isles` for that, which also brings all its lands.
 

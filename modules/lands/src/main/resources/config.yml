@@ -71,5 +71,10 @@ texts:
 # How prices look, such as "{amount} coins".
 currency: "${amount}"
 
-# Most changes show within two seconds. For the others everything is read again after so many seconds.
+# A claim that shows at once tells everybody where a player is. With 600 all changes wait and show together every ten minutes,
+# at :00, :10, :20 and so on. 0 shows each as soon as it is known.
+show-changes-every: 0
+
+# Lands does not tell of every change, such as another colour. To find those, everything is read again after so many seconds.
+# This makes nothing slower: that is what show-changes-every is for.
 read-again-after: 10
