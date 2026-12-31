@@ -1,6 +1,6 @@
 // Decides which pieces make up the picture: fine ones nearby, coarser ones the farther away.
 import { BOTTOM } from './heights.js';
-import { BLOCKS, COARSEST, finerThan, LAST_CELLS, nameOf, ROUGH, TALLEST, widthOf } from './levels.js';
+import { BLOCKS, ByPlace, COARSEST, finerThan, LAST_CELLS, ROUGH, TALLEST, widthOf } from './levels.js';
 
 /** Real blocks reach a little farther than the next step would. */
 const BLOCKS_REACH = 1.6;
@@ -19,9 +19,9 @@ export class Chooser {
 	#pieces;
 	#camera;
 	#roots;
-	/** By the name of a place: the last frame in which it was split, and in which finer pieces covered it. */
-	#splitIn = new Map();
-	#coveredIn = new Map();
+	/** The last frame in which a place was split, and in which finer pieces covered it. */
+	#splitIn = new ByPlace();
+	#coveredIn = new ByPlace();
 	#detail;
 	#isAhead;
 	/** Whether real blocks were close to being drawn: time to send for their shapes. */
@@ -76,7 +76,7 @@ export class Chooser {
 			return true;
 		}
 		// After zooming out the finer pieces are still here, and better than rough ones
-		if (!isSplit && this.#wasIn(this.#coveredIn, nameOf(level, x, z))
+		if (!isSplit && this.#wasIn(this.#coveredIn, level, x, z)
 			&& this.#visitFiner(level, x, z, (...place) => this.#keep(...place, chosen))) return true;
 		// What is coarser than the rough city cannot make room for single small pieces
 		if (level >= ROUGH) chosen.length = before;
@@ -102,13 +102,13 @@ export class Chooser {
 			const a = x * 2 + (i & 1), b = z * 2 + (i >> 1);
 			if (this.#pieces.has(finer, a, b) && !visit(finer, a, b)) isCovered = false;
 		}
-		if (isCovered && !this.#isAhead) this.#coveredIn.set(nameOf(level, x, z), this.#pieces.frame);
+		if (isCovered && !this.#isAhead) this.#coveredIn.set(level, x, z, this.#pieces.frame);
 		return isCovered;
 	}
 
 	/** Whether this was so in the last frame, or is already in this one. */
-	#wasIn(frames, name) {
-		return this.#pieces.frame - (frames.get(name) ?? -9) < 2;
+	#wasIn(frames, level, x, z) {
+		return this.#pieces.frame - (frames.get(level, x, z) ?? -9) < 2;
 	}
 
 	/** Null when the place is not in the picture. */
@@ -141,9 +141,8 @@ export class Chooser {
 	#isClose(level, x, z, distance) {
 		const { blocks, cells, isFine } = this.#detail;
 		const limit = level === 1 ? 64 * blocks * BLOCKS_REACH : widthOf(level) * cells * (level >= ROUGH ? FAR_REACH : isFine && level === LAST_CELLS ? FINE_REACH : 1);
-		const name = nameOf(level, x, z);
-		if (distance >= limit * (this.#wasIn(this.#splitIn, name) ? STAY : 1)) return false;
-		if (!this.#isAhead) this.#splitIn.set(name, this.#pieces.frame);
+		if (distance >= limit * (this.#wasIn(this.#splitIn, level, x, z) ? STAY : 1)) return false;
+		if (!this.#isAhead) this.#splitIn.set(level, x, z, this.#pieces.frame);
 		return true;
 	}
 }

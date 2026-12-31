@@ -2,7 +2,7 @@
 import { freest, take } from './aside.js';
 import { free } from './free.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
-import { BLOCKS, COARSEST, LAST_CELLS, nameOf, namesAbove, PICTURES, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
+import { BLOCKS, ByPlace, COARSEST, LAST_CELLS, nameOf, PICTURES, placesAbove, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
 import { Pictures } from './pictures.js';
 import { touch, wake } from './redraw.js';
 import { mostOf, watersOf } from './sea.js';
@@ -34,11 +34,11 @@ const sizeOf = ({ solid, clear, skin }) => ((solid?.count ?? 0) + (clear?.count 
 export class Pieces {
 	#gl;
 	#city;
-	#pieces = new Map();
+	#pieces = new ByPlace();
 	#wanted = new Map();
 	#finished = [];
-	#tops = new Map();
-	#grounds = new Map();
+	#tops = new ByPlace();
+	#grounds = new ByPlace();
 	#missing = 0;
 	#onTable;
 	#begin;
@@ -137,29 +137,35 @@ export class Pieces {
 
 	/** Returns a piece that somebody asked for before. */
 	find(level, x, z) {
-		return this.#pieces.get(nameOf(level, x, z));
+		return this.#pieces.get(level, x, z);
 	}
 
 	/** How high a place reaches, in blocks. Until its pieces were here this is a guess that misses high masts. */
 	topOf(level, x, z) {
 		if (level > LAST_CELLS) return TALLEST;
-		const name = nameOf(level, x, z), width = widthOf(level);
-		if (!this.#tops.has(name)) this.#tops.set(name, this.#city.heights.highestIn(x * width, z * width, width) + ABOVE_ROOFS);
-		return this.#tops.get(name);
+		let top = this.#tops.get(level, x, z);
+		if (top === undefined) {
+			const width = widthOf(level);
+			this.#tops.set(level, x, z, top = this.#city.heights.highestIn(x * width, z * width, width) + ABOVE_ROOFS);
+		}
+		return top;
 	}
 
 	/** How low the ground of a place lies: a guess that misses pits. */
 	groundOf(level, x, z) {
-		const name = nameOf(level, x, z), width = widthOf(level);
-		if (!this.#grounds.has(name)) this.#grounds.set(name, this.#city.heights.lowestIn(x * width, z * width, width) - BELOW_GROUND);
-		return this.#grounds.get(name);
+		let ground = this.#grounds.get(level, x, z);
+		if (ground === undefined) {
+			const width = widthOf(level);
+			this.#grounds.set(level, x, z, ground = this.#city.heights.lowestIn(x * width, z * width, width) - BELOW_GROUND);
+		}
+		return ground;
 	}
 
 	#noteTop(level, x, z, top) {
 		if (level > LAST_CELLS) return;
-		const name = nameOf(level, x, z);
-		for (const above of [name, ...namesAbove(level, x, z)]) {
-			if (this.#tops.has(above)) this.#tops.set(above, Math.max(this.#tops.get(above), top));
+		for (const place of [[level, x, z], ...placesAbove(level, x, z)]) {
+			const known = this.#tops.get(...place);
+			if (known < top) this.#tops.set(...place, top);
 		}
 	}
 
@@ -186,7 +192,7 @@ export class Pieces {
 		if (!piece) {
 			if (!this.has(level, x, z)) return null;
 			piece = { id: nameOf(level, x, z), level, x, z, state: 'wanted' };
-			this.#pieces.set(piece.id, piece);
+			this.#pieces.set(level, x, z, piece);
 		}
 		piece.used = this.frame;
 		if (piece.state === 'wanted') {
@@ -266,11 +272,17 @@ export class Pieces {
 		}
 	}
 
+	/** The world that a mesh is for, and the piece with that name now. */
+	#pieceOf({ id }) {
+		const [world, ...place] = id.split(/[ /_]/).map(Number);
+		return [world, this.#pieces.get(...place)];
+	}
+
 	/** Puts a mesh aside when the picture it wears is not here yet. Rougher ones stand in until then. */
 	#isUndressed(mesh) {
 		if (!mesh.isWorn) return false;
-		const [world, name] = mesh.id.split(' '), piece = this.#pieces.get(name);
-		if (!piece || +world !== this.#world) return false;
+		const [world, piece] = this.#pieceOf(mesh);
+		if (!piece || world !== this.#world) return false;
 		piece.picture = this.#pictures.of(piece, this.frame);
 		if (!piece.picture || piece.picture.texture) return false;
 		piece.picture.waiting.push(mesh);
@@ -292,9 +304,9 @@ export class Pieces {
 	}
 
 	#take(mesh) {
-		const [world, name] = mesh.id.split(' '), piece = this.#pieces.get(name);
+		const [world, piece] = this.#pieceOf(mesh);
 		// Nobody counts what is for an earlier world any more, see `clear`
-		if (+world !== this.#world) return;
+		if (world !== this.#world) return;
 		this.#coming--;
 		if (!piece) return;
 		if (mesh.error) {
@@ -325,7 +337,7 @@ export class Pieces {
 
 	#noteWater(piece, faces) {
 		piece.waters = watersOf(piece, faces, this.#city.about);
-		this.#city.about.water = mostOf([...this.#pieces.values()].map(({ waters }) => waters).filter(Boolean));
+		this.#city.about.water = mostOf(this.#pieces.all.map(({ waters }) => waters).filter(Boolean));
 	}
 
 	#drop(piece) {
@@ -338,21 +350,25 @@ export class Pieces {
 		piece.solid = piece.clear = piece.skin = piece.biomes = null;
 	}
 
+	#remove(piece) {
+		this.#drop(piece);
+		this.#pieces.delete(piece.level, piece.x, piece.z);
+	}
+
 	/** Lets go of what was not seen for a while. */
 	tidy() {
-		this.#pictures.tidy(this.frame, () => [...this.#pieces.values()].filter(({ level }) => level === LAST_CELLS).map(piece => piece.picture));
+		this.#pictures.tidy(this.frame, () => this.#pieces.all.filter(({ level }) => level === LAST_CELLS).map(piece => piece.picture));
 		if (this.#bytes <= KEPT || this.frame % FORGET_EVERY) return;
-		const old = [...this.#pieces.values()].filter(piece => piece.state === 'here' && piece.used < this.frame - FORGET_AFTER);
+		const old = this.#pieces.all.filter(piece => piece.state === 'here' && piece.used < this.frame - FORGET_AFTER);
 		for (const piece of old.sort((a, b) => a.used - b.used)) {
 			if (this.#bytes <= KEPT) break;
-			this.#drop(piece);
-			this.#pieces.delete(piece.id);
+			this.#remove(piece);
 		}
 	}
 
 	/** Lets go of everything, for another world. */
 	clear() {
-		for (const piece of this.#pieces.values()) this.#drop(piece);
+		for (const piece of this.#pieces.all) this.#drop(piece);
 		this.#pieces.clear();
 		this.#pictures.clear();
 		this.#tops.clear();
@@ -371,9 +387,8 @@ export class Pieces {
 		for (const mesh of old) free(...[mesh.solid, mesh.clear].filter(Boolean));
 		this.#coming -= old.length;
 		this.#finished = others;
-		for (const piece of [...this.#pieces.values()].filter(({ id }) => isBlocks(id))) {
-			this.#drop(piece);
-			this.#pieces.delete(piece.id);
+		for (const piece of this.#pieces.all.filter(({ id }) => isBlocks(id))) {
+			this.#remove(piece);
 			this.#wanted.delete(piece);
 		}
 	}
@@ -407,8 +422,7 @@ export class Pieces {
 			this.#noteRoofs(level, fileX, fileZ);
 			for (const piece of this.#inFile(level, fileX, fileZ)) {
 				if (piece && !this.has(level, piece.x, piece.z)) {
-					this.#drop(piece);
-					this.#pieces.delete(piece.id);
+					this.#remove(piece);
 				} else if (piece && piece.state !== 'wanted') {
 					// One that was empty may have something now
 					if (piece.state === 'none') piece.state = 'wanted';
