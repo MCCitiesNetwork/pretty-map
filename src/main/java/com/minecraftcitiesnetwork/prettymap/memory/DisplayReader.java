@@ -45,7 +45,7 @@ final class DisplayReader {
 
     private final Plugin plugin;
     private final Consumer<ChunkPlace> ask;
-    /** In the order they came. */
+    /** About in the order in which they are due. */
     private final Deque<Fresh> fresh = new ArrayDeque<>();
     private boolean isScheduled;
 
@@ -78,7 +78,10 @@ final class DisplayReader {
         int now = this.plugin.getServer().getCurrentTick();
         while (!this.fresh.isEmpty() && this.fresh.peek().due <= now) {
             Display display = this.fresh.poll().display;
-            if (display.isValid()) {
+            if (display.isValid() && display.getTicksLived() < DisplayLooks.YOUNG) {
+                // Time stands still for it while nobody is near
+                this.fresh.add(new Fresh(display, now + DisplayLooks.YOUNG + 1 - display.getTicksLived()));
+            } else if (display.isValid()) {
                 Location at = display.getLocation();
                 this.ask.accept(new ChunkPlace(at.getBlockX() >> 4, at.getBlockZ() >> 4));
             }
