@@ -5,7 +5,6 @@ import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -147,7 +146,7 @@ final class LandMap implements AutoCloseable {
         this.lands = lands;
         this.newer = newer;
         this.icons = icons;
-        this.heads = new Heads(folder, SkinDownload.MOJANG, () -> this.settings.headsFrom(), this.looks::change, this.logger);
+        this.heads = new Heads(folder, () -> this.settings.skinWebsites(), this.looks::change, this.logger);
         this.pictures = new LandIcons(new LandIcons.Packs() {
             @Override
             public int edition() {

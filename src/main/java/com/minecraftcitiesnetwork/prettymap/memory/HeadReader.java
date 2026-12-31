@@ -9,7 +9,9 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
@@ -31,11 +33,20 @@ final class HeadReader {
 
     private static final long NANOS_PER_TICK = 300_000;
 
+    /** A head as the server knows it. What it wears is worked out later, as unpacking that takes longer than all the rest. */
+    private record Seen(int x, int y, int z, @Nullable String textures, @Nullable String name, @Nullable UUID uuid) {
+
+        private @Nullable PlacedHead head() {
+            String skin = PlacedHead.skin(this.textures, this.name, this.uuid);
+            return skin == null ? null : new PlacedHead(this.x, this.y, this.z, skin);
+        }
+    }
+
     private final Plugin plugin;
     private final World world;
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
-    private final Map<ChunkPlace, List<PlacedHead>> found = new ConcurrentHashMap<>();
+    private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
 
     HeadReader(@NotNull Plugin plugin, @NotNull World world) {
         this.plugin = plugin;
@@ -79,12 +90,12 @@ final class HeadReader {
         }
     }
 
-    private @NotNull List<PlacedHead> headsIn(@NotNull ChunkPlace chunk) {
-        List<PlacedHead> heads = new ArrayList<>();
+    private @NotNull List<Seen> headsIn(@NotNull ChunkPlace chunk) {
+        List<Seen> heads = new ArrayList<>();
         for (BlockState block : this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(HeadReader::isHead, false)) {
-            String skin = block instanceof Skull skull ? skin(skull.getProfile()) : null;
-            if (skin != null) {
-                heads.add(new PlacedHead(block.getX(), block.getY(), block.getZ(), skin));
+            ResolvableProfile profile = block instanceof Skull skull ? skull.getProfile() : null;
+            if (profile != null) {
+                heads.add(new Seen(block.getX(), block.getY(), block.getZ(), textures(profile), profile.name(), profile.uuid()));
             }
         }
         return heads;
@@ -94,22 +105,19 @@ final class HeadReader {
         return block.getType() == Material.PLAYER_HEAD || block.getType() == Material.PLAYER_WALL_HEAD;
     }
 
-    private static @Nullable String skin(@Nullable ResolvableProfile profile) {
-        if (profile == null) {
-            return null;
-        }
+    private static @Nullable String textures(@NotNull ResolvableProfile profile) {
         String textures = null;
         for (ProfileProperty property : profile.properties()) {
             textures = property.getName().equals("textures") ? property.getValue() : textures;
         }
-        return PlacedHead.skin(textures, profile.name(), profile.uuid());
+        return textures;
     }
 
     /** What was found since this was last asked. From the thread of the map. */
     @NotNull Map<ChunkPlace, List<PlacedHead>> take() {
         Map<ChunkPlace, List<PlacedHead>> taken = new HashMap<>();
         for (ChunkPlace chunk : this.found.keySet()) {
-            taken.put(chunk, this.found.remove(chunk));
+            taken.put(chunk, this.found.remove(chunk).stream().map(Seen::head).filter(Objects::nonNull).toList());
         }
         return taken;
     }

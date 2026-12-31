@@ -3,7 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 import com.minecraftcitiesnetwork.prettymap.settings.Currency;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +19,7 @@ import org.spongepowered.configurate.ConfigurationNode;
  * @param showsOwners    whether everybody may see whose lands and nations are
  * @param showsMembers   whether everybody may see the names of those who are in them
  * @param showsMoney     whether everybody may see what is in banks, and upkeep
- * @param headsFrom      the address of a website that says which skin a player has, or empty for none
+ * @param skinWebsites   who is asked for the skins of heads
  * @param areNamesShown  whether names always stand at icons, and not only under the mouse
  * @param farthest       from how near icons show
  * @param nearestNations from how far away on the names of nations show
@@ -28,7 +28,7 @@ import org.spongepowered.configurate.ConfigurationNode;
  */
 record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, boolean showsMembers, boolean showsMoney,
                     boolean showsCamps, @NotNull AdminLands adminLands, @NotNull ShownFilter filter, boolean hasColoursOfLands,
-                    int colourOfAdminLands, int colourWithoutNation, @NotNull Map<String, String> icons, @NotNull String headsFrom,
+                    int colourOfAdminLands, int colourWithoutNation, @NotNull Map<String, String> icons, @NotNull SkinWebsites skinWebsites,
                     boolean areNamesShown,
                     double width, double opacity, double size, double farthest, double nearestNations, @NotNull LandTexts texts,
                     @NotNull Currency currency, int secondsHeld, int secondsBetweenAll) {
@@ -91,7 +91,7 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
                 reader.colour(colours.node("without-nation"), GREY),
                 OWN_ICONS.stream().collect(Collectors.toUnmodifiableMap(icon -> icon, icon -> file.node("icons", icon)
                         .getString(icon.equals(CAMP) ? CAMP : FROM_LANDS))),
-                SkinDownload.website(file.node("heads-from").getString(SkinDownload.PLAYER_DB), reader.problems()),
+                SkinWebsites.of(file.node("heads-from").getString(), file.node("skins-from").getString(), reader.problems()),
                 !file.node("icon-names").getString("always").equals("hover"),
                 file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("size").getDouble(1),
                 file.node("farthest").getDouble(5000), file.node("nearest-nations").getDouble(3000),

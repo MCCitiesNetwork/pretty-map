@@ -3,10 +3,10 @@ package com.minecraftcitiesnetwork.prettymap.build;
 import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,8 +31,8 @@ public final class HeadSkins implements AutoCloseable {
     private static final Duration RETRY = Duration.ofMinutes(30);
 
     private final HeadBook book;
-    private final SkinDownload download;
-    private final Supplier<String> website;
+    private final SkinDownload download = new SkinDownload();
+    private final Supplier<SkinWebsites> websites;
     private final Logger logger;
     private final ExecutorService threads = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap skins").factory());
     private final Semaphore free = new Semaphore(AT_ONCE, true);
@@ -43,14 +43,12 @@ public final class HeadSkins implements AutoCloseable {
     private volatile boolean isFull;
 
     /**
-     * @param folder  of the map
-     * @param skins   where skins come from
-     * @param website which knows the skins of players, as {@link SkinDownload#website} gives it
+     * @param folder   of the map
+     * @param websites who is asked, and may be others each time
      */
-    public HeadSkins(@NotNull Path folder, @NotNull URI skins, @NotNull Supplier<String> website, @NotNull Logger logger) throws IOException {
+    public HeadSkins(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Logger logger) throws IOException {
         this.book = new HeadBook(folder.resolve("heads.bin"), HeadSkin.BYTES);
-        this.download = new SkinDownload(skins);
-        this.website = website;
+        this.websites = websites;
         this.logger = logger;
         this.isFull = this.book.count() >= MOST;
     }
@@ -65,33 +63,33 @@ public final class HeadSkins implements AutoCloseable {
         if (this.book.holds(skin)) {
             return HeadBook.numberOf(skin);
         }
-        String site = this.website.get();
-        String wanted = wanted(skin, site);
+        SkinWebsites sites = this.websites.get();
+        String wanted = wanted(skin, sites);
         Instant until = this.notBefore.get(wanted);
-        boolean canCome = !this.isFull && !(skin.startsWith(PlacedHead.PLAYER) && site.isEmpty());
+        boolean canCome = !this.isFull && sites.canTell(skin.startsWith(PlacedHead.PLAYER));
         if (canCome && (until == null || Instant.now().isAfter(until))) {
             this.notBefore.put(wanted, Instant.MAX);
-            this.threads.execute(() -> fetch(skin, wanted, site));
+            this.threads.execute(() -> fetch(skin, wanted, sites));
         }
         return null;
     }
 
     boolean isComing(@NotNull String skin) {
-        return Instant.MAX.equals(this.notBefore.get(wanted(skin, this.website.get())));
+        return Instant.MAX.equals(this.notBefore.get(wanted(skin, this.websites.get())));
     }
 
     /** Another website may know what the one before did not. */
-    private static @NotNull String wanted(@NotNull String skin, @NotNull String site) {
-        return skin.startsWith(PlacedHead.PLAYER) ? skin + " " + site : skin;
+    private static @NotNull String wanted(@NotNull String skin, @NotNull SkinWebsites sites) {
+        return skin + " " + sites.players() + " " + sites.skins();
     }
 
-    private void fetch(@NotNull String skin, @NotNull String wanted, @NotNull String site) {
+    private void fetch(@NotNull String skin, @NotNull String wanted, @NotNull SkinWebsites sites) {
         try {
             this.free.acquire();
             try {
-                String id = skin.startsWith(PlacedHead.PLAYER) ? this.download.skinOf(skin.substring(PlacedHead.PLAYER.length()), site)
+                String id = skin.startsWith(PlacedHead.PLAYER) ? this.download.skinOf(skin.substring(PlacedHead.PLAYER.length()), sites)
                         : skin.substring(PlacedHead.SKIN.length());
-                keep(skin, HeadSkin.of(this.download.skin(id)));
+                keep(skin, HeadSkin.of(this.download.skin(id, sites)));
             } finally {
                 this.free.release();
             }

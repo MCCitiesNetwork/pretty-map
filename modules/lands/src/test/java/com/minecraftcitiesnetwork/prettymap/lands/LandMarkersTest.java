@@ -6,6 +6,7 @@ import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
@@ -121,13 +122,14 @@ class LandMarkersTest {
     @Test
     void whoIsAskedForSkinsIsUpToTheOwner() throws ConfigurateException {
         List<String> problems = new ArrayList<>();
-        String usual = "https://playerdb.co/api/player/minecraft/{player}";
-        Assertions.assertEquals(usual, settings(problems).headsFrom());
-        Assertions.assertEquals("http://127.0.0.1:80/{player}?a=b", settings(problems, "heads-from: 'http://127.0.0.1:80/{player}?a=b'").headsFrom());
-        Assertions.assertEquals("", settings(problems, "heads-from: none").headsFrom());
+        SkinWebsites usual = new SkinWebsites("https://playerdb.co/api/player/minecraft/{player}", "https://crafthead.net/skin/{skin}");
+        Assertions.assertEquals(usual, settings(problems).skinWebsites());
+        Assertions.assertEquals(new SkinWebsites("http://127.0.0.1:80/{player}?a=b", usual.skins()),
+                settings(problems, "heads-from: 'http://127.0.0.1:80/{player}?a=b'").skinWebsites());
+        Assertions.assertEquals(SkinWebsites.NONE, settings(problems, "heads-from: none\nskins-from: none").skinWebsites());
         Assertions.assertEquals(List.of(), problems);
         for (String wrong : List.of("https://example.org/", "file:///{player}", "https://exa mple.org/{player}", "{player}")) {
-            Assertions.assertEquals(usual, settings(problems, "heads-from: '" + wrong + "'").headsFrom());
+            Assertions.assertEquals(usual, settings(problems, "heads-from: '" + wrong + "'").skinWebsites());
         }
         Assertions.assertEquals(4, problems.size());
     }

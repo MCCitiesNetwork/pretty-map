@@ -1,11 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,7 +58,7 @@ class HeadsTest {
         });
         this.website.start();
         this.address = "http://127.0.0.1:" + this.website.getAddress().getPort();
-        this.players = this.address + "/who/" + SkinDownload.PLAYER;
+        this.players = this.address + "/who/" + SkinWebsites.PLAYER;
         this.answers.put("/skins/12ab", new byte[] {1, 2, 3});
         this.answers.put("/who/Steve", "{\"skin\": \"https://textures.minecraft.net/texture/12ab\"}".getBytes(StandardCharsets.UTF_8));
         this.logger.setUseParentHandlers(false);
@@ -86,7 +85,7 @@ class HeadsTest {
     }
 
     private Heads heads() {
-        return new Heads(this.folder.resolve("heads"), URI.create(this.address + "/skins/"), () -> this.players, this.come::release, this.logger);
+        return new Heads(this.folder.resolve("heads"), () -> new SkinWebsites(this.players, this.address + "/skins/" + SkinWebsites.SKIN), this.come::release, this.logger);
     }
 
     private static void await(Semaphore what) throws InterruptedException {
@@ -132,7 +131,7 @@ class HeadsTest {
             Assertions.assertNull(heads.get(odd));
             Assertions.assertNull(heads.get(odd));
             Assertions.assertEquals(List.of("/who/a%2F..%2Fb%3Fc"), this.asked);
-            this.players = this.address + "/others/" + SkinDownload.PLAYER;
+            this.players = this.address + "/others/" + SkinWebsites.PLAYER;
             Assertions.assertNull(heads.get(odd));
             await(this.failed);
             Assertions.assertEquals(2, this.asked.size(), "another website may know more");

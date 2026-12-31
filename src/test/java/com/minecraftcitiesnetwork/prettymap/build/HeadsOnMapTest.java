@@ -10,7 +10,7 @@ import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -21,7 +21,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -153,7 +152,7 @@ class HeadsOnMapTest {
 
     private void openSkins() throws IOException {
         String address = "http://127.0.0.1:" + this.website.getAddress().getPort();
-        this.skins = new HeadSkins(this.folder, URI.create(address + "/skins/"), () -> address + "/who/" + SkinDownload.PLAYER, Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites(address + "/who/" + SkinWebsites.PLAYER, address + "/skins/" + SkinWebsites.SKIN), Logger.getLogger("test"));
     }
 
     @AfterEach

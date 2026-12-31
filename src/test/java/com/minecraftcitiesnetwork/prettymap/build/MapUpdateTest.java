@@ -7,7 +7,7 @@ import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -112,7 +112,7 @@ class MapUpdateTest {
     private @NotNull WorldDrawing open(@NotNull String name, @NotNull LiveChunks live) throws IOException {
         if (this.models == null) {
             this.models = new PropFiles(this.folder);
-            this.skins = new HeadSkins(this.folder, SkinDownload.MOJANG, () -> "", Logger.getLogger("test"));
+            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
         }
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
                 WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins,

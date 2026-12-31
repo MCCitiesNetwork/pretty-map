@@ -20,7 +20,6 @@ import com.minecraftcitiesnetwork.prettymap.settings.StartSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import com.minecraftcitiesnetwork.prettymap.shape.Climate;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.LightFiles;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
@@ -158,7 +157,7 @@ public final class PrettyMap implements AutoCloseable {
         this.visitorRules = settings.get().web().rules();
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.heads = new HeadSkins(folder, SkinDownload.MOJANG, () -> settings.get().server().headsFrom(), logger);
+        this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
         this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());

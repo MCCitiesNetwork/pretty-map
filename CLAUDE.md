@@ -230,7 +230,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - Placed heads of players are props with the highest bit set in their number (`Prop.head`), which `web/heads.js` draws over the Steve that the block itself shows, a hair larger.
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldHeads` knows which heads stand where: from the region files while there is nothing to draw, and for chunks
   that change from `HeadReader`, on the main thread. Where a head stands and looks comes from its block alone (`Looks.head`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
-  The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses.
+  The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It asks only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

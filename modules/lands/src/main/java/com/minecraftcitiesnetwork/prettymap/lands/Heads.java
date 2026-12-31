@@ -2,8 +2,8 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.skin.SkinAddress;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,8 +22,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Gets the skins of heads, and keeps them on disk. Most heads say themselves which skin they have, and only Mojang is asked for
- * that. Of the others only the player is known, so a website says it.
+ * Gets the skins of heads, and keeps them on disk. Most heads say themselves which skin they have. Of the others only the player is
+ * known, so a website says it.
  */
 final class Heads implements AutoCloseable {
 
@@ -32,10 +32,10 @@ final class Heads implements AutoCloseable {
     private static final Duration RETRY = Duration.ofMinutes(30);
 
     private final Path folder;
-    private final Supplier<String> website;
+    private final Supplier<SkinWebsites> websites;
     private final Runnable whenHere;
     private final Logger logger;
-    private final SkinDownload download;
+    private final SkinDownload download = new SkinDownload();
     private final ExecutorService threads = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap heads").factory());
     private final Semaphore free = new Semaphore(AT_ONCE, true);
     private final Map<String, byte[]> here = new ConcurrentHashMap<>();
@@ -46,14 +46,12 @@ final class Heads implements AutoCloseable {
     private volatile boolean hasWarned;
 
     /**
-     * @param skins    where skins come from; the id of one is added
-     * @param website  the address that says which skin a player has, with a place for the player, or empty for none
+     * @param websites who is asked, and may be others each time
      * @param whenHere hears of each that has come, on any thread
      */
-    Heads(@NotNull Path folder, @NotNull URI skins, @NotNull Supplier<String> website, @NotNull Runnable whenHere, @NotNull Logger logger) {
+    Heads(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Runnable whenHere, @NotNull Logger logger) {
         this.folder = folder;
-        this.download = new SkinDownload(skins);
-        this.website = website;
+        this.websites = websites;
         this.whenHere = whenHere;
         this.logger = logger;
         this.threads.execute(this::forgetOld);
@@ -70,22 +68,22 @@ final class Heads implements AutoCloseable {
         if (skin != null) {
             return skin;
         }
-        String site = this.website.get();
+        SkinWebsites sites = this.websites.get();
         // Another website may know what the one before did not
-        String wanted = head.startsWith(Icon.PLAYER) ? head + " " + site : head;
+        String wanted = head + " " + sites.players() + " " + sites.skins();
         Instant until = this.notBefore.get(wanted);
-        if ((until == null || Instant.now().isAfter(until)) && !(head.startsWith(Icon.PLAYER) && site.isEmpty())) {
+        if ((until == null || Instant.now().isAfter(until)) && sites.canTell(head.startsWith(Icon.PLAYER))) {
             this.notBefore.put(wanted, Instant.MAX);
-            this.threads.execute(() -> fetchInTurn(head, wanted, site));
+            this.threads.execute(() -> fetchInTurn(head, wanted, sites));
         }
         return null;
     }
 
-    private void fetchInTurn(@NotNull String head, @NotNull String wanted, @NotNull String site) {
+    private void fetchInTurn(@NotNull String head, @NotNull String wanted, @NotNull SkinWebsites sites) {
         try {
             this.free.acquire();
             try {
-                this.here.put(head, fetch(head, wanted, site));
+                this.here.put(head, fetch(head, wanted, sites));
                 this.notBefore.remove(wanted);
             } finally {
                 this.free.release();
@@ -101,13 +99,13 @@ final class Heads implements AutoCloseable {
         }
     }
 
-    private byte @NotNull [] fetch(@NotNull String head, @NotNull String wanted, @NotNull String site) throws IOException, InterruptedException {
+    private byte @NotNull [] fetch(@NotNull String head, @NotNull String wanted, @NotNull SkinWebsites sites) throws IOException, InterruptedException {
         String skin = this.skinsOfPlayers.get(wanted);
         if (skin != null) {
-            return file(skin);
+            return file(skin, sites);
         }
         if (head.startsWith(Icon.PLAYER)) {
-            skin = this.download.skinOf(head.substring(Icon.PLAYER.length()), site);
+            skin = this.download.skinOf(head.substring(Icon.PLAYER.length()), sites);
         } else {
             skin = SkinAddress.inProfile(head.substring(Icon.TEXTURES.length()));
         }
@@ -117,15 +115,15 @@ final class Heads implements AutoCloseable {
         if (head.startsWith(Icon.PLAYER)) {
             this.skinsOfPlayers.put(wanted, skin);
         }
-        return file(skin);
+        return file(skin, sites);
     }
 
-    private byte @NotNull [] file(@NotNull String skin) throws IOException, InterruptedException {
+    private byte @NotNull [] file(@NotNull String skin, @NotNull SkinWebsites sites) throws IOException, InterruptedException {
         Path file = this.folder.resolve(skin + ".png");
         if (Files.exists(file)) {
             return Files.readAllBytes(file);
         }
-        byte[] picture = this.download.skin(skin);
+        byte[] picture = this.download.skin(skin, sites);
         Files.createDirectories(this.folder);
         // Nobody ever reads half a file
         Path fresh = Files.createTempFile(this.folder, skin, ".new");

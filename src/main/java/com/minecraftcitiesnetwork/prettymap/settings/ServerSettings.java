@@ -1,7 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
 import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
-import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.util.List;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNull;
@@ -16,7 +16,8 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  * @param redrawSamePlaceEvery  in seconds
  * @param waitWhileNobodyLooks  in seconds
  * @param playerHeads           whether the heads of players show their skins
- * @param headsFrom             the website that knows the skins of players, as {@link SkinDownload#website} gives it
+ * @param headsFrom             the website that knows which skins players have, as in {@link SkinWebsites}
+ * @param skinsFrom             the website that has the pictures of skins
  * @param hideBlocks            names of blocks, with their namespace
  * @param mapFolder             where the map lies, or an empty text for its usual place
  * @param gameMenu              the name of the map in the pause menu, an empty text for none, or null for that of the page
@@ -32,6 +33,7 @@ public record ServerSettings(
         @Setting("night") @Nullable Boolean night,
         @Setting("player-heads") @Nullable Boolean playerHeads,
         @Setting("heads-from") @Nullable String headsFrom,
+        @Setting("skins-from") @Nullable String skinsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
         @Setting("resource-packs") @Required @NotNull List<String> resourcePacks,
         @Setting("map-folder") @Nullable String mapFolder,
@@ -64,7 +66,9 @@ public record ServerSettings(
         waitWhileNobodyLooks = waitWhileNobodyLooks == null ? DEFAULT_WAIT : Math.clamp(waitWhileNobodyLooks, 0, HOUR);
         night = night == null || night;
         playerHeads = playerHeads == null || playerHeads;
-        headsFrom = headsFrom == null ? SkinDownload.PLAYER_DB : headsFrom.isBlank() ? "" : SkinDownload.website(headsFrom, problem -> { });
+        SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
+        headsFrom = websites.players();
+        skinsFrom = websites.skins();
         hideBlocks = hideBlocks == null ? List.of() : hideBlocks.stream().map(ServerSettings::blockName)
                 .filter(name -> !name.isEmpty()).distinct().sorted().toList();
         resourcePacks = resourcePacks.stream().map(String::strip).filter(pack -> !pack.isEmpty()).toList();
@@ -91,9 +95,15 @@ public record ServerSettings(
                 Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, this.playerHeads);
     }
 
+    /** Who is asked for the skins of heads. */
+    public @NotNull SkinWebsites skinWebsites() {
+        return new SkinWebsites(this.headsFrom, this.skinsFrom);
+    }
+
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.headsFrom, this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.headsFrom, this.skinsFrom, this.hideBlocks,
+                this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

@@ -136,6 +136,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `night` | With `false` the plugin looks for no lamps, and the page has no Night and World time. Lamps found before stay on the disk | `true` or `false`; usual `true` |
 | `player-heads` | With `false` all placed heads of players look like Steve. See below | `true` or `false`; usual `true` |
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
+| `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
@@ -149,7 +150,11 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 
 When a plugin gives a head another skin without placing it anew, the map shows that about a minute after the server has saved the chunk.
 
-**`heads-from`:** most heads bring their skin along, such as those that somebody dropped or that come from a website of heads. The server gets it once from `textures.minecraft.net`, where the game gets it too. Only a head that merely names a player is looked up here, by the id or name of that player. The answer has to hold the profile that Mojang gives, or the address of the skin. The usual address is `https://playerdb.co/api/player/minecraft/{player}`. With `none` nobody is asked, and such heads look like Steve. A head that was looked up keeps that skin, also when the player changes theirs.
+**`heads-from` and `skins-from`:** most heads bring the id of their skin along, such as those that somebody dropped or that come from a website of heads. Then the server gets only the picture, once for each skin, from `skins-from`. A head that merely names a player is looked up at `heads-from` first, by the id or name of that player. Its answer has to hold the profile that Mojang gives, or the address of the skin.
+
+The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and `https://crafthead.net/skin/{skin}`, so the server asks Mojang for nothing here. To get the pictures from Mojang all the same, write `https://textures.minecraft.net/texture/{skin}`. With `heads-from: none` heads that only name a player look like Steve, and with `skins-from: none` all that have no skin yet. A head that was looked up keeps that skin, also when the player changes theirs.
+
+A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 
@@ -273,6 +278,7 @@ texts:
 | `colours` | With `of-lands` lands and nations have the colour of their name in Lands, such as blue for `<blue>Oakford`. Those without one have the colour that Lands gives them for web maps (`web.yml` there). Without that, or with `false`, they get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
 | `icons` | For `land`, `capital`, `admin-land` and `camp`. With `from-lands` each has the item that is its icon in Lands, on a pin: green for lands, gold with a crown for capitals of nations, purple for lands of the server, brown for camps | `from-lands`, and `camp` for camps. Icons. The module has these four |
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
+| `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `icon-names` | When the names at icons show, whatever `page.yml` says: `always`, where there is room, or `hover` | `always` |
 | `width`, `opacity`, `size` | See above | `2`, `0.25`, `1` |
 | `farthest` | See above, for icons. The land itself always shows | `5000` |
@@ -288,7 +294,7 @@ With `only: ["land:Oakford"]` nothing names its nation. Add `nation:Northern_Isl
 
 Items look as in an inventory, also with [your resource packs](#packs), and only those that lands use are drawn. The module's own icon shows instead for the few items that the map cannot draw, such as banners and shields, for a head whose skin is not here yet, and with Lands before 9.8, which does not tell the icon.
 
-Most heads bring their skin along, such as those from a website of heads. The server gets that from `textures.minecraft.net`, where the game gets it too, and asks nobody else. A head that only names a player is looked up at `heads-from`, so that website learns the id or name of the player, and the address of your server. Mojang can be asked instead, with ids only: `https://sessionserver.mojang.com/session/minecraft/profile/{player}`. Any other website will do that answers with JSON in which the skin stands as Mojang writes it, or as an address on `textures.minecraft.net` under a name with `skin` in it. Each player is asked for once until the server restarts, and skins stay in `generated/lands/heads` for 60 days. With `owners: false` a land has the usual icon when its icon is the head of its owner, or one that has only a name. Visitors of the map ask none of these websites.
+Most heads bring their skin along, such as those from a website of heads. The server gets the picture of that from `skins-from`, which learns the id of the skin, and asks nobody else. A head that only names a player is looked up at `heads-from`, so that website learns the id or name of the player, and the address of your server. Unless you write its addresses there, nobody asks Mojang: `https://sessionserver.mojang.com/session/minecraft/profile/{player}`, which takes ids only, and `https://textures.minecraft.net/texture/{skin}`. Any other website will do that answers with JSON in which the skin stands as Mojang writes it, or as an address on `textures.minecraft.net` under a name with `skin` in it. Each player is asked for once until the server restarts, and skins stay in `generated/lands/heads` for 60 days. With `owners: false` a land has the usual icon when its icon is the head of its owner, or one that has only a name. Visitors of the map ask none of these websites.
 
 Words for lands: `{land}` `{title}` `{tag}` `{nation}` `{capital}` `{owner}` `{members}` `{size}` `{area}` `{level}` `{category}` `{founded}` `{public}` `{spawn}` `{allies}` `{enemies}` `{world}`. With `members` also `{names}`, and with `money` also `{bank}` `{upkeep}`.
 
