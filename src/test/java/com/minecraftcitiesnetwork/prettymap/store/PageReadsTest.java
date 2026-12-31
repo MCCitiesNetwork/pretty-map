@@ -13,8 +13,11 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /** The scripts of the page have to read what the server writes. Without Node this is left out, but never on GitHub. */
+@Execution(ExecutionMode.CONCURRENT)
 class PageReadsTest {
 
     private final Random random = new Random(Long.getLong("prettymap.seed", 7));

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.api.Assertions;
 
 /** A small made-up city in memory, in which random things are built and torn down. */
 public final class RandomWorld implements PatchBuilder.Chunks {
@@ -34,6 +35,8 @@ public final class RandomWorld implements PatchBuilder.Chunks {
     /** Where no biome is, there are plains. In the order x, z, y, each for 4 x 4 x 4 blocks. */
     private final Map<ChunkPlace, String[]> biomes = new HashMap<>();
     private final Set<ChunkPlace> built = new HashSet<>();
+    /** What {@link #at} gave last. Making it takes longer than drawing it, and most chunks are asked for again and again. */
+    private final Map<ChunkPlace, List<ChunkSection>> given = new HashMap<>();
     /** The western walls of large halls: x, z, deep and high. */
     private final List<int[]> fronts = new ArrayList<>();
 
@@ -72,7 +75,7 @@ public final class RandomWorld implements PatchBuilder.Chunks {
                     for (int y = fromY; y < SECTIONS * 4; y++) {
                         all[(y * 4 + (cellZ & 3)) * 4 + (cellX & 3)] = name;
                     }
-                    this.built.add(place);
+                    noteBuilt(place);
                 }
             }
         }
@@ -149,6 +152,7 @@ public final class RandomWorld implements PatchBuilder.Chunks {
             for (int x = fromX; x <= toX; x++) {
                 ChunkPlace place = new ChunkPlace(x >> 4, z >> 4);
                 byte[][] sections = this.chunks.get(place);
+                boolean isOther = false;
                 for (int y = fromY; sections != null && y <= Math.min(toY, SECTIONS * 16 - 1); y++) {
                     if (sections[y >> 4] == null) {
                         sections[y >> 4] = new byte[4096];
@@ -157,11 +161,19 @@ public final class RandomWorld implements PatchBuilder.Chunks {
                     int at = (y & 15) << 8 | (z & 15) << 4 | x & 15;
                     if (section[at] != kind) {
                         section[at] = (byte) kind;
-                        this.built.add(place);
+                        isOther = true;
                     }
+                }
+                if (isOther) {
+                    noteBuilt(place);
                 }
             }
         }
+    }
+
+    private void noteBuilt(@NotNull ChunkPlace place) {
+        this.built.add(place);
+        this.given.remove(place);
     }
 
     /** What {@link #copy} gives. */
@@ -190,6 +202,7 @@ public final class RandomWorld implements PatchBuilder.Chunks {
         this.biomes.clear();
         this.biomes.putAll(copy.biomes);
         this.built.clear();
+        this.given.clear();
     }
 
     /** The chunks that are different since this was last asked. */
@@ -205,13 +218,26 @@ public final class RandomWorld implements PatchBuilder.Chunks {
 
     @Override
     public @NotNull List<ChunkSection> at(int chunkX, int chunkZ) {
-        byte[][] sections = this.chunks.get(new ChunkPlace(chunkX, chunkZ));
-        String[] biomes = this.biomes.getOrDefault(new ChunkPlace(chunkX, chunkZ), plains());
+        return this.given.computeIfAbsent(new ChunkPlace(chunkX, chunkZ), this::pack);
+    }
+
+    /** Whoever draws gets the same sections again and again, so nobody may write into them. */
+    public void checkThatNobodyWroteIntoIt() {
+        this.given.forEach((place, sections) -> Assertions.assertEquals(fingerprints(pack(place)), fingerprints(sections), place.toString()));
+    }
+
+    private static @NotNull List<Integer> fingerprints(@NotNull List<ChunkSection> sections) {
+        return sections.stream().map(ChunkSection::fingerprint).toList();
+    }
+
+    private @NotNull List<ChunkSection> pack(@NotNull ChunkPlace place) {
+        byte[][] sections = this.chunks.get(place);
+        String[] biomes = this.biomes.containsKey(place) ? this.biomes.get(place) : plains();
         List<ChunkSection> out = new ArrayList<>();
         for (int y = 0; sections != null && y < SECTIONS; y++) {
             out.add(section(y - 4, sections[y], Biomes.of(Arrays.copyOfRange(biomes, y * 64, y * 64 + 64))));
         }
-        return out;
+        return List.copyOf(out);
     }
 
     /** As Minecraft writes it: only the kinds that are there, in the order in which they are met. */
@@ -241,6 +267,13 @@ public final class RandomWorld implements PatchBuilder.Chunks {
 
         private static final int[] COLOURS = {0, 0x808080, 0xddeeff, 0, 0, 0, 0xa08050, 0x903020,
                 0x101010};
+        /** What a biome paints. Looked up for every block, so it stands here already. */
+        private static final int[] PAINTED = KINDS.stream().mapToInt(kind -> switch (kind) {
+            case "minecraft:fern" -> BiomeColours.GRASS;
+            case "minecraft:oak_leaves" -> BiomeColours.LEAVES;
+            case "minecraft:water" -> BiomeColours.WATER;
+            default -> 0;
+        }).toArray();
         private static final List<BiomeColours> PAINTS = List.of(new BiomeColours(0x90c050, 0x70a030, 0x4070e0),
                 new BiomeColours(0xc0b050, 0xa0a020, 0x4070e0), new BiomeColours(0x607030, 0x607030, 0x607060),
                 new BiomeColours(0x80b090, 0x60a080, 0x3030c0));
@@ -268,21 +301,12 @@ public final class RandomWorld implements PatchBuilder.Chunks {
 
         @Override
         public int colour(int state) {
-            return paint(state) << 24 | COLOURS[state];
-        }
-
-        private static int paint(int state) {
-            return switch (KINDS.get(state)) {
-                case "minecraft:fern" -> BiomeColours.GRASS;
-                case "minecraft:oak_leaves" -> BiomeColours.LEAVES;
-                case "minecraft:water" -> BiomeColours.WATER;
-                default -> 0;
-            };
+            return PAINTED[state] << 24 | COLOURS[state];
         }
 
         @Override
         public int painted(int state) {
-            return paint(state) == 0 ? 0 : 0x909090;
+            return PAINTED[state] == 0 ? 0 : 0x909090;
         }
 
         @Override
