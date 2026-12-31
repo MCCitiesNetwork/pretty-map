@@ -333,12 +333,23 @@ export class Camera {
 	/**
 	 * Where a place is in the window: { left, top, depth, seen, far }. Behind the eye `depth` is below 0. `seen` goes from 1 to 0
 	 * where it disappears behind the edge of the ball, and `far` is how far away it is.
+	 *
+	 * @param at gets the answer. Whoever asks for thousands in each picture uses the same one again
 	 */
-	toScreen(x, y, z, width = innerWidth, height = innerHeight) {
-		const m = this.matrix, place = this.from(x, y, z), [a, b, c] = place;
-		const along = axis => m[axis] * a + m[axis + 4] * b + m[axis + 8] * c + m[axis + 12], depth = along(3);
-		return { left: (along(0) / depth + 1) / 2 * width, top: (1 - along(1) / depth) / 2 * height, depth,
-			seen: this.ball ? this.ball.visibility(place) : 1, far: Math.hypot(a, b, c) };
+	toScreen(x, y, z, width = innerWidth, height = innerHeight, at = {}) {
+		const m = this.matrix;
+		let a = this.westOf(x, 0), b = y - this.eye[1], c = z - this.eye[2];
+		at.seen = 1;
+		if (this.ball) {
+			const place = this.ball.bend(a, b, c);
+			at.seen = this.ball.visibility(place);
+			[a, b, c] = place;
+		}
+		at.depth = m[3] * a + m[7] * b + m[11] * c + m[15];
+		at.left = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / at.depth + 1) / 2 * width;
+		at.top = (1 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / at.depth) / 2 * height;
+		at.far = Math.sqrt(a * a + b * b + c * c);
+		return at;
 	}
 
 	/** Whether a piece is in the picture, or just outside of it. */
