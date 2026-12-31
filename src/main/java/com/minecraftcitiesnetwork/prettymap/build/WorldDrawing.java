@@ -210,7 +210,7 @@ final class WorldDrawing {
         DrawnArea.write(folder, world);
     }
 
-    private void drawLostLand() {
+    private void drawLostLand() throws IOException {
         Set<ChunkLedger.Place> withoutProps = new HashSet<>();
         for (PieceStore.Key file : this.store.lostProps()) {
             withoutProps.add(new ChunkLedger.Place(Math.floorDiv(file.x() * 2 * Piece.CELLS, Patch.SIZE), Math.floorDiv(file.z() * 2 * Piece.CELLS, Patch.SIZE)));
@@ -219,10 +219,13 @@ final class WorldDrawing {
                 .filter(patch -> withoutProps.contains(patch) || this.ground.isLost(patch.x(), patch.z())).toList();
         if (!lost.isEmpty()) {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
+            // The files of that land are written before the ledger is, so after a kill in between only this tells of it
+            note(lost.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS + CHUNKS / 2, patch.z() * CHUNKS + CHUNKS / 2)).collect(Collectors.toSet()));
             lost.forEach(this.ledger.drawn()::remove);
             lost.forEach(this::touchAfar);
             this.isUnsaved = true;
         }
+        this.ground.forgetLost();
     }
 
     /** What was drawn after the last save may show blocks that the server has lost, so it is drawn again. */
@@ -916,8 +919,13 @@ final class WorldDrawing {
             changed.addAll(this.store.put(stands));
             this.unsent.addAll(changed);
             this.isChangeUnsent |= isChange && !changed.isEmpty();
-            patch.ground().forEach(ground -> this.ground.put(place.x(), place.z(), ground));
+            for (Patch.Ground ground : patch.ground()) {
+                this.ground.put(place.x(), place.z(), ground);
+            }
             this.ledger.drawn().add(place);
+            if (this.ground.hasLost()) {
+                drawLostLand();
+            }
             this.failed.remove(place);
             this.isUnsaved = true;
             if (isChange) {
@@ -1043,6 +1051,9 @@ final class WorldDrawing {
 
     private void drawFromAfar() throws IOException {
         GroundMap.Drawn drawn = this.ground.draw();
+        if (this.ground.hasLost()) {
+            drawLostLand();
+        }
         this.unsent.addAll(drawn.files());
         this.unsentTops.addAll(drawn.tops());
         this.unsent.addAll(this.pictures.draw(this.store));
@@ -1109,7 +1120,9 @@ final class WorldDrawing {
         if (!beyond.isEmpty()) {
             this.ground.touchEdge();
         }
-        gone.forEach(patch -> this.ground.remove(patch.x(), patch.z()));
+        for (ChunkLedger.Place patch : gone) {
+            this.ground.remove(patch.x(), patch.z());
+        }
         if (!files.isEmpty()) {
             // Before those files go, as after a kill they alone tell what has to be taken off
             this.isUnsaved = true;
