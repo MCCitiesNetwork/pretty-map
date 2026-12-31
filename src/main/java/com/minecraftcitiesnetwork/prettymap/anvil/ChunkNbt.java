@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,12 +19,14 @@ import org.jetbrains.annotations.Nullable;
  */
 final class ChunkNbt {
 
+    private static final int INT = 3;
     private static final int BYTE_ARRAY = 7;
     private static final int STRING = 8;
     private static final int LIST = 9;
     private static final int COMPOUND = 10;
     private static final int INT_ARRAY = 11;
     private static final int LONG_ARRAY = 12;
+    private static final List<String> PLACE = List.of("x", "y", "z");
 
     private final KnownTexts names = new KnownTexts();
     private final KnownTexts states = new KnownTexts();
@@ -62,6 +65,74 @@ final class ChunkNbt {
                 skip(type);
             }
         }
+    }
+
+    /** The heads of players in a chunk that say whose they are. */
+    @NotNull List<PlacedHead> heads(@NotNull ByteBuffer nbt) {
+        this.in = nbt;
+        this.in.get();
+        string();
+        List<PlacedHead> heads = new ArrayList<>();
+        for (int type = this.in.get(); type != 0; type = this.in.get()) {
+            if (string().equals("block_entities") && type == LIST) {
+                int kind = this.in.get();
+                for (int left = this.in.getInt(); left > 0; left--) {
+                    PlacedHead head = null;
+                    if (kind == COMPOUND) {
+                        head = head();
+                    } else {
+                        skip(kind);
+                    }
+                    if (head != null) {
+                        heads.add(head);
+                    }
+                }
+            } else {
+                skip(type);
+            }
+        }
+        return heads;
+    }
+
+    /** Null when the block is something else, or a head like all others. */
+    private @Nullable PlacedHead head() {
+        int[] place = new int[3];
+        String skin = null;
+        for (int type = this.in.get(); type != 0; type = this.in.get()) {
+            String name = string();
+            if (type == INT && PLACE.contains(name)) {
+                place[PLACE.indexOf(name)] = this.in.getInt();
+            } else if (name.equals("profile") || name.equals("SkullOwner")) {
+                skin = skin(value(type));
+            } else {
+                skip(type);
+            }
+        }
+        return skin == null ? null : new PlacedHead(place[0], place[1], place[2], skin);
+    }
+
+    /** Before Minecraft 1.20.5 most names began with a capital letter, and chunks stay as they are until somebody comes near. */
+    private static @Nullable String skin(@NotNull Object profile) {
+        if (!(profile instanceof Map<?, ?> all)) {
+            return PlacedHead.skin(null, String.valueOf(profile), null);
+        }
+        String textures = null;
+        if (first(all, "properties", "Properties") instanceof Object properties) {
+            List<?> list = properties instanceof Map<?, ?> named && named.get("textures") instanceof List<?> old ? old
+                    : properties instanceof List<?> now ? now : List.of();
+            for (Object one : list) {
+                if (one instanceof Map<?, ?> property && "textures".equals(property.containsKey("name") ? property.get("name") : "textures")) {
+                    textures = first(property, "value", "Value") instanceof String value ? value : textures;
+                }
+            }
+        }
+        UUID id = first(all, "id", "Id") instanceof int[] parts && parts.length == 4
+                ? new UUID(whole(parts[0], parts[1]), whole(parts[2], parts[3])) : null;
+        return PlacedHead.skin(textures, first(all, "name", "Name") instanceof String name ? name : null, id);
+    }
+
+    private static long whole(int high, int low) {
+        return (long) high << Integer.SIZE | low & 0xffffffffL;
     }
 
     /** @param nbt starts with a chunk of a folder of entities, which are few enough to be read as a whole */
@@ -193,7 +264,7 @@ final class ChunkNbt {
         int type = this.in.get();
         String[] names = new String[Math.max(0, this.in.getInt())];
         for (int i = 0; i < names.length; i++) {
-            names[i] = String.valueOf(value(type));
+            names[i] = type == STRING ? string() : String.valueOf(value(type));
         }
         return names;
     }
@@ -243,11 +314,11 @@ final class ChunkNbt {
         return switch (type) {
             case 1 -> this.in.get();
             case 2 -> this.in.getShort();
-            case 3 -> this.in.getInt();
+            case INT -> this.in.getInt();
             case 4 -> this.in.getLong();
             case 5 -> this.in.getFloat();
             case 6 -> this.in.getDouble();
-            case STRING -> string();
+            case STRING -> text();
             case LIST -> {
                 int kind = this.in.get();
                 int count = this.in.getInt();
@@ -264,6 +335,12 @@ final class ChunkNbt {
                     map.put(name, value(kind));
                 }
                 yield map;
+            }
+            case INT_ARRAY -> {
+                int[] ints = new int[this.in.getInt()];
+                this.in.asIntBuffer().get(ints);
+                move(ints.length * 4);
+                yield ints;
             }
             case LONG_ARRAY -> {
                 long[] longs = new long[this.in.getInt()];
@@ -306,6 +383,14 @@ final class ChunkNbt {
 
     private void move(int bytes) {
         this.in.position(this.in.position() + bytes);
+    }
+
+    /** What stands somewhere as a value. Hardly any comes twice, so none is remembered. */
+    private @NotNull String text() {
+        int length = this.in.getShort() & 0xffff;
+        String text = new String(this.in.array(), this.in.position(), length, StandardCharsets.UTF_8);
+        move(length);
+        return text;
     }
 
     private @NotNull String string() {

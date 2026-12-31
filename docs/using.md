@@ -92,7 +92,7 @@ With the module players, players are on the map of the world they are in. Near t
 
 People can switch the players off for themselves under Layers. A player they follow stays on the map.
 
-For this your server gets the skins of players on the map from `textures.minecraft.net`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
+For this your server gets the skins of players on the map from `crafthead.net`, or from the website in `skins-from`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
 
 ## Finding the map
 

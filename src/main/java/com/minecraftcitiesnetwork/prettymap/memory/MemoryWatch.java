@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.FreshSaves;
+import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -60,16 +61,18 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     private MapArea area;
     private final ServerSections server;
     private final BlockNames names;
+    private final HeadReader heads;
     private final FreshSaves saves;
     private final Map<ChunkPlace, Loaded> chunks = new ConcurrentHashMap<>();
     private final Map<Object, String> nameOf = new IdentityHashMap<>();
     private int round;
 
     MemoryWatch(@NotNull World world, @NotNull ServerSections server, @NotNull BlockNames names,
-                @NotNull FreshSaves saves) {
+                @NotNull FreshSaves saves, @NotNull HeadReader heads) {
         this.world = world;
         this.server = server;
         this.names = names;
+        this.heads = heads;
         this.saves = saves;
     }
 
@@ -210,5 +213,15 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
         int end = text.indexOf('}');
         return this.names.saved(text.substring(text.indexOf('{') + 1, end),
                 end + 2 < text.length() ? text.substring(end + 2, text.length() - 1) : "");
+    }
+
+    @Override
+    public void askForHeads(@NotNull ChunkPlace chunk) {
+        this.heads.ask(chunk);
+    }
+
+    @Override
+    public @NotNull Map<ChunkPlace, List<PlacedHead>> heads() {
+        return this.heads.take();
     }
 }

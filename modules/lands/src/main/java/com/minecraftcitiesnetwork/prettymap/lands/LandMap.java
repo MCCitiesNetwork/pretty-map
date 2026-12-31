@@ -146,7 +146,7 @@ final class LandMap implements AutoCloseable {
         this.lands = lands;
         this.newer = newer;
         this.icons = icons;
-        this.heads = new Heads(folder, Heads.MOJANG, () -> this.settings.headsFrom(), this.looks::change, this.logger);
+        this.heads = new Heads(folder, () -> this.settings.skinWebsites(), this.looks::change, this.logger);
         this.pictures = new LandIcons(new LandIcons.Packs() {
             @Override
             public int edition() {

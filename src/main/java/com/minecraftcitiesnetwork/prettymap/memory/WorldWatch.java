@@ -36,10 +36,11 @@ public final class WorldWatch {
                                             @NotNull BlockDefaults defaults) {
         MapArea area = shown.area();
         BlockNames names = new BlockNames(defaults);
+        HeadReader heads = new HeadReader(plugin, world);
         if (!Boolean.getBoolean(API_ONLY)) {
             try {
                 MemoryWatch watch = new MemoryWatch(world, ServerSections.find(chunkClass()), names,
-                        new FreshSaves(new RegionFolder(shown.regions())));
+                        new FreshSaves(new RegionFolder(shown.regions())), heads);
                 watch.show(area);
                 plugin.getServer().getPluginManager().registerEvents(watch, plugin);
                 return watch;
@@ -48,7 +49,7 @@ public final class WorldWatch {
                         + " Changes by commands and some plugins show later.", ex);
             }
         }
-        EventWatch watch = new EventWatch(world, names);
+        EventWatch watch = new EventWatch(world, names, heads);
         watch.show(area);
         plugin.getServer().getPluginManager().registerEvents(watch, plugin);
         watch.runBy(plugin.getServer().getScheduler().runTaskTimer(plugin, watch, 1, 1));

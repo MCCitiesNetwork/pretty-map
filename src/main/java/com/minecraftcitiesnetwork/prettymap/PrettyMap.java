@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
 import com.minecraftcitiesnetwork.prettymap.build.DrawnArea;
+import com.minecraftcitiesnetwork.prettymap.build.HeadSkins;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorker;
@@ -66,6 +67,7 @@ public final class PrettyMap implements AutoCloseable {
     private static final int MOST_PLACES = 16;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
     private static final Pattern TOPS = Pattern.compile("(-?\\d{1,7})_(-?\\d{1,7})");
+    private static final Pattern HEAD = Pattern.compile("\\d+");
     /** The level that a page loads before all others, and the most files of it that index.html names. */
     private static final int COARSEST = 6;
     private static final int MOST_COARSE = 300;
@@ -110,6 +112,7 @@ public final class PrettyMap implements AutoCloseable {
     private final Packs packs;
     private final ShapeFiles shapes;
     private final PropFiles props;
+    private final HeadSkins heads;
     private final MapWorker worker;
     private final Thread thread;
     private final MapServer server;
@@ -154,7 +157,8 @@ public final class PrettyMap implements AutoCloseable {
         this.visitorRules = settings.get().web().rules();
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.worker = new MapWorker(this.packs, this.shapes, this.props, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
+        this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
+        this.worker = new MapWorker(this.packs, this.shapes, this.props, this.heads, around.isServerBusy(), () -> settings.get().server().drawing(), this::tell, logger);
         PrettyMapSettings now = settings.get();
         extras.showLayers(now.page().layers());
         this.previews = new LinkPreviews(this::worldFor, () -> settings.get().web().linkPreviews(), around.isServerBusy());
@@ -373,6 +377,9 @@ public final class PrettyMap implements AutoCloseable {
         }
         if (path.equals("props.gz")) {
             return this.props.read(wanted, has);
+        }
+        if (path.startsWith("heads/")) {
+            return this.heads.read(HEAD.matcher(path).results().map(number -> (int) Long.parseLong(number.group())).toList());
         }
         Path own = ownPicture(path);
         if (own != null) {
@@ -669,5 +676,6 @@ public final class PrettyMap implements AutoCloseable {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         }
+        this.heads.close();
     }
 }

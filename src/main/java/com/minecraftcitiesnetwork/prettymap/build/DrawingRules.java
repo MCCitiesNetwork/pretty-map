@@ -10,15 +10,16 @@ import org.jetbrains.annotations.NotNull;
  * @param rest           a place is drawn again after so many milliseconds at the earliest, however quickly somebody builds there
  * @param leisure        so many milliseconds changes wait for others in the same place while no page is open
  * @param hasNight       whether to find out where lamps shine
+ * @param hasHeads       whether the heads of players show their skins
  */
-public record DrawingRules(int share, int shareWhileBusy, long rest, long leisure, boolean hasNight) {
+public record DrawingRules(int share, int shareWhileBusy, long rest, long leisure, boolean hasNight, boolean hasHeads) {
 
     /** As it is when nothing is set. */
-    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true);
+    public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, true);
 
     /** The same with another share. */
     @NotNull DrawingRules withShare(int percent) {
-        return new DrawingRules(percent, this.shareWhileBusy, this.rest, this.leisure, this.hasNight);
+        return new DrawingRules(percent, this.shareWhileBusy, this.rest, this.leisure, this.hasNight, this.hasHeads);
     }
 
     /** How much of one core may be used now, and never nothing. */

@@ -26,7 +26,7 @@ final class PlayerMap implements AutoCloseable {
 
     PlayerMap(@NotNull PrettyMapPlugin plugin, @NotNull Path faces, @NotNull Supplier<PlayerSettings> settings) {
         this.plugin = plugin;
-        this.store = new FaceStore(faces, FaceStore.MOJANG, SKIN_WITHIN, plugin.getLogger());
+        this.store = new FaceStore(faces, () -> settings.get().skinsFrom(), SKIN_WITHIN, plugin.getLogger());
         this.settings = settings;
     }
 

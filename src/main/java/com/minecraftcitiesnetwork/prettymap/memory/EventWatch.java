@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.memory;
 import com.minecraftcitiesnetwork.prettymap.anvil.Biomes;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
+import com.minecraftcitiesnetwork.prettymap.anvil.PlacedHead;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     private final World world;
     private MapArea area;
     private final BlockNames names;
+    private final HeadReader heads;
     /** Where something happened, and in which tick. Main thread only, like the two below. */
     private final Map<ChunkPlace, Integer> marked = new LinkedHashMap<>();
     private final Deque<ChunkPlace> round = new ArrayDeque<>();
@@ -70,9 +72,10 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     private final Map<BlockData, String> nameOf = new HashMap<>();
     private final SectionPacker packer = new SectionPacker();
 
-    EventWatch(@NotNull World world, @NotNull BlockNames names) {
+    EventWatch(@NotNull World world, @NotNull BlockNames names, @NotNull HeadReader heads) {
         this.world = world;
         this.names = names;
+        this.heads = heads;
     }
 
     void runBy(@NotNull BukkitTask task) {
@@ -281,5 +284,15 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBucket(@NotNull PlayerBucketFillEvent event) {
         mark(event.getBlock());
+    }
+
+    @Override
+    public void askForHeads(@NotNull ChunkPlace chunk) {
+        this.heads.ask(chunk);
+    }
+
+    @Override
+    public @NotNull Map<ChunkPlace, List<PlacedHead>> heads() {
+        return this.heads.take();
     }
 }

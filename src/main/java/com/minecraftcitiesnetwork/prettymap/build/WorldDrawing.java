@@ -122,6 +122,7 @@ final class WorldDrawing {
     /** Whether nobody has looked yet what is different in all of them. */
     private boolean arePropsNew = true;
     private PropWriter propWriter;
+    private final WorldHeads heads;
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
     private boolean areLooksUnsent;
     private int left;
@@ -138,7 +139,8 @@ final class WorldDrawing {
      * @param isStopped whether to leave everything as it is now, and only write it down
      */
     WorldDrawing(@NotNull MapWorld world, @NotNull Path folder, @NotNull LiveChunks live,
-                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull ReadThreads threads, @NotNull BooleanSupplier isStopped, @NotNull Logger logger) throws IOException {
+                 @NotNull BooleanSupplier isWatched, @NotNull PropFiles models, @NotNull HeadSkins skins, @NotNull ReadThreads threads,
+                 @NotNull BooleanSupplier isStopped, @NotNull Logger logger) throws IOException {
         this.world = world;
         this.area = world.area();
         this.live = live;
@@ -153,6 +155,7 @@ final class WorldDrawing {
         this.isStopped = isStopped;
         this.logger = logger;
         this.patches = patches();
+        this.heads = new WorldHeads(world.regions(), folder, this.patches, skins, logger);
         this.light = world.kind() != WorldKind.LAND ? null : new LightDrawing(world.regions(), folder, this.patches, new LightDrawing.Shown() {
 
             @Override
@@ -298,9 +301,12 @@ final class WorldDrawing {
         this.props.changed();
         Set<ChunkLedger.Place> chunks = new HashSet<>(this.ledger.withProps());
         this.props.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
+        if (this.rules.hasHeads()) {
+            this.heads.chunks().forEach(chunk -> chunks.add(new ChunkLedger.Place(chunk.x(), chunk.z())));
+        }
         boolean isOther = false;
         for (ChunkLedger.Place chunk : chunks) {
-            if (this.ledger.noteProps(chunk, numberOf(this.props.in(new ChunkPlace(chunk.x(), chunk.z()))))) {
+            if (this.ledger.noteProps(chunk, numberOf(new ChunkPlace(chunk.x(), chunk.z())))) {
                 ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());
                 this.ledger.drawn().remove(patch);
                 this.failed.remove(patch);
@@ -316,22 +322,31 @@ final class WorldDrawing {
         }
     }
 
-    /** Stays the same as long as the same things stand at the same places, in whatever order they are named. */
-    private static int numberOf(@NotNull Collection<Props.Placed> props) {
+    /** Stays the same as long as the same things and heads stand at the same places, in whatever order they are named. */
+    private int numberOf(@NotNull ChunkPlace chunk) {
+        List<Object> all = new ArrayList<>(this.props.in(chunk));
+        if (this.rules.hasHeads()) {
+            all.addAll(this.heads.in(chunk).keySet());
+        }
         int number = 0;
-        for (Props.Placed prop : props) {
-            int own = prop.hashCode() * 0x9e3779b9;
+        for (Object one : all) {
+            int own = one.hashCode() * 0x9e3779b9;
             number += own ^ own >>> 15;
         }
-        return props.isEmpty() ? 0 : number == 0 ? 1 : number;
+        return all.isEmpty() ? 0 : number == 0 ? 1 : number;
     }
 
     private void noticeProps(long now) {
         if (this.arePropsNew || !this.props.isReady()) {
             return;
         }
-        for (ChunkPlace chunk : this.props.changed()) {
-            int number = numberOf(this.props.in(chunk));
+        Set<ChunkPlace> changed = new LinkedHashSet<>(this.props.changed());
+        if (this.rules.hasHeads()) {
+            this.heads.hear(this.live.heads(), now);
+            changed.addAll(this.heads.changed(now));
+        }
+        for (ChunkPlace chunk : changed) {
+            int number = numberOf(chunk);
             ChunkLedger.Place patch = patchOf(chunk.x(), chunk.z());
             if (this.ledger.noteProps(new ChunkLedger.Place(chunk.x(), chunk.z()), number)) {
                 this.isUnsaved = true;
@@ -346,8 +361,16 @@ final class WorldDrawing {
     private @NotNull List<Piece> drawProps(@NotNull ChunkLedger.Place place, @NotNull PatchView view) {
         List<Prop> all = new ArrayList<>();
         for (int i = 0; i < CHUNKS * CHUNKS && this.ledger.cut(place) != LandCut.NOTHING; i++) {
-            for (Props.Placed prop : this.props.in(new ChunkPlace(place.x() * CHUNKS + i % CHUNKS,
-                    place.z() * CHUNKS + i / CHUNKS))) {
+            ChunkPlace chunk = new ChunkPlace(place.x() * CHUNKS + i % CHUNKS, place.z() * CHUNKS + i / CHUNKS);
+            if (this.rules.hasHeads()) {
+                this.heads.in(chunk).forEach((head, number) -> {
+                    Prop prop = this.propWriter.head(view, number, head.x(), head.y(), head.z());
+                    if (prop != null) {
+                        all.add(prop);
+                    }
+                });
+            }
+            for (Props.Placed prop : this.props.in(chunk)) {
                 float[] turn = new float[Prop.TURN];
                 for (int k = 0; k < turn.length; k++) {
                     turn[k] = prop.turn().get(k);
@@ -438,6 +461,10 @@ final class WorldDrawing {
 
     /** What the owner has set is another thing now. */
     void follow(@NotNull DrawingRules rules, long now) {
+        if (rules.hasHeads() != this.rules.hasHeads()) {
+            this.arePropsNew = true;
+            this.flights.clear();
+        }
         this.rules = rules;
         this.waiting.setRest(rules.rest(), now);
     }
@@ -512,8 +539,17 @@ final class WorldDrawing {
             this.logger.log(Level.FINE, "Will look at " + chunk + " again later", reader.failure());
         }
         reader.changed().forEach(changed -> wait(changed, null, now));
+        askForHeads(reader);
         this.isUnsaved = true;
         return !reader.changed().isEmpty();
+    }
+
+    /** Blocks alone do not say whose head one is. */
+    private void askForHeads(@NotNull ChunkReader reader) {
+        if (this.rules.hasHeads()) {
+            reader.changed().stream().filter(chunk -> reader.withHeads().contains(chunk) || this.heads.holds(chunk))
+                    .forEach(this.live::askForHeads);
+        }
     }
 
     /** @param drawn a patch that is just being drawn with the new blocks, and need not wait for them */
@@ -702,6 +738,7 @@ final class WorldDrawing {
             // The ledger knows these as they are now, so others that show them otherwise have to be drawn again
             long now = System.currentTimeMillis();
             reader.changed().forEach(chunk -> wait(chunk, place, now));
+            askForHeads(reader);
         }
         if (isTriedAgain(place, reader)) {
             return null;
@@ -768,6 +805,7 @@ final class WorldDrawing {
         } catch (CancellationException ex) {
             // The ledger knows these as they are now, but no patch shows them
             chunks.changed().forEach(chunk -> wait(chunk, null, System.currentTimeMillis()));
+            askForHeads(chunks);
             throw ex;
         }
         long now = System.currentTimeMillis();
@@ -775,6 +813,7 @@ final class WorldDrawing {
             // With a view, only what was built is drawn: something else that is different is up next
             wait(chunk, known == null || built.contains(chunk) ? place : null, now);
         }
+        askForHeads(chunks);
         return !isTriedAgain(place, chunks) && store(place, view, patch, built, isChange, shapes);
     }
 
@@ -870,6 +909,7 @@ final class WorldDrawing {
         if (this.light != null) {
             this.light.close();
         }
+        this.heads.close(now);
     }
 
     /** Drawing may end wherever this is called. */
@@ -1006,6 +1046,11 @@ final class WorldDrawing {
     /** Looks for lamps for a moment. Returns whether there was still something to look at. */
     boolean light(long now) {
         return this.light != null && this.rules.hasNight() && this.light.goOn(now);
+    }
+
+    /** Looks for heads of players for a moment. Returns whether there was still something to look at. */
+    boolean lookForHeads(long now) {
+        return this.rules.hasHeads() && this.heads.goOn(now);
     }
 
     /** Goes on for a moment to make files smaller that were written in a hurry. Returns whether there was one. */

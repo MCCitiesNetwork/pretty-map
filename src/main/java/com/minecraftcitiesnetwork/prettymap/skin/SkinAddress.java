@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.skin;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Finds out which skin somebody wears, in what an item or a website says of them. */
-final class SkinAddress {
+/** Finds out which skin somebody wears, in what an item, a block or a website says of them. */
+public final class SkinAddress {
 
     /** Whatever else somebody writes there is never asked. */
     private static final Pattern SKIN = Pattern.compile("https?://textures\\.minecraft\\.net/texture/([0-9a-f]{1,64})");
@@ -23,7 +23,7 @@ final class SkinAddress {
     }
 
     /** The id of the skin, or null. @param textures what a profile has under that name */
-    static @Nullable String inProfile(@NotNull String textures) {
+    public static @Nullable String inProfile(@NotNull String textures) {
         try {
             JsonElement all = JsonParser.parseString(new String(Base64.getDecoder().decode(textures), StandardCharsets.UTF_8));
             return find(all.getAsJsonObject().getAsJsonObject("textures").getAsJsonObject("SKIN").get("url"));
@@ -36,7 +36,7 @@ final class SkinAddress {
      * The same in what a website answers: PlayerDB, Mojang itself, and others that give the address of a skin under a name with
      * "skin" in it. Capes come from the same place, so not any address will do.
      */
-    static @Nullable String inAnswer(@NotNull String answer) {
+    public static @Nullable String inAnswer(@NotNull String answer) {
         try {
             return search(JsonParser.parseString(answer), false);
         } catch (JsonParseException | StackOverflowError ex) {

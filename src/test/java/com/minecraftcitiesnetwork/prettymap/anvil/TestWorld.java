@@ -4,13 +4,16 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
@@ -54,6 +57,17 @@ public final class TestWorld {
     /** The same with the light of lamps. */
     public static void writeLit(@NotNull Path folder, int savedAt, @NotNull Collection<ChunkPlace> chunks,
                                 @NotNull Function<ChunkPlace, List<LitSection>> blocks) throws IOException {
+        write(folder, chunk -> savedAt, chunks, chunk -> chunk(blocks.apply(chunk), List.of()));
+    }
+
+    @FunctionalInterface
+    private interface Content {
+
+        byte @NotNull [] of(@NotNull ChunkPlace chunk) throws IOException;
+    }
+
+    private static void write(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Collection<ChunkPlace> chunks,
+                              @NotNull Content contents) throws IOException {
         Files.createDirectories(folder);
         Map<ChunkPlace, List<ChunkPlace>> regions = chunks.stream().collect(Collectors.groupingBy(
                 chunk -> new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5)));
@@ -61,11 +75,11 @@ public final class TestWorld {
             ByteBuffer index = ByteBuffer.allocate(SECTOR * 2);
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             for (ChunkPlace chunk : region.getValue()) {
-                byte[] content = chunk(blocks.apply(chunk));
+                byte[] content = contents.of(chunk);
                 int sectors = Math.ceilDiv(content.length + 5, SECTOR);
                 int place = (chunk.x() & 31) + (chunk.z() & 31) * 32;
                 index.putInt(place * 4, 2 + all.size() / SECTOR << 8 | sectors);
-                index.putInt(SECTOR + place * 4, savedAt);
+                index.putInt(SECTOR + place * 4, savedAt.applyAsInt(chunk));
                 all.writeBytes(ByteBuffer.allocate(sectors * SECTOR).putInt(content.length + 1).put((byte) 2).put(content)
                         .array());
             }
@@ -75,7 +89,56 @@ public final class TestWorld {
         }
     }
 
-    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections) throws IOException {
+    /** The same with the heads of players that stand in the chunks. */
+    public static void writeWithHeads(@NotNull Path folder, @NotNull ToIntFunction<ChunkPlace> savedAt, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks,
+                                      @NotNull Map<ChunkPlace, List<PlacedHead>> heads) throws IOException {
+        write(folder, savedAt, chunks.keySet(), chunk -> chunk(chunks.get(chunk).stream()
+                .map(section -> new LitSection(section, null)).toList(), heads.getOrDefault(chunk, List.of())));
+    }
+
+    /** As the server writes them, but for what the map steps over. */
+    private static void writeHeads(@NotNull DataOutputStream out, @NotNull List<PlacedHead> heads) throws IOException {
+        out.writeByte(9);
+        out.writeUTF("block_entities");
+        out.writeByte(10);
+        out.writeInt(heads.size());
+        for (PlacedHead head : heads) {
+            for (Map.Entry<String, Integer> place : Map.of("x", head.x(), "y", head.y(), "z", head.z()).entrySet()) {
+                out.writeByte(3);
+                out.writeUTF(place.getKey());
+                out.writeInt(place.getValue());
+            }
+            out.writeByte(10);
+            out.writeUTF("profile");
+            if (head.skin().startsWith(PlacedHead.PLAYER)) {
+                out.writeByte(8);
+                out.writeUTF("name");
+                out.writeUTF(head.skin().substring(PlacedHead.PLAYER.length()));
+            } else {
+                out.writeByte(9);
+                out.writeUTF("properties");
+                out.writeByte(10);
+                out.writeInt(1);
+                out.writeByte(8);
+                out.writeUTF("name");
+                out.writeUTF("textures");
+                out.writeByte(8);
+                out.writeUTF("value");
+                out.writeUTF(profileOf(head.skin().substring(PlacedHead.SKIN.length())));
+                out.writeByte(0);
+            }
+            out.writeByte(0);
+            out.writeByte(0);
+        }
+    }
+
+    /** What a profile says of a skin with this id. */
+    static @NotNull String profileOf(@NotNull String skin) {
+        return Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/" + skin + "\"}}}")
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static byte @NotNull [] chunk(@NotNull List<LitSection> sections, @NotNull List<PlacedHead> heads) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
             out.writeByte(10);
@@ -115,6 +178,9 @@ public final class TestWorld {
                 out.writeByte(0);
                 writeBiomes(out, section.biomes());
                 out.writeByte(0);
+            }
+            if (!heads.isEmpty()) {
+                writeHeads(out, heads);
             }
             out.writeByte(0);
         }

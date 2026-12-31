@@ -93,7 +93,8 @@ public final class ItemPictures {
         return from.has(name) ? from.get(name).getAsString().replace("minecraft:", "") : "";
     }
 
-    private static @NotNull Picture skin(byte @NotNull [] file) throws IOException {
+    /** A skin as it is now, whenever it was made. */
+    static @NotNull Picture skin(byte @NotNull [] file) throws IOException {
         ByteBuffer head = ByteBuffer.wrap(file);
         // Asked before the picture is unpacked: a small file can hold a huge one
         if (file.length < SIZE_AT + 8 || head.getInt(SIZE_AT) != SKIN || head.getInt(SIZE_AT + 4) != SKIN && head.getInt(SIZE_AT + 4) != SKIN / 2) {

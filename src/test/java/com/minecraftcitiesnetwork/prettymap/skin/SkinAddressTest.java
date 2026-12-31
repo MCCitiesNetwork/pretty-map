@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.skin;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;

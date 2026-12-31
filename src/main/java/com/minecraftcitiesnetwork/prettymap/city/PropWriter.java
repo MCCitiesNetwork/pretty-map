@@ -72,6 +72,21 @@ public final class PropWriter {
         return pieces;
     }
 
+    /**
+     * The head of a player, as the block there holds it. Null when there is no such block, or none that anybody can see.
+     *
+     * @param number of its skin
+     * @param x      where the block is, as the next two
+     */
+    public @Nullable Prop head(@NotNull PatchView view, int number, int x, int y, int z) {
+        int column = x - view.patchX * Patch.SIZE + PatchBuilder.MARGIN;
+        int row = z - view.patchZ * Patch.SIZE + PatchBuilder.MARGIN;
+        int kind = isInView(column, y - PatchBuilder.BOTTOM, row) ? view.blocks.at(column, y - PatchBuilder.BOTTOM, row) : Looks.HIDDEN;
+        float[] head = kind >= Looks.ROOM ? null : this.looks.head(kind);
+        return head == null ? null : new Prop(Prop.head(number), x + (double) head[0], y + (double) head[1], z + (double) head[2],
+                Arrays.copyOfRange(head, 3, head.length));
+    }
+
     /** Null when nobody can see it. Its middle may lie in the floor or in a wall, so what is around counts as well. */
     private @Nullable Seen look(@NotNull PatchView view, @NotNull Prop prop, int x, int y, int z) {
         if (view.leftOut != null && isInView(x, y, z) && view.leftOut.get(z * PatchBuilder.WIDE + x)
@@ -89,7 +104,8 @@ public final class PropWriter {
                 continue;
             }
             Seen seen = new Seen(prop, cell == Looks.ROOM, light(view, nextX, nextY, nextZ));
-            if (!throwsShade(cell)) {
+            // The block of a head itself says nothing about whether it stands in a room
+            if (!throwsShade(cell) && !(prop.isHead() && step == AROUND[0])) {
                 return seen;
             }
             otherwise = otherwise == null ? seen : otherwise;

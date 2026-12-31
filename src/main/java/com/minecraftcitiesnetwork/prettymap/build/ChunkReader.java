@@ -28,6 +28,7 @@ final class ChunkReader {
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
     private final Set<ChunkPlace> changed = new HashSet<>();
+    private final Set<ChunkPlace> withHeads = new HashSet<>();
     private IOException failure;
 
     /**
@@ -64,6 +65,9 @@ final class ChunkReader {
             }
             if (this.ledger.look(x, z, savedAt, fingerprint)) {
                 this.changed.add(chunk);
+                if (savedAt < 0 && hasHead(sections)) {
+                    this.withHeads.add(chunk);
+                }
             }
             return sections == null ? List.of() : sections;
         } catch (IOException ex) {
@@ -94,6 +98,22 @@ final class ChunkReader {
     /** The chunks that are others than the ledger said. */
     @NotNull Set<ChunkPlace> changed() {
         return this.changed;
+    }
+
+    private static boolean hasHead(@NotNull List<ChunkSection> sections) {
+        for (ChunkSection section : sections) {
+            for (String kind : section.kinds()) {
+                if (kind.startsWith("minecraft:player_")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Those of the changed ones that the server has in memory, and in which heads of players may stand. */
+    @NotNull Set<ChunkPlace> withHeads() {
+        return this.withHeads;
     }
 
     /** Null when everything could be read. */

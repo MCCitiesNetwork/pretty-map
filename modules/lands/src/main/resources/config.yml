@@ -34,9 +34,11 @@ icons:
   admin-land: from-lands
   camp: camp
 
-# Who is asked for the skin of a player whose head is an icon. It is sent the id or name of that player. Heads with a skin of
-# their own need nobody. With none, all others keep the usual icon.
+# Who says which skin a player has whose head is an icon. It is sent the id or name of that player. Most heads bring a skin of
+# their own and need nobody for this. With none, all others keep the usual icon.
 heads-from: "https://playerdb.co/api/player/minecraft/{player}"
+# Who has the pictures of skins. It is sent the id of the skin. With none, no head shows as an icon.
+skins-from: "https://crafthead.net/skin/{skin}"
 
 # When the names at icons show: always, where there is room, or hover, under the mouse only.
 icon-names: always

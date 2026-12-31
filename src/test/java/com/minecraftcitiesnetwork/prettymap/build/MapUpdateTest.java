@@ -7,6 +7,7 @@ import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
@@ -77,6 +78,7 @@ class MapUpdateTest {
     private final ReadThreads threads = new ReadThreads();
     private final RandomProps props = new RandomProps(this.random, EDGE);
     private PropFiles models;
+    private HeadSkins skins;
     private boolean isWatched = true;
     /** What the settings say of the map. */
     private MapArea area = new MapArea(0, 0, 250, 63);
@@ -110,9 +112,11 @@ class MapUpdateTest {
     private @NotNull WorldDrawing open(@NotNull String name, @NotNull LiveChunks live) throws IOException {
         if (this.models == null) {
             this.models = new PropFiles(this.folder);
+            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
         }
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
-                WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.threads, () -> this.stopAfter <= 0, Logger.getLogger("test"));
+                WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins,
+                this.threads, () -> this.stopAfter <= 0, Logger.getLogger("test"));
         map.showOnly(this.land);
         map.showLooks(new RandomWorld.KnownLooks());
         map.showProps(name.equals("map") ? this.props : this.props.now());

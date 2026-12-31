@@ -1,12 +1,9 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.skin.SkinAddress;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,14 +11,10 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -29,25 +22,20 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Gets the skins of heads, and keeps them on disk. Most heads say themselves which skin they have, and only Mojang is asked for
- * that. Of the others only the player is known, so a website says it.
+ * Gets the skins of heads, and keeps them on disk. Most heads say themselves which skin they have. Of the others only the player is
+ * known, so a website says it.
  */
 final class Heads implements AutoCloseable {
 
-    static final URI MOJANG = URI.create("https://textures.minecraft.net/texture/");
-
-    private static final int LARGEST = 64 * 1024;
     private static final int AT_ONCE = 2;
-    private static final Duration PATIENCE = Duration.ofSeconds(20);
     private static final Duration KEEP = Duration.ofDays(60);
     private static final Duration RETRY = Duration.ofMinutes(30);
 
     private final Path folder;
-    private final URI skins;
-    private final Supplier<String> website;
+    private final Supplier<SkinWebsites> websites;
     private final Runnable whenHere;
     private final Logger logger;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(PATIENCE).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final SkinDownload download = new SkinDownload();
     private final ExecutorService threads = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap heads").factory());
     private final Semaphore free = new Semaphore(AT_ONCE, true);
     private final Map<String, byte[]> here = new ConcurrentHashMap<>();
@@ -58,14 +46,12 @@ final class Heads implements AutoCloseable {
     private volatile boolean hasWarned;
 
     /**
-     * @param skins    where skins come from; the id of one is added
-     * @param website  the address that says which skin a player has, with a place for the player, or empty for none
+     * @param websites who is asked, and may be others each time
      * @param whenHere hears of each that has come, on any thread
      */
-    Heads(@NotNull Path folder, @NotNull URI skins, @NotNull Supplier<String> website, @NotNull Runnable whenHere, @NotNull Logger logger) {
+    Heads(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Runnable whenHere, @NotNull Logger logger) {
         this.folder = folder;
-        this.skins = skins;
-        this.website = website;
+        this.websites = websites;
         this.whenHere = whenHere;
         this.logger = logger;
         this.threads.execute(this::forgetOld);
@@ -82,22 +68,22 @@ final class Heads implements AutoCloseable {
         if (skin != null) {
             return skin;
         }
-        String site = this.website.get();
+        SkinWebsites sites = this.websites.get();
         // Another website may know what the one before did not
-        String wanted = head.startsWith(Icon.PLAYER) ? head + " " + site : head;
+        String wanted = head + " " + sites.players() + " " + sites.skins();
         Instant until = this.notBefore.get(wanted);
-        if ((until == null || Instant.now().isAfter(until)) && !(head.startsWith(Icon.PLAYER) && site.isEmpty())) {
+        if ((until == null || Instant.now().isAfter(until)) && sites.canTell(head.startsWith(Icon.PLAYER))) {
             this.notBefore.put(wanted, Instant.MAX);
-            this.threads.execute(() -> fetchInTurn(head, wanted, site));
+            this.threads.execute(() -> fetchInTurn(head, wanted, sites));
         }
         return null;
     }
 
-    private void fetchInTurn(@NotNull String head, @NotNull String wanted, @NotNull String site) {
+    private void fetchInTurn(@NotNull String head, @NotNull String wanted, @NotNull SkinWebsites sites) {
         try {
             this.free.acquire();
             try {
-                this.here.put(head, fetch(head, wanted, site));
+                this.here.put(head, fetch(head, wanted, sites));
                 this.notBefore.remove(wanted);
             } finally {
                 this.free.release();
@@ -113,14 +99,13 @@ final class Heads implements AutoCloseable {
         }
     }
 
-    private byte @NotNull [] fetch(@NotNull String head, @NotNull String wanted, @NotNull String site) throws IOException, InterruptedException {
+    private byte @NotNull [] fetch(@NotNull String head, @NotNull String wanted, @NotNull SkinWebsites sites) throws IOException, InterruptedException {
         String skin = this.skinsOfPlayers.get(wanted);
         if (skin != null) {
-            return file(skin);
+            return file(skin, sites);
         }
         if (head.startsWith(Icon.PLAYER)) {
-            String player = URLEncoder.encode(head.substring(Icon.PLAYER.length()), StandardCharsets.UTF_8);
-            skin = SkinAddress.inAnswer(new String(download(URI.create(site.replace(LandSettings.PLAYER, player))), StandardCharsets.UTF_8));
+            skin = this.download.skinOf(head.substring(Icon.PLAYER.length()), sites);
         } else {
             skin = SkinAddress.inProfile(head.substring(Icon.TEXTURES.length()));
         }
@@ -130,40 +115,21 @@ final class Heads implements AutoCloseable {
         if (head.startsWith(Icon.PLAYER)) {
             this.skinsOfPlayers.put(wanted, skin);
         }
-        return file(skin);
+        return file(skin, sites);
     }
 
-    private byte @NotNull [] file(@NotNull String skin) throws IOException, InterruptedException {
+    private byte @NotNull [] file(@NotNull String skin, @NotNull SkinWebsites sites) throws IOException, InterruptedException {
         Path file = this.folder.resolve(skin + ".png");
         if (Files.exists(file)) {
             return Files.readAllBytes(file);
         }
-        byte[] picture = download(this.skins.resolve(skin));
+        byte[] picture = this.download.skin(skin, sites);
         Files.createDirectories(this.folder);
         // Nobody ever reads half a file
         Path fresh = Files.createTempFile(this.folder, skin, ".new");
         Files.write(fresh, picture);
         Files.move(fresh, file, StandardCopyOption.REPLACE_EXISTING);
         return picture;
-    }
-
-    private byte @NotNull [] download(@NotNull URI address) throws IOException, InterruptedException {
-        CompletableFuture<HttpResponse<byte[]>> answer = this.client.sendAsync(HttpRequest.newBuilder(address).build(),
-                HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), LARGEST));
-        try {
-            // The client's own time limit ends when the first bytes arrive; this one covers all of them
-            HttpResponse<byte[]> whole = answer.get(PATIENCE.toMillis(), TimeUnit.MILLISECONDS);
-            if (whole.statusCode() != 200) {
-                throw new IOException(address.getHost() + " answered " + whole.statusCode());
-            }
-            return whole.body();
-        } catch (ExecutionException ex) {
-            throw new IOException(ex.getCause());
-        } catch (TimeoutException ex) {
-            throw new IOException(address.getHost() + " took too long", ex);
-        } finally {
-            answer.cancel(true);
-        }
     }
 
     private void forgetOld() {
@@ -185,6 +151,6 @@ final class Heads implements AutoCloseable {
     @Override
     public void close() {
         this.threads.shutdownNow();
-        this.client.shutdownNow();
+        this.download.close();
     }
 }
