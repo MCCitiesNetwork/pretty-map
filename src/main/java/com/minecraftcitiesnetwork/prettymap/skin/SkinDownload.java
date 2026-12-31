@@ -21,7 +21,7 @@ public final class SkinDownload implements AutoCloseable {
     private static final int FOUND = 200;
     private static final Duration PATIENCE = Duration.ofSeconds(20);
 
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(PATIENCE).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final LateClient client = new LateClient(HttpClient.newBuilder().connectTimeout(PATIENCE).followRedirects(HttpClient.Redirect.NORMAL));
 
     /** The file of a skin. @param websites of which one has skins */
     public byte @NotNull [] skin(@NotNull String id, @NotNull SkinWebsites websites) throws IOException, InterruptedException {
@@ -44,7 +44,7 @@ public final class SkinDownload implements AutoCloseable {
     }
 
     private byte @NotNull [] get(@NotNull URI address) throws IOException, InterruptedException {
-        CompletableFuture<HttpResponse<byte[]>> answer = this.client.sendAsync(HttpRequest.newBuilder(address).build(),
+        CompletableFuture<HttpResponse<byte[]>> answer = this.client.get().sendAsync(HttpRequest.newBuilder(address).build(),
                 HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), LARGEST));
         try {
             // The client's own time limit ends when the first bytes arrive; this one covers all of them
@@ -64,6 +64,6 @@ public final class SkinDownload implements AutoCloseable {
 
     @Override
     public void close() {
-        this.client.shutdownNow();
+        this.client.close();
     }
 }

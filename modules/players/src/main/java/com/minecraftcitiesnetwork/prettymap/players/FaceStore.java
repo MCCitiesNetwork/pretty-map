@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.minecraftcitiesnetwork.prettymap.skin.LateClient;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -57,7 +58,7 @@ final class FaceStore implements AutoCloseable {
     private final Supplier<String> skins;
     private final Duration patience;
     private final Logger logger;
-    private final HttpClient client;
+    private final LateClient client;
     private final ExecutorService threads =
             Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap faces").factory());
     /** Whoever has waited for longest comes first. */
@@ -81,8 +82,7 @@ final class FaceStore implements AutoCloseable {
         this.skins = skins;
         this.patience = patience;
         this.logger = logger;
-        this.client = HttpClient.newBuilder().connectTimeout(patience).followRedirects(HttpClient.Redirect.NEVER)
-                .build();
+        this.client = new LateClient(HttpClient.newBuilder().connectTimeout(patience).followRedirects(HttpClient.Redirect.NEVER));
         this.threads.execute(this::forgetOld);
     }
 
@@ -191,7 +191,7 @@ final class FaceStore implements AutoCloseable {
 
     private byte @NotNull [] download(@NotNull URI address) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(address).build();
-        CompletableFuture<HttpResponse<byte[]>> answer = this.client.sendAsync(request,
+        CompletableFuture<HttpResponse<byte[]>> answer = this.client.get().sendAsync(request,
                 HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), LARGEST_SKIN));
         try {
             // The client's own time limit ends when the first bytes arrive; this one covers all of them
@@ -228,6 +228,6 @@ final class FaceStore implements AutoCloseable {
     @Override
     public void close() {
         this.threads.shutdownNow();
-        this.client.shutdownNow();
+        this.client.close();
     }
 }
