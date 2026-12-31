@@ -285,8 +285,7 @@ final class EntityReader implements Listener {
                 int side = SIDES.indexOf(frame.getFacing());
                 int eighths = frame.getRotation().ordinal();
                 ItemStack item = frame.getItem();
-                // Not when a plugin shows the frame only to some
-                MapId map = this.sought.contains(BlockDetail.Kind.MAP) && frame.isVisibleByDefault() ? item.getData(DataComponentTypes.MAP_ID) : null;
+                MapId map = this.sought.contains(BlockDetail.Kind.MAP) ? item.getData(DataComponentTypes.MAP_ID) : null;
                 if (map != null) {
                     this.mapsWanted.add(map.id());
                 }
