@@ -93,6 +93,8 @@ test('the whole town is drawn', async () => {
 	await open();
 	await isFine();
 	assert.equal(await page.title(), 'Small map');
+	// With another chip the page finds out anew how much detail it can draw
+	assert.match(await page.evaluate(() => localStorage.getItem('sharpness-chip')) ?? 'no name', /SwiftShader/);
 });
 
 test('blocks are drawn up close', async () => {
