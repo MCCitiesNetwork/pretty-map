@@ -194,7 +194,8 @@ These work the same wherever a module has them:
 | `walls` | Walls up to the sky instead of areas on the ground | `false` |
 | `only`, `hide` | Also `administrator` for administrative claims | Lists |
 | `colours` | `claims`, `admin-claims`, `subdivisions`; `one-for-each-owner` works only with `owners`; `of-owners` and `of-claims` are your own choices by player or by the number of the claim | Colours |
-| `width`, `opacity`, `farthest` | See above | `2`, `0.25`, `2500` |
+| `width`, `opacity` | See above | `2`, `0.25` |
+| `farthest` | See above. Usually claims show from any distance. Files from 0.1.5 and before say `2500`, and keep it until you change it | `1000000` |
 | `texts` | `claim`, `admin-claim` and `subdivision` are the titles, `details` the lines below | Texts |
 | `read-again-after` | See above | `30` |
 

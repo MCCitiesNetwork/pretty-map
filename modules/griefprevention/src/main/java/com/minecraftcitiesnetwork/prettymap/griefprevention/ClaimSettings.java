@@ -22,6 +22,8 @@ record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean shows
     private static final int GOLD = 0xFAB005;
     private static final int PURPLE = 0x9C36B5;
     private static final int WHITE = 0xF1F3F5;
+    /** Farther than anybody can go. */
+    private static final double ANYWHERE = 1_000_000;
     private static final List<String> DETAILS = List.of("**Size:** {size}", "**Area:** {area} blocks",
             "**Subdivisions:** {subdivisions}", "**May manage:** {managers}", "**May build:** {builders}",
             "**May open containers:** {containers}", "**May enter:** {accessors}", "**Trusted:** {nobody}");
@@ -43,7 +45,7 @@ record ClaimSettings(@NotNull String name, boolean isShownAtFirst, boolean shows
                         // The same colour would tell which claims belong to the same player
                         showsOwners && colours.node("one-for-each-owner").getBoolean(false),
                         reader.colours(colours.node("of-owners")), reader.colours(colours.node("of-claims"))),
-                file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("farthest").getDouble(2500),
+                file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("farthest").getDouble(ANYWHERE),
                 new ClaimTexts(texts.node("claim").getString("Claim of {owner}, {size}"),
                         texts.node("admin-claim").getString("Administrative claim, {size}"),
                         texts.node("subdivision").getString("Part of a claim of {owner}, {size}"),
