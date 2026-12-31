@@ -6,6 +6,9 @@ import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.plotsquared.core.PlotSquared;
 import com.plotsquared.core.plot.Plot;
 import com.plotsquared.core.plot.PlotArea;
@@ -41,8 +44,6 @@ import org.jetbrains.annotations.Nullable;
  */
 final class PlotMap implements AutoCloseable {
 
-    /** How long to read in each tick, in nanoseconds. */
-    private static final long WORK = 1_000_000;
     private static final int TICKS_IN_SECOND = 20;
     /** PlotSquared tells of some changes before it makes them. When the first look comes too early, the second sees them. */
     private static final int LOOKS_AFTER_CHANGE = 2;
@@ -57,6 +58,8 @@ final class PlotMap implements AutoCloseable {
     private final PrettyMapApi map;
     private final ExecutorService worker;
     private final Map<PlotLayer, MarkerLayer> layers = new EnumMap<>(PlotLayer.class);
+    /** For the worker only. */
+    private final MarkerGroups<Object> shown = new MarkerGroups<>();
     /** Only the worker asks for them. */
     private final Names names;
     private final PlotNews news;
@@ -74,14 +77,12 @@ final class PlotMap implements AutoCloseable {
     private String lastProblem = "";
 
     /** What is being read. A plot that goes away meanwhile is gone after the next look. */
-    private final class Reading {
+    private final class Reading implements SmallSteps.Work {
 
         private final PlotReader reader = PlotMap.this.reader;
         private final PlotMarkers markers = PlotMap.this.markers;
         private final PlotSettings settings = PlotMap.this.settings;
-        private final Map<World, List<AreaFacts>> worlds = new HashMap<>();
-        /** Where the map can have land. */
-        private final Map<World, Rectangle> maps = new HashMap<>();
+        private final Map<World, PlotMarkers.InWorld> worlds = new HashMap<>();
         private final Iterator<PlotArea> areasLeft = Arrays.asList(PlotSquared.get().getPlotAreaManager().getAllPlotAreas()).iterator();
         private PlotReader.Area area;
         private Iterator<Plot> plotsLeft = Collections.emptyIterator();
@@ -89,44 +90,59 @@ final class PlotMap implements AutoCloseable {
         private Reading() {
             PrettyMap running = PlotMap.this.plugin.map();
             for (World world : PlotMap.this.server.getWorlds()) {
-                this.worlds.put(world, new ArrayList<>());
                 MapWorld drawn = running == null ? null : running.world(MapWorld.idOf(world.getKey().getNamespace(), world.getKey().getKey()));
-                if (drawn != null) {
-                    MapArea at = drawn.area();
-                    this.maps.put(world, new Rectangle(at.middleX() - at.reach(), at.middleZ() - at.reachZ(), at.middleX() + at.reach(), at.middleZ() + at.reachZ()));
-                }
+                MapArea at = drawn == null ? null : drawn.area();
+                this.worlds.put(world, new PlotMarkers.InWorld(new Where(world.getKey(), world.getName()), new ArrayList<>(), at == null ? null
+                        : new Rectangle(at.middleX() - at.reach(), at.middleZ() - at.reachZ(), at.middleX() + at.reach(), at.middleZ() + at.reachZ())));
             }
         }
 
-        /** Returns whether that was all. */
-        private boolean readOne() {
-            if (this.plotsLeft.hasNext()) {
-                this.area.read(this.plotsLeft.next());
-            } else if (this.areasLeft.hasNext()) {
-                begin(this.areasLeft.next());
+        @Override
+        public boolean goOn() {
+            if (PlotMap.this.reading != this) {
+                return false;
             }
-            return !this.plotsLeft.hasNext() && !this.areasLeft.hasNext();
+            try {
+                if (this.plotsLeft.hasNext()) {
+                    this.area.read(this.plotsLeft.next());
+                    return true;
+                }
+                if (this.areasLeft.hasNext()) {
+                    begin(this.areasLeft.next());
+                    return true;
+                }
+                PlotMap.this.isShowing = true;
+                PlotMap.this.worker.execute(this::show);
+            } catch (RuntimeException | LinkageError ex) {
+                PlotMap.this.isShowing = false;
+                tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
+            }
+            PlotMap.this.reading = null;
+            return false;
         }
 
         private void begin(@NotNull PlotArea next) {
             World world = PlotMap.this.server.getWorld(next.getWorldName());
             // Where each plot is a world of its own, there is nothing to show around it
-            if (world == null || next instanceof SinglePlotArea || !this.settings.filter().mayShow(names(world))) {
+            PlotMarkers.InWorld there = world == null ? null : this.worlds.get(world);
+            if (there == null || next instanceof SinglePlotArea || !this.settings.filter().mayShow(there.where().names())) {
                 return;
             }
             this.area = this.reader.area(next);
             this.plotsLeft = next.getPlots().iterator();
-            this.worlds.get(world).add(this.area.facts());
+            there.areas().add(this.area.facts());
         }
 
         /** Not on the main thread. */
         private void show() {
-            this.worlds.forEach((world, areas) -> {
-                Rectangle land = this.maps.get(world);
-                this.markers.plots(names(world), areas).forEach((layer, markers) -> PlotMap.this.layers.get(layer).replaceAll(world, markers));
-                PlotMap.this.layers.get(PlotLayer.FREE).replaceAll(world, land == null ? Map.of()
-                        : this.markers.free(areas, land, (name, x, z) -> PlotMap.this.map.heights(world, x, z).isPresent()));
-            });
+            try {
+                this.markers.show(PlotMap.this.shown, PlotMap.this.layers, List.copyOf(this.worlds.values()), PlotMap.this::isDrawn);
+                tell("", null);
+            } catch (RuntimeException | LinkageError ex) {
+                tell("Could not show the plots of PlotSquared. The map keeps those it has.", ex);
+            } finally {
+                PlotMap.this.isShowing = false;
+            }
         }
     }
 
@@ -178,8 +194,9 @@ final class PlotMap implements AutoCloseable {
         this.isChanged = true;
     }
 
-    private static @NotNull List<String> names(@NotNull World world) {
-        return List.of(world.getName(), world.getKey().toString());
+    private boolean isDrawn(@NotNull String world, int x, int z) {
+        World at = this.server.getWorld(world);
+        return at != null && this.map.heights(at, x, z).isPresent();
     }
 
     private double heightAt(@NotNull String world, int x, int z) {
@@ -189,30 +206,8 @@ final class PlotMap implements AutoCloseable {
 
     private void tick() {
         this.ticksSinceLook++;
-        try {
-            if (this.reading == null && !begin()) {
-                return;
-            }
-            long end = System.nanoTime() + WORK;
-            while (!this.reading.readOne()) {
-                if (System.nanoTime() >= end) {
-                    return;
-                }
-            }
-            Reading all = this.reading;
-            this.reading = null;
-            this.isShowing = true;
-            this.worker.execute(() -> show(all));
-        } catch (RuntimeException | LinkageError ex) {
-            this.reading = null;
-            tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
-        }
-    }
-
-    /** Returns whether it is time to read everything. */
-    private boolean begin() {
-        if (this.isShowing || this.ticksSinceLook < TICKS_IN_SECOND) {
-            return false;
+        if (this.reading != null || this.isShowing || this.ticksSinceLook < TICKS_IN_SECOND) {
+            return;
         }
         if (this.isChanged) {
             this.isChanged = false;
@@ -223,22 +218,15 @@ final class PlotMap implements AutoCloseable {
             this.looksToTake = LOOKS_AFTER_COMMAND;
         }
         if (this.looksToTake == 0 && this.ticksSinceLook < this.settings.secondsBetweenAll() * TICKS_IN_SECOND) {
-            return false;
+            return;
         }
         this.looksToTake = Math.max(0, this.looksToTake - 1);
         this.ticksSinceLook = 0;
-        this.reading = new Reading();
-        return true;
-    }
-
-    private void show(@NotNull Reading all) {
         try {
-            all.show();
-            tell("", null);
+            this.reading = new Reading();
+            this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
-            tell("Could not show the plots of PlotSquared. The map keeps those it has.", ex);
-        } finally {
-            this.isShowing = false;
+            tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
         }
     }
 
@@ -254,6 +242,7 @@ final class PlotMap implements AutoCloseable {
     @Override
     public void close() {
         this.ticks.cancel();
+        this.reading = null;
         this.news.close();
         this.worker.shutdownNow();
         this.layers.values().forEach(MarkerLayer::delete);

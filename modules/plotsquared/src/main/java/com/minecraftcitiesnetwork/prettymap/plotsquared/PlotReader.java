@@ -146,7 +146,7 @@ final class PlotReader {
     }
 
     private static @NotNull List<UUID> players(@NotNull Set<UUID> players) {
-        return players.stream().map(player -> player.equals(DBFunc.EVERYONE) ? PlotCards.EVERYBODY : player).toList();
+        return players.isEmpty() ? List.of() : players.stream().map(player -> player.equals(DBFunc.EVERYONE) ? PlotCards.EVERYBODY : player).toList();
     }
 
     private static long seconds(@NotNull String done) {
