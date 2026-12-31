@@ -1,12 +1,9 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.skin.SkinAddress;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,14 +11,10 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -34,20 +27,15 @@ import org.jetbrains.annotations.Nullable;
  */
 final class Heads implements AutoCloseable {
 
-    static final URI MOJANG = URI.create("https://textures.minecraft.net/texture/");
-
-    private static final int LARGEST = 64 * 1024;
     private static final int AT_ONCE = 2;
-    private static final Duration PATIENCE = Duration.ofSeconds(20);
     private static final Duration KEEP = Duration.ofDays(60);
     private static final Duration RETRY = Duration.ofMinutes(30);
 
     private final Path folder;
-    private final URI skins;
     private final Supplier<String> website;
     private final Runnable whenHere;
     private final Logger logger;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(PATIENCE).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final SkinDownload download;
     private final ExecutorService threads = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap heads").factory());
     private final Semaphore free = new Semaphore(AT_ONCE, true);
     private final Map<String, byte[]> here = new ConcurrentHashMap<>();
@@ -64,7 +52,7 @@ final class Heads implements AutoCloseable {
      */
     Heads(@NotNull Path folder, @NotNull URI skins, @NotNull Supplier<String> website, @NotNull Runnable whenHere, @NotNull Logger logger) {
         this.folder = folder;
-        this.skins = skins;
+        this.download = new SkinDownload(skins);
         this.website = website;
         this.whenHere = whenHere;
         this.logger = logger;
@@ -119,8 +107,7 @@ final class Heads implements AutoCloseable {
             return file(skin);
         }
         if (head.startsWith(Icon.PLAYER)) {
-            String player = URLEncoder.encode(head.substring(Icon.PLAYER.length()), StandardCharsets.UTF_8);
-            skin = SkinAddress.inAnswer(new String(download(URI.create(site.replace(LandSettings.PLAYER, player))), StandardCharsets.UTF_8));
+            skin = this.download.skinOf(head.substring(Icon.PLAYER.length()), site);
         } else {
             skin = SkinAddress.inProfile(head.substring(Icon.TEXTURES.length()));
         }
@@ -138,32 +125,13 @@ final class Heads implements AutoCloseable {
         if (Files.exists(file)) {
             return Files.readAllBytes(file);
         }
-        byte[] picture = download(this.skins.resolve(skin));
+        byte[] picture = this.download.skin(skin);
         Files.createDirectories(this.folder);
         // Nobody ever reads half a file
         Path fresh = Files.createTempFile(this.folder, skin, ".new");
         Files.write(fresh, picture);
         Files.move(fresh, file, StandardCopyOption.REPLACE_EXISTING);
         return picture;
-    }
-
-    private byte @NotNull [] download(@NotNull URI address) throws IOException, InterruptedException {
-        CompletableFuture<HttpResponse<byte[]>> answer = this.client.sendAsync(HttpRequest.newBuilder(address).build(),
-                HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), LARGEST));
-        try {
-            // The client's own time limit ends when the first bytes arrive; this one covers all of them
-            HttpResponse<byte[]> whole = answer.get(PATIENCE.toMillis(), TimeUnit.MILLISECONDS);
-            if (whole.statusCode() != 200) {
-                throw new IOException(address.getHost() + " answered " + whole.statusCode());
-            }
-            return whole.body();
-        } catch (ExecutionException ex) {
-            throw new IOException(ex.getCause());
-        } catch (TimeoutException ex) {
-            throw new IOException(address.getHost() + " took too long", ex);
-        } finally {
-            answer.cancel(true);
-        }
     }
 
     private void forgetOld() {
@@ -185,6 +153,6 @@ final class Heads implements AutoCloseable {
     @Override
     public void close() {
         this.threads.shutdownNow();
-        this.client.shutdownNow();
+        this.download.close();
     }
 }

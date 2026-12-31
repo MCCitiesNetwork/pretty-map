@@ -271,11 +271,11 @@ class SettingsLoaderTest {
     void wrongNumbersForDrawingBreakNothing() throws IOException {
         ServerSettings low = with("server", "core-percent: 3\npause-above-mspt: 1\ncore-percent-while-busy: 90\nredraw-same-place-every: 0.01\n"
                 + "wait-while-nobody-looks: -5\nnight: false").server();
-        Assertions.assertEquals(new DrawingRules(3, 3, 400, 0, false), low.drawing());
+        Assertions.assertEquals(new DrawingRules(3, 3, 400, 0, false, true), low.drawing());
         Assertions.assertEquals(10, low.pauseAboveMspt());
         ServerSettings high = with("server", "core-percent: 200\npause-above-mspt: 90\ncore-percent-while-busy: 90\nredraw-same-place-every: 2.5\n"
                 + "wait-while-nobody-looks: 600").server();
-        Assertions.assertEquals(new DrawingRules(200, 90, 2500, 600_000, true), high.drawing());
+        Assertions.assertEquals(new DrawingRules(200, 90, 2500, 600_000, true, true), high.drawing());
         Assertions.assertEquals(50, high.pauseAboveMspt());
         Assertions.assertTrue(high.accepted().acceptMojangDownload());
         Assertions.assertEquals(high, withoutConsent(high.accepted()), "nothing else is another one");
@@ -283,7 +283,7 @@ class SettingsLoaderTest {
 
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
-                all.waitWhileNobodyLooks(), all.night(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
+                all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.headsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
     }
 
     @Test

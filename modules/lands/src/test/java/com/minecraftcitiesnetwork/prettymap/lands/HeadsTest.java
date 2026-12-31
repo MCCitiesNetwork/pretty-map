@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -58,7 +59,7 @@ class HeadsTest {
         });
         this.website.start();
         this.address = "http://127.0.0.1:" + this.website.getAddress().getPort();
-        this.players = this.address + "/who/" + LandSettings.PLAYER;
+        this.players = this.address + "/who/" + SkinDownload.PLAYER;
         this.answers.put("/skins/12ab", new byte[] {1, 2, 3});
         this.answers.put("/who/Steve", "{\"skin\": \"https://textures.minecraft.net/texture/12ab\"}".getBytes(StandardCharsets.UTF_8));
         this.logger.setUseParentHandlers(false);
@@ -131,7 +132,7 @@ class HeadsTest {
             Assertions.assertNull(heads.get(odd));
             Assertions.assertNull(heads.get(odd));
             Assertions.assertEquals(List.of("/who/a%2F..%2Fb%3Fc"), this.asked);
-            this.players = this.address + "/others/" + LandSettings.PLAYER;
+            this.players = this.address + "/others/" + SkinDownload.PLAYER;
             Assertions.assertNull(heads.get(odd));
             await(this.failed);
             Assertions.assertEquals(2, this.asked.size(), "another website may know more");

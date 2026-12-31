@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import com.sun.management.ThreadMXBean;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -108,8 +109,8 @@ class DrawingCostTest {
     /** Gives what drawing one map took from Java. */
     private long draw(@NotNull String name, @NotNull PatchBuilder builder, @NotNull ReadThreads threads) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(0, 0, BLOCKS, 63),
-                WorldKind.LAND), this.folder.resolve(name), LiveChunks.NONE, () -> false, new PropFiles(this.folder), threads,
-                () -> false, Logger.getLogger("test"));
+                WorldKind.LAND), this.folder.resolve(name), LiveChunks.NONE, () -> false, new PropFiles(this.folder),
+                new HeadSkins(this.folder, SkinDownload.MOJANG, () -> "", Logger.getLogger("test")), threads, () -> false, Logger.getLogger("test"));
         map.showLooks(new RandomWorld.KnownLooks());
         long before = asked();
         draw(map, builder);

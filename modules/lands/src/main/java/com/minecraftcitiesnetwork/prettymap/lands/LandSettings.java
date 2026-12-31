@@ -3,7 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 import com.minecraftcitiesnetwork.prettymap.settings.Currency;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
-import java.net.URI;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,9 +39,6 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
     static final String CAMP = "camp";
     /** Instead of the name of a picture: the item that the land has as its icon in Lands. */
     static final String FROM_LANDS = "from-lands";
-    /** The place for the player in the address of a website that knows skins. */
-    static final String PLAYER = "{player}";
-    private static final String PLAYER_DB = "https://playerdb.co/api/player/minecraft/" + PLAYER;
     /** The icons that come with the module. */
     static final List<String> OWN_ICONS = List.of(LAND, CAPITAL, ADMIN_LAND, CAMP);
     private static final int PURPLE = 0x9C36B5;
@@ -65,23 +62,6 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
             reader.problems().accept("admin-lands has to be all, listed or none");
             return LISTED;
         }
-    }
-
-    private static @NotNull String heads(@NotNull ConfigurationNode from, @NotNull SettingReader reader) {
-        String address = from.getString(PLAYER_DB).strip();
-        if (address.equals("none")) {
-            return "";
-        }
-        try {
-            URI example = URI.create(address.replace(PLAYER, "Steve"));
-            if (address.contains(PLAYER) && example.getHost() != null && List.of("https", "http").contains(example.getScheme())) {
-                return address;
-            }
-        } catch (IllegalArgumentException ex) {
-            // Told below
-        }
-        reader.problems().accept("heads-from has to be an address with " + PLAYER + " in it, or none");
-        return PLAYER_DB;
     }
 
     /** Whoever wants changes to wait has to hear that they do not. */
@@ -110,7 +90,8 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
                 colours.node("of-lands").getBoolean(true), reader.colour(colours.node("admin-lands"), PURPLE),
                 reader.colour(colours.node("without-nation"), GREY),
                 OWN_ICONS.stream().collect(Collectors.toUnmodifiableMap(icon -> icon, icon -> file.node("icons", icon)
-                        .getString(icon.equals(CAMP) ? CAMP : FROM_LANDS))), heads(file.node("heads-from"), reader),
+                        .getString(icon.equals(CAMP) ? CAMP : FROM_LANDS))),
+                SkinDownload.website(file.node("heads-from").getString(SkinDownload.PLAYER_DB), reader.problems()),
                 !file.node("icon-names").getString("always").equals("hover"),
                 file.node("width").getDouble(2), file.node("opacity").getDouble(.25), file.node("size").getDouble(1),
                 file.node("farthest").getDouble(5000), file.node("nearest-nations").getDouble(3000),

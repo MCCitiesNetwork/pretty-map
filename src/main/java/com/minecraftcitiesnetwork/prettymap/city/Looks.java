@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.city;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** What the map has to know about each kind of block. Kinds are numbered in the order they were first met. */
 public interface Looks {
@@ -52,6 +53,14 @@ public interface Looks {
      */
     default @NotNull BiomeColours biome(@NotNull String name, int x, int z) {
         return WHITE;
+    }
+
+    /**
+     * How the head of a player stands in a block: where its middle is, seen from the corner of the block, and then its turn as
+     * {@link Prop#turn} has it. Null for every other kind of block.
+     */
+    default float @Nullable [] head(int state) {
+        return null;
     }
 
     /** How much of its place a block fills, from 0 to 1. */

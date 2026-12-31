@@ -83,6 +83,11 @@ public final class RegionFolder implements Closeable {
         return read(chunkX, chunkZ, this.reader::litSections);
     }
 
+    /** The heads of players in a chunk that say whose they are, or null when it has not been saved yet. */
+    public @Nullable List<PlacedHead> heads(int chunkX, int chunkZ) throws IOException {
+        return read(chunkX, chunkZ, this.reader::heads);
+    }
+
     /**
      * Gives the unpacked data of a chunk to a reader and returns what that makes of it, or null when there is no such
      * chunk. The reader may be asked twice, and must not keep the data.

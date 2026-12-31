@@ -24,13 +24,15 @@ final class DrawnBlocks {
     private static final Map<String, String> SKULL_PICTURES = Map.of("skeleton", "skeleton/skeleton",
             "wither_skeleton", "skeleton/wither_skeleton", "zombie", "zombie/zombie", "creeper", "creeper/creeper",
             "dragon", "enderdragon/dragon", "piglin", "piglin/piglin", "player", "player/slim/steve");
-    /** Everybody gets the same: whose head it is, the map does not know. */
+    /** All heads of players look like this one. Whoever knows whose they are draws the right skin over it. */
     private static final Pattern SKULL = Pattern.compile("(" + String.join("|", SKULL_PICTURES.keySet()) + ")_(wall_)?(head|skull)");
     private static final Pattern BANNER = Pattern.compile("(\\w+?)_(wall_)?banner");
     private static final Pattern CHEST = Pattern.compile("(trapped_|ender_)?chest");
     /** Wax cannot be seen. */
     private static final Pattern COPPER = Pattern.compile("(?:waxed_)?(?:(exposed|weathered|oxidized)_)?copper_(chest|golem_statue)");
     private static final Pattern SHULKER_BOX = Pattern.compile("(?:(\\w+)_)?shulker_box");
+    /** In blocks. */
+    private static final double HALF_HEAD = .25;
     /** The game shows the sky of the End in this colour. */
     private static final int END_SKY = 0x4d8c8c;
 
@@ -43,11 +45,36 @@ final class DrawnBlocks {
         return picture == null ? null : "entity/" + picture;
     }
 
-    /** Empty when the files of the game say all about the block. */
-    static @NotNull List<Face> faces(@NotNull String block, @NotNull Map<String, String> properties, @NotNull ShapeTable table) {
-        double turn = properties.containsKey("rotation")
+    /** How the head of a player stands in this block, as {@link com.minecraftcitiesnetwork.prettymap.city.Looks#head} says it, or null. */
+    static float @Nullable [] head(@NotNull String block, @NotNull Map<String, String> properties) {
+        boolean isOnWall = block.equals("player_wall_head");
+        if (!isOnWall && !block.equals("player_head")) {
+            return null;
+        }
+        double turn = turn(properties);
+        double[][] middle = {{0, 0, isOnWall ? -HALF_HEAD : 0}};
+        double[][] turned = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        Geometry.rotate(middle, 1, -turn, new double[3]);
+        Geometry.rotate(turned, 1, isOnWall ? 180 - turn : -turn, new double[3]);
+        float[] all = new float[3 + 3 * 3];
+        all[0] = (float) (.5 + middle[0][0]);
+        all[1] = (float) (isOnWall ? 2 * HALF_HEAD : HALF_HEAD);
+        all[2] = (float) (.5 + middle[0][2]);
+        for (int i = 0; i < 3 * 3; i++) {
+            all[3 + i] = (float) turned[i / 3][i % 3];
+        }
+        return all;
+    }
+
+    private static double turn(@NotNull Map<String, String> properties) {
+        return properties.containsKey("rotation")
                 ? Integer.parseInt(properties.get("rotation")) * DEGREES_PER_ROTATION
                 : TURN_OF.getOrDefault(properties.getOrDefault("facing", "south"), 0);
+    }
+
+    /** Empty when the files of the game say all about the block. */
+    static @NotNull List<Face> faces(@NotNull String block, @NotNull Map<String, String> properties, @NotNull ShapeTable table) {
+        double turn = turn(properties);
         switch (block) {
             case "decorated_pot" -> {
                 List<Face> faces = faces(table, DrawnModels.POT, 180 - turn, "decorated_pot/decorated_pot_base");

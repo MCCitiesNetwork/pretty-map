@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.settings;
 
 import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import java.util.List;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNull;
@@ -14,6 +15,8 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
  *
  * @param redrawSamePlaceEvery  in seconds
  * @param waitWhileNobodyLooks  in seconds
+ * @param playerHeads           whether the heads of players show their skins
+ * @param headsFrom             the website that knows the skins of players, as {@link SkinDownload#website} gives it
  * @param hideBlocks            names of blocks, with their namespace
  * @param mapFolder             where the map lies, or an empty text for its usual place
  * @param gameMenu              the name of the map in the pause menu, an empty text for none, or null for that of the page
@@ -27,6 +30,8 @@ public record ServerSettings(
         @Setting("redraw-same-place-every") @Nullable Double redrawSamePlaceEvery,
         @Setting("wait-while-nobody-looks") @Nullable Integer waitWhileNobodyLooks,
         @Setting("night") @Nullable Boolean night,
+        @Setting("player-heads") @Nullable Boolean playerHeads,
+        @Setting("heads-from") @Nullable String headsFrom,
         @Setting("hide-blocks") @Nullable List<String> hideBlocks,
         @Setting("resource-packs") @Required @NotNull List<String> resourcePacks,
         @Setting("map-folder") @Nullable String mapFolder,
@@ -58,6 +63,8 @@ public record ServerSettings(
                 : Math.min(HOUR, redrawSamePlaceEvery);
         waitWhileNobodyLooks = waitWhileNobodyLooks == null ? DEFAULT_WAIT : Math.clamp(waitWhileNobodyLooks, 0, HOUR);
         night = night == null || night;
+        playerHeads = playerHeads == null || playerHeads;
+        headsFrom = headsFrom == null ? SkinDownload.PLAYER_DB : headsFrom.isBlank() ? "" : SkinDownload.website(headsFrom, problem -> { });
         hideBlocks = hideBlocks == null ? List.of() : hideBlocks.stream().map(ServerSettings::blockName)
                 .filter(name -> !name.isEmpty()).distinct().sorted().toList();
         resourcePacks = resourcePacks.stream().map(String::strip).filter(pack -> !pack.isEmpty()).toList();
@@ -81,12 +88,12 @@ public record ServerSettings(
     /** For the thread that draws. */
     public @NotNull DrawingRules drawing() {
         return new DrawingRules(this.corePercent, this.corePercentWhileBusy, Math.round(this.redrawSamePlaceEvery * MILLIS),
-                Math.round(this.waitWhileNobodyLooks * MILLIS), this.night);
+                Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, this.playerHeads);
     }
 
     /** The same after the owner has agreed to the download. */
     @NotNull ServerSettings accepted() {
         return new ServerSettings(true, this.corePercent, this.corePercentWhileBusy, this.pauseAboveMspt, this.redrawSamePlaceEvery,
-                this.waitWhileNobodyLooks, this.night, this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
+                this.waitWhileNobodyLooks, this.night, this.playerHeads, this.headsFrom, this.hideBlocks, this.resourcePacks, this.mapFolder, this.gameMenu, this.aliases);
     }
 }

@@ -6,6 +6,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -124,7 +125,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, SkinDownload.MOJANG, () -> "", Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
@@ -295,7 +296,7 @@ class MapWorkerTest {
     void nothingIsDrawnDuringAPauseAndAllOfItAfterwards() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
         Memory live = new Memory();
-        this.rules = new DrawingRules(100, 5, 400, 0, true);
+        this.rules = new DrawingRules(100, 5, 400, 0, true, true);
         run(world("one", "region"), live, 100, worker -> {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
             Thread.sleep(4500);
@@ -323,7 +324,7 @@ class MapWorkerTest {
     @Test
     void nobodyLooksForLampsWithoutANight() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
-        this.rules = new DrawingRules(100, 5, 400, 0, false);
+        this.rules = new DrawingRules(100, 5, 400, 0, false, true);
         Path light = this.folder.resolve("map/light");
         run(worker -> {
             Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing");
