@@ -42,6 +42,8 @@ final class WebServer implements AutoCloseable {
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
+    /** So many visitors over https are remembered, with about 1 kB each. Java itself would take 20,480 and keep them for a day. */
+    private static final int MOST_SESSIONS = 1000;
     /** Also ends requests that never get finished. Open pages hear something more often than that. */
     private static final Duration SILENCE = Duration.ofSeconds(30);
     private static final int DEFAULT_HTTPS_PORT = 443;
@@ -193,6 +195,7 @@ final class WebServer implements AutoCloseable {
             https = new SslContextFactory.Server();
             https.setKeyStore(CertificateReader.read(address.certificate()));
             https.setKeyStorePassword(CertificateReader.PASSWORD);
+            https.setSslSessionCacheSize(MOST_SESSIONS);
             HttpConnectionFactory older = new HttpConnectionFactory(http);
             HTTP2ServerConnectionFactory newer = new HTTP2ServerConnectionFactory(http);
             // The first one that the browser knows is taken. It has to be written in the same letters, and Jetty itself says HTTP/1.1
