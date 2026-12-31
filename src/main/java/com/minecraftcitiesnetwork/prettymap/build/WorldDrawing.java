@@ -536,11 +536,18 @@ final class WorldDrawing {
         while (!this.open.isEmpty() && !isOpen(this.open.peek())) {
             this.open.poll();
         }
-        // No patch is in two of these
-        if (this.open.size() != this.patches.size() - this.ledger.drawn().size() - this.broken.size() - this.flights.size()) {
+        if (this.open.size() != countOpen()) {
             this.open.clear();
             this.patches.stream().filter(this::isOpen).sorted(Comparator.comparingDouble(this::rank)).forEach(this.open::add);
         }
+    }
+
+    /** Without going through all patches. */
+    private int countOpen() {
+        Set<ChunkLedger.Place> others = new HashSet<>(this.broken);
+        others.addAll(this.flights.keySet());
+        others.removeAll(this.ledger.drawn());
+        return this.patches.size() - this.ledger.drawn().size() - others.size();
     }
 
     private boolean isOpen(@NotNull ChunkLedger.Place patch) {
@@ -996,6 +1003,7 @@ final class WorldDrawing {
                 drawLostLand();
             }
             this.failed.remove(place);
+            this.broken.remove(place);
             this.isUnsaved = true;
             if (isChange) {
                 this.views.keep(place, view, System.currentTimeMillis());
