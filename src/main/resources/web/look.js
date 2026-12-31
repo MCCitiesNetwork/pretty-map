@@ -3,7 +3,7 @@ import { onLayers } from './layers.js';
 import { settings } from './settings.js';
 import './view.js';
 
-const opener = document.querySelector('#looks'), box = document.querySelector('#look');
+const buttons = document.querySelector('#camera'), opener = document.querySelector('#looks'), box = document.querySelector('#look');
 
 function show(isOpen) {
 	box.hidden = !isOpen;
@@ -21,7 +21,8 @@ opener.onclick = () => show(box.hidden);
 // These go on elsewhere
 for (const button of box.querySelectorAll('#ruler, #fly')) button.addEventListener('click', () => show(false));
 addEventListener('pointerdown', ({ target }) => {
-	if (!box.hidden && !box.contains(target) && !opener.contains(target)) show(false);
+	// Whoever compares wants to come closer or tilt the map meanwhile
+	if (!box.hidden && !box.contains(target) && !buttons.contains(target)) show(false);
 }, true);
 addEventListener('keydown', event => {
 	if (event.key !== 'Escape' || box.hidden) return;

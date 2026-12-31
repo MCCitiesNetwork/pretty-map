@@ -33,7 +33,10 @@ function find(text) {
 /** Kinds stay together: whoever modules know of, such as players, then the kind with the best name, and last what only cards tell. */
 function byKind(found) {
 	const kinds = new Map();
-	for (const one of found) kinds.set(one.group, [...kinds.get(one.group) ?? [], one]);
+	for (const one of found) {
+		if (!kinds.has(one.group)) kinds.set(one.group, []);
+		kinds.get(one.group).push(one);
+	}
 	const lists = [...kinds.values()].sort(([a], [b]) => Boolean(b.comesFirst) - Boolean(a.comesFirst) || (a.group === IN_CARD) - (b.group === IN_CARD) || a.rank - b.rank);
 	return lists.length > 1 ? lists.flatMap(list => list.slice(0, FEW)) : lists.flat();
 }

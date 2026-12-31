@@ -14,10 +14,13 @@ const NEAR = 250;
 
 const me = { closed: () => showRing() };
 let last = null;
+/** The world of the place on the card. */
+let world = null;
 
 /** Shows the card of a place. Says nothing of its height until that is known. */
 function show(x, z) {
 	const now = last = {}, { id } = view.about;
+	world = id;
 	card.show(me, say('this-place', 'This place'), null, [x, z], { measures: true });
 	showRing([x, z]);
 	knowLand().then(ground => view.whenHeights(ground.blocksBeside(Math.floor(x), Math.floor(z)), heights => {
@@ -42,5 +45,9 @@ export const isOpen = () => card.isOf(me);
 onOtherClick(({ x, z }) => {
 	show(x, z);
 	uncover([x, heightAt(Math.floor(x), Math.floor(z)), z]);
+});
+view.afterPicture.push(() => {
+	// Coordinates mean another place in another world
+	if (world !== null && world !== view.about.id && isOpen()) card.hide(me);
 });
 if (view.toShow) show(view.toShow[0] + .5, view.toShow[1] + .5);
