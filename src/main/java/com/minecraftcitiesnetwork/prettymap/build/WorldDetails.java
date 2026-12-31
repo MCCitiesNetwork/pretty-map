@@ -141,7 +141,9 @@ final class WorldDetails {
         for (ChunkLedger.Place patch : patches) {
             this.patches.merge(new ChunkPlace(patch.x() * PATCH >> 5, patch.z() * PATCH >> 5), bit(patch.x(), patch.z()), (a, b) -> a | b);
         }
-        this.notes.read(logger).forEach((region, note) -> {
+        Map<ChunkPlace, DetailNotes.Note> noted = this.notes.read(logger);
+        dropOthers(noted);
+        noted.forEach((region, note) -> {
             this.read.put(region, new Read(note.area(), note.readAt()));
             for (BlockDetail detail : note.details()) {
                 ChunkPlace chunk = new ChunkPlace(detail.x() >> 4, detail.z() >> 4);
@@ -151,6 +153,18 @@ final class WorldDetails {
             }
         });
         lookAgain();
+    }
+
+    /** The map may have been larger, or had another middle. Nobody would look at those regions again, or take out of their notes what the owner does not want any more. */
+    private void dropOthers(@NotNull Map<ChunkPlace, DetailNotes.Note> noted) {
+        List<ChunkPlace> others = noted.keySet().stream().filter(region -> !this.patches.containsKey(region)).toList();
+        others.forEach(noted::remove);
+        try {
+            this.notes.remove(others);
+        } catch (IOException ex) {
+            // The next start tries it again
+            this.logger.log(Level.FINE, "Could not take land outside the map out of the notes", ex);
+        }
     }
 
     /** A city has a hundred thousand of them, and most look just like some others, so each text is there only once. */
@@ -221,6 +235,8 @@ final class WorldDetails {
         }
         if (this.isToForget) {
             this.unsaved.addAll(this.read.keySet());
+            // At once
+            this.lastSave = 0;
         }
         return before == null || before.containsAll(kinds) ? List.of() : List.copyOf(this.toldAt.keySet());
     }
@@ -389,7 +405,7 @@ final class WorldDetails {
 
     /** Goes on for a moment. Returns whether there was anything to do. */
     boolean goOn(long now) {
-        if (!this.unsaved.isEmpty() && (this.isToForget || now - this.lastSave >= SAVE_EVERY)) {
+        if (!this.unsaved.isEmpty() && now - this.lastSave >= SAVE_EVERY) {
             save(now);
             return true;
         }
@@ -562,12 +578,26 @@ final class WorldDetails {
         return true;
     }
 
-    /** Writes down what is only in memory. */
+    /** Writes down what is only in memory. When that fails, it is tried again later: nobody who saves something else after this has to know. */
     void save(long now) {
         this.lastSave = now;
         if (this.unsaved.isEmpty()) {
             return;
         }
+        try {
+            Map<ChunkPlace, DetailNotes.Note> fresh = fresh();
+            if (this.isToForget) {
+                this.notes.clear();
+                this.isToForget = false;
+            }
+            this.notes.write(fresh);
+            this.unsaved.clear();
+        } catch (IOException | RuntimeException ex) {
+            this.logger.log(Level.FINE, "Will save how some blocks look again later", ex);
+        }
+    }
+
+    private @NotNull Map<ChunkPlace, DetailNotes.Note> fresh() {
         Map<ChunkPlace, List<BlockDetail>> all = new HashMap<>();
         this.unsaved.forEach(region -> all.put(region, new ArrayList<>()));
         this.details.forEach((chunk, some) -> {
@@ -578,20 +608,11 @@ final class WorldDetails {
         });
         Map<ChunkPlace, DetailNotes.Note> fresh = new HashMap<>();
         all.forEach((region, some) -> {
+            Read read = this.read.get(region);
             // Without a time everything is read again
-            Read read = this.read.getOrDefault(region, new Read(areaOf(region), 0));
-            fresh.put(region, new DetailNotes.Note(read.area, read.at, some));
+            fresh.put(region, read == null ? new DetailNotes.Note(areaOf(region), 0, some) : new DetailNotes.Note(read.area, read.at, some));
         });
-        try {
-            if (this.isToForget) {
-                this.notes.clear();
-                this.isToForget = false;
-            }
-            this.notes.write(fresh);
-            this.unsaved.clear();
-        } catch (IOException ex) {
-            this.logger.log(Level.FINE, "Will save how some blocks look again later", ex);
-        }
+        return fresh;
     }
 
     /** Gives back the memory that only reading needs. */

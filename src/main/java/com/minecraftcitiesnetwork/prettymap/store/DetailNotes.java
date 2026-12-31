@@ -11,13 +11,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -112,6 +115,12 @@ public final class DetailNotes {
                 }
             }
             return new Note(area, readAt, List.copyOf(details));
+        }
+    }
+
+    public void remove(@NotNull Collection<ChunkPlace> regions) throws IOException {
+        if (!regions.isEmpty()) {
+            this.file.put(regions.stream().collect(Collectors.toMap(Function.identity(), region -> new byte[0])));
         }
     }
 
