@@ -77,6 +77,6 @@ final class GroundTops {
     /** The same, and 256 times half of how high the ground around the spot is. Both are from the same moment. */
     int bothAt(int x, int z) {
         byte[] place = placeAt(x, z);
-        return place == null ? 0 : PackedTops.roofAt(place, x % WIDE, z % WIDE) | PackedTops.groundAt(place, x % WIDE, z % WIDE) << 8;
+        return place == null ? 0 : PackedTops.bothAt(place, x % WIDE, z % WIDE);
     }
 }

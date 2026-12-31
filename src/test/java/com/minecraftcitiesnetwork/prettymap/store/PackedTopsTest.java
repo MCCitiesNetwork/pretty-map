@@ -27,7 +27,7 @@ class PackedTopsTest {
             int roof = heights[i] & 255;
             int ground = heights[SPOTS + i] & 255;
             Assertions.assertEquals(roof, PackedTops.roofAt(packed, x, z));
-            Assertions.assertEquals(ground, PackedTops.groundAt(packed, x, z));
+            Assertions.assertEquals(roof | ground << 8, PackedTops.bothAt(packed, x, z));
             int block = z / 8 * 8 + x / 8;
             highest[block] = Math.max(highest[block], roof);
             lowest[block] = Math.min(lowest[block], ground);
@@ -59,6 +59,17 @@ class PackedTopsTest {
             extremes[i] = (byte) (i % 3 == 0 ? 255 : 0);
         }
         check(extremes);
+    }
+
+    @Test
+    void towersThatNeedAllBitsStayAsTheyAre() {
+        byte[] heights = new byte[2 * SPOTS];
+        Arrays.fill(heights, (byte) 60);
+        heights[1234] = (byte) (60 + 127);
+        Assertions.assertTrue(check(heights).length < SPOTS);
+        heights[1234] = (byte) (60 + 128);
+        Assertions.assertEquals(heights.length, check(heights).length);
+        Assertions.assertNotSame(heights, check(heights), "whoever packs may change its own afterwards");
     }
 
     @Test
