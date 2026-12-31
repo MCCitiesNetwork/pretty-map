@@ -100,8 +100,12 @@ final class EntityReader implements Listener {
         this.plugin = plugin;
         this.world = world;
         this.displays = new DisplayReader(plugin, this::ask);
-        this.paintings = RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
-                .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight())));
+        Map<String, String> known = new HashMap<>(RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
+                .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight()))));
+        // Files leave out the properties of a block that has the usual ones
+        RegistryAccess.registryAccess().getRegistry(RegistryKey.BLOCK).forEach(block ->
+                known.put(ItemLook.BLOCK + block.getKey().asString(), EntityLooks.state(block.createBlockData().getAsString())));
+        this.paintings = known;
     }
 
     private static @NotNull String nameOf(@NotNull Art art) {

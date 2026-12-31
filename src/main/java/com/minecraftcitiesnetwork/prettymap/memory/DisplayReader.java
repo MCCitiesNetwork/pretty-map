@@ -134,9 +134,9 @@ final class DisplayReader {
                 String align = one.getAlignment().name().toLowerCase(Locale.ROOT);
                 String turns = one.getBillboard().name().toLowerCase(Locale.ROOT);
                 int width = one.getLineWidth();
-                // Without a colour it is a wholly white one
+                // Null for the usual one as well
                 Color colour = one.getBackgroundColor();
-                int background = one.isDefaultBackground() ? DisplayText.USUAL_BACKGROUND : colour == null ? -1 : colour.asARGB();
+                int background = one.isDefaultBackground() || colour == null ? DisplayText.USUAL_BACKGROUND : colour.asARGB();
                 int opacity = one.getTextOpacity();
                 boolean hasShadow = one.isShadowed();
                 yield () -> DisplayLooks.text(at, place.getYaw(), place.getPitch(), pose, DisplayText.of(

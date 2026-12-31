@@ -111,15 +111,20 @@ export function readTexts(bytes) {
 	return all;
 }
 
-/** The texts around the eye that somebody could read, those that look largest first. @param parts as props.js has them */
-export function nearest(parts, eye) {
+/**
+ * The texts that somebody could read, those that look largest first.
+ *
+ * @param parts as props.js has them
+ * @param zoom how much nearer all looks than it is, as the camera goes far away and zooms in when it looks from above
+ */
+export function nearest(parts, eye, zoom = 1) {
 	const all = [];
 	for (const { x, z, folder, own, numbers, end, amount } of parts) {
 		for (const { at, name } of own) {
 			if (at >= end) continue;
 			const place = [numbers[at] + x * 64, numbers[at + 1], numbers[at + 2] + z * 64], turn = Array.from(numbers.subarray(at + 3, at + 12));
-			const size = Math.hypot(...turn.slice(3, 6)), far = Math.hypot(...place.map((part, i) => part - eye[i])) / Math.max(size, 1e-6);
-			if (far < REACH + STRIDE) all.push({ place, turn, reach: size * REACH, far, light: numbers[at + 13], amount, name: `${folder}texts/${x}_${z},${name}` });
+			const size = Math.hypot(...turn.slice(3, 6)), far = Math.hypot(...place.map((part, i) => part - eye[i])) / Math.max(size, 1e-6) / zoom;
+			if (far < REACH + STRIDE) all.push({ place, turn, reach: size * REACH * zoom, far, light: numbers[at + 13], amount, name: `${folder}texts/${x}_${z},${name}` });
 		}
 	}
 	return all.sort((a, b) => a.far - b.far).slice(0, MOST);
@@ -166,10 +171,11 @@ class DisplayTexts {
 	/** Parameters as in own-looks.js. */
 	draw(parts, camera, use, origin, version) {
 		if (version !== this.#version) this.#begin(version);
-		const { eye } = camera, key = `${eye.map(at => Math.round(at / STRIDE))} ${parts.map(({ id, amount }) => `${id} ${amount}`).join()}`;
+		const { eye } = camera, zoom = camera.reach / camera.d;
+		const key = `${eye.map(at => Math.round(at / STRIDE))} ${Math.round(Math.log2(zoom) * 8)} ${parts.map(({ id, amount }) => `${id} ${amount}`).join()}`;
 		if (key !== this.#key) {
 			this.#key = key;
-			this.#near = nearest(parts, eye);
+			this.#near = nearest(parts, eye, zoom);
 		}
 		this.#frame++;
 		for (const { name } of this.#near) this.#slots.want(name, this.#frame);

@@ -93,6 +93,16 @@ class DisplayLooksTest {
     }
 
     @Test
+    void aBlockThatSaysNothingOfItsPropertiesHasTheUsualOnes() {
+        Map<String, String> usual = Map.of(ItemLook.BLOCK + "minecraft:oak_stairs", "minecraft:oak_stairs[facing=north,half=bottom]");
+        List<BlockDetail> looks = EntityLooks.of(new SavedEntity(saved("block_display", "block_state", "minecraft:oak_stairs"), new byte[0]), ALL, usual);
+        Assertions.assertEquals(DisplayLooks.block(new Vector3d(5.25, 70, -9.5), 0, 0, PLAIN, EntityLooks.state("minecraft:oak_stairs[half=bottom,facing=north]")), looks);
+        Map<String, Object> turned = Map.of("id", "minecraft:oak_stairs", "properties", Map.of("facing", "east", "half", "bottom"));
+        Assertions.assertEquals("#block:minecraft:oak_stairs[facing=east,half=bottom] none 0.0 -1",
+                Standing.of(EntityLooks.of(new SavedEntity(saved("block_display", "block_state", turned), new byte[0]), ALL, usual).getFirst()).model());
+    }
+
+    @Test
     void whatDoesNotBelongOnAMapIsLeftOut() {
         Object stone = "minecraft:stone";
         Assertions.assertEquals(1, read(saved("block_display", "block_state", stone)).size());

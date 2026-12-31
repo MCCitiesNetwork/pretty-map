@@ -84,4 +84,9 @@ test('the largest have a picture first, and what nobody can read has none', () =
 	near(all[0].place, [94, 70, 0], 'its place in the world');
 	const many = { ...part, own: Array.from({ length: 500 }, () => ({ at: 0, name: 1 })) };
 	assert.equal(nearest([many], [64, 70, 0]).length, MOST);
+	// From straight above the camera is 900 blocks away and shows what one sees from 20
+	assert.equal(nearest([part], [94, 970, 0]).length, 0);
+	const above = nearest([part], [94, 970, 0], 900 / 20);
+	assert.equal(above.length, 3, 'all are near enough from above, however far away the camera is');
+	assert.equal(above[0].reach, 4 * REACH * 45);
 });

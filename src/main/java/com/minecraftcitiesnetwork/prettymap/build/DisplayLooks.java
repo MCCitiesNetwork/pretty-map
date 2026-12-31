@@ -81,15 +81,23 @@ public final class DisplayLooks {
         return detail == null ? List.of() : List.of(detail);
     }
 
-    /** What the file of a world says of one. */
-    static @NotNull List<BlockDetail> of(@NotNull SavedEntity entity, @NotNull Vector3dc at, float yaw, float pitch, @Nullable ItemLook item) {
+    /**
+     * What the file of a world says of one.
+     *
+     * @param usual how blocks are that say nothing of their properties, by {@link ItemLook#BLOCK} and their names
+     */
+    static @NotNull List<BlockDetail> of(@NotNull SavedEntity entity, @NotNull Vector3dc at, float yaw, float pitch, @Nullable ItemLook item, @NotNull Map<String, String> usual) {
         if (!isForAll(entity)) {
             return List.of();
         }
         if (entity.facts().containsKey("text")) {
             return text(at, yaw, pitch, pose(entity), text(entity));
         }
-        return entity.facts().containsKey("block_state") ? block(at, yaw, pitch, pose(entity), entity.state("block_state")) : item(at, yaw, pitch, pose(entity), item);
+        if (!entity.facts().containsKey("block_state")) {
+            return item(at, yaw, pitch, pose(entity), item);
+        }
+        String block = entity.state("block_state");
+        return block(at, yaw, pitch, pose(entity), usual.getOrDefault(ItemLook.BLOCK + block, block));
     }
 
     private static @NotNull DisplayText text(@NotNull SavedEntity entity) {

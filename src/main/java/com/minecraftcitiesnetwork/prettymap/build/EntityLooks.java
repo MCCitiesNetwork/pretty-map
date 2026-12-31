@@ -43,7 +43,7 @@ public final class EntityLooks {
         double[] turned = entity.numbers("Rotation");
         float yaw = turned.length > 0 ? (float) turned[0] : 0;
         if (kind == BlockDetail.Kind.DISPLAY || kind == BlockDetail.Kind.TEXT) {
-            return DisplayLooks.of(entity, at, yaw, turned.length > 1 ? (float) turned[1] : 0, item(entity.facts().get("item"), DisplayLooks.placeOf(entity)));
+            return DisplayLooks.of(entity, at, yaw, turned.length > 1 ? (float) turned[1] : 0, item(entity.facts().get("item"), DisplayLooks.placeOf(entity)), paintings);
         }
         return kind == BlockDetail.Kind.PAINTING ? HangingLooks.painting(at, yaw, paintings.get(named(String.valueOf(entity.facts().get("variant")))))
                 : HangingLooks.frame(at, entity.number("Invisible") != 0 ? null : "minecraft:" + id, (int) entity.number("Facing"), (int) entity.number("ItemRotation"),
