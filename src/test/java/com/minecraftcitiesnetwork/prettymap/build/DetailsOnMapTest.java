@@ -54,9 +54,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /** Heads of players, banners and signs from the files of the world to those of the map. Skins come from a website on this computer. */
 @Timeout(60)
+@Execution(ExecutionMode.CONCURRENT)
 class DetailsOnMapTest {
 
     private static final long LATER = 1L << 42;
