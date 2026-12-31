@@ -8,6 +8,7 @@ import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -348,13 +349,18 @@ class MapWorkerTest {
     @Test
     void bannersAndSignsStayAsTheyAreWithAStart() throws IOException, InterruptedException {
         ChunkPlace chunk = new ChunkPlace(1, 2);
-        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null)),
-                new ChunkPlace(2, 2), List.of(new ChunkSection(4, new String[] {"minecraft:oak_sign[rotation=0]"}, null))),
-                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper")),
-                        new ChunkPlace(2, 2), List.of(new BlockDetail(36, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
+        // In one chunk, or on a slow computer the first run ends before the second of them is found
+        long[] kinds = new long[256];
+        int sign = 15 << 8 | 8 << 4 | 6;
+        kinds[sign / 16] = 1L << sign % 16 * 4;
+        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100,
+                Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]", "minecraft:oak_sign[rotation=0]"}, kinds))),
+                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper"),
+                        new BlockDetail(22, 79, 40, BlockDetail.SIGN + "red\nsome text"))));
         this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
         Path props = this.folder.resolve("map/props.log");
         run(worker -> waitFor(() -> Files.exists(props)));
+        Assertions.assertEquals(2, DetailNotes.ofBlocks(this.folder.resolve("map")).read(this.log.logger()).values().stream().mapToInt(note -> note.details().size()).sum());
         byte[] notes = Files.readAllBytes(this.folder.resolve("map/details.log"));
         Files.setLastModifiedTime(props, FileTime.fromMillis(5000));
         run(worker -> waitFor(() -> this.turns.get() > 20));
@@ -491,7 +497,8 @@ class MapWorkerTest {
         Assertions.assertTrue(most.get() > 1 || BuildThreads.count(800) == 1, "builders: " + most.get());
         Assertions.assertFalse(maps.getFirst().isEmpty());
         Assertions.assertEquals(maps.getFirst(), maps.getLast());
-        Assertions.assertEquals(0, builders(), "none is left after the end");
+        // None is left after the end. A thread that is done still counts for a moment
+        waitFor(() -> builders() == 0);
     }
 
     /** The content of all pieces, and then deletes the map. */
@@ -527,7 +534,7 @@ class MapWorkerTest {
             waitFor(() -> worker.done() > 0 && worker.left() == 0);
             Assertions.assertTrue(worker.done() < first.get(), worker.done() + " of " + first.get());
         });
-        Assertions.assertEquals(0, builders());
+        waitFor(() -> builders() == 0);
         Assertions.assertEquals(0, this.log.count("Could not"));
     }
 
