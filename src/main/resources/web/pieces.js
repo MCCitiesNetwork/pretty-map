@@ -1,4 +1,5 @@
 // Fetches the pieces of the city that the picture needs, and keeps them on the graphics chip.
+import { freest, take } from './aside.js';
 import { free } from './free.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
 import { BLOCKS, COARSEST, LAST_CELLS, nameOf, namesAbove, PICTURES, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
@@ -29,8 +30,6 @@ const fileLevel = level => Math.max(0, level);
 const kindOf = level => level === BLOCKS ? 'near' : level <= LAST_CELLS ? 'cells' : 'far';
 
 const sizeOf = ({ solid, clear, skin }) => ((solid?.count ?? 0) + (clear?.count ?? 0)) * BYTES_PER_FACE + (skin ? BYTES_PER_SKIN : 0);
-
-const freest = () => workers.reduce((a, b) => a.files <= b.files ? a : b);
 
 export class Pieces {
 	#gl;
@@ -92,6 +91,9 @@ export class Pieces {
 				if (data.pieces) resolve(data.pieces);
 				else reject();
 				this.#readers.delete(data.runs);
+			} else if (data.file) {
+				worker.files--;
+				take(data);
 			} else {
 				if (data.picture) {
 					worker.files--;

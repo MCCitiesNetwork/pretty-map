@@ -28,6 +28,7 @@ expectShapes();
  * And takes { ids, kind, url, base, isWorn }: the names of the four pieces of a file, null for those nobody needs, where the file
  * is, and where it was when it was loaded before, if it was. `packed` is the file itself when the page has it already.
  * And takes { runs, url, base }, a file of level 0 and a number for it, and answers with the runs of its four pieces.
+ * And takes { file, url }, a number for any other file, and answers with its bytes, for aside.js.
  */
 onmessage = async ({ data: message }) => {
 	if (message.expectShapes) return expectShapes();
@@ -42,6 +43,7 @@ onmessage = async ({ data: message }) => {
 	if (message.tables) return learn(message.tables);
 	if (message.picture) return loadPicture(message);
 	if (message.runs) return loadRuns(message);
+	if (message.file) return loadFile(message);
 	const left = new Set(message.ids.filter(Boolean));
 	let size = 0, times = [0, 0], isLost = false;
 	try {
@@ -109,6 +111,16 @@ async function loadRuns({ runs, url, base }) {
 	} catch (error) {
 		console.warn(error);
 		postMessage({ runs, pieces: null });
+	}
+}
+
+async function loadFile({ file, url }) {
+	try {
+		const { bytes } = await load(url);
+		postMessage({ file, bytes }, [bytes.buffer]);
+	} catch (error) {
+		console.warn(error);
+		postMessage({ file });
 	}
 }
 

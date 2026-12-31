@@ -1,6 +1,6 @@
 // What stands on signs, for props.js, which loads this once somebody is close to one. The server paints the letters, so nothing that a
 // player wrote is ever text here. A whole town is full of signs, so only those near the eye have a picture.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { cornersOfSide, makeOwnLooks } from './own-looks.js';
 import { BEND, FRAGMENT_START, LIGHT } from './shaders.js';
 
