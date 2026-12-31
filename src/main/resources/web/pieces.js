@@ -290,9 +290,11 @@ export class Pieces {
 	}
 
 	#take(mesh) {
-		this.#coming--;
 		const [world, name] = mesh.id.split(' '), piece = this.#pieces.get(name);
-		if (!piece || +world !== this.#world) return;
+		// Nobody counts what is for an earlier world any more, see `clear`
+		if (+world !== this.#world) return;
+		this.#coming--;
+		if (!piece) return;
 		if (mesh.error) {
 			if (piece.state === 'here') setTimeout(() => this.#spoil(piece), TRY_AGAIN);
 			else piece.state = 'none';
@@ -354,14 +356,16 @@ export class Pieces {
 		this.#tops.clear();
 		this.#grounds.clear();
 		this.#wanted.clear();
-		this.#missing = 0;
+		// Some of them wait for a picture that is gone now, and would never get here
+		this.#coming = this.#missing = 0;
 		this.#world++;
 	}
 
 	/** Lets go of all real blocks. The next picture asks for them again, and rough ones stand in until they are here. */
 	forgetBlocks() {
 		const isBlocks = id => id.startsWith(`${BLOCKS}/`), [old, others] = [[], []];
-		for (const mesh of this.#finished) (isBlocks(mesh.id.split(' ')[1]) ? old : others).push(mesh);
+		// Pictures have no id, and what is for an earlier world goes anyway
+		for (const mesh of this.#finished) (mesh.id?.startsWith(`${this.#world} ${BLOCKS}/`) ? old : others).push(mesh);
 		for (const mesh of old) free(...[mesh.solid, mesh.clear].filter(Boolean));
 		this.#coming -= old.length;
 		this.#finished = others;
