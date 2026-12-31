@@ -58,9 +58,12 @@ final class ClaimMarkers {
         Marker.Builder marker = claim.hasHeights() || this.settings.hasWalls()
                 ? Marker.area(claim.corners(), claim.low(), claim.high() + 1.0) : Marker.ground(claim.corners());
         CardText text = this.settings.texts().of(claim);
-        return marker.label(text.title(values)).detail(text.details(values, Marker::plain))
-                .colour(colour).fill(colour, this.settings.opacity()).width(this.settings.width())
-                .distance(0, this.settings.farthest()).build();
+        marker.label(text.title(values)).detail(text.details(values, Marker::plain))
+                .colour(colour).fill(colour, this.settings.opacity()).width(this.settings.width());
+        if (this.settings.hidesFromAfar()) {
+            marker.distance(0, this.settings.farthest());
+        }
+        return marker.build();
     }
 
     /** What is empty or must not be shown is not in it. */
