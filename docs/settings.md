@@ -257,7 +257,7 @@ texts:
 | `members` | Says who is in each land and nation | `false` |
 | `money` | Says what is in banks, and upkeep | `false` |
 | `camps` | Whether camps are there | `false` |
-| `admin-lands` | Which lands of the server are there: `all`, `none`, or `listed` for those that players find in `/lands list`. A nation goes with its capital | `listed` |
+| `admin-lands` | Which admin lands are there: `all`, `none`, or `listed` for only those that have the flag `listed` switched on in Lands. That flag is off at first, so an admin land does not show until you switch it on there, or choose `all`. A nation goes with its capital | `listed` |
 | `only`, `hide` | Also `land:Oakford` and `nation:Northern_Isles`, by name or by the id that `%lands_land_ulid%` gives | Lists |
 | `colours` | With `of-lands` lands and nations have the colour of their name in Lands, such as blue for `<blue>Oakford`. Those without one have the colour that Lands gives them for web maps (`web.yml` there). Without that, or with `false`, they get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
 | `icons` | For `land`, `capital`, `admin-land` and `camp`. With `from-lands` each has the item that is its icon in Lands, on a pin: green for lands, gold with a crown for capitals of nations, purple for lands of the server, brown for camps | `from-lands`, and `camp` for camps. Icons. The module has these four |
