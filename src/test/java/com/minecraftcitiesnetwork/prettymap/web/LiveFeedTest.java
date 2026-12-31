@@ -1,9 +1,11 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import com.google.gson.JsonArray;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.jetbrains.annotations.NotNull;
@@ -83,5 +85,19 @@ class LiveFeedTest {
         Assertions.assertEquals(List.of("a"), asked, "written once for all pages");
         this.feed.forget("a");
         Assertions.assertEquals(List.of("part [\"b\",3]", "version 0"), heard(this.feed.open()));
+    }
+
+    @Test
+    void whatIsClosedKeepsNothingOfAnybody() {
+        this.feed.greet("a", () -> "1");
+        this.feed.answer("a", () -> CompletableFuture.completedFuture(new JsonArray()));
+        this.feed.closeAll();
+        // A module may not have noticed yet
+        this.feed.greet("b", () -> "2");
+        this.feed.send("c", "3", () -> "3");
+        this.feed.answer("b", () -> CompletableFuture.completedFuture(new JsonArray()));
+        Assertions.assertFalse(this.feed.hasAnswer("a"));
+        Assertions.assertFalse(this.feed.hasAnswer("b"));
+        Assertions.assertNull(this.feed.open(), "nobody would ever close this page");
     }
 }

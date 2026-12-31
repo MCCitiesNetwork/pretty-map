@@ -131,6 +131,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.
 - The map starts with `PrettyMapPlugin.begin`, again after each failure. What may happen only once stands in `beginOnce`. Jars of modules are read
   before, or their commands would be missing.
+- Paper keeps the object of every plugin it ever had, also after PlugManX has loaded a plugin anew, and other plugins may keep a `LiveFeed` or the `MarkerService`. So whatever ends lets go of all
+  it had (`letGo`, `LiveFeed.closeAll`, `MarkerNews.close`), or each reload leaves a whole map in memory. New fields of `PrettyMapPlugin` that hold something large belong into `letGo`.
 - A page asks only once which worlds there are. So `PrettyMap.expect` hears of all that are about to open, and until each is open or has failed, pages hear of none and wait.
 - `Visits` knows only whether somebody from outside opened the page. Never keep addresses.
 - `keep.js` is the only one that touches `localStorage` and `sessionStorage`: some browsers forbid both. When the page cannot start,
