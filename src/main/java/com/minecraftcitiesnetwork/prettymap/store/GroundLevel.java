@@ -34,6 +34,8 @@ final class GroundLevel {
         /** Those that came since the file was read or written, so that the rows around them are not known, one bit each. */
         private int fresh;
         private boolean isChanged;
+        /** Whether it is not quite what lies on the disk. That can wait until something there changes. */
+        private boolean isOther;
     }
 
     /** What to do when a file cannot be read. */
@@ -162,7 +164,7 @@ final class GroundLevel {
             int north = area.z() + (k >> 1) * CELLS - 1;
             for (int spot = 0; spot < GroundPiece.SPOTS && file.pieces[k] != null; spot++) {
                 if (!holds(west + spot % GroundPiece.WIDE, north + spot / GroundPiece.WIDE)) {
-                    file.pieces[k].set(spot, 0, 0, 0);
+                    file.isOther |= file.pieces[k].set(spot, 0, 0, 0);
                 }
             }
         }
@@ -275,7 +277,7 @@ final class GroundLevel {
     }
 
     /**
-     * Writes the files that show any of these places. {@link #spread} has to come first.
+     * Writes the files that show any of these places and are not on the disk like that. {@link #spread} has to come first.
      *
      * @param written gets the files that are different now
      */
@@ -284,6 +286,9 @@ final class GroundLevel {
         places.forEach(place -> numbers.addAll(filesIn(place.grow(1))));
         for (int number : numbers) {
             File file = file(number % (this.size / WIDE) * WIDE, number / (this.size / WIDE) * WIDE);
+            if (!file.isChanged && !file.isOther) {
+                continue;
+            }
             ByteBuffer[] parts = new ByteBuffer[PIECES];
             for (int k = 0; k < PIECES; k++) {
                 parts[k] = file.pieces[k] == null ? null : file.pieces[k].content();
@@ -291,13 +296,11 @@ final class GroundLevel {
             if (this.store.put(keyOf(number), parts)) {
                 written.add(keyOf(number));
             }
-            for (int k = 0; k < PIECES && file != NOTHING; k++) {
+            for (int k = 0; k < PIECES; k++) {
                 file.pieces[k] = parts[k] == null ? null : file.pieces[k];
             }
-            // Nobody may change what stands for all files that are not there
-            if (file != NOTHING) {
-                file.isChanged = false;
-            }
+            file.isChanged = false;
+            file.isOther = false;
             this.mended.remove(number);
         }
     }
