@@ -14,7 +14,7 @@ public final class PageNews {
     private static final int HUNDRED = 100;
     private static final int USUAL_CLOCK = 24;
     /** Layers that the page makes itself. All others are of markers: MarkerNews sees to those, and pages need not hear of them. */
-    private static final Set<String> OWN = Set.of(":players", ":colours", ":lines", ":sea", ":maps", ":time", ":globe");
+    private static final Set<String> OWN = Set.of(":players", ":colours", ":lines", ":sea", ":maps", ":time", ":globe", ":texts");
 
     private PageNews() {
     }

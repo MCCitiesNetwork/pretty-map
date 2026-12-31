@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 public record ItemLook(@NotNull String item, @NotNull String place, float number, int dye) {
 
     /** What no item begins with. */
-    static final String BLOCK = "#block:";
+    public static final String BLOCK = "#block:";
     static final String PAINTING = "#painting:";
     private static final String NOT_HELD = "none";
 

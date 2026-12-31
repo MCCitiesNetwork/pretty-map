@@ -171,8 +171,12 @@ final class ChunkNbt {
         this.in.get();
         string();
         List<SavedEntity> entities = new ArrayList<>();
+        int version = WITHOUT_JSON;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
-            if (string().equals("Entities") && type == LIST) {
+            String name = string();
+            if (name.equals("DataVersion") && type == INT) {
+                version = this.in.getInt();
+            } else if (name.equals("Entities") && type == LIST) {
                 int kind = this.in.get();
                 for (int left = this.in.getInt(); left > 0; left--) {
                     if (kind == COMPOUND) {
@@ -185,7 +189,15 @@ final class ChunkNbt {
                 skip(type);
             }
         }
-        return entities;
+        // Texts of displays were JSON then, as those of signs
+        return version >= WITHOUT_JSON ? entities : entities.stream().map(entity -> new SavedEntity(withoutJson(entity.facts()), entity.values())).toList();
+    }
+
+    private static @NotNull Map<String, Object> withoutJson(@NotNull Map<?, ?> facts) {
+        Map<String, Object> all = new HashMap<>();
+        facts.forEach((name, fact) -> all.put(String.valueOf(name), name.equals("text") ? SignText.parse(fact)
+                : name.equals("Passengers") && fact instanceof List<?> riders ? riders.stream().map(one -> one instanceof Map<?, ?> rider ? withoutJson(rider) : one).toList() : fact));
+        return all;
     }
 
     private @NotNull SavedEntity entity() {

@@ -18,10 +18,6 @@ public final class SignPictures {
     public static final int BYTES = WIDE * HIGH * 2 * 4;
     private static final int LINES = 4;
     private static final int FULL = 255;
-    /** How far below the upper edge of a line letters stand. */
-    private static final int BASE = 7;
-    private static final int UNDERLINE = 8;
-    private static final int STRIKE = 4;
     private static final int BLACK_GLOW = 0xf0ebcc;
     private static final float DARK = .4f;
     private static final Map<String, Integer> DYES = Map.ofEntries(Map.entry("white", 0xffffff), Map.entry("orange", 0xff681f),
@@ -68,6 +64,7 @@ public final class SignPictures {
             // Clear, but in the right colour, or small letters would have dark edges
             set(into, at + i, side.isGlowing() ? dark : usual, 0);
         }
+        Canvas canvas = new Canvas(WIDE, HIGH, into, at);
         // All outlines lie below all letters
         for (int pass = side.isGlowing() ? 0 : 1; pass < 2; pass++) {
             for (int i = 0; i < Math.min(LINES, side.lines().size()); i++) {
@@ -77,10 +74,10 @@ public final class SignPictures {
                 int top = HIGH / 2 + (i - LINES / 2) * lineHigh;
                 for (Placed one : line) {
                     if (pass == 1) {
-                        draw(one, left, top, one.run.colour() < 0 ? usual : one.run.colour(), into, at);
+                        canvas.draw(one.letter, one.run, one.advance, left + one.x, top, one.run.colour() < 0 ? usual : one.run.colour(), FULL);
                     } else {
                         for (int k = 0; k < 9; k++) {
-                            draw(one, left + k % 3 - 1, top + k / 3 - 1, dark, into, at);
+                            canvas.draw(one.letter, one.run, one.advance, left + one.x + k % 3 - 1, top + k / 3 - 1, dark, FULL);
                         }
                     }
                 }
@@ -112,44 +109,6 @@ public final class SignPictures {
             }
         }
         return all;
-    }
-
-    private static void draw(@NotNull Placed one, int left, int top, int colour, byte @NotNull [] into, int at) {
-        Letters.Letter letter = one.letter;
-        SignText.Run run = one.run;
-        for (int i = 0; i < letter.dots().length; i++) {
-            int row = i / letter.wide() + BASE - letter.above();
-            // Its upper end leans one dot to the right, and its lower end one to the left
-            int lean = run.isItalic() ? Math.round(1 - row / 4f) : 0;
-            for (int twice = 0; twice <= (run.isBold() ? 1 : 0); twice++) {
-                lay(left + one.x + i % letter.wide() + lean + twice, top + row, letter.dots()[i], colour, into, at);
-            }
-        }
-        for (int x = -1; x < one.advance && (run.isUnderlined() || run.isStruck()); x++) {
-            if (run.isUnderlined()) {
-                lay(left + one.x + x, top + UNDERLINE, -1, colour, into, at);
-            }
-            if (run.isStruck()) {
-                lay(left + one.x + x, top + STRIKE, -1, colour, into, at);
-            }
-        }
-    }
-
-    /** @param dot as {@link Letters.Letter} has it. Letters are white, and take on the colour */
-    private static void lay(int x, int y, int dot, int colour, byte @NotNull [] into, int at) {
-        int dense = dot >>> 3 * Byte.SIZE;
-        if (dense == 0 || x < 0 || y < 0 || x >= WIDE || y >= HIGH) {
-            return;
-        }
-        int to = at + (y * WIDE + x) * 4;
-        int below = into[to + 3] & FULL;
-        int both = dense * FULL + below * (FULL - dense);
-        for (int c = 0; c < 3; c++) {
-            int shift = 16 - 8 * c;
-            int own = (dot >> shift & FULL) * (colour >> shift & FULL) / FULL;
-            into[to + c] = (byte) ((own * dense * FULL + (into[to + c] & FULL) * below * (FULL - dense) + both / 2) / both);
-        }
-        into[to + 3] = (byte) ((both + FULL / 2) / FULL);
     }
 
     private static void set(byte @NotNull [] into, int at, int colour, int dense) {

@@ -18,11 +18,16 @@ public record DrawingRules(int share, int shareWhileBusy, long rest, long leisur
 
     /** As it is when nothing is set. */
     public static final DrawingRules USUAL = new DrawingRules(50, 5, 400, 30_000, true, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER,
-            BlockDetail.Kind.SIGN, BlockDetail.Kind.PAINTING, BlockDetail.Kind.FRAME));
+            BlockDetail.Kind.SIGN, BlockDetail.Kind.PAINTING, BlockDetail.Kind.FRAME, BlockDetail.Kind.DISPLAY, BlockDetail.Kind.TEXT));
 
     /** Signs are not even read when the owner does not want them. */
     boolean hasSigns() {
         return this.details.contains(BlockDetail.Kind.SIGN);
+    }
+
+    /** As with signs. */
+    boolean hasTexts() {
+        return this.details.contains(BlockDetail.Kind.TEXT);
     }
 
     /** The same with another share. */

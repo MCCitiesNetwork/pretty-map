@@ -410,6 +410,10 @@ final class WorldDrawing {
             }
             for (BlockDetail detail : this.entities.in(chunk, this.rules.details())) {
                 Standing one = Standing.of(detail);
+                if (detail.kind() == BlockDetail.Kind.TEXT) {
+                    all.add(new Prop(Prop.text(DisplayTexts.numberIn(one)), one.x(), one.y(), one.z(), numbers(one.turn())));
+                    continue;
+                }
                 all.add(prop(one.model(), one.x(), one.y(), one.z(), one.turn()));
             }
             for (Props.Placed prop : this.props.in(chunk)) {
@@ -420,11 +424,15 @@ final class WorldDrawing {
     }
 
     private @NotNull Prop prop(@NotNull String model, double x, double y, double z, @NotNull List<Float> turn) {
+        return new Prop(this.models.numberOf(model), x, y, z, numbers(turn));
+    }
+
+    private static float @NotNull [] numbers(@NotNull List<Float> turn) {
         float[] numbers = new float[Prop.TURN];
         for (int i = 0; i < numbers.length; i++) {
             numbers[i] = turn.get(i);
         }
-        return new Prop(this.models.numberOf(model), x, y, z, numbers);
+        return numbers;
     }
 
     /** Null when its block is another one now, or cannot be seen. */
@@ -516,6 +524,11 @@ final class WorldDrawing {
     long changeDue() {
         ChunkLedger.Place built = this.waiting.first();
         return built == null ? Long.MAX_VALUE : this.waiting.dueAt(built) + leisure();
+    }
+
+    /** What its displays say. Any thread may ask that. */
+    @NotNull DisplayTexts texts() {
+        return this.entities.texts();
     }
 
     /** What stands on its signs. Any thread may ask that. */

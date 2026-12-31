@@ -69,7 +69,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** The layers that the page itself has, by their ids there. */
     private static final Map<String, String> PAGE_LAYERS = new TreeMap<>(Map.of(":colours", "Height colours", ":lines", "Contour lines",
             ":sea", "Sea level", ":maps", "Grid of in-game maps", ":globe", "Globe",
-            ":time", "Day and night"));
+            ":time", "Day and night", ":texts", "Text displays"));
 
     /** So long after the first reload the second one counts as a yes. */
     private static final long SURE_WITHIN = TimeUnit.MINUTES.toNanos(5);
