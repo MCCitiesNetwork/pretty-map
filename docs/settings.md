@@ -138,7 +138,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
-| `sign-text` | With `true` visitors can read signs from close by. See below | `true` or `false`; usual `false` |
+| `sign-text` | With `false` nobody can read signs on the map. See below | `true` or `false`; usual `true` |
 | `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
 | `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
@@ -162,7 +162,7 @@ The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and 
 
 When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
 
-**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. It is off until you switch it on, because everybody who can open the map can then read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends.
+**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. Everybody who can open the map can read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends, and switch it off if that is not for everybody.
 
 - Signs that nobody can see from outside, such as those in closed rooms, never leave the server.
 - What stands on signs reaches browsers as pictures. Nobody can put a link or a program into the page with a sign.

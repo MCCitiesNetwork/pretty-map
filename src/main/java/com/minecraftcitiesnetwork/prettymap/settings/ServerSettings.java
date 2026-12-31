@@ -76,8 +76,7 @@ public record ServerSettings(
         night = night == null || night;
         playerHeads = playerHeads == null || playerHeads;
         bannerPatterns = bannerPatterns == null || bannerPatterns;
-        // Some write on signs what is not for everybody, so the owner has to want it
-        signText = signText != null && signText;
+        signText = signText == null || signText;
         paintings = paintings == null || paintings;
         itemFrames = itemFrames == null || itemFrames;
         SkinWebsites websites = SkinWebsites.of(headsFrom, skinsFrom, problem -> { });
