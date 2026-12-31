@@ -1,6 +1,6 @@
 // Knows the colours of the water that is in the picture, so that rough water can be told from everything else by its colour.
 
-/** So much of the colour of its biome deep water has, and so much of the sky shallow water has on top. CoarseCells has the same. */
+/** So much of the colour of its biome deep water has, and so much of the sky shallow water has on top. CoarseCells has the same, but for the light of the day. */
 const DEEP = .65, SKY = [.130, .141, .2];
 /** Along that way colours may differ more than across it. shaders.js knows these numbers too. */
 export const SQUASH = .67, ALONG = SKY.map(part => part / Math.hypot(...SKY));

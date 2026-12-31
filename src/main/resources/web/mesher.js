@@ -2,16 +2,17 @@
 import { BlockShapes, goesOn, ShapeTables } from './block-shapes.js';
 import { load, loadChange } from './file.js';
 import { free } from './free.js';
+import { isGuessed } from './guesses.js';
 import { meshBlocks } from './mesh-blocks.js';
 import { meshCells } from './mesh-cells.js';
 import { meshGround } from './mesh-ground.js';
 import { tableOf } from './quad-table.js';
-import { readRuns, widen } from './runs.js';
+import { readQuickly } from './quick-faces.js';
+import { piecesOf, readRuns, widen } from './runs.js';
 import { readPicture } from './piece.js';
 // Others use this. Named here as well, so that browsers ask for it together with the others
 import './mesh-parts.js';
 
-const HEAD = 16;
 /** What is known about blocks, or a promise of it. */
 let shapes, showShapes;
 /** Those that this worker has read last. */
@@ -45,13 +46,12 @@ onmessage = async ({ data: message }) => {
 		const file = await (message.base
 			? loadChange(message.url, message.base, message.kind === 'far' ? undefined : widen) : load(message.url, message.packed));
 		({ size, times } = file);
-		const lengths = new Uint32Array(file.bytes.slice(0, HEAD).buffer);
-		let from = HEAD;
-		for (let i = 0; i < 4; i++) {
-			const bytes = file.bytes.subarray(from, from += lengths[i]), id = message.ids[i];
-			if (!id || !lengths[i]) continue;
-			const known = message.kind === 'near' && await shapes;
-			const start = performance.now(), mesh = build(message, bytes, known);
+		const known = message.kind === 'near' && await shapes;
+		const pieces = known && isGuessed(file.bytes) && readQuickly(file.bytes, known) || piecesOf(file.bytes);
+		for (const [i, piece] of pieces.entries()) {
+			const id = message.ids[i];
+			if (!id || !piece) continue;
+			const start = performance.now(), mesh = build(message, piece, known);
 			left.delete(id);
 			postMessage({ id, ms: performance.now() - start, isWorn: message.isWorn && !mesh.skin, ...mesh },
 				[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean).map(({ buffer }) => buffer));
@@ -84,7 +84,7 @@ function learn(tables) {
 async function loadPicture({ picture, url, base, isInCells }) {
 	try {
 		const { bytes, size } = await (base ? loadChange(url, base, isInCells ? widen : undefined) : load(url));
-		const skin = readPicture(bytes, isInCells ? piece => readRuns(piece).end : () => 0);
+		const skin = readPicture(bytes, isInCells ? piece => piece.length - readRuns(piece).rest.length : () => 0);
 		postMessage({ picture, skin, size }, [skin.buffer]);
 		if (!base) free(bytes);
 	} catch (error) {
@@ -93,7 +93,7 @@ async function loadPicture({ picture, url, base, isInCells }) {
 	}
 }
 
-function build({ kind, isWorn }, bytes, shapes) {
-	if (kind === 'far') return meshGround(bytes);
-	return kind === 'cells' ? meshCells(bytes, isWorn) : meshBlocks(bytes, shapes);
+function build({ kind, isWorn }, piece, shapes) {
+	if (kind === 'far') return meshGround(piece);
+	return kind === 'cells' ? meshCells(piece, isWorn) : meshBlocks(piece, shapes);
 }

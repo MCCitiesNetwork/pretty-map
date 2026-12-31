@@ -132,6 +132,20 @@ tasks {
         dependsOn(pageTest)
     }
 
+    val facesTools = register<Exec>("facesTools") {
+        workingDir("src/main/faces")
+        inputs.files("src/main/faces/package.json", "src/main/faces/package-lock.json")
+        outputs.dir("src/main/faces/node_modules")
+        commandLine("npm", "ci", "--no-audit", "--no-fund")
+    }
+
+    /** Whether the program for WebAssembly in the page is still the one that its source makes. Needs the network once, so it is not part of build. */
+    register<Exec>("facesTest") {
+        dependsOn(facesTools)
+        workingDir("src/main/faces")
+        commandLine("node", "make.js", "--check")
+    }
+
     val browserTools = register<Exec>("browserTools") {
         workingDir("src/test/browser")
         inputs.files("src/test/browser/package.json", "src/test/browser/package-lock.json")

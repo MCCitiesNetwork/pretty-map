@@ -53,13 +53,36 @@ Still open:
 
 - The picture on top of level 2 packs 11 % smaller with its colours sorted, those that come most often in one byte, and at
   level 1 hardly at all. That is 0.4 % of the map.
-- Each small file wastes part of a block of 4 kB on disk, about 6 MB for this city. Larger files would mean that pages load more
-  than they show.
-- Gzip that searches longer. Zopfli with 5 rounds made the files of level 0 and 1 6 % smaller, those of level 2 and 3 3 to 4 %,
-  about 2 MB of 43 for this city. Browsers read them as before. It took 0.2 to 0.4 seconds for each file in C, and the plugin
-  would need a packer of its own in Java. More rounds bring nearly nothing: 15 save 6.1 % at level 0 instead of 5.7 %.
+
+### Small files together in bundles
+
+Each file wastes part of a block of 4 kB on disk, half of one on average. Bundles hold the files of a piece of land one after the other, while pages
+still get each file by itself. A file that changes becomes a file of its own again, and what the bundle has of it is lost space until the
+bundle is written anew. Here that happens at once when a bundle takes more blocks than its files would by themselves. This was worked out
+with the real sizes of all files of two maps, and counted after each single write. It was not built in this form. Land of 1024 blocks for each bundle:
+
+| | A city | A planet |
+| --- | --- | --- |
+| Files of their own | 47.5 MB | 79.0 MB |
+| Files up to 8 kB in bundles | 44.2 MB | 78.2 MB |
+| All files in bundles | 41.4 MB | 72.4 MB |
+| Bytes written more than by the version before, 1,000 changes, up to 8 kB | 0.6 % | 0.0 % |
+| The same, all files | 465 % | 378 % |
+| 1,000 changes with quiet time after every 20, up to 8 kB | 41 % | 2 % less |
+| The same, all files | 2,108 % | 2,389 % |
+
+All files in bundles write far too much. With only the small ones the map never took more blocks than before, neither after any of 8,000
+changes nor while all was drawn anew, and with bundles that wait until writing them is at most 4 % of all writing, a city that changes all day still
+takes 3.9 to 6.5 % less than with files of their own.
+
+Why it was left out all the same: it saves 7 % of a city and 1 % of a planet, for about 470 lines that every reader and writer of a file has to go through.
+It also breaks what `docs/map-format.md` promises, that the files of the levels lie on disk and are up to date: a web server in front that gives them out by itself
+would miss 1,007 of the 2,279 in that city, so there would have to be a setting to do without bundles. Not tried: how long writing a
+bundle holds up a change on a slow disk, and kills in the middle of it. What would change this: maps of mostly small files, or a promise that nobody uses.
 
 ### A packer of our own that guesses each block
+
+This went in after all, for level 0: see "The packer that guesses, in the plugin" below. What follows is from before.
 
 Like the strongest packers, it guesses each block from those below and beside it, learns while it goes, and writes only how wrong it
 was. Stretches where nothing around changes take one guess, and a column like the one beside it takes one as well. A version
@@ -109,6 +132,130 @@ Why it was left out: only slow lines gain, and mostly while moving about. Slower
 packer in Java and a program in WebAssembly that has to be kept in step with it. What would change this: a much larger map, or many
 visitors with slow lines.
 
+### Both packers of our own again, and what a file costs until it is drawn
+
+A second packer writes the runs in tables of its own (rANS) and is read by 7 kB of WebAssembly. It was limited by a rule that reading may take at most 5 % longer. That
+rule guards little: in Node on an M4 reading a file of level 0 takes 0.5 ms, and making faces of it 15. So both packers were compared on files of 0.1.5, with that in mind.
+Sizes are of the files of level 0:
+
+| | A city | A planet |
+| --- | --- | --- |
+| The quick one | 84 % | 77 % |
+| The light one above, that guesses each block | 68 % | 57 % |
+
+On levels 1 to 10 the light one was worked out only for cells. There it is hardly better than the quick one, as most of level 1 is the picture on top.
+Whole maps in blocks of 4 kB, worked out from about 40 files of each level and the real sizes of the maps with the tighter gzip:
+
+| | A city | A planet |
+| --- | --- | --- |
+| 0.1.5 | 52.4 MB | 84.1 MB |
+| Tighter gzip | 48.3 MB | 78.7 MB |
+| The quick one everywhere | 45.4 MB | 68.2 MB |
+| The light one for level 0, the quick one for the others | 41.1 MB | 58.3 MB |
+
+From the packed file to the faces, in a worker, mean of 41 files of level 0. The light one is counted a little too high, as the runs were read a second time:
+
+| | gzip | The light one | Reading the light one alone |
+| --- | --- | --- | --- |
+| Chrome, a city | 17.5 ms | 20.6 ms | 3.5 ms |
+| Chrome, a planet | 13.5 ms | 16.7 ms | 3.4 ms |
+| Safari's engine, a city | 15.2 ms | 18.3 ms | 3.5 ms |
+| Safari's engine, a planet | 11.0 ms | 14.0 ms | 3.5 ms |
+
+So by itself it is 18 to 27 % more work for each file up close. The next part takes that back.
+
+A list of common columns for the whole map, so that files need not repeat them, saves at most 1.1 % of the quick one in the city and 0.7 % on the planet. It was made of every
+third file and tried on others. Only 7 to 11 % of the new columns of a file are in such a list, even with all that occur twice.
+
+### Faces made in WebAssembly, straight from the columns
+
+The light packer knows which columns are equal. Copying the faces of columns whose surroundings came up before does not help: on the planet that is 3 % of them, and finding
+faces takes 8.7 ms instead of 8.9 even if copying were free. In the city it is 49 %, and there it would save 6 of 11.5 ms at best. The first two things below save 4.9 ms there without it.
+
+Most of the time went into asking about each face on its own. A block has about nine, and fewer than one of them shows. Three things help, and all give the same faces:
+
+- Ask once for each side of a block which of its faces are hidden, as bits of one number, and remember the answer for each pair of blocks.
+- Skip water as far as it goes on alike on all sides.
+- Do it in WebAssembly, on the columns as the packer left them. Then nobody has to fill a box with all blocks. Reader and face maker together are 11 kB.
+
+From the packed file to the faces, in a worker, mean of 41 files and what the slowest twentieth takes at least. Level 0, on an M4:
+
+| | Chrome, a city | Chrome, a planet | Safari's engine, a city | Safari's engine, a planet |
+| --- | --- | --- | --- | --- |
+| gzip, faces as today | 17.7 / 31.8 ms | 14.3 / 19.6 ms | 15.5 / 25 ms | 11.0 / 15 ms |
+| gzip, the first two in JavaScript | 12.8 / 29.3 ms | 13.1 / 17.5 ms | 10.8 / 26 ms | 10.3 / 14 ms |
+| The light packer, the first two in JavaScript | 15.7 / 33.3 ms | 16.0 / 21.9 ms | 13.7 / 28 ms | 13.4 / 19 ms |
+| The light packer, faces in WebAssembly | 7.5 / 17.7 ms | 7.2 / 10.4 ms | 7.5 / 18 ms | 7.2 / 10 ms |
+| gzip, faces in WebAssembly | 5.7 / 12.5 ms | 5.8 / 7.7 ms | 5.5 / 12 ms | 5.5 / 7 ms |
+
+So the light packer takes 35 to 58 % less time than the page does today. With the same way to make faces, gzip stays 1.4 to 1.9 ms quicker. The faces in WebAssembly are worth
+having without a packer of our own, too.
+
+All four new ways but one were compared with today's faces in all 3616 files of level 0 of both maps, and gave the same to the byte. The light packer with faces in JavaScript was compared
+in a few dozen files only.
+
+The faces in WebAssembly went into the page, for gzip as it is (`src/main/faces`). There it does one piece at a time, which takes 1.0 to 1.2 ms instead of 3.6 in Node, and a quarter of
+the memory. All 14,464 pieces of both maps still get the same faces to the byte; 15 of them are too large for its memory and are made as before.
+
+Until nothing in the picture is missing any more, in the page itself, on an M4 with files that come at once. Six steps of a visit together, the middle one of five visits:
+
+| | Before | Now |
+| --- | --- | --- |
+| Chrome, a city | 1159 ms | 1089 ms |
+| Chrome, a planet | 994 ms | 937 ms |
+| Safari's engine, a city | 1131 ms | 1016 ms |
+| Safari's engine, a planet | 981 ms | 833 ms |
+
+That is less than the workers save, as the page then hands the faces to the graphics chip in small portions. A single step varies by 20 ms from visit to visit.
+
+What did not work: a new program for the next piece whenever the memory of one had grown beyond 8 MB. Browsers give the memory of the old one back only much later, so the page took
+60 to 160 MB more, and sometimes longer. With one program that stays and has a limit for each piece a page takes 20 to 35 MB more, of 260 to 300.
+
+Not tried: phones, Firefox.
+
+### The packer that guesses, in the plugin
+
+Once faces took less than half of the time, there was room for the light packer (`Guesses.java`). It packs level 0 only, and only files that then take a block of 4 kB less. Whole
+maps on the disk, in blocks of 4 kB. The planet was packed again from the files of 0.1.5:
+
+| | A city | A planet |
+| --- | --- | --- |
+| Tighter gzip | 48.7 MB | 80.7 MB |
+| Now | 42.5 MB | 62.2 MB |
+
+In the city 739 of 1,568 files stay in gzip, on the planet 19 of 2,048. All 3,616 come back to the byte in Java, with the program and with the script, and get the same faces.
+
+Reading a guessed file takes 5.5 ms in the city and 3.7 on the planet, instead of 0.7 and 0.6 for gzip (Node on an M4, with the runs laid out and the checksum). Finding its faces takes 7.0 and 4.6 ms
+either way. Until nothing in the picture is missing any more, on an M4, six steps of a visit together, the middle one of five visits, of three to seven with a line of 50 Mbit/s:
+
+| | Before both | Faces in WebAssembly | And guessed files |
+| --- | --- | --- | --- |
+| Chrome, a city | 1159 ms | 1073 ms | 1128 ms |
+| Chrome, a planet | 954 ms | 933 ms | 931 ms |
+| Safari's engine, a city | 1106 ms | 1022 ms | 1075 ms |
+| Safari's engine, a planet | 977 ms | 838 ms | 848 ms |
+| Chrome, a city, 50 Mbit/s | 2070 ms | 1980 ms | 2022 ms |
+| Chrome, a planet, 50 Mbit/s | 1916 ms | 1787 ms | 1791 ms |
+| Safari's engine, a city, 50 Mbit/s | 2282 ms | 2227 ms | 2159 ms |
+| Safari's engine, a planet, 50 Mbit/s | 2153 ms | 2036 ms | 2008 ms |
+
+So it gives back a part of what the faces won in the city, and nearly nothing on the planet. A visit as a whole is quicker than before both, but moving on by one screen close to the ground in the city is
+slower in most of these runs, by 5 to 25 ms: 208 ms instead of 182 at worst (Chrome, 50 Mbit/s), where the faces alone took 160. A page takes about 10 MB less than with the faces alone, and 5 to 10 more than before both.
+
+Where a browser forbids WebAssembly, the script takes 9 to 13 ms for each guessed file, on top of the 13 to 18 that its faces take there. Such visitors wait longer than before.
+
+In Java, packing and checking a file takes 9 to 12 ms, at worst 85, while there is nothing to draw. A change has to read the old file first, which takes 5 to 6 ms instead of 0.7.
+
+A Paper server took over the city of a version with gzip in under two minutes, and went on after a kill. The released 0.1.5 does not know these files, but draws such a map anew by itself.
+
+What did not work:
+
+- Laying out all columns while reading: a page took 55 MB more. Only this row and the one before are laid out now.
+- A program of its own for reading: each worker had the memory of both.
+- Looking for the smallest gzip of every file first: that takes ten times as long as guessing, and is not needed where guessing is far ahead (`SMALLEST` in `PieceStore`).
+
+Not tried: phones, Firefox, Safari itself.
+
 ## Leaving out buildings that others hide (December 2026)
 
 A graphics chip can be asked whether anything of a piece is seen (`ANY_SAMPLES_PASSED_CONSERVATIVE`). Measured in Chrome at 3200 x 1800
@@ -127,6 +274,26 @@ buildings would be missing for a moment whenever somebody turns. Asking about a 
 appear later still.
 
 What would change this: WebGPU, where the chip can decide by itself what it draws.
+
+## Other ways to join the faces of cells (December 2026)
+
+From some way off, faces of cells become one also where the cells look different, and each pixel finds the look of its cell. In two
+maps that leaves 61 to 75 % of the faces, which take 92 to 99 % of the memory on the graphics chip. When this was measured, on an M4 with the
+city, at 3200 x 1800 pixels unless it says otherwise, cells still had dark corners as real blocks do. They have none any more
+("More true colours from afar" below), so more faces are equal by themselves:
+
+| Idea | Outcome |
+| --- | --- |
+| Join all faces that lie side by side, whatever it takes | 5 to 17 % fewer faces still, but 1 to 3 % more memory than without joining |
+| Two bytes for the look of a cell, with a list of looks for each piece | 1 to 7 % less memory in theory, for another look into a texture at each of the four places. Not built |
+| One place for each pixel instead of four | 1.7 ms less from 900 blocks away, but 4 % more flicker |
+| Two places | 0.7 ms less, and still more flicker than with four |
+| Reading only one cell when all four places lie in the same | Nothing, or slower: the question costs what it saves |
+| Dark corners of cells, worked out for each pixel | 0.5 to 1.1 ms more |
+| The four places in a loop | 0.2 to 0.6 ms more than all at once |
+| Lower precision for colours (`mediump`) | Nothing in Chrome |
+| Not joining tops that wear a picture | Up to 0.4 ms more at 1600 x 900, no quicker at 3200 x 1800 |
+| Walls larger than their cells by a little, as tops are | Hardly any more gaps closed, and a little slower |
 
 ## Letting the canvas smooth edges
 
@@ -175,6 +342,55 @@ A prototype wrote about 98 % fewer files and needed 21 to 35 % less of the proce
 memory it needs grows with the number of places where people build, a limit for that makes it more complicated still, and after
 a kill more would have to be drawn again. Since the map draws at leisure while nobody has it open, there is also less to gain.
 
+## More true colours from afar (December 2026)
+
+The map from afar was compared with the same picture made of real blocks everywhere, 1200 x 675 pixels, in a large city. The
+numbers are the mean difference of red, green and blue (root of the mean square), 900, 1800 and 2600 blocks away. What went in took
+it from 26.5, 19.9 and 16.4 to 24.4, 17.1 and 13.2. Snowy mountains 700 blocks away are too light by about 6 of 255, which is 3 more than
+before. Looking at the four neighbours of each block took a tenth of the time to build a patch. That is won back elsewhere: `CoarseCells` goes through
+the deep of the sea, high air and what is hidden in large steps, and `Skin` works out only what changed. These did not go in:
+
+| Idea | What it would bring | Why it was left out |
+| --- | --- | --- |
+| The shade in the corners of blocks also in the pictures of level 1 | 0.3 at 900, 0.1 at 1800, nothing at 2600 | The map would take 4.5 % more, level 1 alone 22 % |
+| All tops of level 1 darker by 3 % instead, which is right on average | 0.3 at 900, 0.1 at 1800, nothing at 2600 | Beaches, lawns and snow have no corners. There one saw a line where real blocks end, and another where level 2 begins, and both moved with the camera |
+| Light from the south and east in the pictures of level 8 and up, so that hills stand out. It was there before | Half of it: the same at 900 and 1800, 0.1 worse at 2600 | With the shade of real blocks hills stand out as well |
+| How open the corners of a cell are, for its sides | Nothing: real blocks are as light on average beside a closed corner as beside an open one. On cliffs of plain rock steps show less without it: the contrast within 8 x 8 pixels is 13 to 20, before it was 15 to 24, and with real blocks it is 14 to 21 | It is no longer in the faces, so there are up to a seventh fewer |
+| Other colours for fields | Only looked at, not measured | From above one sees the soil between the crops, and at an angle only the crops. One colour for each block cannot be right for both, so from above fields are too yellow, and at an angle near by too dark |
+
+## Open air below something wide that floats (December 2026)
+
+Below a platform or a ship in the air there was a black block that reached down to the ground: from 41 blocks wide in the rough cells of
+levels 1 and 2, and from 61 in real blocks. From afar it was a tower. Daylight goes only 20 and 30 blocks into whatever has a roof, and what lies
+beyond counts as the inside of a building or a cave.
+
+What went in: `OpenAir` looks at whole sections, 16 x 16 x 16 blocks, of nothing but air. One that is below something else lies in the open when
+others like it lead from there to the sky beside. It looks at the whole patch and the 32 blocks around it, which is one number for each of
+400 chunks, so it takes about a hundredth of a millisecond. Closed halls and caves stay closed, also with doors and windows.
+
+These stay black:
+
+- A gap without a whole section in it. Up to 15 blocks high that is always so, from 31 on never, and in between it depends on the height above sea level.
+- Below something on posts that stand in every chunk, as a house on stilts, or with walls there.
+- Where no chunk beside it has the same whole section of air, as between towers that stand close together.
+- Along the edge of a patch, below something that covers all of the 64 x 320 blocks that both patches there know. So it has to be about 290 blocks long. Nobody knows
+  there whether it is a hall, so it counts as one. A large hall with an open front is closed there too when its front is further away.
+- Below something wide in a world with a roof, as the Nether. All of it is a cave.
+- Below something over the void, unless the world is of the kind `floating`.
+
+Tried and left out:
+
+- All air stays open that is at least 12 blocks high between something above and something below. That also opens every high hall that nobody can see
+  into. In a piece of a large city level 1 took 3.4 % more, level 2 5.9 % more and the whole map 0.8 % more. Neighbouring patches also differed at their
+  edge, as neither knows all the light of the other.
+- Every whole section of air above the sea counts as open. It is simpler, but the roofs of closed halls hover from level 3 on, and nothing below the sea gets better.
+- Each patch opens what it finds on its own. When the open front of a hall is far away, one patch opens its part and the next does not, and one sees through the
+  ground at the edge between them. In a made-up city with many large halls 37,600 of 10 million cells at the edges were air on one side only. As it is now 860 are, mostly near the
+  corners of patches, where four of them meet.
+- Daylight that goes further. It needs more land around each patch, so more memory and time for each, and only moves the limit.
+
+What would change this: nothing cheap for the first two, as looking at smaller cubes means unpacking what is left packed now.
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.
@@ -182,6 +398,7 @@ Measured on an M4.
 | Idea | What it would save | Why it was left out |
 | --- | --- | --- |
 | Ending the workers of the page while it sleeps | 60 to 95 MB in the browser | The first move afterwards would wait for new ones. |
+| Packing the lamps seen from afar, `light/1`, as small as the others | 12 to 16 kB of a map of 49 to 79 MB | In Chrome these files took 2 to 7 % longer to unpack on average, which is up to 8 millionths of a second. |
 | Packing `blocks.txt` | 0.9 of the city's 49 MB, once | When this file is lost, every piece of level 0 shows wrong blocks. Plain lines are the safest. |
 | Looking only at some places when picking what to draw next | Below 1 % of the drawing in a world of 20,000 blocks | It matters only in worlds of 66,000 blocks with 8 cores or more. |
 | Less memory for each block of the world | Up to 870 MB in a world of 66,000 blocks, 87 MB with 20,000, 9 MB with 6,000 | Few worlds are that large. |

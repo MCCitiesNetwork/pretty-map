@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -35,7 +37,8 @@ public final class LightFiles {
     /** A cell of the next level stands for 4 x 4 of this one. */
     private static final int STEP = 4;
     private static final int LEVELS = 3;
-    private static final String NOTES = "saved";
+    /** Up to version 0.1.5 each note was a file of its own in this folder. */
+    private static final String OLD_NOTES = "saved";
     /** The number that files with what lies under cover have in place of a level. */
     private static final int COVERED = 3;
     /** So many chunks lie in such a file, with so many bricks on top of each other, and so many boxes in each. */
@@ -45,7 +48,7 @@ public final class LightFiles {
     private static final int LIGHT_BITS = 4;
     private static final int LIGHT = 15;
     private static final int BYTE = 255;
-    private static final Pattern NOTE = Pattern.compile("(-?\\d+)_(-?\\d+)\\.gz");
+    private static final Pattern OLD_NOTE = Pattern.compile("(-?\\d+)_(-?\\d+)\\.gz");
     /** Before the end of a packed file comes the checksum, and then the length. */
     private static final int END = 8;
     private static final long UNSIGNED = 0xffffffffL;
@@ -58,6 +61,26 @@ public final class LightFiles {
             .thenComparingInt(Place::z));
 
     private boolean isListOld;
+    private final NoteFile notes;
+    /** Files that are not as small as they get. */
+    private final LooseFiles<Place> loose = new LooseFiles<>(new LooseFiles.Source<>() {
+
+        @Override
+        public @Nullable ByteBuffer open(@NotNull Place place) throws IOException {
+            // Fewer bytes would take longer to unpack here, and there are only few of these
+            if (place.level() == 1 || place.level() == 2) {
+                return null;
+            }
+            // Many are this small. In fewer bytes they would take the same space, but longer to unpack
+            byte[] packed = Files.size(file(place)) <= NoteFile.BLOCK ? null : bytes(file(place));
+            return packed == null || Packer.isPacked(packed, Packer.SQUEEZED) ? null : ByteBuffer.wrap(Pack.unzip(packed));
+        }
+
+        @Override
+        public @NotNull Path path(@NotNull Place place) {
+            return file(place);
+        }
+    });
 
     /**
      * What cannot be read is worked out again.
@@ -66,6 +89,8 @@ public final class LightFiles {
      */
     public LightFiles(@NotNull Path map) throws IOException {
         this.folder = map.resolve("light");
+        this.notes = new NoteFile(this.folder.resolve("saved.log"));
+        takeOldNotes();
         try {
             byte[] list = bytes(this.folder.resolve("list.gz"));
             if (list != null) {
@@ -79,6 +104,37 @@ public final class LightFiles {
             this.versions.clear();
             this.isListOld = true;
             forgetNotes();
+        }
+        this.versions.keySet().forEach(place -> this.loose.add(place, 0));
+    }
+
+    /** Puts the notes of older versions into the one file, and then takes them away. */
+    private void takeOldNotes() throws IOException {
+        Path older = this.folder.resolve(OLD_NOTES);
+        List<Path> files;
+        try (Stream<Path> all = Files.list(older)) {
+            files = all.toList();
+        } catch (NoSuchFileException ex) {
+            return;
+        }
+        // Otherwise all of them are in it already, and it may know better
+        if (!this.notes.isThere()) {
+            Map<ChunkPlace, byte[]> notes = new HashMap<>();
+            for (Path file : files) {
+                Matcher name = OLD_NOTE.matcher(file.getFileName().toString());
+                if (name.matches()) {
+                    notes.put(new ChunkPlace(Integer.parseInt(name.group(1)), Integer.parseInt(name.group(2))), Files.readAllBytes(file));
+                }
+            }
+            this.notes.put(notes);
+        }
+        try {
+            for (Path file : files) {
+                Files.delete(file);
+            }
+            Files.delete(older);
+        } catch (IOException ex) {
+            // Nobody reads them any more, and the next start tries again
         }
     }
 
@@ -285,12 +341,14 @@ public final class LightFiles {
         if (isThere(place, packed)) {
             return;
         }
+        this.loose.remove(place);
         if (packed == null) {
             Files.deleteIfExists(file(place));
             this.versions.remove(place);
         } else {
             Pack.write(file(place), packed);
             this.versions.put(place, versionOf(packed));
+            this.loose.add(place, System.currentTimeMillis());
         }
         this.isListOld = true;
     }
@@ -329,9 +387,14 @@ public final class LightFiles {
         this.isListOld = false;
     }
 
+    /** Goes on for some milliseconds to pack files as small as they get. Returns whether there was one. What they show and their versions stay. */
+    public boolean tidy(long now) throws IOException {
+        return this.loose.goOn(now);
+    }
+
     /** What was noted about a place of the finest level, or null. No page gets to see it. */
     public int @Nullable [] note(int x, int z) throws IOException {
-        byte[] packed = bytes(noteFile(x, z));
+        byte[] packed = this.notes.note(new ChunkPlace(x, z));
         if (packed == null) {
             return null;
         }
@@ -341,48 +404,35 @@ public final class LightFiles {
         return note;
     }
 
-    public void saveNote(int x, int z, int @NotNull [] note) throws IOException {
-        ByteBuffer out = ByteBuffer.allocate(note.length * Integer.BYTES);
-        out.asIntBuffer().put(note);
-        Pack.write(noteFile(x, z), Pack.zip(out.array()));
+    public void saveNotes(@NotNull Map<ChunkPlace, int[]> notes) throws IOException {
+        Map<ChunkPlace, byte[]> packed = new HashMap<>();
+        for (Map.Entry<ChunkPlace, int[]> note : notes.entrySet()) {
+            ByteBuffer out = ByteBuffer.allocate(note.getValue().length * Integer.BYTES);
+            out.asIntBuffer().put(note.getValue());
+            packed.put(note.getKey(), Pack.zip(out.array()));
+        }
+        this.notes.put(packed);
     }
 
     /** The places of the finest level of which anything is known, as x and z. */
-    public @NotNull List<int[]> places() throws IOException {
+    public @NotNull List<int[]> places() {
         List<int[]> places = new ArrayList<>();
         this.versions.keySet().stream().filter(place -> place.level == 0 || place.level == COVERED)
                 .forEach(place -> places.add(new int[] {place.x, place.z}));
-        try (Stream<Path> notes = Files.list(this.folder.resolve(NOTES))) {
-            notes.map(note -> NOTE.matcher(note.getFileName().toString())).filter(Matcher::matches)
-                    .forEach(note -> places.add(new int[] {Integer.parseInt(note.group(1)), Integer.parseInt(note.group(2))}));
-        } catch (NoSuchFileException ex) {
-            // Nothing was noted yet
-        }
+        this.notes.places().forEach(place -> places.add(new int[] {place.x(), place.z()}));
         return places;
     }
 
     /** Takes away all that is known of a place of the finest level. */
     public void remove(int x, int z) throws IOException {
         // First, or it would count as done if it came back to the map after a kill
-        Files.deleteIfExists(noteFile(x, z));
+        this.notes.remove(new ChunkPlace(x, z));
         put(x, z, new char[CELLS]);
         write(new Place(COVERED, x, z), null);
     }
 
     /** After this nothing counts as done. The files stay until there are others. */
     public void forgetNotes() throws IOException {
-        Path[] notes;
-        try (Stream<Path> all = Files.list(this.folder.resolve(NOTES))) {
-            notes = all.toArray(Path[]::new);
-        } catch (NoSuchFileException ex) {
-            return;
-        }
-        for (Path note : notes) {
-            Files.deleteIfExists(note);
-        }
-    }
-
-    private @NotNull Path noteFile(int x, int z) {
-        return this.folder.resolve(NOTES + "/" + x + "_" + z + ".gz");
+        this.notes.clear();
     }
 }

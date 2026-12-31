@@ -9,7 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** How much of what lies below them blocks hide in the coarse map. */
+/** What blocks look like in the coarse map, and how much of what lies below them they hide. */
 class FromAfarTest {
 
     private static final int RED = 0xffff0000;
@@ -57,5 +57,36 @@ class FromAfarTest {
         BlockShapes shapes = this.blocks.shapes();
         Assertions.assertEquals(.6, shapes.dense(shapes.numberOf("minecraft:ice")), .01);
         Assertions.assertEquals(1, shapes.dense(shapes.numberOf("minecraft:stone")));
+    }
+
+    /** Grass is green on top only, and logs show their bark. */
+    @Test
+    void sidesLookOtherThanTops() throws IOException {
+        this.blocks.write("blockstates/log.json", "{\"variants\":{\"\":{\"model\":\"log\"}}}");
+        this.blocks.write("models/log.json", """
+                {"textures": {"top": "rings", "bark": "bark"}, "elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {
+                "up": {"texture": "#top"}, "down": {"texture": "#top"}, "north": {"texture": "#bark"}, "south": {"texture": "#bark"},
+                "west": {"texture": "#bark"}, "east": {"texture": "#bark"}}}]}""");
+        this.blocks.picture("rings", 16, 16, (x, y) -> RED);
+        this.blocks.picture("bark", 16, 16, (x, y) -> 0xff0000ff);
+        BlockShapes shapes = this.blocks.shapes();
+        int log = shapes.numberOf("minecraft:log");
+        Assertions.assertEquals(0xff0000, shapes.colour(log));
+        Assertions.assertEquals(0x0000ff, shapes.side(log));
+    }
+
+    /** From afar the page closes windows. The frame is seen a little through that, and what lies behind it not at all. */
+    @Test
+    void windowsAreClosed() throws IOException {
+        this.blocks.block("glass", """
+                {"from": [0, 0, 0], "to": [16, 16, 16], "faces": {"up": {"texture": "#a"}, "down": {"texture": "#a"},
+                "north": {"texture": "#a"}, "south": {"texture": "#a"}, "west": {"texture": "#a"}, "east": {"texture": "#a"}}}""");
+        this.blocks.picture("glass", 16, 16, (x, y) -> y < 4 ? RED : 0);
+        BlockShapes shapes = this.blocks.shapes();
+        int side = shapes.side(shapes.numberOf("minecraft:glass"));
+        double pane = .72 * .75 + .28;
+        Assertions.assertEquals(.72 * .25 * 255 + pane * .47 * 255, side >> 16, 2);
+        Assertions.assertEquals(pane * .60 * 255, side >> 8 & 255, 2);
+        Assertions.assertEquals(pane * .70 * 255, side & 255, 2);
     }
 }

@@ -21,6 +21,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.LayerSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
+import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -132,7 +133,7 @@ public final class SmallMap {
     }
 
     /**
-     * Logs "open" once pages can load the city. Each line that comes in as {@code x z} then builds a tower there, and one
+     * Logs "open" once pages can load the city. When there is one from before, its files are first made as small as they get. Each line that comes in as {@code x z} then builds a tower there, and one
      * such as <code>{"title": "Town"}</code> changes settings, as a reload does: those of the world stand in "world", and the
      * owner's own style in "style.css". Files of the owner lie in the folder "page". It ends when nothing can come in any more.
      *
@@ -143,6 +144,13 @@ public final class SmallMap {
         RandomWorld blocks = new RandomWorld(new Random(1), new ChunkPlace(-REACH, -REACH), new ChunkPlace(REACH - 1, REACH - 1));
         if (Files.notExists(folder.resolve("region"))) {
             TestWorld.write(folder.resolve("region"), 1, blocks.all(), chunk -> blocks.at(chunk.x(), chunk.z()));
+        }
+        if (Files.exists(folder.resolve("map"))) {
+            // What the plugin does once nobody has built anything for a while
+            PieceStore store = new PieceStore(folder.resolve("map"));
+            while (store.tidy(Long.MAX_VALUE)) {
+                // A few milliseconds each time
+            }
         }
         writePack(folder.resolve("pack"));
         Logger logger = Logger.getLogger("map");

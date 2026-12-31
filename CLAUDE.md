@@ -38,6 +38,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. Raise `ChunkLedger.FORMAT` when
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
+  Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
 - `WebServer` owns the connections (Jetty, https, HTTP/2, `moveTo` for another address while it runs), `MapServer` the answers.
   Make every part of Jetty inside `withOwnClasses`. Unit tests do not notice when that is missing: try HTTP/2 on a real
   Paper server after changes there or to the relocation.
@@ -56,7 +57,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
   Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
 - `MapWorker.remove` and `add` are followed in their order, so both together exchange a world while the server runs. Pages get the files of the one before until the new one is open.
-- `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `web/piece.js` and
+- `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `Guesser`, `web/piece.js` and
   `web/runs.js`.
 - The page starts in `web/view.js`, which puts the parts together. List every new part in `index.html`, or it loads late.
   What imports `view.js` goes into the template `later` there, as do the scripts of modules: `start.js` starts them once `view` is set,
@@ -80,11 +81,16 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `CoarseCells` makes what is seen from afar, and `Floating` keeps what has much air below it apart from the land: as part of it
   a plane would be a tower. What is thin or lies flat, such as snow and crops, only gives its colour (`Looks.cover`).
 - `Skin` is one true colour for each block that is seen from above. Cells of 2 and 4 blocks wear it on their highest face
-  (`WEARS_SKIN` in `web/mesh-cells.js`), so streets stay sharp from afar without more faces.
+  (`WEARS_SKIN` in `web/mesh-cells.js`), so streets stay sharp from afar without more faces. The pictures of level 8 and up also have the shade in the
+  corners of blocks (`Skin.light`, as `LIGHT` in `web/shaders.js`), so the page gives them none (`hasShade`). Those of level 1 have none, as it would cost 4.5 percent of the map.
+- The colour of a cell is that of its walls: `CoarseCells.addUp` counts each side of a block by how open it is (`Looks.side`), so rooms and roofs do not change it. The highest
+  cell of a column has none when only its top is open (`NO_COLOUR`). Glass has the colour of closed windows (`PANE` in `BlockShapes` and `web/shaders.js`): change both together.
+- Before changing colours from afar, compare them with the same picture made of real blocks everywhere, and look at both: a smaller difference in numbers can look worse.
 - `BiomeMap` has the colours of the biomes for each 4 x 4 blocks, taken where the highest ground is, for water at the highest water, and `BiomePaints` works them out as
   the game does. Pieces of level 0 carry them, and `CoarseCells` paints with them what is seen from afar. No face knows its
   biome: the shader looks the colour up by place, only for what is painted and only in pieces with more than one biome.
-- Water has the same share of its biome's colour in `CoarseCells`, `web/shaders.js` and `web/waters.js`. Change them together.
+- Water has the same share of its biome's colour in `CoarseCells`, `web/shaders.js` and `web/waters.js`. Change them together. In `CoarseCells` the deep and the sky in it are
+  divided by the light of the day, as the page does not light them from near by, but lights everything far away.
 - The page behind the canvas shines through wherever the canvas is not opaque, so `painter.js` never writes alpha.
 - What the first picture needs comes before all else on the line: `index.html` sends for the coarsest pieces and a few
   heights. Small files come at the end of `index.html` itself (`PrettyMap.brought`), so that nobody waits for a second answer.
@@ -96,7 +102,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The page never gives up: whatever does not come is asked for again. After an update of the plugin, open pages load anew
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces
-  of level 0 to 2 in fewer bytes, and `Cuts` finds where gzip should use other codes. What they show and the version stay.
+  of level 0 to 2 in fewer bytes, and `Squeezer` finds the smallest gzip. What they show and the version stay.
+  A file takes it many short steps (`LooseFiles`), as a change must not wait: whoever writes or deletes a file has to tell `LooseFiles`, or what it made of the old one takes its place.
+  Levels 9 to 11 keep the gzip of Java, with `Cuts` to say where it should use other codes, as browsers unpack that quicker.
+  A file of level 0 becomes a guessed one instead (`Guesser`) when that saves a block of the disk (`PieceStore.better`), as gzip is quicker to read.
   Everything else, such as `Difference`, knows only plain pieces, and `Dense.widen` and `widen` in `web/runs.js` must give back
   the very same bytes. Raise the number in `PieceStore.PACKING` when files should be packed in another way.
 - `Choices` keeps what the owner chose by command, as nobody but the owner writes to the files in `settings/`. `PrettyMapSettings.with` puts both together.
@@ -128,6 +137,19 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+- The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
+  where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
+  writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
+  `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that after every build.
+- Guessed files are read in three places that have to make the very same guesses: `Guesses.java`, which also writes them, `src/main/faces/guesses.ts` in the same program as the
+  faces, and `web/guesses.js` where that cannot run. Change all three together, with whole numbers only, and raise the number in the letters `LMG1`, or files on disk come out wrong.
+  `PageReadsTest` compares them on made-up land. The program finds faces straight from the runs it has read (`readQuickly`), so nothing is laid out twice.
+- Never throw such a program away to save memory: browsers give it back only much later, and a page took 60 to 160 MB more. It has a limit for each piece instead (`LIMIT`).
+- When measuring how soon the page is ready, take the last moment when `view.isComplete()` was false. `view.busy()` also counts what is loaded ahead, which begins sooner on a quicker page.
+- `mesh-cells.js` makes one face of cells that look different, as long as that takes no more room than a face for each. The looks of
+  such cells lie before the faces in the same texture, so `piece.first` says where the faces begin, and `CELLS` in `shaders.js` finds the looks for each
+  pixel. How a look is written stands in both files: change them together. A pixel takes the average of four places, or it flickers when the camera
+  moves. That part of the shader decides how long pictures with many pixels take: time them at 3200 pixels, also from straight above.
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
@@ -159,6 +181,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   and up close once more without glass: where the two differ there is a window.
 - `LightDrawing` finds the lamps, in chunks as the server saved them and only while there is nothing to draw, a few at a time. `LampLight` picks
   the light above the highest ground, and in boxes what lies under cover and can be seen from outside, and `LightFiles` writes both. It has nothing to do with pieces: light alone never draws the map anew.
+  Its notes are in one file (`NoteFile`), which only grows until a third of it counts no more: as files of their own each would take a block of the disk.
   `LightFiles.put` writes the roughest level first, and notes of what was read follow only after `saveList`: so whatever fails or is damaged is found again. Raise `LightDrawing.STYLE`
   when the same chunks are lit in another way.
 - `wishes.js` fetches the files of lamps and rooms: what is in the picture first, then what lies beside it, and several show in one picture.
@@ -234,6 +257,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `RegionFolder` leaves its last file open, so whoever reads calls `close()` when done; it can be used again afterwards.
 - `PatchBuilder.placeWhatLightReaches` never unpacks what lies too deep for daylight. Whoever changes how far light goes has to
   keep `REACH` right, or blocks are missing. `CoarseCells` works out colours only for the tiles that are written.
+- `OpenAir` finds the air below whatever floats, however wide that is, by whole sections, and keeps it apart from closed halls and caves. Daylight begins there too,
+  in real blocks (`leaveOutTheUnseen`) and in rough cells (`leaveOutRooms`). One wall can open or close all of a hall, so `PatchBuilder.update` also draws chunks far away
+  from what was built, and their rough cells even when their real blocks look the same.
 - `DrawingSpeed` times each step of drawing. It runs only when `PRETTYMAP_SPEED` is set as well.
   Its last line stands for all that was drawn: it only changes when something looks different.
 - `docs/tried-and-left-out.md` says what was measured and did not go in, and why. Look there before trying it again.

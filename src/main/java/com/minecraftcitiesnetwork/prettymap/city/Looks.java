@@ -35,6 +35,16 @@ public interface Looks {
         return 0;
     }
 
+    /** How a block looks from the side, as {@link #colour} says it of its top. */
+    default int side(int state) {
+        return colour(state);
+    }
+
+    /** What is painted of its sides, as {@link #painted} says it of its top. */
+    default int paintedSide(int state) {
+        return painted(state);
+    }
+
     /**
      * The colours of a biome. Equal ones are the same object.
      *

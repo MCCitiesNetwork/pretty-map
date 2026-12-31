@@ -16,12 +16,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Remembers how every chunk looked when it was drawn, and which patches still have to be drawn. One thread only. */
 final class ChunkLedger {
 
     /** Changes when the format of the drawn pieces changes, which makes everything be drawn anew. */
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
+    /** The same pieces, but in this file both numbers of a chunk stand together. In columns they pack to three quarters. */
+    private static final int ROWS = 2;
     /** Changes when the same chunks get another fingerprint than before. Nothing is drawn anew because of that. */
     private static final int FINGERPRINTS = 2;
     /** From a version that made them in another way, so it cannot be compared. */
@@ -40,6 +43,8 @@ final class ChunkLedger {
     private final Map<Place, Integer> cuts = new HashMap<>();
     /** What stood in chunks when they were drawn, as a number. Those with nothing are not in it. */
     private final Map<Place, Integer> props = new HashMap<>();
+    /** Null when nobody knows, as in a map of version 0.1.5. */
+    private @Nullable DrawnLooks looks;
 
     ChunkLedger(@NotNull Path file) {
         this.file = file;
@@ -52,7 +57,8 @@ final class ChunkLedger {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(
                 Pack.unzip(Files.readAllBytes(this.file))))) {
-            if (in.readInt() != FORMAT) {
+            int format = in.readInt();
+            if (format != FORMAT && format != ROWS) {
                 return false;
             }
             for (int left = in.readInt(); left > 0; left--) {
@@ -60,9 +66,14 @@ final class ChunkLedger {
             }
             for (int left = in.readInt(); left > 0; left--) {
                 Region region = region(new Place(in.readInt(), in.readInt()));
-                for (int i = 0; i < RegionFolder.CHUNKS; i++) {
-                    region.savedAt[i] = in.readInt();
-                    region.fingerprints[i] = in.readInt();
+                if (format == ROWS) {
+                    for (int i = 0; i < RegionFolder.CHUNKS; i++) {
+                        region.savedAt[i] = in.readInt();
+                        region.fingerprints[i] = in.readInt();
+                    }
+                } else {
+                    read(in, region.savedAt);
+                    read(in, region.fingerprints);
                 }
             }
             // Older files end before one of these, and had nothing of the kind
@@ -71,8 +82,21 @@ final class ChunkLedger {
             if ((in.available() > 0 ? in.readInt() : 0) != FINGERPRINTS) {
                 this.regions.values().forEach(region -> Arrays.fill(region.fingerprints, UNKNOWN));
             }
+            this.looks = in.available() > 0 ? new DrawnLooks(in.readInt(), in.readLong(), in.readInt()) : null;
         }
         return true;
+    }
+
+    private static void read(@NotNull DataInputStream in, int @NotNull [] into) throws IOException {
+        for (int i = 0; i < into.length; i++) {
+            into[i] = in.readInt();
+        }
+    }
+
+    private static void write(@NotNull DataOutputStream out, int @NotNull [] numbers) throws IOException {
+        for (int number : numbers) {
+            out.writeInt(number);
+        }
     }
 
     private static void read(@NotNull DataInputStream in, @NotNull Map<Place, Integer> into) throws IOException {
@@ -105,14 +129,17 @@ final class ChunkLedger {
             for (Map.Entry<Place, Region> region : this.regions.entrySet()) {
                 out.writeInt(region.getKey().x);
                 out.writeInt(region.getKey().z);
-                for (int i = 0; i < RegionFolder.CHUNKS; i++) {
-                    out.writeInt(region.getValue().savedAt[i]);
-                    out.writeInt(region.getValue().fingerprints[i]);
-                }
+                write(out, region.getValue().savedAt);
+                write(out, region.getValue().fingerprints);
             }
             write(out, this.cuts);
             write(out, this.props);
             out.writeInt(FINGERPRINTS);
+            if (this.looks != null) {
+                out.writeInt(this.looks.count());
+                out.writeLong(this.looks.fingerprint());
+                out.writeInt(this.looks.style());
+            }
         }
         Pack.write(this.file, Pack.zip(bytes.toByteArray()));
     }
@@ -168,6 +195,15 @@ final class ChunkLedger {
     boolean noteProps(@NotNull Place chunk, int number) {
         Integer before = number == 0 ? this.props.remove(chunk) : this.props.put(chunk, number);
         return (before == null ? 0 : before) != number;
+    }
+
+    /** How blocks looked in the patches that are drawn. */
+    @Nullable DrawnLooks looks() {
+        return this.looks;
+    }
+
+    void noteLooks(@NotNull DrawnLooks looks) {
+        this.looks = looks;
     }
 
     @NotNull Set<Place> drawn() {

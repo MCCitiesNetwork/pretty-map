@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.store;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.minecraftcitiesnetwork.prettymap.city.Picture;
 import com.minecraftcitiesnetwork.prettymap.city.Piece;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -15,7 +16,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,10 +41,19 @@ public final class PieceStore {
     private static final String VERSION = "version";
     private static final String FILES = "files";
     private static final int HEAD = 16;
-    /** A file is packed again when nothing was new in it for so many milliseconds, as others would soon be another one. */
-    private static final long QUIET = 30_000;
     /** The first line of the list of loose files. Without it, all were packed by an older version, and not as small as they get. */
-    private static final String PACKING = "packing 2\n";
+    private static final String PACKING = "packing 4\n";
+    /**
+     * Up to this level files are packed by {@link Squeezer}. The pictures of those above would take 4 to 7 % longer to read, for a hundredth of
+     * the map.
+     */
+    private static final int SQUEEZED = Picture.FIRST;
+    /** Only pieces of this level are packed by {@link Guesser}. In the others most cells have a colour of their own, which nobody can guess. */
+    private static final int GUESSED = 0;
+    /** Disks give files whole blocks of so many bytes. A gzip is quicker to read, so it stays unless a block is saved. */
+    private static final int BLOCK = 4096;
+    /** {@link Squeezer} makes one in a hundred files smaller than this share of those of Java. */
+    private static final double SMALLEST = 0.8;
     private static final Pattern LOOSE = Pattern.compile("(\\d+)/(-?\\d+)_(-?\\d+)");
     /** After the server was killed, versions go on this much higher, in case some were given out that nobody noted. */
     private static final int LEAP = 1000;
@@ -88,8 +97,27 @@ public final class PieceStore {
     private volatile int settled;
     private final Packer packer = new Packer();
     private final Dense dense = new Dense();
-    /** Files that are not as small as they get, and when they were written. The latest stand last. */
-    private final Map<Key, Long> loose = new LinkedHashMap<>();
+    private final Guesser guesser = new Guesser();
+    /** The file that is being packed as {@link Guesser} writes it, or null when it cannot. */
+    private byte[] guessed;
+    /** Files that are not as small as they get. */
+    private final LooseFiles<Key> loose = new LooseFiles<>(new LooseFiles.Source<>() {
+
+        @Override
+        public @Nullable ByteBuffer open(@NotNull Key key) throws IOException {
+            return openLoose(key);
+        }
+
+        @Override
+        public @NotNull Path path(@NotNull Key key) {
+            return file(key);
+        }
+
+        @Override
+        public byte @NotNull [] smallest(@NotNull Key key, byte @NotNull [] zipped) {
+            return key.level == GUESSED ? better(zipped) : zipped;
+        }
+    });
     /** The last file as it was, and as it is now. Kept, as such large arrays are work for the garbage collector. */
     private ByteBuffer old = NOTHING;
     private ByteBuffer fresh = NOTHING;
@@ -113,17 +141,17 @@ public final class PieceStore {
         if (loose.startsWith(PACKING)) {
             Matcher keys = LOOSE.matcher(loose);
             while (keys.find()) {
-                this.loose.put(new Key(Integer.parseInt(keys.group(1)), Integer.parseInt(keys.group(2)),
+                this.loose.add(new Key(Integer.parseInt(keys.group(1)), Integer.parseInt(keys.group(2)),
                         Integer.parseInt(keys.group(3))), 0L);
             }
         } else {
-            this.entries.keySet().forEach(key -> this.loose.put(key, 0L));
+            this.entries.keySet().forEach(key -> this.loose.add(key, 0));
         }
         List<int[]> notes = this.journal.read();
         for (int[] note : notes) {
             Key key = new Key(note[0], note[1], note[2]);
             this.version = Math.max(this.version, note[4]);
-            this.loose.put(key, 0L);
+            this.loose.add(key, 0);
             this.unsure.add(key);
             if (note[3] == 0) {
                 this.entries.remove(key);
@@ -139,9 +167,6 @@ public final class PieceStore {
             this.version = ThreadLocalRandom.current().nextInt(1, HIGHEST_START);
         }
         this.settled = this.version;
-        if (!notes.isEmpty()) {
-            save();
-        }
     }
 
     /** Throws all files away. */
@@ -158,13 +183,17 @@ public final class PieceStore {
         this.journal.clear();
     }
 
-    /** Files that were written after the list was last saved, when the server was killed since. What is made of them may be behind. */
+    /**
+     * Files that were written after the list was last saved, when the server was killed since. What is made of them may be behind.
+     * The journal knows them until the list is saved, so whoever makes that new has to do it before: another kill may come sooner.
+     */
     public @NotNull Set<Key> unsure() {
         return this.unsure;
     }
 
     /** Forgets what is in a file that cannot be read, so that the next one to write it need not read it. It keeps its version until then. */
     void discard(@NotNull Key key) throws IOException {
+        this.loose.remove(key);
         Files.deleteIfExists(file(key));
     }
 
@@ -285,6 +314,7 @@ public final class PieceStore {
             this.entries.remove(key);
             this.settled = this.version;
             forgetList();
+            this.loose.remove(key);
             Files.deleteIfExists(file(key));
             return true;
         }
@@ -309,9 +339,8 @@ public final class PieceStore {
         // Noted first: a version that was given out once must never stand for other content
         this.journal.add(key.level, key.x, key.z, pieces, now.version);
         this.version = now.version;
+        this.loose.add(key, System.currentTimeMillis());
         Pack.write(file(key), zipped);
-        this.loose.remove(key);
-        this.loose.put(key, System.currentTimeMillis());
         this.entries.put(key, now);
         this.settled = now.version;
         forgetList();
@@ -319,32 +348,68 @@ public final class PieceStore {
     }
 
     /**
-     * Packs one file as small as it gets, when there is one that is not and did not change for a while. Its pieces are then
-     * written in the dense way. They show the same, so its version stays.
+     * Goes on for some milliseconds to pack files as small as they get, those that are not and did not change for a while. Their pieces are
+     * then written in the dense way. They show the same, so their versions stay.
      *
      * @return whether there was one, so that there may be more
      */
     public boolean tidy(long now) throws IOException {
-        Iterator<Map.Entry<Key, Long>> oldest = this.loose.entrySet().iterator();
-        if (!oldest.hasNext()) {
-            return false;
+        return this.loose.goOn(now);
+    }
+
+    /** What is to be in a file, or null when it need not be packed again. */
+    private @Nullable ByteBuffer openLoose(@NotNull Key key) throws IOException {
+        if (!this.entries.containsKey(key) || Files.notExists(file(key))) {
+            return null;
         }
-        Map.Entry<Key, Long> next = oldest.next();
-        Key key = next.getKey();
-        if (now - next.getValue() < QUIET) {
-            return false;
+        byte[] zipped = Files.readAllBytes(file(key));
+        if (key.level == GUESSED) {
+            return openBlocks(key, zipped);
         }
-        // Taken out first: a file that cannot be read must not hold up the others
-        oldest.remove();
-        if (this.entries.containsKey(key) && Files.exists(file(key))) {
-            byte[] zipped = Files.readAllBytes(file(key));
-            if (!Packer.isSmall(zipped)) {
-                this.unzipped = this.packer.unzip(zipped, this.unzipped);
-                ByteBuffer content = Dense.isFor(key.level) ? this.dense.shrink(this.unzipped) : this.unzipped;
-                Pack.write(file(key), this.packer.zip(content, false));
-            }
+        boolean isSqueezed = key.level <= SQUEEZED;
+        if (Packer.isPacked(zipped, isSqueezed ? Packer.SQUEEZED : Packer.SMALL)) {
+            return null;
         }
-        return true;
+        this.unzipped = this.packer.unzip(zipped, this.unzipped);
+        if (!isSqueezed) {
+            // Quick enough to do at once
+            Pack.write(file(key), this.packer.zip(this.unzipped, false));
+            return null;
+        }
+        return Dense.isFor(key.level) ? this.dense.shrink(this.unzipped) : this.unzipped;
+    }
+
+    /** The same for real blocks, which may take less room without gzip. */
+    private @Nullable ByteBuffer openBlocks(@NotNull Key key, byte @NotNull [] zipped) throws IOException {
+        if (Guesser.isGuessed(zipped) || Packer.isPacked(zipped, Packer.SMALLEST)) {
+            return null;
+        }
+        this.unzipped = this.packer.unzip(zipped, this.unzipped);
+        this.guessed = this.guesser.pack(this.dense.widen(this.unzipped));
+        if (Packer.isPacked(zipped, Packer.SQUEEZED)) {
+            Pack.write(file(key), better(zipped));
+            return null;
+        }
+        ByteBuffer small = this.dense.shrink(this.unzipped);
+        if (this.guessed != null && blocks(this.guessed.length) < blocks(this.packer.zip(small, false).length * SMALLEST)) {
+            // Hardly any gzip can be as small, and looking for it takes ten times as long as all of this
+            Pack.write(file(key), this.guessed);
+            return null;
+        }
+        return small;
+    }
+
+    /** The gzip of a file, or what {@link Guesser} made of it when that takes less room on the disk. */
+    private byte @NotNull [] better(byte @NotNull [] zipped) {
+        if (this.guessed != null && blocks(this.guessed.length) < blocks(zipped.length)) {
+            return this.guessed;
+        }
+        Packer.note(zipped, Packer.SMALLEST);
+        return zipped;
+    }
+
+    private static int blocks(double bytes) {
+        return (int) Math.ceil(bytes / BLOCK);
     }
 
     /** Gets what is in a file now, with all pieces in the plain way. Returns false when there is none. */
@@ -352,7 +417,13 @@ public final class PieceStore {
         if (!this.entries.containsKey(key) || Files.notExists(file(key))) {
             return false;
         }
-        this.unzipped = this.packer.unzip(Files.readAllBytes(file(key)), this.unzipped);
+        byte[] file = Files.readAllBytes(file(key));
+        if (Guesser.isGuessed(file)) {
+            this.old = this.guesser.unpack(file, this.unzipped);
+            this.unzipped = this.old;
+            return true;
+        }
+        this.unzipped = this.packer.unzip(file, this.unzipped);
         this.old = Dense.isFor(key.level) ? this.dense.widen(this.unzipped) : this.unzipped;
         return true;
     }
@@ -475,7 +546,7 @@ public final class PieceStore {
 
     /** Writes the list down. Until then the journal knows what is different. */
     public void save() throws IOException {
-        Pack.write(looseFile(), (PACKING + this.loose.keySet().stream().map(key -> key.level + "/" + key.x + "_" + key.z + "\n")
+        Pack.write(looseFile(), (PACKING + this.loose.all().stream().map(key -> key.level + "/" + key.x + "_" + key.z + "\n")
                 .collect(Collectors.joining())).getBytes(StandardCharsets.UTF_8));
         Pack.write(listFile(), list());
         this.journal.clear();

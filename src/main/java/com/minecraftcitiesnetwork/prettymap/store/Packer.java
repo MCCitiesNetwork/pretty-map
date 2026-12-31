@@ -21,10 +21,14 @@ final class Packer {
     private static final int TAIL = 8;
     /** With less room than this, the end of a part may come out twice. */
     private static final int ROOM = 64;
-    /** Where the head says how hard somebody tried, and what it says there: as quick as possible, or as small as possible. */
+    /** Where the head says how hard somebody tried, and what it says there: as quick as possible, or as small as Java can. */
     private static final int EFFORT = 8;
     private static final byte QUICK = 4;
-    private static final byte SMALL = 2;
+    static final byte SMALL = 2;
+    /** From {@link Squeezer}. No other program writes this number, and none looks at it. */
+    static final byte SQUEEZED = 1;
+    /** The same for a file that {@link Guesser} cannot make smaller either. */
+    static final byte SMALLEST = 3;
     /** Nothing can be packed smaller than this many times, so a larger file is a broken one. */
     private static final int MOST_TIMES = 1100;
 
@@ -35,9 +39,20 @@ final class Packer {
     private final CRC32 sum = new CRC32();
     private byte[] packed = new byte[1 << 16];
 
-    /** Whether this cannot be packed any smaller. Otherwise it was packed in a hurry, or by an older version. */
-    static boolean isSmall(byte @NotNull [] zipped) {
-        return zipped.length > EFFORT && zipped[EFFORT] == SMALL;
+    /** Whether it was packed with this effort: {@link #SMALL} or {@link #SQUEEZED}. */
+    static boolean isPacked(byte @NotNull [] zipped, byte effort) {
+        return zipped.length > EFFORT && zipped[EFFORT] == effort;
+    }
+
+    /** Writes down that it was packed with this effort. */
+    static void note(byte @NotNull [] zipped, byte effort) {
+        zipped[EFFORT] = effort;
+    }
+
+    static byte @NotNull [] head(byte effort) {
+        byte[] head = HEAD.clone();
+        head[EFFORT] = effort;
+        return head;
     }
 
     /**

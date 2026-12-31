@@ -42,6 +42,9 @@ jobs:
           chmod +x ./gradlew
           ./gradlew build -Dprettymap.rounds=24 -Dprettymap.changes=80
 
+      - name: Compare the program that finds faces with its source
+        run: ./gradlew facesTest
+
       # In the Chrome that GitHub's computers come with
       - name: Open the page in a browser
         run: ./gradlew browserTest

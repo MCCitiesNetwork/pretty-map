@@ -1,0 +1,11 @@
+{
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"make": "node make.js",
+		"check": "node make.js --check"
+	},
+	"devDependencies": {
+		"assemblyscript": "0.28.21"
+	}
+}

@@ -99,6 +99,37 @@ test('blocks are drawn up close', async () => {
 	await open('0,0,60,60,30');
 	await rest();
 	await isFine();
+	// The picture is the same without WebAssembly, only later
+	const runs = await Promise.all(page.workers().map(worker => worker.evaluate(async () => (await import(new URL('quick-faces.js', location.href))).isRunning())));
+	assert.ok(runs.includes(true), 'faces are found the quick way');
+});
+
+/** The colour that most of the picture has. */
+const mainColour = () => page.evaluate(() => new Promise(done => {
+	const { gl, canvas, afterPicture } = view;
+	const read = () => {
+		afterPicture.splice(afterPicture.indexOf(read), 1);
+		const { width, height } = canvas, pixels = new Uint8Array(width * height * 4), found = new Map();
+		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+		for (const pixel of new Uint32Array(pixels.buffer)) found.set(pixel, (found.get(pixel) ?? 0) + 1);
+		const [[most]] = [...found].sort((a, b) => b[1] - a[1]);
+		done([most & 255, most >> 8 & 255, most >> 16 & 255]);
+	};
+	afterPicture.push(read);
+	view.touch();
+}));
+
+test('flat land is as light in rough cells as in real blocks', async () => {
+	// From straight above, where most of the picture is the ground
+	await open('0,0,150,0,0');
+	await rest();
+	const real = await mainColour();
+	await page.evaluate(() => { view.sharp = .5; view.touch(); });
+	await page.waitForFunction(() => window.stats.near === 0 && view.isComplete() && view.busy() === 0);
+	const rough = await mainColour();
+	// Cells have five bits of each colour, so they can be half a step of these away
+	assert.ok(rough.every((part, i) => Math.abs(part - real[i]) <= 5), `${rough} instead of ${real}`);
+	assert.deepEqual(errors, []);
 });
 
 test('buttons zoom and tilt', async () => {
@@ -416,6 +447,21 @@ test('the page goes on after the server was killed', async () => {
 	await map.kill();
 	await map.start();
 	await seeTower(-60, 60);
+});
+
+test('files that were made smaller show the same, and what is built there as well', async () => {
+	// The start after the last test has packed them. The browser reads no other file in this format
+	const guessed = page => page.waitForResponse(async answer => /\/0\/0_-1\.gz/.test(answer.url()) && (await answer.body()).subarray(0, 4).toString() === 'LMG1');
+	const context = await browser.newContext(LARGE);
+	page = await context.newPage();
+	page.on('pageerror', error => errors.push(error.message));
+	const isRead = guessed(page);
+	await page.goto(`${map.address}#30,-60,150,50,0`);
+	await settle();
+	await isRead;
+	await rest();
+	await isFine();
+	await seeTower(60, -60);
 });
 
 test('all of it fits on a phone', async () => {

@@ -19,6 +19,7 @@ public final class PatchView {
     Columns cells2 = new Columns(PatchBuilder.WIDE / 2);
     Columns cells4 = new Columns(PatchBuilder.WIDE / 4);
     final Skin skin = new Skin();
+    final OpenAir openAir = new OpenAir();
     /** Null until it is drawn for the first time. */
     @Nullable BiomeMap biomes;
     /** Cells of 2 and 4 blocks start at this layer. */

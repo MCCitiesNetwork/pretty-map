@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +101,7 @@ public final class PatchBuilder {
 
     /** Draws a whole patch. */
     public @NotNull Patch build(@NotNull PatchView view, @NotNull Chunks chunks) {
-        return draw(view, List.of(ALL), chunks);
+        return draw(view, List.of(ALL), List.of(), chunks);
     }
 
     /**
@@ -110,14 +111,32 @@ public final class PatchBuilder {
     public @NotNull Patch update(@NotNull PatchView view, @NotNull Collection<ChunkPlace> built, @NotNull Chunks chunks) {
         int fromX = view.patchX * Patch.SIZE - MARGIN;
         int fromZ = view.patchZ * Patch.SIZE - MARGIN;
-        List<Box> places = Gather.together(built.stream()
-                .map(chunk -> new Box(chunk.x() * 16 - fromX, chunk.z() * 16 - fromZ, 16, 16))
-                .filter(ALL::meets).toList(), 2 * REACH, ALL);
+        // Kept, as reading them again could give something else
+        Map<ChunkPlace, List<ChunkSection>> read = new HashMap<>();
+        List<Box> all = new ArrayList<>();
+        for (ChunkPlace chunk : built) {
+            Box place = new Box(chunk.x() * 16 - fromX, chunk.z() * 16 - fromZ, 16, 16);
+            if (place.meets(ALL)) {
+                all.add(place);
+                read.put(chunk, chunks.at(chunk.x(), chunk.z()));
+                noteAir(view, place, read.get(chunk));
+            }
+        }
+        // A new wall can close a hall that begins far away from it
+        List<Box> opened = view.openAir.find(view.sight.kind());
+        all.addAll(opened);
+        List<Box> places = Gather.together(all, 2 * REACH, ALL);
         int columns = places.stream().mapToInt(place -> place.grow(2 * REACH).in(ALL).columns()).sum();
-        return columns > MOST * ALL.columns() ? build(view, chunks) : draw(view, places, chunks);
+        Chunks known = (x, z) -> {
+            List<ChunkSection> sections = read.get(new ChunkPlace(x, z));
+            return sections == null ? chunks.at(x, z) : sections;
+        };
+        return columns > MOST * ALL.columns() ? build(view, known) : draw(view, places, opened, known);
     }
 
-    private @NotNull Patch draw(@NotNull PatchView view, @NotNull List<Box> places, @NotNull Chunks chunks) {
+    /** @param opened chunks in which other air lies in the open than before. Real blocks may look the same there, but not rough cells */
+    private @NotNull Patch draw(@NotNull PatchView view, @NotNull List<Box> places, @NotNull List<Box> opened,
+                                @NotNull Chunks chunks) {
         this.writer.startPatch();
         boolean isAll = places.size() == 1 && places.getFirst().equals(ALL);
         List<Box> changed = new ArrayList<>();
@@ -130,7 +149,7 @@ public final class PatchBuilder {
             if (view.sight.kind() == WorldKind.ROOFED) {
                 liftRoof(view.sight.roof() - BOTTOM);
             }
-            leaveOutTheUnseen(view.sight);
+            leaveOutTheUnseen(view.sight, view.openAir);
             sections.keySet().removeIf(chunk -> !chunk.meets(place));
             sections.forEach((chunk, blocks) -> readBiomes(view, chunk, blocks));
             if (view.leftOut != null) {
@@ -147,8 +166,9 @@ public final class PatchBuilder {
         }
         List<Piece> pieces = new ArrayList<>();
         List<Patch.Ground> ground = new ArrayList<>();
-        if (isAll || !changed.isEmpty()) {
+        if (isAll || !changed.isEmpty() || !opened.isEmpty()) {
             write(view.blocks, 0, isAll ? places : changed, view, pieces);
+            changed.addAll(opened);
             fromAfar(view, isAll ? places : changed, isAll, pieces, ground);
         }
         return new Patch(pieces, ground);
@@ -190,7 +210,7 @@ public final class PatchBuilder {
             GroundSums sums = new GroundSums(place.in(INSIDE).columns() == 0 ? new Box(0, 0, 0, 0)
                     : place.in(INSIDE).movedBy(-MARGIN));
             CoarseCells.Result cells = this.coarse.build(cells(), bottom, high, view.sight.kind(), sums, view.skin,
-                    view.biomes);
+                    view.biomes, view.openAir);
             Box part = place.grow(CoarseCells.REACH).in(ALL);
             Box different2 = view.cells2.take(cells.cells2(), part.dividedBy(2), this.cutter);
             Box different4 = view.cells4.take(cells.cells4(), part.dividedBy(4), this.cutter);
@@ -209,7 +229,7 @@ public final class PatchBuilder {
             changed2.add(worn.movedBy(MARGIN).onMultiplesOf(2).dividedBy(2));
         }
         if (isAll || worn != null) {
-            pieces.add(new Piece(Picture.FIRST, view.patchX, view.patchZ, this.writer.write(view.skin.fromAfar())));
+            pieces.add(new Piece(Picture.FIRST, view.patchX, view.patchZ, this.writer.write(view.skin.fromAfar(worn))));
         }
         write(view.cells2, 1, isAll ? places : changed2, view, pieces);
         write(view.cells4, 2, isAll ? places : changed4, view, pieces);
@@ -262,11 +282,15 @@ public final class PatchBuilder {
                         view.patchZ * (Patch.SIZE / 16) - MARGIN / 16 + z);
                 all.put(new Box(x * 16, z * 16, 16, 16), sections);
                 for (ChunkSection section : sections) {
-                    if (section.kinds().length > 1 || this.looks.numberOf(section.kinds()[0]) != Looks.AIR) {
+                    if (!isAir(section)) {
                         top = Math.max(top, section.y() * 16 - BOTTOM + 16);
                     }
                 }
             }
+        }
+        if (this.box.equals(ALL)) {
+            all.forEach((chunk, sections) -> noteAir(view, chunk, sections));
+            view.openAir.find(view.sight.kind());
         }
         this.height = Math.min(TALLEST, top + 8);
         int length = this.height * this.box.columns();
@@ -274,11 +298,28 @@ public final class PatchBuilder {
         Arrays.fill(this.blocks, 0, length, (char) 0);
         Arrays.fill(this.marks, 0, length, (byte) 0);
         if (view.sight.kind() == WorldKind.LAND) {
-            placeWhatLightReaches(all);
+            placeWhatLightReaches(all, view.openAir);
         } else {
             all.forEach((chunk, sections) -> sections.forEach(section -> place(section, chunk)));
         }
         return all;
+    }
+
+    /** Hands on in which sections of a chunk there is nothing but air. */
+    private void noteAir(@NotNull PatchView view, @NotNull Box chunk, @NotNull List<ChunkSection> sections) {
+        int taken = 0;
+        for (ChunkSection section : sections) {
+            int layer = section.y() * 16 - BOTTOM;
+            if (layer >= 0 && layer < TALLEST && !isAir(section)) {
+                taken |= 1 << layer / 16;
+            }
+        }
+        view.openAir.put(chunk.x() / 16, chunk.z() / 16, taken);
+    }
+
+    /** One of several kinds is hardly ever another kind of air. */
+    private boolean isAir(@NotNull ChunkSection section) {
+        return section.kinds().length == 1 && this.looks.numberOf(section.kinds()[0]) == Looks.AIR;
     }
 
     /**
@@ -379,17 +420,24 @@ public final class PatchBuilder {
      * Leaves out what lies so deep that no light can reach it, which is about half of all there is. All of that will be
      * hidden anyway.
      */
-    private void placeWhatLightReaches(@NotNull Map<Box, List<ChunkSection>> all) {
+    private void placeWhatLightReaches(@NotNull Map<Box, List<ChunkSection>> all, @NotNull OpenAir air) {
         int wide = ALL.wide() / 16;
         int[] ground = new int[wide * wide];
+        int[] lit = new int[wide * wide];
         Arrays.fill(ground, this.height);
-        all.forEach((chunk, sections) -> ground[chunk.z() / 16 * wide + chunk.x() / 16] = placeDownToGround(sections, chunk));
+        Arrays.fill(lit, this.height);
+        all.forEach((chunk, sections) -> {
+            int place = chunk.z() / 16 * wide + chunk.x() / 16;
+            int open = air.at(chunk.x() / 16, chunk.z() / 16);
+            ground[place] = placeDownToGround(sections, chunk);
+            lit[place] = open == 0 ? ground[place] : Math.min(ground[place], Integer.numberOfTrailingZeros(open) * 16);
+        });
         all.forEach((chunk, sections) -> {
             int lowest = this.height;
             for (int z = chunk.z() / 16 - CHUNKS_OF_LIGHT; z <= chunk.z() / 16 + CHUNKS_OF_LIGHT; z++) {
                 for (int x = chunk.x() / 16 - CHUNKS_OF_LIGHT; x <= chunk.x() / 16 + CHUNKS_OF_LIGHT; x++) {
                     if (x >= 0 && z >= 0 && x < wide && z < wide) {
-                        lowest = Math.min(lowest, ground[z * wide + x]);
+                        lowest = Math.min(lowest, lit[z * wide + x]);
                     }
                 }
             }
@@ -488,7 +536,7 @@ public final class PatchBuilder {
         }
     }
 
-    private void leaveOutTheUnseen(@NotNull Sight sight) {
+    private void leaveOutTheUnseen(@NotNull Sight sight, @NotNull OpenAir air) {
         int columns = this.box.columns();
         for (int column = 0; column < columns; column++) {
             int bottom = column * this.height;
@@ -509,6 +557,7 @@ public final class PatchBuilder {
             }
             this.skyBelow[column] = below;
         }
+        this.spread.begin(this.marks, this.box, this.height, 0, air, 16, LIT | OUTSIDE, SOLID | SHUT);
         this.spread.run(this.marks, this.box, this.height, this.litFrom, this.skyBelow, LIT, SOLID, sight.caves());
         this.spread.run(this.marks, this.box, this.height, this.outsideFrom, this.skyBelow, OUTSIDE, SHUT, sight.caves());
         for (int column = 0; column < columns; column++) {

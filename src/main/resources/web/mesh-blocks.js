@@ -1,6 +1,7 @@
 // The city from close by: every face of every block that can be seen, with its light. Equal faces side by side become one.
 import { AIR, HIDDEN, readBiomes, readCells, ROOM, SIZE, WIDE } from './piece.js';
 import { free } from './free.js';
+import { meshQuickly } from './quick-faces.js';
 import { BELOW_MORE, CLEAR, COVERS, FLUID, FLUSH, SIDE, SLANTED } from './block-shapes.js';
 import { DOWN, FaceList, isEvenAlong, isEvenUp, join, LONGEST, ShadeBox, SIDE_X, SIDE_Y, SIDE_Z, Skyline, UP } from './mesh-parts.js';
 
@@ -11,8 +12,13 @@ const DEEPEST = 7, BLOCKS_PER_DEPTH = 3;
 /** Which way a face points, with one more for slanted ones. */
 const FACINGS = SLANTED + 1;
 
-export function meshBlocks(bytes, shapes) {
-	const piece = readCells(bytes), { cells, height } = piece;
+export function meshBlocks(piece, shapes) {
+	return meshQuickly(piece, shapes) ?? meshSlowly(piece, shapes);
+}
+
+/** The same without WebAssembly. src/main/faces/faces.ts has to find the very same faces: change both together. */
+export function meshSlowly(written, shapes) {
+	const piece = readCells(written), { cells, height } = piece;
 	const skyline = new Skyline(piece, shapes.throwsShade);
 	const shade = new ShadeBox(piece, shapes.isOpaque);
 	// What is clear lets through only what was painted before it: first the sides of ice in the water, then the surface of
@@ -39,7 +45,7 @@ export function meshBlocks(bytes, shapes) {
 	free(marks, places, cells, piece.filled);
 	const { faces, parts } = join(solid);
 	return { solid: faces, clear: join([underWater, surface, clear]).faces, parts, lo: piece.lowest, h: height,
-		biomes: readBiomes(bytes, piece.end) };
+		biomes: readBiomes(piece.rest) };
 }
 
 /** Returns the faces that can be seen: the quad of each, and in another list the number of the cell and the look. */
@@ -87,16 +93,7 @@ function findFaces({ cells, height, filled }, shapes, skyline, roofs, shade) {
 		if (isFluid[filled[i + 2]]) waterTops[column] = filled[i + 1] - 1 - column * height;
 	}
 
-	/** Whether nothing is seen of a block that has only its own kind around it, as deep in the sea or in a wall of glass. */
-	const hidesItself = block => {
-		for (let i = firstFace[block]; i < firstFace[block + 1]; i++) {
-			const side = facePlaces[i] & SIDE, isFlush = facePlaces[i] & FLUSH;
-			if (facePlaces[i] & FLUID) continue;
-			if (!isFlush || !isOpaque[block] && !joinsItself[block] && !shapes.hides(faceQuads[i], side, block)) return false;
-		}
-		return true;
-	};
-	const hidden = new Map(), row = WIDE * height;
+	const row = WIDE * height;
 
 	for (let run = 0; run < filled.length; run += 3) {
 		const block = filled[run + 2];
@@ -104,8 +101,7 @@ function findFaces({ cells, height, filled }, shapes, skyline, roofs, shade) {
 		const column = filled[run] / height | 0, x = column % WIDE, z = column / WIDE | 0;
 		if (x < 1 || x > SIZE || z < 1 || z > SIZE) continue;
 		const lastFace = firstFace[block + 1], isWet = isFluid[block], fluid = fluidOf[block], bottom = column * height;
-		if (!hidden.has(block)) hidden.set(block, hidesItself(block));
-		const canSkip = hidden.get(block), first = filled[run], last = filled[run + 1] - 1;
+		const canSkip = shapes.hidesItself(block), first = filled[run], last = filled[run + 1] - 1;
 		for (let cell = first; cell <= last; cell++) {
 			if (canSkip && cell > first && cell < last && cells[cell - height] === block && cells[cell + height] === block
 				&& cells[cell - row] === block && cells[cell + row] === block

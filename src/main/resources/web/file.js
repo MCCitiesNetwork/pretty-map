@@ -1,6 +1,7 @@
 // Fetches files of the map. Of a file that changed only the differences come, when an older one is still here.
 // docs/map-format.md describes them.
 import { free } from './free.js';
+import { isGuessed, readSum } from './guesses.js';
 
 const MARK = 'LM-STEPS', HEAD = MARK.length;
 
@@ -67,6 +68,13 @@ async function get(url) {
 }
 
 async function unpack(packed) {
+	// Nothing but its checksum says that all of it came. What is in it, mesher.js finds out
+	const file = new Uint8Array(packed);
+	if (isGuessed(file)) {
+		const { sum, counted } = readSum(file);
+		if (crc(counted) !== sum) throw new Error('A file came damaged');
+		return file.slice();
+	}
 	const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
 	return new Uint8Array(await new Response(stream).arrayBuffer());
 }

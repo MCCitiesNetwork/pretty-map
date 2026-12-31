@@ -145,6 +145,11 @@ final class ShapeTable {
         return this.pictures.spot(number).texture();
     }
 
+    /** Whether a face shows glass, whose windows the page closes from afar. */
+    boolean isGlass(@NotNull Face face) {
+        return ((int) this.quads.get(face.quad())[NUMBERS - 1] & GLASS) != 0;
+    }
+
     /** In sixteenths of a block, squared. */
     double area(@NotNull Face face) {
         double[] quad = this.quads.get(face.quad());
