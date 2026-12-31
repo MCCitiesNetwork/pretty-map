@@ -7,9 +7,11 @@ import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.CustomModelData;
 import io.papermc.paper.datacomponent.item.DyedItemColor;
+import io.papermc.paper.datacomponent.item.PotionContents;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
+import org.bukkit.Color;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -38,11 +40,17 @@ public final class ItemReader {
         }
         Key own = item.getData(DataComponentTypes.ITEM_MODEL);
         CustomModelData numbers = item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
-        DyedItemColor dyed = item.getData(DataComponentTypes.DYED_COLOR);
         String model = (own == null ? item.getType().getKey() : own).asString();
         return new ItemIcon(new ItemLook(model, ItemPictures.PLACE, numbers == null || numbers.floats().isEmpty() ? 0 : numbers.floats().getFirst(),
-                dyed == null ? -1 : dyed.color().asRGB() & 0xffffff),
+                colour(item)),
                 model.equals(ItemPictures.PLAYER_HEAD) ? head(profile) : "");
+    }
+
+    private static int colour(@NotNull ItemStack item) {
+        DyedItemColor dyed = item.getData(DataComponentTypes.DYED_COLOR);
+        PotionContents liquid = item.getData(DataComponentTypes.POTION_CONTENTS);
+        Color colour = dyed != null ? dyed.color() : liquid != null ? liquid.computeEffectiveColor() : null;
+        return colour == null ? -1 : colour.asRGB() & 0xffffff;
     }
 
     /** Whether a head may be that of somebody. A name alone does not say whose it is. */
