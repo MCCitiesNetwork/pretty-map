@@ -47,6 +47,8 @@ export class Camera {
 		const { radius, start } = this.#city.about;
 		if (isBall(this.#city.about) && start[2] >= radius * 2) this.d = this.farthest;
 		this.y = kind === 'floating' ? ISLANDS : sea + 3;
+		/** How high the land lies there, also while it looks at something above that. */
+		this.land = this.y;
 		/** The height of what it looks at when that is above the ground, or null. */
 		this.lookUp = null;
 		/** The pitch it really has: it looks more steeply where a building would be in the way. */
@@ -112,10 +114,13 @@ export class Camera {
 		this.#city.heights.keepAround([[this.x, this.z], [this.#onMap(backX), backZ]]);
 		// All of a ball does not come closer and go away again with each hill that spins by
 		const { sea } = this.#city.about, free = freedomAt(this, this.#city.about);
-		const ground = sea + (Math.max(this.#floor(), this.lookUp ?? BOTTOM) - sea) * free + 2;
+		const heightOver = floor => sea + (floor - sea) * free + 2, floor = this.#floor();
+		const land = heightOver(floor), ground = heightOver(Math.max(floor, this.lookUp ?? BOTTOM));
 		const isFirst = this.shownPitch === undefined;
-		if (Math.abs(ground - this.y) > .05) {
-			this.y += (ground - this.y) * (isFirst ? 1 : 1 - Math.exp(-dt / 250));
+		if (Math.abs(ground - this.y) > .05 || Math.abs(land - this.land) > .05) {
+			const share = isFirst ? 1 : 1 - Math.exp(-dt / 250);
+			this.y += (ground - this.y) * share;
+			this.land += (land - this.land) * share;
 			touch();
 		}
 		let pitch = this.p;
@@ -136,9 +141,9 @@ export class Camera {
 	#floor() {
 		const { kind, sea } = this.#city.about, height = this.#city.heights.at(this.x, this.z, GROUND);
 		// Stays as high as it is until that is here
-		if (height === null) return this.y - 2;
+		if (height === null) return this.land - 2;
 		// Between islands there is nothing to stand on: stays as high as it is
-		if (kind === 'floating') return height > BOTTOM ? height : this.y - 2;
+		if (kind === 'floating') return height > BOTTOM ? height : this.land - 2;
 		return Math.max(sea - 1, height);
 	}
 
