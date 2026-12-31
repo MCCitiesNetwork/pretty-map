@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Map;
@@ -50,7 +51,14 @@ final class PageEdition {
     private static final Pattern ONLY_OWN = Pattern.compile("[ \\t]*// <own files>\\n.*?// </own files>\\n", Pattern.DOTALL);
     private static final String OWN_FILES = "const ownFiles = null;";
 
-    private record Start(@NotNull String known, @NotNull PageFiles.PageFile file) {
+    /** The last answer, and what it was made of. */
+    private record Start(@NotNull MapServer.Known known, @NotNull String tags, @NotNull PageFiles.PageFile file) {
+
+        private boolean isOf(@NotNull MapServer.Known other, @NotNull String tags) {
+            return this.tags.equals(tags) && this.known.about().equals(other.about()) && this.known.card().equals(other.card())
+                    && this.known.files().keySet().equals(other.files().keySet())
+                    && this.known.files().entrySet().stream().allMatch(file -> Arrays.equals(file.getValue(), other.files().get(file.getKey())));
+        }
     }
 
     private final Map<String, PagePart> parts;
@@ -172,15 +180,14 @@ final class PageEdition {
 
     /** index.html with this in it. */
     @NotNull PageFiles.PageFile start(@NotNull MapServer.Known brought, @NotNull String tags) throws IOException {
-        JsonObject files = new JsonObject();
-        brought.files().forEach((address, file) -> files.addProperty(address, Base64.getEncoder().encodeToString(file)));
-        String known = brought.about() + files + brought.card() + tags;
         Start now = this.last;
-        if (now == null || !now.known.equals(known)) {
+        if (now == null || !now.isOf(brought, tags)) {
+            JsonObject files = new JsonObject();
+            brought.files().forEach((address, file) -> files.addProperty(address, Base64.getEncoder().encodeToString(file)));
             // Names of worlds may hold anything, but nothing may end the script
             String page = withCard(this.start, brought.card(), tags).replace(KNOWN, "const known = " + brought.about().replace("<", "\\u003c") + ";")
                     .replace(FILES, "const files = " + files.toString().replace("<", "\\u003c") + ";");
-            now = new Start(known, new PageFiles.PageFile(PageFiles.START, Pack.zip(page.getBytes(StandardCharsets.UTF_8)), false));
+            now = new Start(brought, tags, new PageFiles.PageFile(PageFiles.START, Pack.zip(page.getBytes(StandardCharsets.UTF_8)), false));
             this.last = now;
         }
         return now.file;

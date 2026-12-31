@@ -43,6 +43,7 @@ class MapServerTest {
     private MapServer server;
     private MapServer.Card card = new MapServer.Card("Map", "", false, false, "", null);
     private String title = "Map";
+    private byte[] list = {1, 2, 3};
     private String link = "";
     private WebRules rules = WebRules.USUAL;
     private byte @Nullable [] appIcon;
@@ -57,7 +58,7 @@ class MapServerTest {
         Files.writeString(this.folder.resolve("map/worlds/the_end/chunks.gz"), "private");
         Files.writeString(this.folder.resolve("secret.gz"), "private");
         this.server = new MapServer(this::read, () -> this.title, () -> "Open the map", () -> "{}", () -> new MapServer.Known("{\"about\":\"</script>\"}",
-                        Map.of("data/list.gz", new byte[] {1, 2, 3}), this.card),
+                        Map.of("data/list.gz", this.list), this.card),
                 world -> world.isEmpty() || world.equals("the_end") ? this.feed : null, new SomeExtras(),
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},
                         LinkPreviews.Colours.USUAL,
@@ -389,6 +390,16 @@ class MapServerTest {
         Assertions.assertEquals(200, first.statusCode());
         String tag = first.headers().firstValue("ETag").orElseThrow();
         Assertions.assertEquals(304, get("/", "If-None-Match", tag).statusCode());
+    }
+
+    @Test
+    void thePageBringsTheFilesOfNow() throws IOException, InterruptedException {
+        HttpResponse<String> first = get("/");
+        Assertions.assertTrue(first.body().contains("{\"data/list.gz\":\"AQID\"}"));
+        this.list = new byte[] {1, 2, 3};
+        Assertions.assertEquals(first.headers().firstValue("ETag"), get("/").headers().firstValue("ETag"), "the same again");
+        this.list = new byte[] {1, 2, 4};
+        Assertions.assertTrue(get("/").body().contains("{\"data/list.gz\":\"AQIE\"}"));
     }
 
     /** Older versions of Safari let only the first script wait for view.js, so start.js starts the others after it. */
