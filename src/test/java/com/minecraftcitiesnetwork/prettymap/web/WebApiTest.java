@@ -132,6 +132,13 @@ class WebApiTest {
     }
 
     @Test
+    void whoeverTakesNoAnswersHearsWhy() throws IOException, InterruptedException {
+        this.server.onTheWay().allow(0);
+        Assertions.assertEquals("{\"error\":\"The server is busy. Ask again in 30 seconds.\"}", get(503, "worlds"));
+        Assertions.assertEquals("30", send("worlds").headers().firstValue("Retry-After").orElseThrow());
+    }
+
+    @Test
     void switchedOffItIsNotThere() throws IOException, InterruptedException {
         this.isOn = false;
         for (String path : new String[] {"worlds", "height?x=1&z=1", "markers", "players", ""}) {

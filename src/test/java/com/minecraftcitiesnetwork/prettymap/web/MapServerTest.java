@@ -137,7 +137,7 @@ class MapServerTest {
         try (Socket visitor = new Socket("127.0.0.1", this.server.port())) {
             visitor.getOutputStream().write("GET /data/0/7_7.gz?v=5 HTTP/1.1\r\nHost: a\r\n\r\n".getBytes(StandardCharsets.UTF_8));
             Assertions.assertEquals('H', visitor.getInputStream().read(), "the answer has begun");
-            Assertions.assertEquals(8 << 20, this.server.onTheWay().size());
+            Assertions.assertEquals((8 << 20) + OnTheWay.EACH, this.server.onTheWay().size());
         }
         while (this.server.onTheWay().size() > 0) {
             Thread.sleep(5);
@@ -146,6 +146,25 @@ class MapServerTest {
         while (this.server.onTheWay().size() > 0) {
             Thread.sleep(5);
         }
+    }
+
+    @Test
+    @Timeout(20)
+    void whoeverTakesNothingGetsNoMoreAndAllOthersDo() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(12 << 20);
+        try (Socket visitor = new Socket("127.0.0.1", this.server.port())) {
+            visitor.getOutputStream().write("GET /data/0/7_7.gz?v=5 HTTP/1.1\r\nHost: a\r\nX-Forwarded-For: 192.0.2.1\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            Assertions.assertEquals('H', visitor.getInputStream().read(), "the answer has begun");
+            HttpResponse<String> refused = get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.1");
+            Assertions.assertEquals(503, refused.statusCode());
+            Assertions.assertEquals("30", refused.headers().firstValue("Retry-After").orElseThrow());
+            Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.2").body());
+        }
+        while (this.server.onTheWay().size() > 0) {
+            Thread.sleep(5);
+        }
+        Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.1").body());
     }
 
     @Test

@@ -183,6 +183,11 @@ public final class WebApi {
         return CompletableFuture.completedFuture(reply);
     }
 
+    /** For somebody who has not taken earlier answers yet, or when many have not. */
+    static @NotNull Reply busy(int seconds) {
+        return error(503, "The server is busy. Ask again in " + seconds + " seconds.", seconds);
+    }
+
     private static @NotNull Reply error(int status, @NotNull String message, int retryAfter) {
         JsonObject json = new JsonObject();
         json.addProperty("error", message);

@@ -51,8 +51,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - All open pages of a world get the same packed news: `NewsPacker` packs a message once for all who have heard about as much before, and `NewsStream` puts the gzip stream of
   one page together from that. It works as packed bytes only point back at bytes that all of them have. So what one page hears alone goes through `News.own`, and
   every message to all has to reach every page, in order. `NewsStreamTest` unpacks what pages get that come and go.
-- `OnTheWay` counts what visitors have not taken yet, or somebody who asks for thousands of files and reads none would fill the memory of the game. Beyond an eighth
-  of the heap everybody hears 503 until those are cut off, which takes 30 seconds. So whatever sends an answer with a content of its own goes through `MapServer.send`.
+- `OnTheWay` counts what visitors have not taken yet, or somebody who asks for thousands of files and reads none would fill the memory of the game. All
+  together get an eighth of the heap, and each visitor as much as is still free of that. Beyond it they hear 503, until Jetty cuts off what stands still after 30 seconds. So whatever
+  sends an answer goes through `MapServer.send`.
 - `WebApi` answers other websites under `/api/v1/`, only while `web-api` is on. Its addresses and what they give are fixed: add to them, but
   change nothing (`docs/api.md`). It must not tell more than pages hear. A module answers there with `LiveFeed.answer`, which any thread may
   call, so it only promises the answer. `Proxies` says whose

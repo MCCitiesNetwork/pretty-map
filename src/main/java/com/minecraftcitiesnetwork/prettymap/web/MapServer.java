@@ -84,7 +84,7 @@ public final class MapServer implements AutoCloseable {
     /** So many bytes may wait for visitors to take them. A whole first visit has about 2 MB. */
     private static final long MOST_ON_THE_WAY = Math.min(Runtime.getRuntime().maxMemory() / 8, 256L << 20);
     /** Whoever takes nothing is cut off after about as many seconds. */
-    private static final String WHEN_FULL = "30";
+    private static final int WHEN_FULL = 30;
 
     private static final Duration RENEWAL = Duration.ofHours(1);
 
@@ -259,8 +259,12 @@ public final class MapServer implements AutoCloseable {
         return original == null ? null : OwnFiles.copy(settings, name, original, version);
     }
 
-    /** One request and what goes back. */
-    private record Exchange(@NotNull Request request, @NotNull Response response, @NotNull Callback done) {
+    /**
+     * One request and what goes back.
+     *
+     * @param visitor see {@link VisitorLimit#numberOf}
+     */
+    private record Exchange(@NotNull Request request, @NotNull Response response, @NotNull Callback done, long visitor) {
 
         void set(@NotNull HttpHeader name, @NotNull String value) {
             this.response.getHeaders().put(name, value);
@@ -272,13 +276,21 @@ public final class MapServer implements AutoCloseable {
 
         /** Who is at the other end of the connection, or null when nobody knows. */
         @Nullable InetAddress from() {
-            return this.request.getConnectionMetaData().getRemoteSocketAddress() instanceof InetSocketAddress address
+            return from(this.request);
+        }
+
+        private static @Nullable InetAddress from(@NotNull Request request) {
+            return request.getConnectionMetaData().getRemoteSocketAddress() instanceof InetSocketAddress address
                     ? address.getAddress() : null;
         }
 
         /** All that web servers in front say about who asks, the nearest one last, or null. */
         @Nullable String forwarded() {
-            List<HttpField> all = this.request.getHeaders().getFields(HttpHeader.X_FORWARDED_FOR);
+            return forwarded(this.request);
+        }
+
+        private static @Nullable String forwarded(@NotNull Request request) {
+            List<HttpField> all = request.getHeaders().getFields(HttpHeader.X_FORWARDED_FOR);
             return all.isEmpty() ? null : all.stream().map(HttpField::getValue).filter(Objects::nonNull).collect(Collectors.joining(","));
         }
 
@@ -292,7 +304,8 @@ public final class MapServer implements AutoCloseable {
 
         @Override
         public boolean handle(@NotNull Request request, @NotNull Response response, @NotNull Callback done) {
-            Exchange exchange = new Exchange(request, response, done);
+            InetAddress visitor = MapServer.this.rules.get().proxies().visitor(Exchange.from(request), Exchange.forwarded(request));
+            Exchange exchange = new Exchange(request, response, done, VisitorLimit.numberOf(visitor));
             try {
                 answer(exchange);
             } catch (IOException | RuntimeException ex) {
@@ -315,9 +328,11 @@ public final class MapServer implements AutoCloseable {
             empty(exchange, HttpStatus.METHOD_NOT_ALLOWED_405);
         } else if (path.equals("/live")) {
             live(exchange);
-        } else if (this.onTheWay.isFull()) {
+        } else if (path.startsWith(WebApi.PATH) && this.api.isOn(path.substring(WebApi.PATH.length()))) {
+            api(exchange, path.substring(WebApi.PATH.length()));
+        } else if (this.onTheWay.isTooMuchFor(exchange.visitor)) {
             // Pages ask again
-            exchange.set(HttpHeader.RETRY_AFTER, WHEN_FULL);
+            exchange.set(HttpHeader.RETRY_AFTER, String.valueOf(WHEN_FULL));
             empty(exchange, HttpStatus.SERVICE_UNAVAILABLE_503);
         } else if (path.equals("/map.json")) {
             sendUnlessKnown(exchange, this.about.get().getBytes(StandardCharsets.UTF_8), "json");
@@ -341,8 +356,6 @@ public final class MapServer implements AutoCloseable {
             sendPicture(exchange, file == null ? null : file.packed());
         } else if (path.startsWith("/data/parts/")) {
             picture(exchange, PICTURE.matcher(path));
-        } else if (path.startsWith(WebApi.PATH) && this.api.isOn(path.substring(WebApi.PATH.length()))) {
-            api(exchange, path.substring(WebApi.PATH.length()));
         } else {
             page(exchange, path.equals("/") ? PageFiles.START : path);
         }
@@ -430,6 +443,10 @@ public final class MapServer implements AutoCloseable {
     private void api(@NotNull Exchange exchange, @NotNull String path) throws IOException {
         // Every website may read the answers, also those that say what is wrong
         exchange.response.getHeaders().put(HttpHeader.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        if (this.onTheWay.isTooMuchFor(exchange.visitor)) {
+            send(exchange, WebApi.busy(WHEN_FULL));
+            return;
+        }
         // The answer may come from the thread of the game, which has better things to do than to send it
         this.api.answer(path, exchange.query(), exchange.from(), exchange.forwarded())
                 .whenCompleteAsync((reply, problem) -> {
@@ -603,8 +620,8 @@ public final class MapServer implements AutoCloseable {
         exchange.set(HttpHeader.CONTENT_TYPE, TYPES.get(ending));
         exchange.set(HttpHeader.CACHE_CONTROL, keep);
         exchange.response.getHeaders().put(HttpHeader.CONTENT_LENGTH, content.length);
-        this.onTheWay.add(content);
-        exchange.response.write(true, ByteBuffer.wrap(content), Callback.from(exchange.done, () -> this.onTheWay.remove(content)));
+        this.onTheWay.add(exchange.visitor, content);
+        exchange.response.write(true, ByteBuffer.wrap(content), Callback.from(exchange.done, () -> this.onTheWay.remove(exchange.visitor, content)));
     }
 
     private static void empty(@NotNull Exchange exchange, int status) {
