@@ -76,6 +76,7 @@ public final class MarkerNews implements Runnable {
     /** What the owner wants of layers, by their ids, and what of that pages know already. */
     private volatile Map<String, LayerSettings> wanted = Map.of();
     private Map<String, LayerSettings> followed = Map.of();
+    private boolean isClosed;
 
     public MarkerNews(@NotNull MarkerBook book, @NotNull Logger logger) {
         this.book = book;
@@ -101,9 +102,19 @@ public final class MarkerNews implements Runnable {
 
     /** From now on the pages of this world hear about its markers. */
     public synchronized void open(@NotNull String worldId, @NotNull LiveFeed feed) {
+        if (this.isClosed) {
+            return;
+        }
         World world = world(worldId);
         world.feed = feed;
         feed.sendMarkers(newVersion(world.version), newVersion(world.version));
+    }
+
+    /** Lets go of all markers and feeds for good, as whoever holds this may stay for as long as the server runs. */
+    public synchronized void close() {
+        this.isClosed = true;
+        this.layers.clear();
+        this.worlds.clear();
     }
 
     /** All layers of a world, as packed JSON. Large ones that are hidden at first come without their markers. */
@@ -153,6 +164,9 @@ public final class MarkerNews implements Runnable {
         try {
             List<NotedLayer.Notes> notes = this.book.takeNotes();
             synchronized (this) {
+                if (this.isClosed) {
+                    return;
+                }
                 if (notes == null) {
                     followSettings();
                 } else {
