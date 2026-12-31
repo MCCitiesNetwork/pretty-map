@@ -1,7 +1,7 @@
 // Finds the land under a point of the window, and tells modules where the map was clicked.
 //
 // It must not import view.js, as index.html loads it early. The view is there before anybody can call this.
-import { BOTTOM, GROUND } from './heights.js';
+import { BOTTOM, GROUND, ROOFS } from './heights.js';
 
 /** No land is higher than this. */
 const HIGHEST = 320;
@@ -40,7 +40,8 @@ function landNow() {
 	return land;
 }
 
-/** The x and z of the land under a point of the window, also on hills. Buildings do not count. Null in the sky. */
+/** The x and z of the land under a point of the window, also on hills. Buildings do not count, unless the
+ * camera is under a roof itself. Null in the sky. */
 export function placeAt(clientX, clientY) {
 	const ground = view.ground(clientX, clientY);
 	// Around a planet one comes back to the same places
@@ -50,6 +51,12 @@ export function placeAt(clientX, clientY) {
 	const isInLand = landNow(), eye = view.eye(), to = [ground[0], view.cam.y - BOTTOM, ground[1]];
 	const at = share => eye.map((from, i) => from + (to[i] - from) * share);
 	const shareAt = height => (height - BOTTOM - eye[1]) / (to[1] - eye[1]);
+	// Under a roof the heights of the land are of no use, as it counts as higher than the floor
+	const [eastOfEye, southOfEye] = onMap([eye[0], eye[2]]);
+	if (eye[1] + BOTTOM < view.heightAt(eastOfEye, southOfEye, ROOFS)) {
+		const direction = to.map((v, i) => v - eye[i]), met = view.cam.blocks.firstOn([eastOfEye, eye[1] + BOTTOM, southOfEye], direction);
+		if (met) return onMap([met[0], met[2]]);
+	}
 	const isInside = share => {
 		const [x, y, z] = at(share);
 		const [east, south] = onMap([x, z]);

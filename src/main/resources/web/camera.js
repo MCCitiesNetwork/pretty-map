@@ -1,12 +1,17 @@
 // Looks at a place on the ground from a distance, and works out what that means for the picture.
+import { HIDDEN } from './blocks.js';
 import { Ball, freedomAt, isBall, leanAt, radiusOf, roundness, wayAround } from './globe.js';
 import { BOTTOM, GROUND, ROOFS } from './heights.js';
+import { isLeftOut, isShown } from './layers.js';
 import { TALLEST, widthOf } from './levels.js';
 import { touch } from './redraw.js';
+import { settings } from './settings.js';
 
 /** Where the camera looks between islands, until it has been over one. */
 const ISLANDS = 64;
 const NEAREST = 12;
+/** The same for a camera that may go under roofs: the rooms there are small. */
+const NEAREST_INSIDE = 4;
 /** How far anybody can tilt it, in degrees, when the owner has said nothing else. */
 const STEEPEST = 86;
 /** Nobody comes farther away than this, and at least so far there is something to see. */
@@ -26,17 +31,37 @@ const LEAST_PITCH = 20;
 /** A ball larger than the window may slide down, or the place it looks at would go out at the top. In halves of the window. */
 const MOST_LIFT = .6;
 
+/** From farther away than this it only goes by heights. The files of real blocks around it would come and go all the time. */
+const CLOSE = 300;
+/** Whoever stands in a house is hidden by it: so many blocks before them at most, and no more than this share of the way to them. */
+const HOUSE = 16, WAY = .5;
+
 const radians = degrees => degrees * Math.PI / 180;
+
+/** In the list of layers: with it the camera goes under roofs, trees and whatever floats, instead of over them. `camera-under-roofs` in page.yml is how it is at first. */
+export const UNDER_ROOFS = {
+	id: ':under-roofs', name: say('camera-under-roofs', 'Camera under roofs'), order: Infinity,
+	get shown() {
+		return Boolean(settings.about.cameraUnderRoofs);
+	},
+};
 
 export class Camera {
 	#city;
 	/** Whether it looks as steeply as wanted, with no building in the way. Then it follows at once. */
 	#isFree = true;
+	/** Set by view.js: what stands where, see blocks.js. */
+	blocks = null;
 
 	/** x and z: the place in the middle. d: the distance in blocks. p: degrees from straight down. r: turn in degrees. */
 	constructor(city) {
 		this.#city = city;
 		this.home();
+	}
+
+	/** Where nobody can switch that, the owner alone decides. */
+	get #goesUnderRoofs() {
+		return !this.isOnlyFlat && (isLeftOut(UNDER_ROOFS) ? UNDER_ROOFS.shown : isShown(UNDER_ROOFS));
 	}
 
 	/** Goes where the open world is looked at first. */
@@ -65,7 +90,7 @@ export class Camera {
 	/** The distance nearest to this one that the camera may have. */
 	reachable(distance) {
 		const { nearest } = this.#city.about;
-		return Math.min(this.farthest, Math.max(NEAREST, nearest ? distanceFor(nearest) : 0, distance));
+		return Math.min(this.farthest, Math.max(this.#goesUnderRoofs ? NEAREST_INSIDE : NEAREST, nearest ? distanceFor(nearest) : 0, distance));
 	}
 
 	/** How far it may lean, in degrees. */
@@ -118,8 +143,7 @@ export class Camera {
 			this.y += (ground - this.y) * (isFirst ? 1 : 1 - Math.exp(-dt / 250));
 			touch();
 		}
-		let pitch = this.p;
-		while (pitch > LEAST_PITCH && this.#isBlocked(pitch)) pitch -= 2;
+		const pitch = this.#freePitch();
 		if (isFirst || this.#isFree && pitch === this.p) {
 			this.shownPitch = pitch;
 		} else if (Math.abs(pitch - this.shownPitch) > .02) {
@@ -134,7 +158,7 @@ export class Camera {
 	}
 
 	#floor() {
-		const { kind, sea } = this.#city.about, height = this.#city.heights.at(this.x, this.z, GROUND);
+		const { kind, sea } = this.#city.about, height = this.#ground();
 		// Stays as high as it is until that is here
 		if (height === null) return this.y - 2;
 		// Between islands there is nothing to stand on: stays as high as it is
@@ -142,10 +166,60 @@ export class Camera {
 		return Math.max(sea - 1, height);
 	}
 
+	/** Under a roof it has to be right, and otherwise steady: the lowest place around. */
+	#ground() {
+		const ground = this.#city.heights.at(this.x, this.z, GROUND);
+		if (ground === null || ground <= BOTTOM || this.d > CLOSE || !this.#goesUnderRoofs) return ground;
+		const floor = this.blocks.floorAt(this.x, this.z, ground);
+		return floor === undefined ? null : floor ?? ground;
+	}
+
 	/** Over which block it stands when it looks down so steeply. */
 	#behind(degrees) {
 		const back = Math.sin(radians(degrees)) * this.d, turn = radians(this.r);
 		return [this.x - back * Math.sin(turn), this.z + back * Math.cos(turn)];
+	}
+
+	/** The lean with which no building is in the way. */
+	#freePitch() {
+		let pitch = this.p;
+		while (pitch > LEAST_PITCH && this.#isBlocked(pitch)) pitch -= 2;
+		if (pitch === this.p || this.d > CLOSE) return pitch;
+		if (this.#goesUnderRoofs) return this.#pitchInTheOpen(pitch);
+		return this.lookUp === null ? pitch : this.#pitchThatSees(pitch);
+	}
+
+	/** Under roofs it only has to stay out of the land, and of halls without any light: nothing of them is on the map. `safe` is the lean from above. */
+	#pitchInTheOpen(safe) {
+		for (let pitch = this.p; pitch > safe; pitch -= 2) {
+			const [x, y, z] = this.#eyeAt(pitch), kinds = [this.blocks.at(x, y, z), this.blocks.at(x, y - 1, z)];
+			if (kinds.includes(null)) return safe;
+			// Until they are here the camera stays as it is, instead of going up and down again
+			if (!kinds.includes(HIDDEN)) return pitch;
+		}
+		return safe;
+	}
+
+	/**
+	 * Heights alone cannot tell a ship in the air from a tower, and from above both hide whoever the camera follows. So it leans as wanted if
+	 * it sees them that way, and otherwise goes up only as far as it has to. When a roof right above them hides them, that is no reason to go up.
+	 */
+	#pitchThatSees(safe) {
+		const head = [this.#onMap(this.x), this.y - .5, this.z];
+		let best = safe;
+		for (let pitch = this.p; pitch > safe; pitch -= 2) {
+			const left = this.blocks.leftBehind(this.#eyeAt(pitch), head);
+			if (left === 0) return pitch;
+			if (left === null || left === undefined) return safe;
+			if (left <= Math.min(HOUSE, this.d * WAY) && best === safe) best = pitch;
+		}
+		return best;
+	}
+
+	/** Where it is when it looks down so steeply. */
+	#eyeAt(degrees) {
+		const pitch = radians(degrees), turn = radians(this.r), reach = this.#reachAt(degrees), back = Math.sin(pitch) * reach;
+		return [this.#onMap(this.x - back * Math.sin(turn)), this.y + Math.cos(pitch) * reach, this.z + back * Math.cos(turn)];
 	}
 
 	#isBlocked(degrees) {
@@ -159,12 +233,16 @@ export class Camera {
 			this.#city.heights.atLeast(this.#onMap(x + dx), z + dz, GROUND)));
 	}
 
+	/** Seen from straight above, the camera goes far away and zooms in, so that towers do not lean. */
+	#reachAt(degrees) {
+		const angled = Math.min(1, degrees / FLAT_BELOW), away = Math.max(this.d * (12 - 9 * roundness(this, this.#city.about)), 900);
+		return away + (this.d - away) * angled * angled * (3 - 2 * angled);
+	}
+
 	/** Works out the matrix, and what lies in the picture. Heights in here are counted from the bottom of the world. */
 	aim(width, height) {
 		const degrees = (this.shownPitch ?? this.p) * leanAt(this, this.#city.about), pitch = radians(degrees), turn = radians(this.r);
-		// Seen from straight above, the camera goes far away and zooms in, so that towers do not lean
-		const angled = Math.min(1, degrees / FLAT_BELOW), away = Math.max(this.d * (12 - 9 * roundness(this, this.#city.about)), 900);
-		this.reach = away + (this.d - away) * angled * angled * (3 - 2 * angled);
+		this.reach = this.#reachAt(degrees);
 		this.zoom = this.reach / this.d / Math.tan(LENS);
 		/** From how far away the colour of the sky covers more and more. */
 		this.fogFrom = Math.max(2600, this.reach * 1.7) * (this.#city.about.haze ?? 100) / 100;

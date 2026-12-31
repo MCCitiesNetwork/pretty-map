@@ -1,5 +1,6 @@
 // The 3D view of the city. Puts the parts together and draws a picture whenever something changed.
-import { Camera } from './camera.js';
+import { Blocks } from './blocks.js';
+import { Camera, UNDER_ROOFS } from './camera.js';
 import { Chooser } from './choose.js';
 import { City } from './city.js';
 import { Controls } from './controls.js';
@@ -8,7 +9,7 @@ import { Film } from './film.js';
 import { GLOBE } from './globe.js';
 import { chipOf, openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
 import { forNow } from './keep.js';
-import { isLeftOut, isShown, toggle } from './layers.js';
+import { isLeftOut, isShown, listLayers, toggle } from './layers.js';
 import { lead } from './lead.js';
 import { listen } from './news.js';
 import { Painter, startPainter } from './painter.js';
@@ -50,6 +51,7 @@ showTitle();
 const painter = new Painter(gl, city, programs);
 const film = new Film(gl);
 const pieces = new Pieces(gl, city, showTable);
+const blocks = camera.blocks = new Blocks((x, z) => pieces.read(x, z), touch);
 const chooser = new Chooser(pieces, camera, city);
 const fader = new Fader(camera);
 const sharpness = new Sharpness(city.about.detail, chip);
@@ -86,6 +88,11 @@ lead.listeners.push(() => {
 	if (!lead.isTaken) writeAddress();
 });
 
+/** Nobody gets below a roof on a map from above. */
+const listCamera = () => listLayers('camera', camera.isOnlyFlat ? [] : [UNDER_ROOFS], touch);
+settings.onChange(listCamera);
+listCamera();
+
 const markWorld = listWorlds(city.worlds, id => enter(id).then(writeAddress));
 let wanted, stopListening;
 
@@ -101,6 +108,7 @@ async function enter(id, place) {
 		places.set(city.about.id, PLACE.map(key => camera[key]));
 		stopListening();
 		pieces.clear();
+		blocks.clear();
 		fader.clear();
 		city.show(fetched);
 		chooser.findRoots(city);
@@ -256,6 +264,7 @@ async function take({ shapes, props, files, version, tops, places }, id) {
 	if (city.about.id !== id) return;
 	window.view.overlay?.measureAgain();
 	pieces.renew(files);
+	blocks.renew(files.filter(([level]) => level === 0).map(([, x, z]) => [x, z]));
 	city.version = version;
 	chooser.findRoots(city);
 	touch();
