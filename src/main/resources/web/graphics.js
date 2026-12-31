@@ -32,6 +32,17 @@ export function openGraphics(canvas) {
 	return gl;
 }
 
+/**
+ * The name of the graphics chip, or of the program that does its work where the browser may not use it. Some browsers give
+ * all chips the same name. To be asked before anything is handed to the chip, or the page waits until that is done.
+ */
+export function chipOf(gl) {
+	const name = gl.getParameter(gl.RENDERER);
+	// Chrome and Safari tell it only this way, and Firefox warns about it
+	const more = name === 'WebKit WebGL' && gl.getExtension('WEBGL_debug_renderer_info');
+	return more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : name;
+}
+
 /** Does something as soon as somebody looks at the page. */
 export function whenSeen(action) {
 	if (!document.hidden) action();

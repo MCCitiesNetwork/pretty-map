@@ -93,6 +93,38 @@ test('the whole town is drawn', async () => {
 	await open();
 	await isFine();
 	assert.equal(await page.title(), 'Small map');
+	// With another chip the page finds out anew how much detail it can draw
+	assert.match(await page.evaluate(() => localStorage.getItem('sharpness-chip')) ?? 'no name', /SwiftShader/);
+});
+
+test('what lies around the land never flickers while the camera moves', async () => {
+	await open('0,0,300,47,-8');
+	// Whole pictures without the open sea are so different that they can harm people
+	const jumps = await page.evaluate(() => new Promise(done => {
+		const { gl, canvas, cam, afterPicture } = view, { p, r } = cam, pixel = new Uint8Array(4);
+		// It happened where nobody has been yet, and this town has no such land: as if the map were larger than what is drawn
+		view.about.radius = 3000;
+		let before, jumps = 0, i = 0;
+		const move = () => Object.assign(cam, { r: r + i * .4, p: p + Math.sin(i / 13) * 12, d: 1147 * (1 + .25 * Math.sin(i / 8)) });
+		const read = () => {
+			gl.readPixels(canvas.width * .03, canvas.height * .6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+			const light = pixel[0] + pixel[1] + pixel[2];
+			if (Math.abs(light - (before ?? light)) > 60) jumps++;
+			before = light;
+			if (++i === 120) {
+				afterPicture.splice(afterPicture.indexOf(read), 1);
+				done(jumps);
+				return;
+			}
+			move();
+			view.touch();
+		};
+		move();
+		afterPicture.push(read);
+		view.touch();
+	}));
+	assert.equal(jumps, 0);
+	assert.deepEqual(errors, []);
 });
 
 test('blocks are drawn up close', async () => {
