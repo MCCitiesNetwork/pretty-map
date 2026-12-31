@@ -3,7 +3,7 @@ const WIDE = 2048, LEAST_HIGH = 1024, MOST_HIGH = 4096;
 /** What was used in one of so many pictures before is likely to come back, and keeps its place if there is another. */
 const KEPT = 60;
 const UNIT = 2;
-const ICON = 36, DOT = 11, SMALL_DOT = 8, SMALLEST_DOT = 5, WIDEST_ICON = 144;
+const ICON = 36, DOT = 11, SMALL_DOT = 8, WIDEST_ICON = 144;
 /** Pictures up to this height are pixel art, and keep their hard edges when they are drawn larger. */
 const PIXEL_ART = 32;
 const FONT = '600 %px Inter, system-ui, sans-serif', TEXT = 13, HALO = 3;
@@ -119,11 +119,11 @@ export class Sheet {
 		return dot && Object.assign(dot, { isDot: true });
 	}
 
-	/** What is left of an icon without room for it: a dot in its colour. */
-	dot({ icon, colour }, isSmallest) {
+	/** What is left of an icon without room for it: a dot in its colour. Its width is a whole number, so that there are only a few of them. */
+	dot({ icon, colour }, size) {
 		const image = this.#icon(icon);
 		if (image && !this.#colours.has(icon)) this.#colours.set(icon, colourOf(image));
-		return this.#dotOf(this.#colours.get(icon) ?? css(colour), (isSmallest ? SMALLEST_DOT : SMALL_DOT) * this.#iconSize);
+		return this.#dotOf(this.#colours.get(icon) ?? css(colour), Math.round(SMALL_DOT * size * this.#iconSize));
 	}
 
 	#dotOf(colour, width) {

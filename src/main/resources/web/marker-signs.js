@@ -11,8 +11,8 @@ const GAP = 2;
 /** From so many with the same icon in the picture they are a crowd. Each more adds as much empty space around them, up to MOST_AROUND, so that the
  *  others can be seen between them. */
 const CROWD = 14, ADDS = .9, MOST_AROUND = 46;
-/** Above so many dots they are smaller and paler. */
-const MANY_DOTS = 250, PALE = .55;
+/** Dots with less than so many points of the screen from one to the next are smaller, and closer together paler as well, but never by more than this. */
+const APART = 40, PALE_BELOW = 24, SMALLEST = .75, PALEST = .6;
 /** Painting text takes time. What does not fit into this many milliseconds comes with the next picture. */
 const PAINTING = 3;
 const ZERO = 64;
@@ -86,7 +86,8 @@ export class Signs {
 			}
 		}
 		// They take only the room that all others have left
-		for (const point of this.#dots) this.#placeDot(point, middle);
+		const apart = Math.sqrt(clientWidth * clientHeight / this.#dots.length);
+		for (const point of this.#dots) this.#placeDot(point, middle, Math.max(SMALLEST, Math.min(1, apart / APART)), Math.max(PALEST, Math.min(1, apart / PALE_BELOW)));
 		for (const point of this.#raised) this.#write(point, middle, point.sign.text, point.sign.labelBox, point.sign.label);
 	}
 
@@ -143,14 +144,14 @@ export class Signs {
 	}
 
 	/** Says only that something is there. */
-	#placeDot(point, middle) {
-		const { sign } = point, isPale = this.#dots.length > MANY_DOTS, entry = this.sheet.dot(point, isPale);
+	#placeDot(point, middle, size, opacity) {
+		const { sign } = point, entry = this.sheet.dot(point, size);
 		if (!entry) return;
 		sign.box = boxOver(sign.x, sign.y + entry.height / 2, entry);
 		if (!this.#isFree(sign.box, 1, false)) return;
 		this.#claim(sign.box);
 		sign.dot = entry;
-		this.#write(point, middle, entry, sign.box, isPale ? PALE : 1);
+		this.#write(point, middle, entry, sign.box, opacity);
 	}
 
 	/** @param bottom where the picture ends, or the name when there is none */
