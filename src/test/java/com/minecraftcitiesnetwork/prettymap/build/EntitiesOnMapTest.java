@@ -24,6 +24,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,9 +66,9 @@ class EntitiesOnMapTest {
     private long clock = LATER;
     private DrawingRules rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.values()));
 
-    /** What the server has in memory. */
     private static final int MAP = 3 << 29;
 
+    /** What the server has in memory. */
     private static final class Memory implements LiveChunks {
 
         private final Map<ChunkPlace, List<Entity>> entities = new HashMap<>();
@@ -393,7 +394,7 @@ class EntitiesOnMapTest {
         WorldDrawing map = map("map");
         settle(map);
         Assertions.assertTrue(isOnDisk(BlockDetail.MAP));
-        this.rules = DrawingRules.USUAL;
+        this.rules = new DrawingRules(50, 5, 400, 0, true, EnumSet.complementOf(EnumSet.of(BlockDetail.Kind.MAP)));
         map.follow(this.rules, 0);
         settle(map);
         Assertions.assertEquals(List.of("#block:minecraft:item_frame[map=true] 37.5 65.5"), shown(map));
