@@ -37,22 +37,27 @@ record PlotGroup(@NotNull List<PlotFacts> plots, @NotNull List<Outline> pieces, 
     record Outline(@NotNull List<Shape.Corner> corners, @NotNull List<List<Shape.Corner>> holes) {
     }
 
-    /** All plots of an area, in groups. */
-    static @NotNull List<PlotGroup> of(@NotNull Collection<PlotFacts> plots) {
+    /** Which plots of an area are merged. In each list the one comes first that PlotSquared takes for the first. */
+    static @NotNull List<List<PlotFacts>> join(@NotNull Collection<PlotFacts> plots) {
         Map<Long, PlotFacts> all = new HashMap<>();
         plots.forEach(plot -> all.put(Blocks.at(plot.x(), plot.y()), plot));
         Set<PlotFacts> taken = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<PlotGroup> groups = new ArrayList<>();
+        List<List<PlotFacts>> groups = new ArrayList<>();
         for (PlotFacts plot : plots) {
             if (plot.merged() == 0) {
-                groups.add(single(plot));
+                groups.add(List.of(plot));
             } else if (!taken.contains(plot)) {
                 List<PlotFacts> joined = joinedWith(plot, all);
                 taken.addAll(joined);
-                groups.add(joined.size() == 1 ? single(plot) : merged(joined));
+                groups.add(joined);
             }
         }
         return groups;
+    }
+
+    /** @param joined one of the lists of {@link #join} */
+    static @NotNull PlotGroup of(@NotNull List<PlotFacts> joined) {
+        return joined.size() == 1 ? single(joined.getFirst()) : merged(joined);
     }
 
     private static @NotNull PlotGroup single(@NotNull PlotFacts plot) {

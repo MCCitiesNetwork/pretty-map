@@ -25,14 +25,23 @@ final class Names {
 
     /** Empty for a player whose name nobody knows. */
     @NotNull String of(@NotNull UUID player) {
-        String now = this.quick.apply(player);
-        if (now != null) {
-            this.found.put(player, now);
-            return now;
-        }
         return this.found.computeIfAbsent(player, id -> {
-            String name = this.slow.apply(id);
-            return name == null ? "" : name;
+            String name = this.quick.apply(id);
+            String other = name == null ? this.slow.apply(id) : name;
+            return other == null ? "" : other;
         });
+    }
+
+    /** Looks for players who have another name by now. Returns whether there was one. */
+    boolean refresh() {
+        boolean isNew = false;
+        for (Map.Entry<UUID, String> player : this.found.entrySet()) {
+            String now = this.quick.apply(player.getKey());
+            if (now != null && !now.equals(player.getValue())) {
+                player.setValue(now);
+                isNew = true;
+            }
+        }
+        return isNew;
     }
 }

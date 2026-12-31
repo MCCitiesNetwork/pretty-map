@@ -28,6 +28,12 @@ final class PlotMarkers {
     private final Names names;
     private final PlotCards cards;
     private final Heights heights;
+    /** What the last look at each world showed, by the first plot of each group. Most plots stay as they are for long. */
+    private final Map<String, Map<String, Shown>> last = new HashMap<>();
+
+    /** @param markers all that a group of plots looks like, by their ids. Empty when it must not be shown */
+    private record Shown(@NotNull List<PlotFacts> plots, @NotNull Shape.Corner middle, double height, @NotNull Map<String, Marker> markers) {
+    }
 
     PlotMarkers(@NotNull PlotSettings settings, @NotNull Names names, @NotNull Messages messages, @NotNull ZoneId zone, @NotNull Heights heights) {
         this.settings = settings;
@@ -38,14 +44,24 @@ final class PlotMarkers {
 
     /** @param worlds all names of the world that the areas are in, the usual one first */
     @NotNull Map<String, Marker> plots(@NotNull List<String> worlds, @NotNull List<AreaFacts> areas) {
+        if (this.names.refresh()) {
+            this.last.clear();
+        }
+        Map<String, Shown> before = this.last.getOrDefault(worlds.getFirst(), Map.of());
+        Map<String, Shown> now = new HashMap<>();
         Map<String, Marker> markers = new HashMap<>();
         for (AreaFacts area : areas) {
-            for (PlotGroup group : PlotGroup.of(area.plots())) {
-                if (isShown(worlds, area, group)) {
-                    add(markers, worlds, area, group);
+            for (List<PlotFacts> plots : PlotGroup.join(area.plots())) {
+                String key = area.key(plots.getFirst().id());
+                Shown shown = before.get(key);
+                if (shown == null || !shown.plots.equals(plots) || shown.height != heightAt(area, shown.middle)) {
+                    shown = show(worlds, area, PlotGroup.of(plots));
                 }
+                now.put(key, shown);
+                markers.putAll(shown.markers);
             }
         }
+        this.last.put(worlds.getFirst(), now);
         return markers;
     }
 
@@ -57,7 +73,17 @@ final class PlotMarkers {
                         Stream.of(plot.alias()).filter(alias -> !alias.isEmpty()))).map(name -> "plot:" + name).toList());
     }
 
-    private void add(@NotNull Map<String, Marker> to, @NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
+    /** Where no names are wanted, heights change nothing. */
+    private double heightAt(@NotNull AreaFacts area, @NotNull Shape.Corner middle) {
+        return this.settings.farthestNames() > 0 ? this.heights.at(area.world(), (int) middle.x(), (int) middle.z()) : 0;
+    }
+
+    private @NotNull Shown show(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
+        double height = heightAt(area, group.middle());
+        return new Shown(group.plots(), group.middle(), height, isShown(worlds, area, group) ? markers(worlds, area, group, height) : Map.of());
+    }
+
+    private @NotNull Map<String, Marker> markers(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group, double height) {
         Map<String, String> words = this.cards.plot(area, group);
         CardText text = this.settings.texts().withAlias();
         String title = words.getOrDefault("alias", "").isEmpty() ? "" : text.title(words);
@@ -68,19 +94,19 @@ final class PlotMarkers {
         String detail = text.details(words, Marker::plain);
         int colour = this.settings.colours().of(worlds, area, group, this.names, !group.is(PlotFacts::hidesInfo));
         String key = area.key(group.first().id());
+        Map<String, Marker> markers = new HashMap<>();
         for (int i = 0; i < group.pieces().size(); i++) {
             PlotGroup.Outline piece = group.pieces().get(i);
             Marker.Builder land = Marker.ground(piece.corners());
             piece.holes().forEach(land::hole);
-            to.put(i == 0 ? key : key + "#" + i, look(land, title, detail, colour));
+            markers.put(i == 0 ? key : key + "#" + i, look(land, title, detail, colour));
         }
         if (this.settings.farthestNames() > 0) {
             // It says the same as the land, so the search lists only one of them
-            Shape.Corner middle = group.middle();
-            to.put("name:" + key, Marker.point(middle.x(), this.heights.at(area.world(), (int) middle.x(), (int) middle.z()), middle.z())
-                    .icon("none").label(title).detail(detail).colour(colour).importance(group.plots().size())
-                    .distance(0, this.settings.farthestNames()).build());
+            markers.put("name:" + key, Marker.point(group.middle().x(), height, group.middle().z()).icon("none").label(title).detail(detail)
+                    .colour(colour).importance(group.plots().size()).distance(0, this.settings.farthestNames()).build());
         }
+        return markers;
     }
 
     private @NotNull Marker look(@NotNull Marker.Builder land, @NotNull String title, @NotNull String detail, int colour) {

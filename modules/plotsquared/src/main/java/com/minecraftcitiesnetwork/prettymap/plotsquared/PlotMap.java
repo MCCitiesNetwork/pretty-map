@@ -28,6 +28,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -82,8 +83,7 @@ final class PlotMap implements AutoCloseable {
         /** Where the map can have land. */
         private final Map<World, Rectangle> maps = new HashMap<>();
         private final Iterator<PlotArea> areasLeft = Arrays.asList(PlotSquared.get().getPlotAreaManager().getAllPlotAreas()).iterator();
-        private PlotArea area;
-        private List<PlotFacts> plots = List.of();
+        private PlotReader.Area area;
         private Iterator<Plot> plotsLeft = Collections.emptyIterator();
 
         private Reading() {
@@ -101,10 +101,7 @@ final class PlotMap implements AutoCloseable {
         /** Returns whether that was all. */
         private boolean readOne() {
             if (this.plotsLeft.hasNext()) {
-                PlotFacts plot = this.reader.plot(this.area, this.plotsLeft.next());
-                if (plot != null) {
-                    this.plots.add(plot);
-                }
+                this.area.read(this.plotsLeft.next());
             } else if (this.areasLeft.hasNext()) {
                 begin(this.areasLeft.next());
             }
@@ -117,10 +114,9 @@ final class PlotMap implements AutoCloseable {
             if (world == null || next instanceof SinglePlotArea || !this.settings.filter().mayShow(names(world))) {
                 return;
             }
-            this.area = next;
-            this.plots = new ArrayList<>();
+            this.area = this.reader.area(next);
             this.plotsLeft = next.getPlots().iterator();
-            this.worlds.get(world).add(this.reader.area(next, this.plots));
+            this.worlds.get(world).add(this.area.facts());
         }
 
         /** Not on the main thread. */
@@ -152,6 +148,11 @@ final class PlotMap implements AutoCloseable {
     static @NotNull PlotMap start(@NotNull PrettyMapPlugin plugin, @NotNull PlotSettings settings) {
         // All that may fail comes first, as nobody would clean up after it
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
+        Plugin running = Objects.requireNonNull(plugin.getServer().getPluginManager().getPlugin("PlotSquared"));
+        if (running.getClass().getClassLoader() != PlotSquared.class.getClassLoader()) {
+            // Somebody loaded it anew, and the one from before would show plots that never change again
+            throw new IllegalStateException("PrettyMap still knows the PlotSquared from before");
+        }
         Objects.requireNonNull(PlotSquared.get().getPlotAreaManager(), "PlotSquared has not read its plots");
         return new PlotMap(plugin, map, settings);
     }

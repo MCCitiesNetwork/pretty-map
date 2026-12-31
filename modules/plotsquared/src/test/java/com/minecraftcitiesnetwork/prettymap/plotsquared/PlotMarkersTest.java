@@ -243,10 +243,31 @@ class PlotMarkersTest {
         });
         Assertions.assertEquals(List.of("Old", "Old", "", ""), List.of(names.of(Plots.STEVE), names.of(Plots.STEVE), names.of(Plots.GHOST), names.of(Plots.GHOST)));
         Assertions.assertEquals(List.of(Plots.STEVE, Plots.GHOST), asked);
+        Assertions.assertFalse(names.refresh());
         memory.put(Plots.STEVE, "New");
-        Assertions.assertEquals("New", names.of(Plots.STEVE));
+        Assertions.assertTrue(names.refresh());
         memory.clear();
+        Assertions.assertFalse(names.refresh());
         Assertions.assertEquals("New", names.of(Plots.STEVE));
+    }
+
+    @Test
+    void whatChangesShowsAndTheRestIsTheSameAsBefore() throws ConfigurateException {
+        Map<UUID, String> memory = new HashMap<>(NAMES);
+        double[] height = {80};
+        PlotMarkers markers = new PlotMarkers(settings(new ArrayList<>()), new Names(memory::get, id -> null), Messages.english(), ZoneOffset.UTC,
+                (world, x, z) -> height[0]);
+        Map<String, Marker> before = markers.plots(WORLD, List.of(Plots.area(OAK, PLAIN)));
+        Map<String, Marker> after = markers.plots(WORLD, List.of(Plots.area(Plots.of(OAK, Plots.STEVE, "Elm"), PLAIN, TOWN_HALL)));
+        Assertions.assertSame(before.get("3;4"), after.get("3;4"), "nobody makes it again");
+        Assertions.assertEquals("Elm", after.get("1;1").label());
+        Assertions.assertTrue(after.containsKey("3;1"));
+        height[0] = 90;
+        Assertions.assertEquals(new Shape.Point(123, 90, 172), markers.plots(WORLD, List.of(Plots.area(PLAIN))).get("name:3;4").shape());
+        memory.put(Plots.ALEX, "Alexandra");
+        Map<String, Marker> renamed = markers.plots(WORLD, List.of(Plots.area(PLAIN)));
+        Assertions.assertEquals(Set.of("3;4", "name:3;4"), renamed.keySet());
+        Assertions.assertTrue(renamed.get("3;4").detail().contains("**Owner:** Alexandra"));
     }
 
     @Test

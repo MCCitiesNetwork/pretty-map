@@ -11,6 +11,7 @@ import com.plotsquared.core.plot.PlotCluster;
 import com.plotsquared.core.plot.PlotId;
 import com.plotsquared.core.plot.PlotManager;
 import com.plotsquared.core.plot.Rating;
+import com.plotsquared.core.plot.flag.FlagContainer;
 import com.plotsquared.core.plot.flag.implementations.DenyTeleportFlag;
 import com.plotsquared.core.plot.flag.implementations.DescriptionFlag;
 import com.plotsquared.core.plot.flag.implementations.DoneFlag;
@@ -20,6 +21,7 @@ import com.plotsquared.core.plot.flag.implementations.ServerPlotFlag;
 import com.plotsquared.core.plot.flag.implementations.UntrustedVisitFlag;
 import com.plotsquared.core.util.EconHandler;
 import com.plotsquared.core.util.PlotExpression;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -47,59 +49,100 @@ final class PlotReader {
         this.settings = settings;
     }
 
-    /** @param plots goes into it as it is, to be filled later */
-    @NotNull AreaFacts area(@NotNull PlotArea area, @NotNull List<PlotFacts> plots) {
-        String part = area.getId();
-        // Areas that are the whole world have no first and last plot
-        PlotId first = area.getType() == PlotAreaType.PARTIAL ? area.getMin() : null;
-        PlotId last = area.getType() == PlotAreaType.PARTIAL ? area.getMax() : null;
-        Rectangle ids = first == null || last == null ? null : new Rectangle(first.getX(), first.getY(), last.getX() + 1, last.getY() + 1);
-        PlotManager manager = area.getPlotManager();
-        return new AreaFacts(area.getWorldName(), part == null ? "" : part, plots, this.settings.mostFree() == 0 ? null
-                : PlotGrid.find((x, y) -> land(manager, PlotId.of(x, y))), new AreaFacts.Limits(ids, area.getBorder(false)), claimPrice(area));
-    }
+    /** What flags say about a plot. */
+    private record Flags(double price, long done, @NotNull String description, boolean isOfServer, boolean hidesInfo, boolean canVisit) {
 
-    private static @NotNull Rectangle land(@NotNull PlotManager manager, @NotNull PlotId id) {
-        Location bottom = manager.getPlotBottomLocAbs(id);
-        Location top = manager.getPlotTopLocAbs(id);
-        return new Rectangle(bottom.getX(), bottom.getZ(), top.getX() + 1, top.getZ() + 1);
-    }
-
-    /** Whether plots cost anything there, and somebody can pay it. */
-    private static boolean hasPrices(@NotNull PlotArea area) {
-        EconHandler economy = PlotSquared.platform().econHandler();
-        return economy.isEnabled(area) && economy.isSupported();
-    }
-
-    private static double claimPrice(@NotNull PlotArea area) {
-        PlotExpression price = area.getPrices().get("claim");
-        if (price == null || !hasPrices(area)) {
-            return 0;
+        private static @NotNull Flags of(@NotNull FlagContainer from) {
+            return new Flags(from.getFlag(PriceFlag.class).getValue(), seconds(from.getFlag(DoneFlag.class).getValue()),
+                    from.getFlag(DescriptionFlag.class).getValue(), from.getFlag(ServerPlotFlag.class).getValue(),
+                    from.getFlag(HideInfoFlag.class).getValue(), from.getFlag(UntrustedVisitFlag.class).getValue()
+                    && switch (from.getFlag(DenyTeleportFlag.class).getValue()) {
+                        case NONE, MEMBERS, TRUSTED -> true;
+                        default -> false;
+                    });
         }
-        double now = price.evaluate(0);
-        return now == price.evaluate(1) && now == price.evaluate(SOME) ? now : 0;
     }
 
-    /** Null for a plot without an owner. */
-    @Nullable PlotFacts plot(@NotNull PlotArea area, @NotNull Plot plot) {
-        UUID owner = plot.getOwnerAbs();
-        if (owner == null) {
-            return null;
+    /** One plot area, with what is the same for most of its plots. */
+    final class Area {
+
+        private final PlotArea area;
+        private final AreaFacts facts;
+        private final Flags usual;
+        private final boolean hasPrices;
+        private final boolean hasClusters;
+
+        private Area(@NotNull PlotArea area) {
+            this.area = area;
+            this.usual = Flags.of(area.getFlagContainer());
+            this.hasClusters = !area.getClusters().isEmpty();
+            this.hasPrices = canPay(area);
+            // Areas that are the whole world have no first and last plot
+            boolean isPart = area.getType() == PlotAreaType.PARTIAL;
+            PlotId first = area.getMin();
+            PlotId last = area.getMax();
+            this.facts = new AreaFacts(area.getWorldName(), area.getId() == null ? "" : area.getId(), new ArrayList<>(),
+                    PlotGrid.find((x, y) -> land(PlotId.of(x, y))), new AreaFacts.Limits(isPart
+                    ? new Rectangle(first.getX(), first.getY(), last.getX() + 1, last.getY() + 1) : null, area.getBorder(false)), claimPrice());
         }
-        boolean[] isMerged = plot.getMerged();
-        int merged = 0;
-        for (int side = 0; side < SIDES.length; side++) {
-            merged |= isMerged[side] ? SIDES[side] : 0;
+
+        /** All that is known of the area, with the plots that were read so far. */
+        @NotNull AreaFacts facts() {
+            return this.facts;
         }
-        boolean isOfServer = owner.equals(DBFunc.SERVER) || plot.getFlag(ServerPlotFlag.class);
-        PlotCluster cluster = area.getClusters().isEmpty() ? null : plot.getCluster();
-        double price = plot.getFlag(PriceFlag.class);
-        return new PlotFacts(plot.getId().getX(), plot.getId().getY(), land(area.getPlotManager(), plot.getId()), merged, isOfServer ? null : owner,
-                plot.getAlias(), plot.getTimestamp(), this.settings.showsTrusted() ? players(plot.getTrusted()) : List.of(),
-                this.settings.showsTrusted() ? players(plot.getMembers()) : List.of(),
-                this.settings.showsDenied() ? players(plot.getDenied()) : List.of(), price > 0 && hasPrices(area) ? price : 0,
-                seconds(plot.getFlag(DoneFlag.class)), plot.getFlag(DescriptionFlag.class), cluster == null ? "" : Objects.requireNonNullElse(cluster.getName(), ""),
-                plot.getFlag(HideInfoFlag.class), canVisit(plot), rating(plot.getSettings().getRatings().values()));
+
+        private @NotNull Rectangle land(@NotNull PlotId id) {
+            PlotManager manager = this.area.getPlotManager();
+            Location bottom = manager.getPlotBottomLocAbs(id);
+            Location top = manager.getPlotTopLocAbs(id);
+            return new Rectangle(bottom.getX(), bottom.getZ(), top.getX() + 1, top.getZ() + 1);
+        }
+
+        private double claimPrice() {
+            PlotExpression price = this.area.getPrices().get("claim");
+            if (price == null || !this.hasPrices) {
+                return 0;
+            }
+            double now = price.evaluate(0);
+            return now == price.evaluate(1) && now == price.evaluate(SOME) ? now : 0;
+        }
+
+        void read(@NotNull Plot plot) {
+            UUID owner = plot.getOwnerAbs();
+            if (owner == null) {
+                return;
+            }
+            boolean[] isMerged = plot.getMerged();
+            int merged = 0;
+            for (int side = 0; side < SIDES.length; side++) {
+                merged |= isMerged[side] ? SIDES[side] : 0;
+            }
+            PlotId id = plot.getId();
+            Flags flags = plot.getFlagContainer().getFlagMap().isEmpty() ? this.usual : Flags.of(plot.getFlagContainer());
+            PlotCluster cluster = this.hasClusters ? plot.getCluster() : null;
+            boolean showsTrusted = PlotReader.this.settings.showsTrusted();
+            this.facts.plots().add(new PlotFacts(id.getX(), id.getY(), this.facts.grid() == null ? land(id) : this.facts.grid().of(id.getX(), id.getY()),
+                    merged, flags.isOfServer || owner.equals(DBFunc.SERVER) ? null : owner, plot.getAlias(), plot.getTimestamp(),
+                    showsTrusted ? players(plot.getTrusted()) : List.of(), showsTrusted ? players(plot.getMembers()) : List.of(),
+                    PlotReader.this.settings.showsDenied() ? players(plot.getDenied()) : List.of(), this.hasPrices ? flags.price : 0, flags.done,
+                    flags.description, cluster == null ? "" : Objects.requireNonNullElse(cluster.getName(), ""), flags.hidesInfo, flags.canVisit,
+                    rating(plot.getSettings().getRatings().values())));
+        }
+    }
+
+    /** Whether prices count there. */
+    private static boolean canPay(@NotNull PlotArea area) {
+        try {
+            EconHandler economy = PlotSquared.platform().econHandler();
+            return economy.isEnabled(area) && economy.isSupported();
+        } catch (NullPointerException ex) {
+            // PlotSquared looks for the money of the server only once the server has started, and never when it was loaded after that
+            return false;
+        }
+    }
+
+    @NotNull Area area(@NotNull PlotArea area) {
+        return new Area(area);
     }
 
     private static @NotNull List<UUID> players(@NotNull Set<UUID> players) {
@@ -112,13 +155,6 @@ final class PlotReader {
         } catch (NumberFormatException ex) {
             return 0;
         }
-    }
-
-    private static boolean canVisit(@NotNull Plot plot) {
-        return plot.getFlag(UntrustedVisitFlag.class) && switch (plot.getFlag(DenyTeleportFlag.class)) {
-            case NONE, MEMBERS, TRUSTED -> true;
-            default -> false;
-        };
     }
 
     private static @Nullable PlotFacts.Rating rating(@NotNull Collection<Integer> ratings) {

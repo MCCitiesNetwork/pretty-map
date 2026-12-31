@@ -14,8 +14,12 @@ class PlotGroupTest {
 
     private static final PlotGrid WITHOUT_ROADS = new PlotGrid(new Rectangle(0, 0, 10, 10), 10, 10);
 
+    private static List<PlotGroup> groups(List<PlotFacts> plots) {
+        return PlotGroup.join(plots).stream().map(PlotGroup::of).toList();
+    }
+
     private static PlotGroup only(List<PlotFacts> plots) {
-        List<PlotGroup> groups = PlotGroup.of(plots);
+        List<PlotGroup> groups = groups(plots);
         Assertions.assertEquals(1, groups.size());
         Assertions.assertEquals(1, groups.getFirst().pieces().size());
         return groups.getFirst();
@@ -89,14 +93,14 @@ class PlotGroupTest {
     @Test
     void plotsAreMergedOnlyWhenBothSaySo() {
         List<PlotFacts> plots = List.of(Plots.plot(Plots.GRID, 1, 1, PlotFacts.EAST), Plots.plot(2, 1), Plots.plot(Plots.GRID, 3, 1, PlotFacts.EAST));
-        Assertions.assertEquals(3, PlotGroup.of(plots).size());
+        Assertions.assertEquals(3, groups(plots).size());
     }
 
     @Test
     void neighboursThatAreNotMergedStayApart() {
         List<PlotFacts> plots = new ArrayList<>(Plots.merged(Plots.GRID, "1;1", "2;1"));
         plots.addAll(Plots.merged(Plots.GRID, "1;2", "2;2"));
-        Assertions.assertEquals(2, PlotGroup.of(plots).size());
+        Assertions.assertEquals(2, groups(plots).size());
     }
 
     @Test
@@ -104,7 +108,7 @@ class PlotGroupTest {
         Random random = new Random(7);
         for (int round = 0; round < 300; round++) {
             String[] ids = IntStream.range(0, 49).filter(ignored -> random.nextInt(10) < 6).mapToObj(i -> i % 7 - 3 + ";" + (i / 7 - 3)).toArray(String[]::new);
-            for (PlotGroup group : PlotGroup.of(Plots.merged(Plots.GRID, ids))) {
+            for (PlotGroup group : groups(Plots.merged(Plots.GRID, ids))) {
                 double covered = group.pieces().stream().mapToDouble(piece -> size(piece.corners()) - piece.holes().stream().mapToDouble(PlotGroupTest::size).sum()).sum();
                 Assertions.assertEquals(group.area(), covered);
                 Assertions.assertEquals(land(group), covered);
