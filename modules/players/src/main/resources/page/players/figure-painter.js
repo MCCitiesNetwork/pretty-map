@@ -179,7 +179,7 @@ class FigurePainter {
 	draw(figures, camera, depth) {
 		if (!figures.length) return;
 		const gl = this.#gl, places = figures.map(({ at }) => camera.from(...at));
-		const closer = figures.map(figure => figure.closer(camera)), feet = places.map((at, i) => at.map(value => value * closer[i]));
+		const closer = figures.map(figure => figure.closer(camera)), feet = places.map((at, i) => closer[i] === 1 ? at : at.map(value => value * closer[i]));
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.disable(gl.CULL_FACE);

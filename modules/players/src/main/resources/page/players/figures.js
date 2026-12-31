@@ -98,6 +98,11 @@ export class Figure {
 		const [x, y, z] = this.player.at(now), last = this.#own, passed = now - this.#steppedAt, isFirst = this.#steppedAt === null;
 		this.#own = [x, y + BOTTOM, z];
 		this.#walk(now, passed, x - last[0], z - last[2]);
+		if (!ride && !this.ride && !this.#left) {
+			this.at = this.#own;
+			this.turn = this.#facing;
+			return;
+		}
 		if (passed > 0) this.#left = this.#left < .01 ? 0 : this.#left * Math.exp(-passed / SOFT);
 		const at = ride ? ride.seat(seat) : this.#own, turn = this.#facing, { leads } = ride?.kind ?? {};
 		// Animals and boats turn whoever sits on them. Only the head follows the eyes, and the rest when that is not enough
@@ -110,7 +115,7 @@ export class Figure {
 			this.#left = isFirst || passed > 1000 || Math.hypot(...this.#away) > FAR ? 0 : 1;
 			this.ride = ride;
 		}
-		this.at = at.map((value, i) => value + this.#away[i] * this.#left);
+		this.at = this.#left ? at.map((value, i) => value + this.#away[i] * this.#left) : at;
 		this.turn = body + this.#aside * this.#left;
 		this.glance = turn - body;
 	}

@@ -268,9 +268,9 @@ function renew() {
 	rankedAt = -Infinity;
 }
 
-const ridesOf = figures => [...new Set(figures.map(({ ride }) => ride).filter(Boolean))];
+const ridesOf = figures => roster.mounts.length ? [...new Set(figures.map(({ ride }) => ride).filter(Boolean))] : [];
 
-const keyOf = figures => [...ridesOf(figures), ...figures].map(({ look }) => look).join(' ');
+const keyOf = figures => ridesOf(figures).concat(figures).map(({ look }) => look).join(' ');
 
 /** Runs only while somebody moves. */
 function glide(now) {
