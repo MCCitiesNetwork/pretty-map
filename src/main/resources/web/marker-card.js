@@ -1,15 +1,11 @@
 // Shows what a marker says, in the panel.
 import { card } from './card.js';
-import { lead } from './lead.js';
-import { readText } from './marker-text.js';
-import { travel } from './travel.js';
+import { readCard } from './marker-text.js';
+import { uncover } from './uncover.js';
 
-const ZERO = 64;
-/** A place that the panel would cover comes this far out from under it, in pixels. */
-const CLEAR = 40;
 /** Space between a point and the frame around it. */
 const AROUND = 5;
-const box = document.querySelector('#panel'), frame = document.querySelector('#chosen');
+const frame = document.querySelector('#chosen');
 
 export class Card {
 	/** Called when it closes. */
@@ -33,11 +29,12 @@ export class Card {
 	/**
 	 * @param name what to call it when it has no label
 	 * @param spot the x and z to be shown and copied. Null for a line, which is in many places
+	 * @param more `from` and `isSame`, as card.js wants them
 	 */
-	show(marker, place, name, spot) {
+	show(marker, place, name, spot, more) {
 		this.#marker = marker;
 		this.place = place;
-		card.show(this, marker.label ?? name, marker.detail && readText(marker.detail), spot);
+		card.show(this, marker.label ?? name, marker.detail && readCard(marker.detail), spot, { kind: marker.label ? name : '', ...more });
 	}
 
 	hide() {
@@ -49,18 +46,8 @@ export class Card {
 	}
 
 	/** Makes the map move if the panel lies over the place. */
-	uncover(camera) {
-		// Whoever follows somebody keeps them in the middle, and free flight would end
-		if (lead.isTaken || camera.flight) return;
-		const { left, top, depth } = camera.toScreen(this.place[0], this.place[1] + ZERO, this.place[2]);
-		if (depth <= 0) return;
-		const over = box.getBoundingClientRect();
-		if (left < over.left - CLEAR || left > over.right + CLEAR || top < over.top - CLEAR || top > over.bottom + CLEAR) return;
-		// Up from under a panel at the bottom, and to the right from one at the side
-		const isBelow = over.top > innerHeight / 3;
-		const to = isBelow ? [left, over.top - CLEAR] : [over.right + CLEAR, top];
-		const from = view.ground(left, top), there = view.ground(...to);
-		if (from && there) travel.to(camera.x + from[0] - there[0], camera.z + from[1] - there[1]);
+	uncover() {
+		uncover(this.place);
 	}
 
 	/** Puts a frame around the point that is open. Lines and areas have a thicker line instead. */

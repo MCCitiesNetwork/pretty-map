@@ -36,7 +36,7 @@ const NEAR_MOUSE = 1, NEAR_FINGER = 12;
 /** A click that moved further than this was meant for the map. */
 const STILL = 6;
 /** The first in the list of layers. No layer of markers can have this id. */
-const LAYER = { id: ':players', name: say('players', 'Players'), order: -Infinity, shown: true };
+const LAYER = { id: ':players', name: say('players', 'Players'), order: -Infinity, shown: true, sign: { mask: 'people' } };
 
 const box = document.createElement('div');
 box.id = 'names';

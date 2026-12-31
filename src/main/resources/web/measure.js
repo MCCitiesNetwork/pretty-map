@@ -182,12 +182,13 @@ function follow(open) {
 	if (ending) {
 		ending();
 		ending = null;
-		if (!open && isByKeys) opener.focus();
+		// Its own button is in a box that is closed by now
+		if (!open && isByKeys) document.querySelector('#looks').focus();
 	} else {
 		ending = listen();
 		// Or Enter would close it again, instead of adding a point
-		const hadKeys = opener.matches(':focus-visible');
-		opener.blur();
+		const last = document.activeElement, hadKeys = last.matches(':focus-visible');
+		last.blur();
 		showMiddle(hadKeys);
 		draw();
 	}
@@ -211,4 +212,12 @@ clear.onclick = () => {
 close.onclick = () => panel.close();
 renew();
 
-export const start = () => isReady.then(() => panel.open(box));
+/** @param from the x and z of the first point of a new line. Without it the one from before goes on */
+export async function start(from) {
+	await isReady;
+	panel.open(box);
+	if (!from) return;
+	forget();
+	points.push(from);
+	renew();
+}
