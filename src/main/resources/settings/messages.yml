@@ -101,6 +101,7 @@ cards:
   full: '{deal} (full)'
   buys-for: (buys for {price})
   server-shop: Server shop
+  frozen: Nobody can trade here right now
   day: 1 day
   days: '{count} days'
   hour: 1 hour

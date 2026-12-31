@@ -443,6 +443,31 @@ Words: `{name}` `{warp}` `{owner}` `{description}` `{category}` `{rating}` `{sta
 
 Words: `{item}` `{price}` `{buy}` `{sell}` `{owner}` `{amount}` `{buyprice}` `{sellprice}` `{each}` `{stock}` `{world}`. `{price}` and `{each}` are for one item, `{buyprice}` and `{sellprice}` for the `{amount}` that is traded at once. Prices look as Treasury writes them.
 
+### quickshop
+
+| Setting | What it does | Values |
+|---|---|---|
+| `owners` | Says whose each shop is. Unlimited shops say that they are of the server | `true` |
+| `admin-shops` | Whether unlimited shops are there | `true` |
+| `sold-out` | Whether shops are there that are sold out, full or frozen | `true` |
+| `only`, `hide` | Also `server` for unlimited shops, and `item:diamond` | Lists |
+| `icons` | `shops` and `sold-out`. `item` shows the item that the shop trades | `item`, or as above |
+| `colours` | `sells`, `buys` and `sold-out`: the ring around the item, or the dot | Colours |
+| `size`, `farthest` | See above. Thousands of shops cover the city from afar | `1`, `250` |
+| `texts` | `title` and `details`. The title has to begin with `{item}`, as the search sorts by it, and `{price}` next to it lists the cheapest first | Texts |
+| `currency` | See above. A shop with a currency of its own has the name of that behind the amount | `"${amount}"` |
+
+Words: `{item}` `{price}` `{buy}` `{sell}` `{stack}` `{stock}` `{room}` `{about}` `{name}` `{owner}` `{frozen}` `{amount}` `{buyprice}` `{sellprice}` `{each}` `{world}`.
+
+- `{price}` and `{each}` are for one item, `{buyprice}` and `{sellprice}` for the `{amount}` that is traded at once, and `{stack}` for a full stack.
+- `{room}` says how many items a shop still takes. It and `{stock}` are missing for unlimited shops, and until QuickShop has counted what is in the chest.
+- `{about}` is what players read under the name of the item, such as enchantments, and `{name}` is the name of the shop.
+- `{frozen}` is a sentence that is there only while nobody can trade.
+
+There is no `read-again-after`, as QuickShop tells of every change. A shop is on the map only while the group `everyone` in QuickShop's `group.yml` has `quickshop-hikari.search` and `quickshop-hikari.show_information`. Change that file and use `/qs reload`, and the map follows.
+
+Heads get their skins as `heads-from` and `skins-from` in `server.yml` say, and are a dot until the skin is there.
+
 ### directions
 
 | Setting | What it does | Values |
