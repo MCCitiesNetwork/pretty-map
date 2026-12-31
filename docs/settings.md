@@ -259,7 +259,7 @@ texts:
 | `camps` | Whether camps are there | `false` |
 | `admin-lands` | Which lands of the server are there: `all`, `none`, or `listed` for those that players find in `/lands list`. A nation goes with its capital | `listed` |
 | `only`, `hide` | Also `land:Oakford` and `nation:Northern_Isles`, by name or by the id that `%lands_land_ulid%` gives | Lists |
-| `colours` | With `of-lands` lands and nations have the colours that Lands gives them for web maps. Those without one, or all with `false`, get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
+| `colours` | With `of-lands` lands and nations have the colour of their name in Lands, such as blue for `<blue>Oakford`. Those without one have the colour that Lands gives them for web maps (`web.yml` there). Without that, or with `false`, they get one that never changes. `admin-lands` is for lands of the server that have none, and `without-nation` for lands without a nation while people look at nations | `true`, colours |
 | `icons` | `land`, `capital`, `admin-land`, `camp` | Icons. The module has these four |
 | `icon-names` | When the names at icons show, whatever `page.yml` says: `always`, where there is room, or `hover` | `always` |
 | `width`, `opacity`, `size` | See above | `2`, `0.25`, `1` |

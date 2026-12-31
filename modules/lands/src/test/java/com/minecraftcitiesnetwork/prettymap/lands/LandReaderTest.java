@@ -48,7 +48,7 @@ class LandReaderTest {
     void makeALand() {
         Flags.SPAWN_TELEPORT = TELEPORT;
         Flags.LAND_ENTER = ENTER;
-        this.land.putAll(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0VWX"), "getName", "§aOak &lford", "getWebMapFillColor", 0xFF112233,
+        this.land.putAll(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0VWX"), "getName", "§aOak &lford", "getColorName", "Oak ford", "getWebMapFillColor", 0xFF112233,
                 "getOwnerUID", STEVE, "getPlayersAmount", 3, "getCreationTime", 5L, "getLevel", StandIn.of(Level.class, Map.of("getName", "&6Village")),
                 "getLandType", LandType.LAND, "getDefaultArea", area(true)));
         this.land.put("getNation", null);
@@ -156,6 +156,19 @@ class LandReaderTest {
         assertHidden("its world was unloaded");
     }
 
+    @Test
+    void theColourIsThatOfTheNameAndOtherwiseTheOneForWebMaps() throws ConfigurateException {
+        this.land.put("getColorName", "<dark_aqua>Old_Mill");
+        Assertions.assertEquals(0x00AAAA, read().facts().colour(), "whatever Lands has for all of them");
+        this.land.put("getColorName", "Old_Mill");
+        Assertions.assertEquals(0x112233, read().facts().colour());
+        this.land.put("getWebMapFillColor", null);
+        this.land.put("getWebMapBorderColor", 0xFF445566);
+        Assertions.assertEquals(0x445566, read().facts().colour());
+        this.land.put("getWebMapBorderColor", null);
+        Assertions.assertNull(read().facts().colour());
+    }
+
     private void assertHidden(String why) throws ConfigurateException {
         LandFacts read = read();
         Assertions.assertFalse(read.isPublic(), why);
@@ -188,7 +201,7 @@ class LandReaderTest {
     void aNationKnowsItsCapital() throws ConfigurateException {
         this.land.put("getCategory", StandIn.of(LandCategory.class, Map.of("getName", "&cShops")));
         Land capital = StandIn.of(Land.class, this.land);
-        Nation nation = StandIn.of(Nation.class, new HashMap<>(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0AAA"), "getName", "Isles",
+        Nation nation = StandIn.of(Nation.class, new HashMap<>(Map.of("getULID", id("01HZY3V5R8QK2M4N6P7S9T0AAA"), "getName", "Isles", "getColorName", "Isles",
                 "getOwnerUID", STEVE, "getPlayersAmount", 7, "getCreationTime", 5L, "getLevel", StandIn.of(Level.class, Map.of("getName", "One")),
                 "getWebMapFillColor", 1, "getCapital", capital)));
         this.land.put("getNation", nation);

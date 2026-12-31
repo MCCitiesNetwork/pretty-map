@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -29,9 +30,12 @@ import org.jetbrains.annotations.Nullable;
 final class LandReader {
 
     private static final int ALL_COLOURS = 0xFFFFFF;
+    private static final int MOST_NAMES = 20_000;
 
     private final NewerLands newer;
     private final Function<Location, @Nullable Area> areaAt;
+    /** By names with their codes, as reading those takes time and all lands are read again and again. */
+    private final Map<String, Optional<Integer>> colours = new HashMap<>();
     private final boolean wantsNames;
     private final boolean wantsBank;
     private final boolean wantsUpkeep;
@@ -89,7 +93,15 @@ final class LandReader {
         return of.stream().map(this.newer::id).toList();
     }
 
-    private static @Nullable Integer colour(@NotNull MemberHolder of) {
+    /** What Lands has for web maps can be one colour for all, as its owner chose, so the colour of the name comes first. */
+    private @Nullable Integer colour(@NotNull MemberHolder of) {
+        if (this.colours.size() > MOST_NAMES) {
+            this.colours.clear();
+        }
+        Integer ofName = this.colours.computeIfAbsent(of.getColorName(), name -> Optional.ofNullable(PlainText.colourOf(name))).orElse(null);
+        if (ofName != null) {
+            return ofName;
+        }
         Integer fill = of.getWebMapFillColor();
         Integer colour = fill == null ? of.getWebMapBorderColor() : fill;
         return colour == null ? null : colour & ALL_COLOURS;

@@ -17,7 +17,8 @@ admin-lands: listed
 only: []
 hide: []
 
-# Lands and nations have the colour of their name in Lands. Those without one, or all with false, get one that never changes.
+# Lands and nations have the colour of their name in Lands, such as blue for <blue>Oakford. Those without one have the colour that
+# Lands gives them for web maps. Without that, or with false, they get one that never changes.
 colours:
   of-lands: true
   admin-lands: "#9c36b5"
