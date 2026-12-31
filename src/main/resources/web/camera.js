@@ -1,17 +1,12 @@
 // Looks at a place on the ground from a distance, and works out what that means for the picture.
-import { HIDDEN } from './blocks.js';
 import { Ball, freedomAt, isBall, leanAt, radiusOf, roundness, wayAround } from './globe.js';
 import { BOTTOM, GROUND, ROOFS } from './heights.js';
-import { isLeftOut, isShown } from './layers.js';
 import { TALLEST, widthOf } from './levels.js';
 import { touch } from './redraw.js';
-import { settings } from './settings.js';
 
 /** Where the camera looks between islands, until it has been over one. */
 const ISLANDS = 64;
 const NEAREST = 12;
-/** The same for a camera that may go under roofs: the rooms there are small. */
-const NEAREST_INSIDE = 4;
 /** How far anybody can tilt it, in degrees, when the owner has said nothing else. */
 const STEEPEST = 86;
 /** Nobody comes farther away than this, and at least so far there is something to see. */
@@ -38,14 +33,6 @@ const HOUSE = 16, WAY = .5;
 
 const radians = degrees => degrees * Math.PI / 180;
 
-/** In the list of layers: with it the camera goes under roofs, trees and whatever floats, instead of over them. `camera-under-roofs` in page.yml is how it is at first. */
-export const UNDER_ROOFS = {
-	id: ':under-roofs', name: say('camera-under-roofs', 'Camera under roofs'), order: Infinity,
-	get shown() {
-		return Boolean(settings.about.cameraUnderRoofs);
-	},
-};
-
 export class Camera {
 	#city;
 	/** Whether it looks as steeply as wanted, with no building in the way. Then it follows at once. */
@@ -57,11 +44,6 @@ export class Camera {
 	constructor(city) {
 		this.#city = city;
 		this.home();
-	}
-
-	/** Where nobody can switch that, the owner alone decides. */
-	get #goesUnderRoofs() {
-		return !this.isOnlyFlat && (isLeftOut(UNDER_ROOFS) ? UNDER_ROOFS.shown : isShown(UNDER_ROOFS));
 	}
 
 	/** Goes where the open world is looked at first. */
@@ -92,7 +74,7 @@ export class Camera {
 	/** The distance nearest to this one that the camera may have. */
 	reachable(distance) {
 		const { nearest } = this.#city.about;
-		return Math.min(this.farthest, Math.max(this.#goesUnderRoofs ? NEAREST_INSIDE : NEAREST, nearest ? distanceFor(nearest) : 0, distance));
+		return Math.min(this.farthest, Math.max(NEAREST, nearest ? distanceFor(nearest) : 0, distance));
 	}
 
 	/** How far it may lean, in degrees. */
@@ -163,20 +145,12 @@ export class Camera {
 	}
 
 	#floor() {
-		const { kind, sea } = this.#city.about, height = this.#ground();
+		const { kind, sea } = this.#city.about, height = this.#city.heights.at(this.x, this.z, GROUND);
 		// Stays as high as it is until that is here
 		if (height === null) return this.land - 2;
 		// Between islands there is nothing to stand on: stays as high as it is
 		if (kind === 'floating') return height > BOTTOM ? height : this.land - 2;
 		return Math.max(sea - 1, height);
-	}
-
-	/** Under a roof it has to be right, and otherwise steady: the lowest place around. */
-	#ground() {
-		const ground = this.#city.heights.at(this.x, this.z, GROUND);
-		if (ground === null || ground <= BOTTOM || this.d > CLOSE || !this.#goesUnderRoofs) return ground;
-		const floor = this.blocks.floorAt(this.x, this.z, ground);
-		return floor === undefined ? null : floor ?? ground;
 	}
 
 	/** Over which block it stands when it looks down so steeply. */
@@ -189,20 +163,8 @@ export class Camera {
 	#freePitch() {
 		let pitch = this.p;
 		while (pitch > LEAST_PITCH && this.#isBlocked(pitch)) pitch -= 2;
-		if (pitch === this.p || this.d > CLOSE) return pitch;
-		if (this.#goesUnderRoofs) return this.#pitchInTheOpen(pitch);
-		return this.lookUp === null ? pitch : this.#pitchThatSees(pitch);
-	}
-
-	/** Under roofs it only has to stay out of the land, and of halls without any light: nothing of them is on the map. `safe` is the lean from above. */
-	#pitchInTheOpen(safe) {
-		for (let pitch = this.p; pitch > safe; pitch -= 2) {
-			const [x, y, z] = this.#eyeAt(pitch), kinds = [this.blocks.at(x, y, z), this.blocks.at(x, y - 1, z)];
-			if (kinds.includes(null)) return safe;
-			// Until they are here the camera stays as it is, instead of going up and down again
-			if (!kinds.includes(HIDDEN)) return pitch;
-		}
-		return safe;
+		if (pitch === this.p || this.d > CLOSE || this.lookUp === null) return pitch;
+		return this.#pitchThatSees(pitch);
 	}
 
 	/**

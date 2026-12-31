@@ -10,10 +10,6 @@ const WIDE = PIECE + 2;
 export const AIR = 0, HIDDEN = 65535;
 /** So many files stay in memory. */
 const KEPT = 8;
-/** Walls are thinner than this. */
-const BESIDE = [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]];
-/** Below something so thick, and no more than so many blocks below it, is a cave or a cellar. */
-const THICK = 6, HIGH = 24;
 /** A look along a line begins so far away, or a leaf right beside the camera would be all there is, and goes so far, in steps of so many blocks. */
 const CLOSE = 2, FAR = 200, STEP = .25;
 /** What did not come is asked for again after so many milliseconds. */
@@ -83,31 +79,6 @@ export class Blocks {
 		return null;
 	}
 
-	/**
-	 * How high the ground is, which in a house is its floor, from about how high it is there: `near`. It is the lowest of a few places, or
-	 * everybody would hop over each wall and each table. Undefined and null as above.
-	 */
-	floorAt(x, z, near) {
-		// All at once, as they may lie in several files
-		const firsts = BESIDE.map(([right, down]) => this.at(x + right, near, z + down));
-		if (firsts.includes(undefined)) return undefined;
-		if (firsts.includes(null)) return null;
-		let lowest = Infinity;
-		for (const [right, down] of BESIDE) {
-			const isOpen = y => !isBlock(this.at(x + right, y, z + down));
-			let y = near;
-			while (y > BOTTOM && isOpen(y - 1)) y--;
-			for (let isBuried = true; isBuried;) {
-				while (!isOpen(y)) y++;
-				const roof = countUp(y, HIGH, isOpen), above = countUp(roof, THICK, y => !isOpen(y));
-				isBuried = roof < y + HIGH && above === roof + THICK;
-				if (isBuried) y = above;
-			}
-			lowest = Math.min(lowest, y);
-		}
-		return lowest;
-	}
-
 	#file(x, z) {
 		if (this.#last?.x !== x || this.#last.z !== z) {
 			const name = nameOf({ x, z }), file = this.#files.get(name) ?? this.#fetch({ x, z });
@@ -146,13 +117,6 @@ export class Blocks {
 		this.#files.clear();
 		this.#last = null;
 	}
-}
-
-/** The first height from y on, and at most so many blocks above it, for which this is no longer true. */
-function countUp(y, most, isTrue) {
-	let to = y;
-	while (to < y + most && isTrue(to)) to++;
-	return to;
 }
 
 /** Where the runs of each column begin. */

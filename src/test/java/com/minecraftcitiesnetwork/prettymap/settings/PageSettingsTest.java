@@ -52,10 +52,10 @@ class PageSettingsTest {
                 {"title": "Map", "onlyFlat": false, "timeOfDay": "day", "iconNames": "hover", "iconNamesSide": "above",
                 "copyCoordinatesAs": "{x} ~ {z}", "copyHeightsAs": "/tp {x} {y} {z}", "theme": "dark", "accent": "#ff6600",
                 "accentDark": "#ffaa77", "website": "https://example.com/map", "logo": "town", "hide": ["clock", "time-of-day"],
-                "layers": {":lines": {"show": "never"}, ":players": {"name": "People", "order": 3, "show": "on-click"}, ":under-roofs": {"show": "never"}},
+                "layers": {":lines": {"show": "never"}, ":players": {"name": "People", "order": 3, "show": "on-click"}},
                 "nightBrightness": 150, "lampColour": "#ffffff", "contourStep": 10,
                 "heightColours": ["#000001", "#000002", "#000003", "#000004", "#000005"], "heightRange": 100,
-                "steepest": 60, "cameraUnderRoofs": true, "wheelSpeed": 200, "iconSize": 75, "nameSize": 125, "detail": "low"}"""), heard("""
+                "steepest": 60, "wheelSpeed": 200, "iconSize": 75, "nameSize": 125, "detail": "low"}"""), heard("""
                 title: Map
                 theme: Dark
                 accent-colour: '#FF6600'
@@ -66,7 +66,6 @@ class PageSettingsTest {
                 layers:
                   ':lines': {show: never}
                   :players: {name: People, order: 3, show: on-click}
-                  ':under-roofs': {show: never}
                   ':secret': {show: never}
                   prettymap:chestshop.shops:
                     name: Markets
@@ -77,7 +76,6 @@ class PageSettingsTest {
                 height-colours: ['#000001', '#000002', '#000003', '#000004', '#000005']
                 height-range: 100
                 steepest: 60
-                camera-under-roofs: true
                 wheel-speed: 900
                 icon-size: 10
                 name-size: 125

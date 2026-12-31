@@ -1,6 +1,6 @@
 // The 3D view of the city. Puts the parts together and draws a picture whenever something changed.
 import { Blocks } from './blocks.js';
-import { Camera, UNDER_ROOFS } from './camera.js';
+import { Camera } from './camera.js';
 import { Chooser } from './choose.js';
 import { City } from './city.js';
 import { Controls } from './controls.js';
@@ -9,7 +9,7 @@ import { Film } from './film.js';
 import { GLOBE } from './globe.js';
 import { chipOf, openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
 import { forNow } from './keep.js';
-import { isLeftOut, isShown, listLayers, toggle } from './layers.js';
+import { isLeftOut, isShown, toggle } from './layers.js';
 import { lead } from './lead.js';
 import { listen } from './news.js';
 import { Painter, startPainter } from './painter.js';
@@ -87,11 +87,6 @@ lead.listeners.push(() => {
 	controls.keepsMiddle = lead.isTaken;
 	if (!lead.isTaken) writeAddress();
 });
-
-/** Nobody gets below a roof on a map from above. */
-const listCamera = () => listLayers('camera', camera.isOnlyFlat ? [] : [UNDER_ROOFS], touch);
-settings.onChange(listCamera);
-listCamera();
 
 const markWorld = listWorlds(city.worlds, id => enter(id).then(writeAddress));
 let wanted, stopListening;

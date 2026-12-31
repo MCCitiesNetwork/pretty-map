@@ -8,15 +8,13 @@ import org.spongepowered.configurate.objectmapping.meta.Setting;
 /**
  * The part of page.yml about how the map moves, and how large and fine things are on it.
  *
- * @param steepest         how far anybody can tilt the map, in degrees
- * @param cameraUnderRoofs whether the camera goes under roofs, for whoever has not chosen
- * @param wheelSpeed       of a mouse, in percent of the usual. The sizes are in percent as well
- * @param detail           usual or low
+ * @param steepest   how far anybody can tilt the map, in degrees
+ * @param wheelSpeed of a mouse, in percent of the usual. The sizes are in percent as well
+ * @param detail     usual or low
  */
 @ConfigSerializable
 public record ViewSettings(
         @Setting("steepest") int steepest,
-        @Setting("camera-under-roofs") boolean cameraUnderRoofs,
         @Setting("wheel-speed") int wheelSpeed,
         @Setting("icon-size") int iconSize,
         @Setting("name-size") int nameSize,

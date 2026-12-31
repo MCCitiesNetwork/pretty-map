@@ -9,9 +9,8 @@ Object.assign(globalThis, { say: (name, english) => english, addEventListener() 
 	localStorage: { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) },
 	distanceFor: blocks => blocks, homeOf: () => [0, 0, 100, 0, 0] });
 const { AIR, Blocks, HIDDEN } = await import('../../main/resources/web/blocks.js');
-const { Camera, UNDER_ROOFS } = await import('../../main/resources/web/camera.js');
+const { Camera } = await import('../../main/resources/web/camera.js');
 const { GROUND } = await import('../../main/resources/web/heights.js');
-const { isShown, toggle } = await import('../../main/resources/web/layers.js');
 const { redraw } = await import('../../main/resources/web/redraw.js');
 const { settings } = await import('../../main/resources/web/settings.js');
 
@@ -126,46 +125,16 @@ test('from far away it does not send for the same files again and again', async 
 	// They stand in a yard with high walls, below a ship over all of the land, so whichever way it looks something hides them
 	const yard = [[-24, LAND, -24, 24, LAND + 150, -20], [-24, LAND, 20, 24, LAND + 150, 24], [-24, LAND, -20, -20, LAND + 150, 20], [20, LAND, -20, 24, LAND + 150, 20]];
 	const boxes = [...yard, [-900, LAND + 240, -900, 900, LAND + 250, 900]];
-	for (const about of [{}, { cameraUnderRoofs: true }]) {
-		for (const [d, p, r] of [[60, 86, 0], [299, 86, 45], [299, 60, 235]]) {
-			const camera = await over(boxes, { about }), place = { x: .5, z: .5, d, p, r };
-			await camera.rest(place, LAND);
-			const { asked } = camera;
-			await camera.rest(place, LAND);
-			assert.ok(asked > 0);
-			assert.equal(camera.asked, asked, `${d}, ${p}, ${r}`);
-		}
+	for (const [d, p, r] of [[60, 86, 0], [299, 86, 45], [299, 60, 235]]) {
+		const camera = await over(boxes), place = { x: .5, z: .5, d, p, r };
+		await camera.rest(place, LAND);
+		const { asked } = camera;
+		await camera.rest(place, LAND);
+		assert.ok(asked > 0);
+		assert.equal(camera.asked, asked, `${d}, ${p}, ${r}`);
 	}
 });
 
 test('until it is known what stands there, it goes by heights', async () => {
 	assert.equal(await (await over([SHIP], { isHere: false })).rest(CLOSE, LAND), 20);
-});
-
-test('who wants it can look under roofs, but not into the land', async () => {
-	const about = { cameraUnderRoofs: true }, hill = [-100, LAND - 5, 10, 100, LAND + 12, 200];
-	assert.equal(await (await over([SHIP], { about })).rest(CLOSE), 72);
-	assert.equal(await (await over([[...TOWER, true]], { about })).rest(CLOSE), 72);
-	const camera = await over([hill], { about }), lean = await camera.rest(CLOSE);
-	assert.ok(lean < 72 && lean > 20, `${lean}`);
-	assert.notEqual(camera.blocks.at(camera.eye[0], camera.eye[1] - 64, camera.eye[2]), HIDDEN);
-	// The rooms of houses are small
-	assert.equal(camera.reachable(1), 4);
-	assert.equal((await over([])).reachable(1), 12);
-	assert.equal((await over([], { about: { ...about, nearest: 20 } })).reachable(1), 20);
-});
-
-test('what visitors choose counts more than what the owner has set, as long as they can switch it', async () => {
-	const lean = async about => (await over([SHIP], { about })).rest(CLOSE);
-	assert.equal(await lean({}), 20);
-	toggle(UNDER_ROOFS);
-	assert.equal(isShown(UNDER_ROOFS), true);
-	assert.equal(await lean({}), 72);
-	assert.equal(await lean({ hide: ['layers'] }), 20);
-	assert.equal(await lean({ layers: { ':under-roofs': { show: 'never' } } }), 20);
-	settings.about = { cameraUnderRoofs: true };
-	toggle(UNDER_ROOFS);
-	assert.equal(await lean({ cameraUnderRoofs: true }), 20);
-	assert.equal(await lean({ cameraUnderRoofs: true, layers: { ':under-roofs': { show: 'never' } } }), 72);
-	kept.clear();
 });

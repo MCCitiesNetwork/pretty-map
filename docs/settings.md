@@ -60,7 +60,6 @@ The file has the settings that most people want. The others can be added to it. 
 | `layers` | Changes [layers](#layers) | |
 | `only-flat` | Nobody can tilt or turn the map | `true`, `false` |
 | `steepest` | How far the map can be tilted | 30 to 86 degrees |
-| `camera-under-roofs` | Whether the camera goes [under roofs](using.md#under-roofs) at first. What visitors choose themselves under Layers counts more | `true`, `false` |
 | `wheel-speed` | How fast the wheel of a mouse zooms. Touchpads stay as they are | 50 to 200 percent |
 | `time-of-day` | How light the map is at first | `day`, `night`, `world` |
 | `night-brightness` | How light the night is | 50 to 200 percent |
@@ -91,11 +90,9 @@ What visitors have switched on or off themselves counts more than `at-first` and
 
 | Layers | Ids |
 |---|---|
-| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, `:under-roofs`, and `:time` for the buttons for day and night |
+| Of the page | `:players`, `:colours`, `:lines`, `:sea`, `:maps`, `:globe`, and `:time` for the buttons for day and night |
 | Of `markers.yml` | A colon and the name there, such as `:places` |
 | Of modules and plugins | `prettymap:griefprevention.claims`, `prettymap:realty.for-sale` and so on. `/prettymap layers` lists all of them |
-
-`:under-roofs: {show: never}` takes that switch off the page. Then `camera-under-roofs` counts for everybody.
 
 `:players: {show: never}` only takes players off the page. To keep them on your server, remove the module.
 

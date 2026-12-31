@@ -52,17 +52,6 @@ test('from inside a wall it looks into the room, and finds what is behind that',
 	assert.equal(blocks.firstOn([20.5, 74, 8.5], [0, 1, 0]), null);
 });
 
-test('the ground in a house is its floor, and not a cave below it, a table on it or a ship above it', async () => {
-	const floor = async (runs, other, isOther, near = GROUND - 4) => (await withPieces(pieceOf(runs, other, isOther))).floorAt(8.5, 8.5, near);
-	const house = [[4, AIR], [1, STONE]], cave = [[40, HIDDEN], [1, STONE], [5, AIR], [1, STONE], [GROUND + 16, HIDDEN], [1, STONE], [136, AIR]];
-	assert.equal(await floor(above()), GROUND);
-	assert.equal(await floor(above(...house)), GROUND);
-	assert.equal(await floor(above([1, STONE], [3, AIR], [1, STONE]), above(...house), x => x !== 8), GROUND, 'a table');
-	assert.equal(await floor(above(...house), above([5, STONE]), x => x === 8), GROUND, 'a wall');
-	assert.equal(await floor(above([60, AIR], [9, STONE]), undefined, undefined, 90), GROUND, 'a ship');
-	assert.equal(await floor(cave, undefined, undefined, 41 - 64), GROUND, 'a cave');
-});
-
 test('what somebody builds replaces what was there, and an older answer that comes late does not count', async () => {
 	const answers = [], blocks = new Blocks(() => new Promise(done => answers.push(done)), () => news++);
 	let news = 0;
