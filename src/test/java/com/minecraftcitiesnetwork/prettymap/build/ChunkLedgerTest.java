@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,5 +93,101 @@ class ChunkLedgerTest {
         Assertions.assertFalse(ledger.look(1, 1, SAVED, other), "not saved since");
         Assertions.assertTrue(ledger.look(1, 1, SAVED, other + 1), "from here on it is known");
         Assertions.assertTrue(ledger.look(2, 1, SAVED + 1, other), "nobody knows, so it is drawn");
+    }
+
+    /** Changes many chunks in turns, once with all in memory and once with nearly nothing. */
+    @Test
+    void withLittleInMemoryItSaysTheSame() throws IOException {
+        Path other = this.folder.resolve("other.gz");
+        ChunkLedger few = new ChunkLedger(this.file, 1);
+        Assertions.assertTrue(few.load());
+        ChunkLedger all = new ChunkLedger(other, Integer.MAX_VALUE);
+        all.look(1, 1, SAVED, FINGERPRINT);
+        all.look(2, 1, SAVED, FINGERPRINT);
+        Random random = new Random(5);
+        for (int i = 0; i < 4000; i++) {
+            int x = random.nextInt(-200, 200);
+            int z = random.nextInt(-200, 200);
+            Assertions.assertEquals(all.savedAt(x, z), few.savedAt(x, z));
+            Assertions.assertEquals(all.fingerprint(x, z), few.fingerprint(x, z));
+            if (i % 3 == 0) {
+                int fingerprint = random.nextInt(3);
+                Assertions.assertEquals(all.look(x, z, i + 1, fingerprint), few.look(x, z, i + 1, fingerprint));
+            }
+            if (i % 500 == 499) {
+                few.save(Set.of());
+                Assertions.assertTrue(few.groupsHere() <= 1, "what is saved need not stay in memory");
+                all.save(Set.of());
+            }
+            if (i % 1500 == 1499) {
+                few = new ChunkLedger(this.file, 1);
+                Assertions.assertTrue(few.load());
+            }
+        }
+        few.save(Set.of());
+        ChunkLedger again = load();
+        for (int x = -200; x < 200; x++) {
+            for (int z = -200; z < 200; z++) {
+                Assertions.assertEquals(all.savedAt(x, z), again.savedAt(x, z));
+                Assertions.assertEquals(all.fingerprint(x, z), again.fingerprint(x, z));
+            }
+        }
+    }
+
+    @Test
+    void whatIsNotSavedYetIsNotInTheFile() throws IOException {
+        ChunkLedger ledger = new ChunkLedger(this.file, 1);
+        Assertions.assertTrue(ledger.load());
+        for (int i = 0; i < 5; i++) {
+            ledger.look(i * 64, 0, SAVED + 1, FINGERPRINT);
+        }
+        Assertions.assertEquals(5, ledger.groupsHere());
+        Assertions.assertEquals(0, load().savedAt(64, 0), "after a kill the patches there count as they did before");
+        Assertions.assertEquals(SAVED + 1, ledger.savedAt(64, 0));
+    }
+
+    /** As the plugin wrote it before the file had parts. */
+    @Test
+    void allInOnePartSaysTheSame() throws IOException {
+        ChunkLedger ledger = load();
+        ledger.look(500, 500, SAVED, FINGERPRINT);
+        ledger.save(Set.of());
+        ByteBuffer all = ByteBuffer.wrap(Pack.unzip(Files.readAllBytes(this.file)));
+        Assertions.assertEquals(3, all.getInt(0));
+        Assertions.assertEquals(2, all.getInt(2 * Integer.BYTES), "regions");
+        Pack.write(this.file, Pack.zip(all.array()));
+        ChunkLedger asOne = load();
+        Assertions.assertTrue(asOne.isOld());
+        Assertions.assertEquals(FINGERPRINT, asOne.fingerprint(500, 500));
+        asOne.save(Set.of());
+        Assertions.assertFalse(asOne.isOld());
+        Assertions.assertFalse(load().isOld());
+        Assertions.assertEquals(all, ByteBuffer.wrap(Pack.unzip(Files.readAllBytes(this.file))));
+    }
+
+    @Test
+    void aFileThatBreaksLaterCountsAsNeverLookedAt() throws IOException {
+        ChunkLedger ledger = new ChunkLedger(this.file, 1);
+        Assertions.assertTrue(ledger.load());
+        byte[] broken = Files.readAllBytes(this.file);
+        // In the middle of the chunks
+        Arrays.fill(broken, broken.length / 2, broken.length / 2 + 8, (byte) 0x55);
+        Files.write(this.file, broken);
+        Assertions.assertEquals(0, ledger.savedAt(1, 1));
+        Assertions.assertTrue(ledger.look(1, 1, SAVED, FINGERPRINT), "so it is drawn again");
+        ledger.save(Set.of());
+        Assertions.assertEquals(SAVED, load().savedAt(1, 1));
+        Assertions.assertEquals(0, load().savedAt(2, 1));
+    }
+
+    @Test
+    void aFileThatIsGoneIsWrittenAnew() throws IOException {
+        ChunkLedger ledger = new ChunkLedger(this.file, 1);
+        Assertions.assertTrue(ledger.load());
+        ledger.look(500, 500, SAVED, FINGERPRINT);
+        Files.delete(this.file);
+        ledger.save(Set.of());
+        Assertions.assertEquals(SAVED, load().savedAt(500, 500));
+        Assertions.assertEquals(0, load().savedAt(1, 1));
     }
 }

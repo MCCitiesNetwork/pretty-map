@@ -374,7 +374,9 @@ eighth bit says that more follow.
 - `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0
   holds the first 256 designs, packed, and so on, with one line for each: the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
-  its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
+  its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns. The file is many gzip parts in a row: first which patches are drawn, then one part for
+  each 2 x 2 region files, and then all the rest. So the plugin can read a few chunks alone. A file with all of that in one part, as the plugin wrote it before, is written anew soon after the start.
+  Version 0.1.5 had both numbers of a chunk side by side. The plugin still reads that, but 0.1.5 cannot read files of later versions and draws the map anew.
   At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another
   after a start, that world is drawn anew.
 - `area.txt`: the area the map was drawn for (middle x, middle z, radius, and radius north and south or 0), and below it the kind of world, where its roof is cut and how deep caves are shown.
