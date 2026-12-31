@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.bukkit.GameMode;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -65,7 +66,8 @@ class PlayerWatchTest {
             case "getKey" -> NamespacedKey.minecraft("overworld");
             case "getPlayers" -> this.here;
             case "hasCeiling" -> false;
-            case "getHighestBlockYAt" -> 70;
+            // A tree of ten blocks
+            case "getHighestBlockYAt" -> given.length > 2 && given[2] == HeightMap.MOTION_BLOCKING_NO_LEAVES ? 70 : 80;
             case "getBlockAt" -> this.bed;
             default -> throw new AssertionError(name);
         });

@@ -21,7 +21,7 @@ worlds:
 #      x: 0
 #      z: 0
 #      blocks: 1500
-#      view: flat       # flat, angled or 3d
+#      view: flat       # flat, angled, 3d or free-flight
 #      turn: 0          # degrees to the right, unless the map is only flat
 #    sky: '#a9cdea'     # around the city and far away
 #    brightness: 100    # in percent

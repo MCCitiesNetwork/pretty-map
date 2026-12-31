@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOTTOM, GROUND } from '../../main/resources/web/heights.js';
+import { placeAt } from '../../main/resources/web/land.js';
 import { insideLandOf, smoothLandOf, steepLandOf } from '../../main/resources/web/marker-ground.js';
 
 const NONE = -500;
@@ -58,4 +59,17 @@ test('the short way to tell what is inside land agrees with the land itself', ()
 		inside += isInside(x, height, z);
 	}
 	assert.ok(inside > 400 && inside < 3600, `${inside} of 4000 inside`);
+});
+
+test('under a point of the window is the land that the eye meets first, and under a roof whatever really stands there', () => {
+	const look = (eye, landAt, roofs, met) => {
+		// At 10, 0 it meets the plane that the camera looks at
+		globalThis.view = { about: { middle: [0, 0], kind: 'land', sea: 62 }, cam: { y: 66, nearest: x => x, blocks: { firstOn: () => met } },
+			eye: () => eye.map((v, i) => i === 1 ? v - BOTTOM : v), ground: () => [10, 0], heightAt: (x, z, which) => which === GROUND ? landAt(x) : roofs };
+		return placeAt(0, 0).map(Math.round);
+	};
+	assert.deepEqual(look([-20, 96, 0], () => 66, 66), [10, 0]);
+	assert.deepEqual(look([-20, 96, 0], x => x > -5 ? 76 : 66, 76, [3, 66, 0]), [0, 0]);
+	assert.deepEqual(look([5, 71, 0], () => 90, 95, [8, 66, 1]), [8, 1]);
+	assert.deepEqual(look([-20, 96, 0], () => 66, 200, undefined), [10, 0], 'until that is known');
 });

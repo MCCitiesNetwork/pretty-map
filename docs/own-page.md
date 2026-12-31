@@ -82,7 +82,7 @@ Your script can load everything that the page itself loads, but most of that may
 | What | Where it is from | What it does |
 | --- | --- | --- |
 | `view.about.id`, `view.about.name` | Everywhere | Which world is open, and its title |
-| `view.cam.x`, `.z`, `.d`, `.p`, `.r` | Everywhere | Where the camera looks, how many blocks away it is, how far it leans and where it is turned, both in degrees. Only for reading |
+| `view.cam.x`, `.z`, `.d`, `.p`, `.r` | Everywhere | Where the camera looks, how many blocks away it is, how far it leans and where it is turned, both in degrees. In free flight `.x` and `.z` are where the camera itself is, `.d` is about how high above the land, and `.p` is over 90 when it looks up. Only for reading |
 | `view.enter(world, [x, z, distance, lean, turn])` | Everywhere | Opens a world at a place. The numbers are those in the address |
 | `travel.to(x, z, distance)` | `travel.js` | Glides there. Without a distance it stays as far away |
 | `onClick(({ x, y, z }) => { })` | `land.js` | Hears of [clicks on the land](modules.md#hearing-clicks-on-the-map). Return `true` to keep a click for yourself |

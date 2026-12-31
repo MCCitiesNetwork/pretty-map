@@ -26,6 +26,7 @@ public record StartSettings(
     /** What stands there when nothing is said: all of the world, from straight above. */
     public static final StartSettings WHOLE_WORLD = new StartSettings(null, null, 0, null, 0);
 
+    private static final String FREE_FLIGHT = "free-flight";
     private static final int AROUND = 360;
 
     public StartSettings {
@@ -43,9 +44,14 @@ public record StartSettings(
     public int pitch() {
         return switch (this.view) {
             case "angled" -> 48;
-            case "3d" -> 72;
+            case "3d", FREE_FLIGHT -> 72;
             default -> 0;
         };
+    }
+
+    /** Whether visitors fly freely at first. They take off from where the camera would be in 3D. */
+    public boolean isFlying() {
+        return FREE_FLIGHT.equals(this.view);
     }
 
     /** x, z, blocks and pitch, as the page takes them, and the turn when there is one. */
