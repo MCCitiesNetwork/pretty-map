@@ -1,4 +1,5 @@
 // Decides which pieces make up the picture: fine ones nearby, coarser ones the farther away.
+import { BOTTOM } from './heights.js';
 import { BLOCKS, COARSEST, finerThan, LAST_CELLS, nameOf, ROUGH, TALLEST, widthOf } from './levels.js';
 
 /** Real blocks reach a little farther than the next step would. */
@@ -9,8 +10,8 @@ const FAR_REACH = .7;
 const FINE_REACH = .85;
 /** What was drawn finely a moment ago stays so until it is this much farther away, so that nothing flips back and forth. */
 const STAY = 1.2;
-/** Roofs lie about this high: height above them counts as distance. */
-const ROOFS = 150;
+/** Roofs lie about this high, and so much higher than the land on mountains: height above them counts as distance. */
+const ROOFS = 150, ROOFS_ABOVE_LAND = 21;
 /** Added to the distance of pieces of which only the underground is in the picture: they are sent for last. */
 const LAST = 1e7;
 
@@ -114,15 +115,17 @@ export class Chooser {
 	#distanceTo(level, x, z) {
 		const { eye, d, reach, edges, wideEdges } = this.#camera, width = widthOf(level);
 		const fromX = this.#camera.westOf(x * width, width), fromZ = z * width - eye[2];
+		// Without this a whole mountain would lose its real blocks at once, as soon as somebody leans a little
+		const roofs = Math.max(ROOFS, this.#camera.land - BOTTOM + ROOFS_ABOVE_LAND);
 		// Whoever turns around finds the rough city there already
 		const isSeen = this.#isAhead ? level >= ROUGH || this.#camera.sees(fromX, -eye[1], fromZ, width, TALLEST, wideEdges)
 			: this.#camera.sees(fromX, -eye[1], fromZ, width, this.#pieces.topOf(level, x, z), edges);
 		if (!isSeen) return null;
 		if (this.#camera.ball) {
-			const at = this.#camera.ball.bend(fromX + width / 2, -eye[1] + ROOFS / 2, fromZ + width / 2);
+			const at = this.#camera.ball.bend(fromX + width / 2, -eye[1] + roofs - ROOFS / 2, fromZ + width / 2);
 			return Math.max(0, Math.hypot(...at) - width * .7) * d / reach;
 		}
-		return Math.hypot(Math.max(fromX, 0, -fromX - width), Math.max(0, eye[1] - ROOFS),
+		return Math.hypot(Math.max(fromX, 0, -fromX - width), Math.max(0, eye[1] - roofs),
 			Math.max(fromZ, 0, -fromZ - width)) * d / reach;
 	}
 

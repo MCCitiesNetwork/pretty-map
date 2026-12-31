@@ -7,7 +7,7 @@ import { MIDDLE } from './poses.js';
 import { Skins } from './skins.js';
 
 /** Textures 0 to 4 belong to the city. */
-const SKIN_UNIT = 5, CITY_UNIT = 6;
+export const SKIN_UNIT = 5, CITY_UNIT = 6;
 /** A player's shadow is this many dots wide to each side. */
 const SHADOW = 11;
 /** The spot in the middle of the head that has to be seen: how large, and how far before the middle, in dots.
@@ -18,12 +18,19 @@ const followed = () => view.about.accent ? partsOf(view.about.accent) : FOLLOWED
 const PARTS = [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 2, 9], [4, 1, 11]];
 
 // The city is only a picture when players move and it does not, so then its depth comes from a texture
-const HIDE = `
+export const HIDE = `
 uniform highp sampler2D city;
 uniform bool hasCity;
 
 void hide() {
 	if (hasCity && gl_FragCoord.z > texelFetch(city, ivec2(gl_FragCoord.xy), 0).r) discard;
+}
+`;
+
+/** As shaders.js lights the sides of blocks. */
+export const LIGHT = `
+float lightOf(vec3 n) {
+	return dot(n * n, vec3(n.x < 0. ? .66 : .78, n.y < 0. ? .55 : 1., n.z < 0. ? .72 : .9));
 }
 `;
 
@@ -36,9 +43,10 @@ uniform mat4 matrix;
 uniform vec3 at;       // the feet, relative to the eye
 uniform vec3 pose;     // the sine and cosine of the way they look, and how far the legs are apart
 uniform vec4 limbs;    // how far arms and legs go back, the legs apart, and the head down, in radians
-uniform vec3 lean;     // the sine and cosine of how far all of it leans forward, and how much lower it is
+uniform vec4 lean;     // the sine and cosine of how far all of it leans forward, and how much lower and farther ahead it is
 uniform vec2 wings;    // how open they are, and how far they stand off the back
 uniform float dot_;    // the size of a dot of the skin in blocks
+uniform float glance;  // how far the head is turned to the side, in radians
 uniform float more;    // how many dots the edge stands off
 layout(location = 0) in vec3 place;
 layout(location = 1) in vec3 outward;
@@ -57,6 +65,7 @@ vec3 turned(vec3 v) {
 	return vec3(v.x * pose.y + v.z * pose.x, v.y, v.z * pose.y - v.x * pose.x);
 }
 
+${LIGHT}
 void main() {
 	int i = int(part);
 	float swing = pose.z * (i == 1 ? .8 : i == 2 ? -.8 : i == 3 ? -1. : i == 4 ? 1. : 0.);
@@ -71,16 +80,17 @@ void main() {
 	} else if (side != 0.) {
 		float s = sin(side * limbs.z), c = cos(limbs.z);
 		bend = mat3(c, 0, -s, 0, 1, 0, s, 0, c) * bend;
+	} else if (i == 5) {
+		float s = sin(glance), c = cos(glance);
+		bend = mat3(c, 0, -s, 0, 1, 0, s, 0, c) * bend;
 	}
 	vec3 p = bend * (place + outward * more - joint) + joint;
 	// Arms hang a little away from the body
 	if (i == 1 || i == 2) p.x += (i == 1 ? -.05 : .05) * (joint.y - p.y);
 	mat3 all = mat3(1, 0, 0, 0, lean.y, lean.x, 0, -lean.x, lean.y);
-	p = all * (p - vec3(0, MIDDLE, 0)) + vec3(0, MIDDLE - lean.z, 0);
+	p = all * (p - vec3(0, MIDDLE, 0)) + vec3(0, MIDDLE - lean.z, lean.w);
 	gl_Position = matrix * vec4(turned(p) * dot_ + at, 1);
-	vec3 n = turned(all * bend * normal);
-	// As shaders.js lights the sides of blocks
-	light = dot(n * n, vec3(n.x < 0. ? .66 : .78, n.y < 0. ? .55 : 1., n.z < 0. ? .72 : .9));
+	light = lightOf(turned(all * bend * normal));
 	// The picture of the wings is half as high as a skin
 	uv = i > 5 ? inSkin * vec2(1, 2) : inSkin;
 }`,
@@ -168,17 +178,18 @@ class FigurePainter {
 	 */
 	draw(figures, camera, depth) {
 		if (!figures.length) return;
-		const gl = this.#gl, feet = figures.map(({ at }) => camera.from(...at));
+		const gl = this.#gl, places = figures.map(({ at }) => camera.from(...at));
+		const closer = figures.map(figure => figure.closer(camera)), feet = places.map((at, i) => closer[i] === 1 ? at : at.map(value => value * closer[i]));
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.disable(gl.CULL_FACE);
 		gl.activeTexture(gl.TEXTURE0 + CITY_UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, depth);
-		this.#drawBodies(figures, feet, this.#use(this.#figure, camera, depth));
+		this.#drawBodies(figures, feet, closer, this.#use(this.#figure, camera, depth));
 		const at = this.#use(this.#flat, camera, depth);
 		gl.bindVertexArray(this.#nothing);
 		gl.depthMask(false);
-		this.#drawShadows(figures, feet, at);
+		this.#drawShadows(figures, camera, at);
 		this.#look(figures, feet, at, camera.matrix);
 		gl.depthMask(true);
 		gl.enable(gl.CULL_FACE);
@@ -195,7 +206,7 @@ class FigurePainter {
 		return at;
 	}
 
-	#drawBodies(figures, feet, at) {
+	#drawBodies(figures, feet, closer, at) {
 		const gl = this.#gl;
 		gl.disable(gl.BLEND);
 		gl.uniform1i(at.skin, SKIN_UNIT);
@@ -209,8 +220,9 @@ class FigurePainter {
 			gl.uniform3f(at.pose, Math.sin(figure.turn), Math.cos(figure.turn), figure.swing);
 			const { pose } = figure, body = count - WING_CORNERS;
 			gl.uniform4f(at.limbs, pose.arms, pose.legs, pose.apart, pose.head);
-			gl.uniform3f(at.lean, Math.sin(pose.lean), Math.cos(pose.lean), pose.lower);
-			gl.uniform1f(at.dot_, figure.height / HEIGHT);
+			gl.uniform4f(at.lean, Math.sin(pose.lean), Math.cos(pose.lean), pose.lower, pose.ahead);
+			gl.uniform1f(at.dot_, figure.height / HEIGHT * closer[i]);
+			gl.uniform1f(at.glance, figure.glance);
 			this.#drawPart(figure, at, 0, body, 1);
 			const wings = pose.wings > 0 && this.#skins.elytra;
 			if (!wings) return;
@@ -236,19 +248,20 @@ class FigurePainter {
 		gl.drawArrays(gl.TRIANGLES, first, count);
 	}
 
-	#drawShadows(figures, feet, at) {
+	#drawShadows(figures, camera, at) {
 		const gl = this.#gl;
 		gl.enable(gl.BLEND);
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-		figures.forEach(({ height, pose }, i) => {
-			// The ground is far below who flies
-			if (pose.air >= 1) return;
-			const size = SHADOW * height / HEIGHT * (1 - pose.air), [x, y, z] = feet[i];
+		const all = new Set(figures.map(figure => figure.ride ?? figure));
+		for (const one of all) {
+			// The ground is far below who flies. Of who rides only the mount has a shadow
+			const size = one.kind ? one.kind.shadow * one.scale : SHADOW * one.height / HEIGHT * (1 - one.pose.air), [x, y, z] = camera.from(...one.at);
+			if (size <= 0) continue;
 			gl.uniform3f(at.at, x, y + .02, z);
 			gl.uniform3f(at.right, size, 0, 0);
 			gl.uniform3f(at.up, 0, 0, size);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-		});
+		}
 		gl.disable(gl.BLEND);
 	}
 
@@ -262,8 +275,8 @@ class FigurePainter {
 		gl.colorMask(false, false, false, false);
 		figures.forEach((figure, i) => {
 			if (figure.question) return;
-			const dot = figure.height / HEIGHT, { head, pose } = figure;
-			const before = (BEFORE + (BEFORE_LYING - BEFORE) * Math.abs(Math.sin(pose.lean))) * dot;
+			const dot = figure.height / HEIGHT, { head, pose, ride } = figure;
+			const before = (BEFORE + (BEFORE_LYING - BEFORE) * (ride?.kind.hasNeck ? 1 : Math.abs(Math.sin(pose.lean)))) * dot;
 			// Towards the eye, which is at 0
 			const middle = feet[i].map((value, axis) => value + head[axis] * dot), share = 1 - before / Math.hypot(...middle);
 			gl.uniform3fv(at.at, middle.map(value => value * share));

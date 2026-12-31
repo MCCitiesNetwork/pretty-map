@@ -12,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.StartSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.TestSettings;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -81,7 +82,9 @@ class WorldsAtStartTest {
 
     @AfterEach
     void stop() {
-        this.map.close();
+        if (this.map != null) {
+            this.map.close();
+        }
     }
 
     private static @NotNull WorldSettings wanted(@NotNull String name) {
@@ -162,7 +165,7 @@ class WorldsAtStartTest {
                     + "/map.json")).build(), HttpResponse.BodyHandlers.ofString()).body());
             return StreamSupport.stream(about.getAsJsonObject().getAsJsonArray("worlds").spliterator(), false).map(JsonElement::getAsJsonObject)
                     .map(world -> world.get("id").getAsString() + " " + world.get("name").getAsString() + " " + world.get("start").getAsJsonArray().get(0)
-                            + " " + world.get("globe")).toList().toString();
+                            + " " + world.get("globe") + (world.has("startsFlying") ? " flying" : "")).toList().toString();
         }
     }
 
@@ -172,10 +175,10 @@ class WorldsAtStartTest {
         add("city", 0);
         add("nether", 1);
         waitFor(List.of("city", "nether"));
-        StartSettings start = new StartSettings(7, 0, 10, null);
+        StartSettings start = new StartSettings(7, 0, 10, "free-flight");
         this.map.showSettings(Map.of("nether", new PrettyMap.Wish(0, new WorldSettings("nether", "Below", 0, 0, RADIUS, 0, "whole", start)),
                 "city", new PrettyMap.Wish(1, wanted("city")), "gone", new PrettyMap.Wish(2, wanted("gone"))));
-        Assertions.assertEquals("[nether Below 7 \"whole\", city city 0 null]", names());
+        Assertions.assertEquals("[nether Below 7 \"whole\" flying, city city 0 null]", names());
     }
 
     @Test
@@ -186,5 +189,21 @@ class WorldsAtStartTest {
         add("city", 0);
         add("nether", 1);
         waitFor(List.of("nether"));
+    }
+
+    /** Paper never lets go of a plugin that somebody reloads, and other plugins may keep a feed. Neither may keep the whole map. */
+    @Test
+    void aClosedMapIsGoneThoughSomebodyStillHasItsFeed() throws IOException, InterruptedException {
+        LiveFeed feed = this.map.add(world("city", RADIUS), new PrettyMap.Wish(0, wanted("city")), LiveChunks.NONE);
+        waitUntilOpen("city");
+        this.map.showSettings(Map.of("city", new PrettyMap.Wish(0, wanted("city"))));
+        WeakReference<PrettyMap> closed = new WeakReference<>(this.map);
+        this.map.close();
+        this.map = null;
+        while (closed.get() != null) {
+            System.gc();
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        Assertions.assertFalse(feed.isWatched());
     }
 }

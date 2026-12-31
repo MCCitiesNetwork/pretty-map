@@ -358,6 +358,7 @@ eighth bit says that more follow.
 
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
+  The name of an item stands first in a line. `#block:` with the name and properties of a block is that block, and `#painting:` a painting: how many blocks it is wide and high, and the name of its picture.
 - `heads.bin`, only in `map/` itself: the skins of heads for all worlds. It is a list of notes, as `light/saved.log` is, with the number of the skin instead of x, and 0 instead of z.
   Each note is the length of a name in two bytes, the name of the skin, and its dots, packed.
 - `details.log`: which heads and banners with patterns stand in the world, and up to when each region file was searched for them. This is such a list, too. Before there were banners it was `heads.log`.

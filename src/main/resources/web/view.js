@@ -1,4 +1,5 @@
 // The 3D view of the city. Puts the parts together and draws a picture whenever something changed.
+import { Blocks } from './blocks.js';
 import { Camera } from './camera.js';
 import { Chooser } from './choose.js';
 import { City } from './city.js';
@@ -36,7 +37,7 @@ const SPREAD = 10_000;
 
 let hasDrawn = false;
 const rememberPlace = () => {
-	if (hasDrawn) forNow.set('back', JSON.stringify(Object.fromEntries(PLACE.map(key => [key, camera[key]]))));
+	if (hasDrawn) forNow.set('back', JSON.stringify(placeNow()));
 };
 reopenWhenLost(canvas, rememberPlace);
 
@@ -50,6 +51,7 @@ showTitle();
 const painter = new Painter(gl, city, programs);
 const film = new Film(gl);
 const pieces = new Pieces(gl, city, showTable);
+const blocks = camera.blocks = new Blocks((x, z) => pieces.read(x, z), touch);
 const chooser = new Chooser(pieces, camera, city);
 const fader = new Fader(camera);
 const sharpness = new Sharpness(city.about.detail, chip);
@@ -65,23 +67,35 @@ function goTo(numbers) {
 	touch();
 }
 
+/** Where the camera is. In free flight its height comes last. */
+const placeNow = () => [...PLACE.map(key => camera[key]), ...camera.flight ? [camera.flight.height] : []];
+
+/** Goes on where free flight was, or begins with it where the owner wants that. */
+function flyOn(place) {
+	if (place ? place.length <= PLACE.length : !city.about.startsFlying) return null;
+	if (!place) camera.d = Math.min(camera.d, camera.highest);
+	return controls.fly(place?.[PLACE.length]).catch(error => console.warn(error));
+}
+
 function writeAddress() {
-	const address = addressOf(city.worlds, city.about.id, PLACE.map(key => camera[key]));
+	const address = addressOf(city.worlds, city.about.id, placeNow());
 	if (!app) history.replaceState(null, '', address);
 }
 
 const { place } = readAddress(city.worlds);
 if (!app && place) goTo(place);
 const back = takeBack();
-Object.assign(camera, back);
+if (back) goTo(back);
 const controls = new Controls(canvas, camera, writeAddress, () => {
 	lead.stop();
 	travel.stop();
 });
+travel.onStart = () => controls.land();
 travel.onRest = writeAddress;
 travel.onZoom = () => controls.stopZoom();
 lead.listeners.push(() => {
 	controls.stop();
+	if (lead.isTaken) controls.land();
 	controls.keepsMiddle = lead.isTaken;
 	if (!lead.isTaken) writeAddress();
 });
@@ -98,9 +112,10 @@ async function enter(id, place) {
 		await takeShapes(fetched);
 		// Somebody may have chosen yet another one in the meantime
 		if (wanted !== world) return;
-		places.set(city.about.id, PLACE.map(key => camera[key]));
+		places.set(city.about.id, placeNow());
 		stopListening();
 		pieces.clear();
+		blocks.clear();
 		fader.clear();
 		city.show(fetched);
 		chooser.findRoots(city);
@@ -109,8 +124,10 @@ async function enter(id, place) {
 	controls.stop();
 	travel.stop();
 	camera.home();
-	goTo(place ?? places.get(id) ?? []);
-	controls.showPitch();
+	const kept = place ?? places.get(id);
+	goTo(kept ?? []);
+	controls.showButtons();
+	await flyOn(kept);
 }
 
 /** Shows which world is open, and hears its news from now on. */
@@ -200,7 +217,8 @@ function takeBack() {
 	const kept = forNow.get('back');
 	forNow.remove('back');
 	try {
-		return JSON.parse(kept ?? 'null');
+		// A page from before an update kept it with names, in the same order
+		return kept && Object.values(JSON.parse(kept));
 	} catch {
 		return null;
 	}
@@ -259,6 +277,7 @@ async function take({ shapes, props, banners, signs, texts, files, version, tops
 	if (city.about.id !== id) return;
 	window.view.overlay?.measureAgain();
 	pieces.renew(files);
+	blocks.renew(files.filter(([level]) => level === 0).map(([, x, z]) => [x, z]));
 	city.version = version;
 	chooser.findRoots(city);
 	touch();
@@ -387,6 +406,7 @@ window.view = {
 	}),
 	hands: controls.hands,
 	ground: (x, y) => controls.ground(x, y),
+	ray: (x, y) => controls.ray(x, y),
 	zoom: (factor, x, y) => controls.zoom(factor, x, y),
 	stop: () => controls.stop(),
 	/** Lower than it is where the heights are not here yet. `whenHeights` waits for them. */
@@ -405,6 +425,8 @@ window.view = {
 	/** Whether anything is painted over the finished city. */
 	set isPainted(value) { sharpness.paintOver(value); },
 };
+// Before the first picture, or it would jump
+await flyOn(back ?? (app ? null : place));
 // The first picture comes before the shapes. A map without any pieces must not wait for ever
 Promise.race([pieces.hasBegun, new Promise(done => setTimeout(done, 1000))]).then(() => {
 	mayLoadShapes = true;

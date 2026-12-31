@@ -65,6 +65,11 @@ final class DisplayReader {
         }
     }
 
+    /** Lets go of all it waits for, as each holds on to its whole world. */
+    void stop() {
+        this.fresh.clear();
+    }
+
     private void schedule(int ticks) {
         try {
             this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::lookAtFresh, ticks);

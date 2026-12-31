@@ -38,8 +38,9 @@ public final class LinkPreviews implements AutoCloseable {
     private static final double FARTHEST = 30_000;
     /** The lens takes in so many blocks from top to bottom for each block of distance. */
     private static final double SEEN = 2 * Math.tan(.42);
+    /** Those of free flight have parts of blocks, and one number more. */
     private static final Pattern PLACE = Pattern.compile("(?:([a-z0-9_][a-z0-9_.-]{0,130})(?:/|$))?"
-            + "(?:(-?\\d{1,8}),(-?\\d{1,8}),(\\d{1,6})(?:,-?\\d{1,9}){0,2})?");
+            + "(?:(-?\\d{1,8}(?:\\.\\d{1,2})?),(-?\\d{1,8}(?:\\.\\d{1,2})?),(\\d{1,6}(?:\\.\\d{1,2})?)(?:,-?\\d{1,9}(?:\\.\\d{1,2})?){0,3})?");
     /** So many pictures are drawn in a minute, whoever asks, and so many wait for their turn. */
     private static final int MOST_IN_A_MINUTE = 20;
     private static final int MOST_WAITING = 4;
@@ -159,7 +160,11 @@ public final class LinkPreviews implements AutoCloseable {
             return new Place(world, world.home[0], world.home[1], world.home[2], true);
         }
         double distance = Math.clamp(Double.parseDouble(named.group(4)), 1, FARTHEST);
-        return new Place(world, Integer.parseInt(named.group(2)), Integer.parseInt(named.group(3)), distance * SEEN, false);
+        return new Place(world, blockOf(named.group(2)), blockOf(named.group(3)), distance * SEEN, false);
+    }
+
+    private static int blockOf(@NotNull String number) {
+        return (int) Math.floor(Double.parseDouble(number));
     }
 
     /** The picture of a place. Whoever asks waits until it is drawn. */

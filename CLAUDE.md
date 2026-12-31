@@ -11,8 +11,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
-- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there: `takeOff` reads
-  the chunks and `land` writes the pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store.
+- Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
+  packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
+  pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
   A patch in between is a `Flight`. It counts as shown, so what changes meanwhile is kept in `late` and drawn afterwards.
   Whatever makes a patch look different as a whole has to remove its flight.
 - A `PatchBuilder` uses the memory of its pieces again, so it gets its next patch only after `land`.
@@ -68,7 +69,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only after the first picture. What is painted over the city, such as the night, has its own step (`paintOver`), so it costs no detail without it.
   It begins anew with another graphics chip (`chipOf`), such as after somebody switched on graphics acceleration. Otherwise it climbs from what was enough the last time,
   but only one step in a visit where more was tried and was too much (`LIMIT`): without that, slow computers stutter after each easy place.
+  Some seconds after the last slow look it goes back once to what was smooth before (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
+  `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
+- Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
+  blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
   their names in quotes. It also writes into `index.html` what the page would have to ask first (`known`). Without that,
   as when the page comes straight from the sources, the page asks.
@@ -127,6 +132,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.
 - The map starts with `PrettyMapPlugin.begin`, again after each failure. What may happen only once stands in `beginOnce`. Jars of modules are read
   before, or their commands would be missing.
+- Paper keeps the object of every plugin it ever had, also after PlugManX has loaded a plugin anew, and other plugins may keep a `LiveFeed` or the `MarkerService`. So whatever ends lets go of all
+  it had (`letGo`, `LiveFeed.closeAll`, `MarkerNews.close`), or each reload leaves a whole map in memory. New fields of `PrettyMapPlugin` that hold something large belong into `letGo`.
 - A page asks only once which worlds there are. So `PrettyMap.expect` hears of all that are about to open, and until each is open or has failed, pages hear of none and wait.
 - `Visits` knows only whether somebody from outside opened the page. Never keep addresses.
 - `keep.js` is the only one that touches `localStorage` and `sessionStorage`: some browsers forbid both. When the page cannot start,
@@ -160,10 +167,17 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the list, and `follow.js` moves the camera with a player, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
+  New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
   Showing less counts within a second, however seldom `every` tells places. The news carry `look` only when a setting of the page is not the usual one.
 - `figures.js` is how each little person stands and walks, and `figure-painter.js`, which loads once somebody is near, draws them. It
   also asks the graphics chip who is hidden; the answer comes with a later picture. `Skin` turns every skin into one kind.
+- What players ride is told only while all who sit on it, also on each other, show in full (`MountReader`): a mount that is there gives away whoever is in a seat,
+  and one that turns alone, too. A new kind needs its look in `MountReader`, the names of its pictures in `MountPictures`, its boxes in `mount-models.js` and its seats and steps in
+  `rides.js`. Those numbers are the game's own, so compare them on a server when the game changes. A page leaves out kinds and pictures it does not know, and riders then look as without a mount.
+  Every message to pages without `all` has `movedBy`, or pages of older versions fail. `rides.js` places riders from the mount and draws both larger by the same amount, so nobody slides:
+  never place a rider by their own coordinates while the mount is drawn. Legs move only while the mount does, or the page never sleeps.
+  Boats and swimmers are drawn a little closer to the eye than they are, and as much smaller (`closerBy`): they look the same, but before the water that runs through them.
 - What moves in front of the city goes into `view.moving` and calls `stir()`, not `touch()`: `film.js` then keeps the picture of the
   city and its depth, and only what moves is drawn again. The next `touch()` ends that.
 - A module adds to the page with a `PagePart` (`PrettyMapPlugin.addPart`): scripts, styles, pictures, and news through
@@ -236,7 +250,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
   all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is
   searched again; nothing is drawn anew for that.
-- Text on signs is off unless the owner wants it (`sign-text`), and without that signs are not even read. Players write it, so it never reaches a page as text: `SignText` keeps only letters and styles, `Letters`
+- When the owner switches off the text on signs (`sign-text`), signs are not even read. Players write it, so it never reaches a page as text: `SignText` keeps only letters and styles, `Letters`
   reads the fonts of the packs, and `SignPictures` paints both sides when a page asks (`SignFiles`). A piece of level 7 says behind its props where signs are (`SeenSigns`, `readSigns` in `web/signs.js`), and in one number whether any
   says something else. The text is nowhere in the files of the map: `SignTexts` notes one number for all signs of a chunk, made with a secret, and reads the region file again when a page asks. What it reads has to
   add up to the number in the piece, or the answer is 404 and the chunk is looked at once more: browsers keep each answer for good. `web/signs.js` shows those close to the eye.

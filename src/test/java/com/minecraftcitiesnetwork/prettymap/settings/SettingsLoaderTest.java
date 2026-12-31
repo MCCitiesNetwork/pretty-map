@@ -194,6 +194,10 @@ class SettingsLoaderTest {
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, world.start().numbers(world), "all of it from above");
         Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, new StartSettings(0, 7, 600, "3D").numbers(world));
         Assertions.assertArrayEquals(new int[] {100, -50, 4000, 0}, new StartSettings(null, null, -1, "odd").numbers(world));
+        StartSettings flying = new StartSettings(0, 7, 600, "Free-flight");
+        Assertions.assertArrayEquals(new int[] {0, 7, 600, 72}, flying.numbers(world), "from where 3D would be");
+        Assertions.assertTrue(flying.isFlying());
+        Assertions.assertFalse(new StartSettings(0, 7, 600, "3D").isFlying());
     }
 
     @Test
@@ -286,6 +290,12 @@ class SettingsLoaderTest {
         Assertions.assertEquals(high, withoutConsent(high.accepted()), "nothing else is another one");
     }
 
+    @Test
+    void drawingMayUseAsManyCoresAsTheOwnerSays() throws IOException {
+        Assertions.assertEquals(1000, with("server", "core-percent: 1000").server().corePercent());
+        Assertions.assertEquals(6400, with("server", "core-percent: 6400").server().corePercent());
+    }
+
     private static @NotNull ServerSettings withoutConsent(@NotNull ServerSettings all) {
         return new ServerSettings(false, all.corePercent(), all.corePercentWhileBusy(), all.pauseAboveMspt(), all.redrawSamePlaceEvery(),
                 all.waitWhileNobodyLooks(), all.night(), all.playerHeads(), all.bannerPatterns(), all.signText(), all.paintings(), all.itemFrames(), all.displays(), all.displayText(), all.headsFrom(), all.skinsFrom(), all.hideBlocks(), all.resourcePacks(), all.mapFolder(), all.gameMenu(), all.aliases());
@@ -293,14 +303,12 @@ class SettingsLoaderTest {
 
     @Test
     void blocksShowOnlyWhatTheOwnerWants() throws IOException {
-        Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "paintings", BlockDetail.Kind.PAINTING,
+        Map<String, BlockDetail.Kind> names = Map.of("player-heads", BlockDetail.Kind.HEAD, "banner-patterns", BlockDetail.Kind.BANNER, "sign-text", BlockDetail.Kind.SIGN, "paintings", BlockDetail.Kind.PAINTING,
                 "item-frames", BlockDetail.Kind.FRAME, "displays", BlockDetail.Kind.DISPLAY);
         for (Map.Entry<String, BlockDetail.Kind> name : names.entrySet()) {
             Set<BlockDetail.Kind> others = ALL.stream().filter(kind -> kind != name.getValue()).collect(Collectors.toSet());
             Assertions.assertEquals(others, with("server", name.getKey() + ": false").server().drawing().details());
         }
-        Assertions.assertEquals(ALL, with("server", "sign-text: false").server().drawing().details(), "nobody shows signs without wanting to");
-        Assertions.assertTrue(with("server", "sign-text: true").server().drawing().details().contains(BlockDetail.Kind.SIGN));
         Assertions.assertEquals(ALL, with("server", "display-text: false").server().drawing().details());
         Assertions.assertTrue(with("server", "display-text: true").server().drawing().details().contains(BlockDetail.Kind.TEXT));
     }

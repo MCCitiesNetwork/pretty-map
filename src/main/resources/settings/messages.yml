@@ -27,6 +27,8 @@ page:
   contour-lines: Contour lines
   sea-level: Sea level
   grid-of-maps: Grid of in-game maps
+  fly: Fly
+  free-flight: Free flight
   coordinates: Coordinates
   copy: Copy
   copied: Copied

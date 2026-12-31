@@ -2,7 +2,11 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.google.gson.JsonArray;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BiPredicate;
 import org.jetbrains.annotations.NotNull;
 
 /** Tells open pages who is there when that changes, and otherwise only who moved or does something else. */
@@ -13,6 +17,7 @@ final class PlayerNews {
 
     private final LiveFeed feed;
     private List<Spot> last = List.of();
+    private List<Mount> lastMounts = List.of();
     /** What pages have to know of the settings, as JSON. Empty when all is as usual. */
     private String look = "";
     private boolean isLookNew;
@@ -28,14 +33,18 @@ final class PlayerNews {
         this.look = now;
     }
 
-    void tell(@NotNull List<Spot> now) {
+    /** @param mounts what those sit on who are told in full. All riders have to be in the other list */
+    void tell(@NotNull List<Spot> now, @NotNull List<Mount> mounts) {
         String look = this.look;
         List<Spot> before = this.last;
+        List<Mount> mountsBefore = this.lastMounts;
         List<Spot> copy = List.copyOf(now);
+        List<Mount> mountsCopy = List.copyOf(mounts);
         this.last = copy;
-        if (this.isLookNew || !isSameGroup(before, now)) {
+        this.lastMounts = mountsCopy;
+        if (this.isLookNew || !isSameGroup(before, now, Spot::isSamePlayer)) {
             this.isLookNew = false;
-            String everybody = everybody(copy, look);
+            String everybody = everybody(copy, mountsCopy, look);
             this.feed.send(PART, everybody, () -> everybody);
             return;
         }
@@ -45,42 +54,94 @@ final class PlayerNews {
         for (int i = 0; i < now.size(); i++) {
             Spot spot = now.get(i);
             Spot was = before.get(i);
-            if (!spot.equals(was)) {
+            if (!spot.isSamePlace(was)) {
                 moved.add(i - last);
                 last = i;
                 moved.add(spot.x() - was.x());
                 moved.add(spot.y() - was.y());
                 moved.add(spot.z() - was.z());
-                moved.add(spot.turn() - was.turn());
+                moved.add(spot.shownTurn() - was.shownTurn());
                 moved.add(spot.doing().ordinal() - was.doing().ordinal());
             }
         }
-        if (!moved.isEmpty()) {
-            this.feed.send(PART, "{\"movedBy\":" + moved + "}", () -> everybody(copy, look));
+        String ridden = ridden(mountsBefore, mountsCopy, copy);
+        if (!moved.isEmpty() || !ridden.isEmpty()) {
+            // Pages of older versions need movedBy in each message, also when it is empty
+            this.feed.send(PART, "{\"movedBy\":" + moved + ridden + "}", () -> everybody(copy, mountsCopy, look));
         }
+    }
+
+    /** All mounts when there are others than before, and otherwise how much the numbers of those that moved are different. */
+    private static @NotNull String ridden(@NotNull List<Mount> before, @NotNull List<Mount> now, @NotNull List<Spot> spots) {
+        if (!isSameGroup(before, now, Mount::isSameMount)) {
+            return ",\"mounts\":" + all(now, spots);
+        }
+        JsonArray moved = new JsonArray();
+        int last = 0;
+        for (int i = 0; i < now.size(); i++) {
+            Mount mount = now.get(i);
+            Mount was = before.get(i);
+            if (!mount.equals(was)) {
+                moved.add(i - last);
+                last = i;
+                moved.add(mount.x() - was.x());
+                moved.add(mount.y() - was.y());
+                moved.add(mount.z() - was.z());
+                moved.add(mount.turn() - was.turn());
+                moved.add(mount.tilt() - was.tilt());
+            }
+        }
+        return moved.isEmpty() ? "" : ",\"mountsBy\":" + moved;
+    }
+
+    /** Riders are told by their place in the list of players. */
+    private static @NotNull JsonArray all(@NotNull List<Mount> mounts, @NotNull List<Spot> spots) {
+        Map<UUID, Integer> places = new HashMap<>();
+        for (int i = 0; i < spots.size() && !mounts.isEmpty(); i++) {
+            places.put(spots.get(i).id(), i);
+        }
+        JsonArray all = new JsonArray();
+        for (Mount mount : mounts) {
+            JsonArray one = new JsonArray();
+            one.add(mount.id());
+            one.add(mount.kind());
+            one.add(mount.look());
+            one.add(mount.x());
+            one.add(mount.y());
+            one.add(mount.z());
+            one.add(mount.turn());
+            one.add(mount.tilt());
+            for (Mount.Rider rider : mount.riders()) {
+                one.add(places.get(rider.player()));
+                one.add(rider.seat());
+            }
+            all.add(one);
+        }
+        return all;
     }
 
     /** Nobody looks: the next page has to hear about everybody. */
     final void forget() {
         this.last = List.of();
+        this.lastMounts = List.of();
         // Told all the same: a page that comes back may still show players from before
         String look = this.look;
-        this.feed.greet(PART, () -> everybody(List.of(), look));
+        this.feed.greet(PART, () -> everybody(List.of(), List.of(), look));
     }
 
-    private static boolean isSameGroup(@NotNull List<Spot> before, @NotNull List<Spot> now) {
+    private static <T> boolean isSameGroup(@NotNull List<T> before, @NotNull List<T> now, @NotNull BiPredicate<T, T> isSame) {
         if (before.size() != now.size()) {
             return false;
         }
         for (int i = 0; i < now.size(); i++) {
-            if (!before.get(i).isSamePlayer(now.get(i))) {
+            if (!isSame.test(before.get(i), now.get(i))) {
                 return false;
             }
         }
         return true;
     }
 
-    private static @NotNull String everybody(@NotNull List<Spot> spots, @NotNull String look) {
+    private static @NotNull String everybody(@NotNull List<Spot> spots, @NotNull List<Mount> mounts, @NotNull String look) {
         JsonArray all = new JsonArray();
         for (Spot spot : spots) {
             JsonArray one = new JsonArray();
@@ -92,14 +153,14 @@ final class PlayerNews {
             }
             all.add(one);
         }
-        return "{\"all\":" + all + (look.isEmpty() ? "" : ",\"look\":" + look) + "}";
+        return "{\"all\":" + all + (mounts.isEmpty() ? "" : ",\"mounts\":" + all(mounts, spots)) + (look.isEmpty() ? "" : ",\"look\":" + look) + "}";
     }
 
     private static void addPlace(@NotNull JsonArray to, @NotNull Spot spot) {
         to.add(spot.x());
         to.add(spot.y());
         to.add(spot.z());
-        to.add(spot.turn());
+        to.add(spot.shownTurn());
         to.add(spot.doing().ordinal());
     }
 }

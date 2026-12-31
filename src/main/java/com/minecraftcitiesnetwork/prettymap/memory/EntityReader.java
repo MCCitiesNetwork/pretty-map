@@ -119,8 +119,11 @@ final class EntityReader implements Listener {
         this.sought = kinds;
     }
 
+    /** Main thread only. */
     void stop() {
         HandlerList.unregisterAll(this);
+        this.displays.stop();
+        this.work = null;
     }
 
     /** Null for what the map does not show. */

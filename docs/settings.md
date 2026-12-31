@@ -34,7 +34,7 @@ The file has an example of a world with most of what it can have. These are abou
 |---|---|---|
 | `start.x`, `start.z` | The place in the middle when somebody opens the world | Blocks. Without them the middle of the world |
 | `start.blocks` | How many blocks fit across the shorter side of the window | Without it the whole world |
-| `start.view` | How the camera leans | `flat`, `angled`, `3d` |
+| `start.view` | How the camera leans | `flat`, `angled`, `3d`, or `free-flight` to [fly](using.md#free-flight) from where the camera would be in 3D |
 | `start.turn` | Which way is up, to the right from north. With `only-flat: true` it is always north | Degrees: `90` for east |
 | `sky` | The colour around the world and far away | `'#rrggbb'` |
 | `brightness` | How light the world is by day | 50 to 150 percent |
@@ -56,7 +56,7 @@ The file has the settings that most people want. The others can be added to it. 
 | `theme` | The colours of the page | `device`, `light`, `dark` |
 | `accent-colour` | Buttons, links, ticks, the chosen marker, the ruler, and the pin in pictures of links | Colour |
 | `accent-colour-dark` | The same on the dark page. Without it a lighter one is worked out | Colour |
-| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day` |
+| `hide` | Leaves out parts of the page. Without `coordinates` a right-click offers none either | `search`, `worlds`, `layers`, `coordinates`, `clock`, `ruler`, `globe`, `zoom`, `time-of-day`, `free-flight` |
 | `layers` | Changes [layers](#layers) | |
 | `only-flat` | Nobody can tilt or turn the map | `true`, `false` |
 | `steepest` | How far the map can be tilted | 30 to 86 degrees |
@@ -128,7 +128,7 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | Setting | What it does | Values |
 |---|---|---|
 | `accept-mojang-download` | Agrees that the server downloads Minecraft's textures from Mojang. `/prettymap accept` does the same | `true` or `false`; usual `false` |
-| `core-percent` | How much of one processor core drawing may use | 1 to 800; usual 50 |
+| `core-percent` | How much of one processor core drawing may use | From 1; usual 50. 100 is one whole core, 1000 is ten |
 | `core-percent-while-busy` | The same while the server is busy | 1 to `core-percent`; usual 5 |
 | `pause-above-mspt` | The server counts as busy while a tick takes more milliseconds than this. New land and pictures below links then wait | 10 to 50; usual 45 |
 | `redraw-same-place-every` | So many seconds pass before the same place is drawn again | From 0.4; usual 0.4 |
@@ -138,7 +138,9 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. See below | Crafthead |
 | `banner-patterns` | With `false` banners show only the colour of their cloth. See below | `true` or `false`; usual `true` |
-| `sign-text` | With `true` visitors can read signs from close by. See below | `true` or `false`; usual `false` |
+| `sign-text` | With `false` nobody can read signs on the map. See below | `true` or `false`; usual `true` |
+| `paintings` | With `false` the map shows no paintings. See below | `true` or `false`; usual `true` |
+| `item-frames` | With `false` it shows no item frames and nothing in them. See below | `true` or `false`; usual `true` |
 | `displays` | With `false` the map leaves out item displays and block displays. See below | `true` or `false`; usual `true` |
 | `display-text` | With `true` visitors can read text displays. See below | `true` or `false`; usual `false` |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
@@ -162,16 +164,25 @@ The usual addresses are `https://playerdb.co/api/player/minecraft/{player}` and 
 
 When a command or a plugin gives a banner other patterns without placing it anew, the map shows that about a minute after the server has saved the chunk.
 
-**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. It is off until you switch it on, because everybody who can open the map can then read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends.
+**`sign-text`:** visitors within 48 blocks of a sign can read it: signs on posts and walls and hanging ones, front and back, with dyes, glow and styles. Everybody who can open the map can read them, also signs behind a fence, on private land or in a room with a window. Think of coordinates, passwords for doors and what players wrote for friends, and switch it off if that is not for everybody.
 
 - Signs that nobody can see from outside, such as those in closed rooms, never leave the server.
 - What stands on signs reaches browsers as pictures. Nobody can put a link or a program into the page with a sign.
 - Letters come from the game and your resource packs. Those that neither has as a picture are left out, such as Chinese ones and most emoji. Scrambled text is left out as well, and so is text that depends on the language of a player.
 - Up to 256 signs show their text at once: the closest ones in the picture first.
 - Signs from before are found while there is nothing to draw, and the map is not drawn anew for them. What players write shows at once. Dye, glow ink and what commands or plugins write show about a minute after the server has saved the chunk.
-- A city with 82,000 written signs took about 1.1 MB more, 2 percent of its map.
+- In a city with 82,000 written signs they took about 0.5 MB on the disk, 0.8 percent of its map.
 
 The files of the map say where signs are, but never what stands on them: the server reads that from the world when somebody comes near. With `false` and `/prettymap reload` the text goes from open pages, and all about signs from the files of the map.
+
+A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
+
+**`paintings` and `item-frames`:** both hang on the map as in the game, also with paintings and items from your resource packs and data packs. What nobody can see from outside, such as in closed rooms, never leaves the server.
+
+- An invisible frame shows only its item, and an item is turned as somebody turned it.
+- Of a map in a frame only the frame shows, not what is drawn on it. Shields, banners and heads with the skin of a player are left out of frames too.
+- Those from before are found while there is nothing to draw, and the map is not drawn anew for them. What players hang up, take down or turn shows at once. What commands or plugins change about one that hangs there shows about a minute after the server has saved it.
+- 10,000 frames with items and 5,000 paintings take about 0.5 MB on the disk. With `false` nothing of them stays there.
 
 **`displays`:** many builds have statues, furniture and small things made of item displays and block displays. The map shows them where and how the game does: turned, stretched, mirrored and slanted, also with your resource packs. A new one shows after about ten seconds, and what a command or a plugin changes about one shows about a minute after the server has saved the chunk. The map leaves out:
 
@@ -193,8 +204,6 @@ Item displays and block displays that always face the player stand as they were 
 - Many plugins for floating texts keep them out of the world and send them to players only. The map cannot know of those.
 
 As with signs, the files of the map never say what stands there.
-
-A skin that few people ask for takes about a second. A city with 7,000 different ones has all of them after about an hour and a half.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 
@@ -427,10 +436,11 @@ The name, colour and width of the border and whether it is on at first are in `m
 | `faces` | Skins and faces, which your server gets for the page | `true` |
 | `skins-from` | The address of a website that has the pictures of skins, with `{skin}` where the id of the skin goes, or `none`. It never learns whose skin it is. For those of Mojang write `https://textures.minecraft.net/texture/{skin}` | Crafthead |
 | `at-first` | What the map shows of players who never chose | `full`, `pin` or `hidden` |
-| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly or ride | `full`, `pin` or `hidden` |
+| `at-most` | The most it shows of anybody, whatever they chose. A pin tells no height, no direction and not whether they fly, ride, sneak or sleep | `full`, `pin` or `hidden` |
 | `hide` | Never shows players there or then | `world:world_nether`, `sneaking`, `creative`, `adventure`, `survival`, `underground` |
 | `invisible` | With `true` players also show while they are invisible in the game, such as by a potion | `false` |
 | `people` | Little people close up. With `false` all are pins | `true` |
+| `mounts` | Whether what little people ride is drawn too. It never is while somebody sits on it whom the map does not show, or only as a pin | `true` |
 | `names` | When pins show names: under the mouse, or always. In a crowd, names take room from other pins | `hover` or `always` |
 | `every` | How often pages hear where players are. What hides somebody works within a second all the same | `1` to `10` seconds |
 

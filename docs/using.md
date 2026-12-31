@@ -2,11 +2,11 @@
 
 ## How the map opens
 
-In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the place in the middle, how many blocks the window shows, and whether the view is flat, angled or 3D, which looks along the streets. Without it the whole world is shown from above, or what is there of a new one. `icon-names` in `page.yml` says whether the names of icons always show, or only under the mouse, and `icon-names-side` on which side of the icon. A theme, your own colours, a link to your website and more are in [Settings](settings.md#pageyml).
+In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the place in the middle, how many blocks the window shows, and whether the view is flat, angled, 3D, which looks along the streets, or [free flight](#free-flight). Without it the whole world is shown from above, or what is there of a new one. `icon-names` in `page.yml` says whether the names of icons always show, or only under the mouse, and `icon-names-side` on which side of the icon. A theme, your own colours, a link to your website and more are in [Settings](settings.md#pageyml).
 
 ## Links to a place
 
-The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. Copy the address to show somebody the place. Older links with a `#` still work.
+The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. In [free flight](#free-flight) x and z are where the camera itself is, and a sixth number is its height. Copy the address to show somebody the place. Older links with a `#` still work.
 
 Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms, or what `pause-above-mspt` in `server.yml` says. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
 
@@ -52,6 +52,25 @@ With `whole`, everything runs together in one point at the top and bottom of the
 
 Visitors who prefer a flat map can switch the globe off with the button beside 2D and 3D. Their browser remembers it.
 
+## Free flight
+
+In 2D and 3D the camera looks at a place on the land and stays above roofs and trees. The button "Fly" beside them lets go of that: people fly the camera itself, into houses, under bridges and airships, and look in any direction, also up. Nothing stands in the way, as it goes through walls.
+
+| | |
+|---|---|
+| W, A, S, D or the arrows | Fly ahead, back and to the sides, always level |
+| Space and Shift | Up and down |
+| Drag with the mouse | Look around |
+| Wheel, + and − | Ahead and back: with the wheel towards the pointer, otherwise the middle of the picture |
+| One finger | Look around |
+| Two fingers | Apart and together: ahead and back. Moved together: sideways, up and down |
+
+Close to the ground it goes slowly, and high up fast. It ends 1000 blocks beside the world and a little below the ground. Rooms and halls that no daylight reaches are not on the map, so there one sees through the walls.
+
+2D and 3D bring people back to the land they look at. A search, typed coordinates and following a player end free flight as well. A link made in it opens the very same picture.
+
+With `start.view: free-flight` in `worlds.yml` a world opens that way. `hide: [free-flight]` in `page.yml` takes the button away, and links made in free flight then open in 3D. There is no free flight with `only-flat: true` either, nor in a world with `nearest` or where `steepest` is set, as it would lead past those limits.
+
 ## Only from above
 
 With `only-flat: true` in `page.yml` nobody can tilt or turn the map, and its buttons for 2D and 3D are gone.
@@ -86,11 +105,11 @@ Close up heights are exact to the block. From far away the map is drawn in cells
 
 ## Players
 
-With the module players, players are on the map of the world they are in. Near the camera they are little people with their own skin, who walk through the streets and disappear behind houses and trees. Who flies leans forward, who glides lies in the air with wings, and who rides sits; what they ride is not drawn. Farther away, from straight above, and where something stands before them, each is a face on a pin. Close up everybody has their name, and otherwise it shows under the mouse. Where many stand in one spot, not all pins have room: come closer, or use the list. Spectators, invisible players, players hidden by a vanish plugin and those who used `/prettymap hide` are not on the map. Without the module nobody is.
+With the module players, players are on the map of the world they are in. Near the camera they are little people with their own skin, who walk through the streets and disappear behind houses and trees. Who sneaks stoops, who swims, crawls or sleeps lies flat, who flies leans forward, who glides lies in the air with wings, and who rides sits on their horse, donkey, mule, camel, llama, pig, strider or happy ghast, in their boat or minecart, or on their cushion, with the saddle, harness, armour, carpet or chests that it has. None of these is drawn while somebody sits on it whom the map does not show, or only as a pin. Farther away, from straight above, and where something stands before them, each is a face on a pin. Close up everybody has their name, and otherwise it shows under the mouse. Where many stand in one spot, not all pins have room: come closer, or use the list. Spectators, invisible players, players hidden by a vanish plugin and those who used `/prettymap hide` are not on the map. Without the module nobody is.
 
 [Its settings](settings.md#players) say how much the map shows of players at first and at most, and can leave out worlds, sneaking players or those underground, or show invisible ones. Whoever has the permission `prettymap.shown` set to `false` never shows.
 
-People can switch the players off for themselves under Layers. A player they follow stays on the map.
+People can switch the players off for themselves under Layers. A player they follow stays on the map. While somebody is followed, the camera also goes under what floats above them. It goes up only when something other than their own roof hides them.
 
 For this your server gets the skins of players on the map from `crafthead.net`, or from the website in `skins-from`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
 

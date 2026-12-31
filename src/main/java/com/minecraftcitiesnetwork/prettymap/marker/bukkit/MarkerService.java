@@ -186,9 +186,17 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
         return this.icons.app();
     }
 
-    @Override
-    public synchronized void close() {
+    /** From now on pages hear of no change. They can still load what there was last. */
+    public synchronized void stop() {
         this.isClosed = true;
         this.thread.shutdownNow();
+    }
+
+    /** Also lets go of all markers: other plugins may keep this for as long as the server runs. */
+    @Override
+    public void close() {
+        stop();
+        this.book.deleteLayers(id -> true);
+        this.news.close();
     }
 }

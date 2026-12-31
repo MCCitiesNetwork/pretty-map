@@ -70,6 +70,7 @@ class DetailsOnMapTest {
     private static final String UNKNOWN = BlockDetail.SKIN + "dead";
     private static final String STEVE = BlockDetail.PLAYER + "Steve";
     private static final int NUMBERS = 14;
+    private static final DrawingRules WITHOUT_SIGNS = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD, BlockDetail.Kind.BANNER));
     private static final DrawingRules WITH_SIGNS = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.values()));
     private static final String TEXT = BlockDetail.SIGN + "red*\nPrivate\n12\fblack\nback";
     private static final String PATTERNS = BlockDetail.BANNER + "red=creeper light_blue=border";
@@ -589,6 +590,7 @@ class DetailsOnMapTest {
         // The one with the sign was saved before the last one
         TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 100 : 200, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, TEXT)),
                 other, List.of(new BlockDetail(X - 16, Y, Z - 16, KNOWN))));
+        this.rules = WITHOUT_SIGNS;
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertNull(signs(map));
@@ -603,7 +605,7 @@ class DetailsOnMapTest {
         Assertions.assertEquals(1, shown(map).size(), "what was there stays");
         Assertions.assertTrue(isOnDisk(BlockDetail.SIGN));
         Assertions.assertFalse(isOnDisk("Private"), "only the world has the text");
-        map.follow(DrawingRules.USUAL, 0);
+        map.follow(WITHOUT_SIGNS, 0);
         settle(map);
         Assertions.assertNull(signs(map));
         Assertions.assertEquals(1, shown(map).size());
@@ -615,13 +617,14 @@ class DetailsOnMapTest {
 
     @Test
     void picturesOfSignsAreOnlyForWhatThePieceShows() throws IOException, InterruptedException {
-        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT), new BlockDetail(X + 1, Y, Z, BlockDetail.SIGN + "black\nnothing here"));
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT), new BlockDetail(X - 1, Y, Z, BlockDetail.SIGN + "black\nnothing here"));
         this.rules = WITH_SIGNS;
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         SignFiles files = new SignFiles(Logger.getLogger("test"));
         files.open(map.store(), map.signs());
         SeenSigns signs = signs(map);
+        // It is the first of its chunk, so the number for all texts stands behind it
         Assertions.assertEquals(1, signs.all().size(), "a sign that is not there any more does not count");
         Assertions.assertNull(read(files, map, 0, signs.texts() + 1), "nobody wants them yet");
         Assertions.assertEquals(0, files.version());

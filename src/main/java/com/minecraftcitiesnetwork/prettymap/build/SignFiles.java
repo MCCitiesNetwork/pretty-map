@@ -34,8 +34,8 @@ public final class SignFiles {
 
     private final Logger logger;
     private final Map<PieceStore, SignTexts> worlds = new ConcurrentHashMap<>();
+    /** Null while pages get no signs. */
     private volatile @Nullable SignPictures pictures;
-    private volatile boolean isWanted;
 
     public SignFiles(@NotNull Logger logger) {
         this.logger = logger;
@@ -51,7 +51,6 @@ public final class SignFiles {
 
     /** @param assets the packs to get letters from, when there are others than before, or null while they are the same or not open yet */
     void follow(boolean isWanted, @Nullable Assets assets) {
-        this.isWanted = isWanted;
         if (!isWanted) {
             this.pictures = null;
         } else if (assets != null) {
@@ -66,7 +65,7 @@ public final class SignFiles {
     /** Is another number when letters look different. 0 while pages get no signs. */
     public long version() {
         SignPictures now = this.pictures;
-        return this.isWanted && now != null ? now.sum() + 1 : 0;
+        return now != null ? now.sum() + 1 : 0;
     }
 
     /**
@@ -78,7 +77,7 @@ public final class SignFiles {
     public @Nullable MapFile read(@NotNull PieceStore store, int x, int z, int batch, long version) throws IOException {
         SignPictures painter = this.pictures;
         SignTexts texts = this.worlds.get(store);
-        SeenSigns signs = painter == null || texts == null || !this.isWanted ? null : signs(store, x, z);
+        SeenSigns signs = painter == null || texts == null ? null : signs(store, x, z);
         // By a file from before, a page would put them on the wrong signs. It asks again once it has the new one
         if (signs == null || version != (signs.texts() + painter.sum() + 1) % MOST || batch * AT_ONCE >= signs.all().size()) {
             return null;

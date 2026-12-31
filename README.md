@@ -60,7 +60,7 @@ PrettyMap was allowed one processor core here, and BlueMap had its default of on
 
 | | PrettyMap | BlueMap | squaremap | Pl3xMap | dynmap |
 | --- | --- | --- | --- | --- | --- |
-| View | 3D, angled, flat, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
+| View | 3D, angled, flat, free flight, globe | 3D, flat, free flight | Flat | Flat | Flat, or angled pictures |
 | A changed block shows | In less than a second | Each region file at most once a minute, by default | About a second after its picture is saved | Not checked | Live, no time stated |
 | Players with faces | Yes, a module | Yes | Yes | Yes | Yes |
 | Follow a player | Yes | Yes | Yes | Yes | Not checked |
@@ -98,7 +98,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 - [Https and reverse proxies](docs/https.md)
 - [How it works](docs/how-it-works.md)
 
-It draws heights from -64 to 319. Text on signs shows once you [switch it on](docs/settings.md).
+It draws heights from -64 to 319. Visitors can read signs from close by, unless you [switch that off](docs/settings.md).
 
 ## Licence
 

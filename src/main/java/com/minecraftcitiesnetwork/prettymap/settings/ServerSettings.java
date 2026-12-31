@@ -57,8 +57,6 @@ public record ServerSettings(
 ) {
 
     private static final int DEFAULT_PERCENT = 50;
-    /** With more than this the one thread that reads and writes for all builders would hold them up. */
-    private static final int MOST_PERCENT = 800;
     private static final int DEFAULT_PERCENT_WHILE_BUSY = 5;
     /** In milliseconds for each tick, of which the server has 50. */
     private static final double DEFAULT_MSPT = 45;
@@ -72,8 +70,8 @@ public record ServerSettings(
     private static final List<String> DEFAULT_ALIASES = List.of("map");
 
     public ServerSettings {
-        // A number that is missing arrives as 0
-        corePercent = corePercent <= 0 ? DEFAULT_PERCENT : Math.min(MOST_PERCENT, corePercent);
+        // A number that is missing arrives as 0. There is no highest one, as BuildThreads looks at how many cores there are
+        corePercent = corePercent <= 0 ? DEFAULT_PERCENT : corePercent;
         corePercentWhileBusy = Math.min(corePercent, corePercentWhileBusy <= 0 ? DEFAULT_PERCENT_WHILE_BUSY : corePercentWhileBusy);
         pauseAboveMspt = pauseAboveMspt > 0 ? Math.clamp(pauseAboveMspt, LEAST_MSPT, MOST_MSPT) : DEFAULT_MSPT;
         redrawSamePlaceEvery = redrawSamePlaceEvery == null || !(redrawSamePlaceEvery >= LEAST_REST) ? LEAST_REST
@@ -82,8 +80,7 @@ public record ServerSettings(
         night = night == null || night;
         playerHeads = playerHeads == null || playerHeads;
         bannerPatterns = bannerPatterns == null || bannerPatterns;
-        // Some write on signs what is not for everybody, so the owner has to want it
-        signText = signText != null && signText;
+        signText = signText == null || signText;
         paintings = paintings == null || paintings;
         itemFrames = itemFrames == null || itemFrames;
         displays = displays == null || displays;

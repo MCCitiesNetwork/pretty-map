@@ -53,6 +53,9 @@ export class Pieces {
 	/** Pieces that are on their way. */
 	#coming = 0;
 	#pictures;
+	/** Who waits for the runs of a file, by numbers. */
+	#readers = new Map();
+	#reads = 0;
 	/** The number of the frame that is being drawn. */
 	frame = 0;
 
@@ -83,6 +86,12 @@ export class Pieces {
 				this.#onTable(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);
+			} else if (data.runs) {
+				worker.files--;
+				const { resolve, reject } = this.#readers.get(data.runs);
+				if (data.pieces) resolve(data.pieces);
+				else reject();
+				this.#readers.delete(data.runs);
 			} else {
 				if (data.picture) {
 					worker.files--;
@@ -216,10 +225,7 @@ export class Pieces {
 
 	#send(level, fileX, fileZ, names) {
 		const ids = names.map(name => name && `${this.#world} ${name}`);
-		const url = this.#city.address(fileLevel(level), fileX, fileZ), base = this.#city.firstAddress(url);
-		// One that changes again and again always goes to the same worker, which remembers it
-		const worker = base ? workers[(fileX + fileZ & 0xffff) % workers.length] : freest();
-		worker.files++;
+		const { url, base, worker } = this.#prepare(level, fileX, fileZ);
 		this.#files++;
 		this.#coming += ids.filter(Boolean).length;
 		// A file with pictures covers the same place as one of level 2
@@ -228,6 +234,22 @@ export class Pieces {
 		if (earlyPieces[url]) earlyPieces[url].then(send);
 		else send();
 		delete earlyPieces[url];
+	}
+
+	#prepare(level, fileX, fileZ) {
+		const url = this.#city.address(fileLevel(level), fileX, fileZ), base = this.#city.firstAddress(url);
+		// One that changes again and again always goes to the same worker, which remembers it
+		const worker = base ? workers[(fileX + fileZ & 0xffff) % workers.length] : freest();
+		worker.files++;
+		return { url, base, worker };
+	}
+
+	/** Promises the runs of the four pieces of a file of real blocks, for blocks.js. Null when there is no such file. */
+	async read(fileX, fileZ) {
+		if (!this.#city.hasFile(0, fileX, fileZ)) return null;
+		const { url, base, worker } = this.#prepare(BLOCKS, fileX, fileZ), runs = ++this.#reads;
+		worker.postMessage({ runs, url, base });
+		return new Promise((resolve, reject) => this.#readers.set(runs, { resolve, reject }));
 	}
 
 	/** Hands finished pieces to the graphics chip. */

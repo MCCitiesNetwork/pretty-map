@@ -29,6 +29,9 @@ test('the page reads what it writes, and keeps what others wrote', () => {
 		assert.ok(address.startsWith('?ref=forum&at='), address);
 		assert.deepEqual(read(address), [id, [12, -35, 500]]);
 	}
+	// In free flight the camera has a height, and is somewhere in a room
+	const address = addressOf(WORLDS, 'overworld', [12.44, -34.66, 9, 95.5, -20.04, 71.62]);
+	assert.deepEqual(readAddress(WORLDS, { hash: '', search: address }).place, [12.4, -34.7, 9, 95.5, -20, 71.6]);
 	delete globalThis.location;
 });
 

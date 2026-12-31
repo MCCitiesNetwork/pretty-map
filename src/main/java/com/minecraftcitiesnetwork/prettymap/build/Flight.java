@@ -5,6 +5,8 @@ import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import com.minecraftcitiesnetwork.prettymap.city.PatchView;
+import com.minecraftcitiesnetwork.prettymap.store.EarlyPacker;
+import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ final class Flight {
     /** What was built after that, which this drawing does not show. */
     private final Set<ChunkPlace> late = new HashSet<>();
     private Map<ChunkPlace, List<ChunkSection>> chunks;
+    private Map<PieceStore.Key, byte[]> packed = Map.of();
 
     Flight(@NotNull WorldDrawing world, @NotNull ChunkLedger.Place place, @NotNull PatchView view,
            @NotNull Set<ChunkPlace> built, @NotNull Map<ChunkPlace, List<ChunkSection>> chunks) {
@@ -37,11 +40,18 @@ final class Flight {
         this.chunks = chunks;
     }
 
-    @NotNull Patch build(@NotNull PatchBuilder builder) {
+    @NotNull Patch build(@NotNull PatchBuilder builder, @NotNull EarlyPacker packer) {
         Map<ChunkPlace, List<ChunkSection>> read = this.chunks;
         // They are large, and nobody needs them after this
         this.chunks = null;
-        return builder.build(this.view, (x, z) -> read.getOrDefault(new ChunkPlace(x, z), List.of()));
+        Patch patch = builder.build(this.view, (x, z) -> read.getOrDefault(new ChunkPlace(x, z), List.of()));
+        this.packed = packer.pack(patch.pieces());
+        return patch;
+    }
+
+    /** The files that could be packed right after building. */
+    @NotNull Map<PieceStore.Key, byte[]> packed() {
+        return this.packed;
     }
 
     long start() {

@@ -17,5 +17,8 @@ invisible: false
 people: true
 names: hover
 
+# Draws what the little people ride, while the map shows all who sit on it in full.
+mounts: true
+
 # Tells where players are every so many seconds, from 1 to 10.
 every: 1

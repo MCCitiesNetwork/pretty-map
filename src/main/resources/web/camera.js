@@ -1,5 +1,5 @@
 // Looks at a place on the ground from a distance, and works out what that means for the picture.
-import { Ball, freedomAt, isBall, leanAt, radiusOf, roundness, wayAround } from './globe.js';
+import { Ball, flatUntil, freedomAt, isBall, leanAt, radiusOf, roundness, wayAround } from './globe.js';
 import { BOTTOM, GROUND, ROOFS } from './heights.js';
 import { TALLEST, widthOf } from './levels.js';
 import { touch } from './redraw.js';
@@ -23,8 +23,15 @@ const LENS = .42;
 const FLAT_BELOW = 40;
 /** The camera never tips lower than this on its own to look over a roof. */
 const LEAST_PITCH = 20;
+/** Whoever flies freely goes no higher above the land than this. */
+const HIGHEST_FLIGHT = 1000;
 /** A ball larger than the window may slide down, or the place it looks at would go out at the top. In halves of the window. */
 const MOST_LIFT = .6;
+
+/** From farther away than this it only goes by heights. The files of real blocks around it would come and go all the time. */
+const CLOSE = 300;
+/** Whoever stands in a house is hidden by it: so many blocks before them at most, and no more than this share of the way to them. */
+const HOUSE = 16, WAY = .5;
 
 const radians = degrees => degrees * Math.PI / 180;
 
@@ -32,6 +39,12 @@ export class Camera {
 	#city;
 	/** Whether it looks as steeply as wanted, with no building in the way. Then it follows at once. */
 	#isFree = true;
+	/** Set by view.js: what stands where, see blocks.js. */
+	blocks = null;
+	/** While somebody flies freely, see free-flight.js. Then x and z are where the camera itself is, and p may go up to 180. */
+	flight = null;
+	/** Whether it has got used to the height of the land there. */
+	isSettled = false;
 
 	/** x and z: the place in the middle. d: the distance in blocks. p: degrees from straight down. r: turn in degrees. */
 	constructor(city) {
@@ -42,11 +55,15 @@ export class Camera {
 	/** Goes where the open world is looked at first. */
 	home() {
 		const { sea, kind } = this.#city.about;
+		this.flight = null;
+		this.isSettled = false;
 		[this.x, this.z, this.d, this.p, this.r] = homeOf(this.#city.about);
 		// Without another wish the page opens with all of the ball
 		const { radius, start } = this.#city.about;
 		if (isBall(this.#city.about) && start[2] >= radius * 2) this.d = this.farthest;
 		this.y = kind === 'floating' ? ISLANDS : sea + 3;
+		/** How high the land lies there, also while it looks at something above that. */
+		this.land = this.y;
 		/** The height of what it looks at when that is above the ground, or null. */
 		this.lookUp = null;
 		/** The pitch it really has: it looks more steeply where a building would be in the way. */
@@ -73,9 +90,21 @@ export class Camera {
 		return this.#city.about.steepest ?? STEEPEST;
 	}
 
-	/** The nearest place of the open world to which the camera may go from its distance. */
-	within(x, wantedZ) {
-		const { middle, radius, half, globe } = this.#city.about, most = (half?.[1] ?? radius) * freedomAt(this, this.#city.about);
+	/** Whether anybody may fly freely. That knows no limits, so not where the owner has set some to how one looks. */
+	get mayFly() {
+		const { hide, nearest, steepest } = this.#city.about;
+		return !this.isOnlyFlat && !nearest && steepest === undefined && !hide?.includes('free-flight');
+	}
+
+	/** So far above the land one may fly. The world has to be flat there. */
+	get highest() {
+		return Math.min(HIGHEST_FLIGHT, this.farthest, flatUntil(this, this.#city.about));
+	}
+
+	/** The nearest place of the open world to which the camera may go from its distance, or so many blocks beside the world. */
+	within(x, wantedZ, more = 0) {
+		const { middle, globe } = this.#city.about, radius = this.#city.about.radius + more, half = this.#city.about.half?.map(wide => wide + more);
+		const most = (half?.[1] ?? radius) * freedomAt(this, this.#city.about);
 		const z = Math.min(middle[1] + most, Math.max(middle[1] - most, wantedZ)), [dx, dz] = [x - middle[0], z - middle[1]];
 		if (half) {
 			const [wide, long] = half, inside = (value, most) => Math.min(most, Math.max(-most, value));
@@ -99,6 +128,7 @@ export class Camera {
 
 	/** Nobody gets lost in the sea around the world, and nobody tilts a map that is only flat. */
 	keepInside() {
+		if (this.flight) return this.flight.keepInside();
 		[this.x, this.z] = this.within(this.x, this.z);
 		this.d = this.reachable(this.d);
 		this.p = Math.min(this.p, this.steepest);
@@ -108,18 +138,27 @@ export class Camera {
 
 	/** Follows the ground, and stays above ground and roofs. */
 	stand(dt) {
+		if (this.flight) {
+			this.#city.heights.keepAround([[this.#onMap(this.x), this.z], [this.#onMap(this.x), this.z]]);
+			return this.flight.stand(dt);
+		}
 		const [backX, backZ] = this.#behind(this.shownPitch ?? this.p);
 		this.#city.heights.keepAround([[this.x, this.z], [this.#onMap(backX), backZ]]);
 		// All of a ball does not come closer and go away again with each hill that spins by
 		const { sea } = this.#city.about, free = freedomAt(this, this.#city.about);
-		const ground = sea + (Math.max(this.#floor(), this.lookUp ?? BOTTOM) - sea) * free + 2;
+		const heightOver = floor => sea + (floor - sea) * free + 2, floor = this.#floor();
+		const land = heightOver(floor), ground = heightOver(Math.max(floor, this.lookUp ?? BOTTOM));
 		const isFirst = this.shownPitch === undefined;
-		if (Math.abs(ground - this.y) > .05) {
-			this.y += (ground - this.y) * (isFirst ? 1 : 1 - Math.exp(-dt / 250));
+		if (Math.abs(ground - this.y) > .05 || Math.abs(land - this.land) > .05) {
+			const share = isFirst ? 1 : 1 - Math.exp(-dt / 250);
+			this.isSettled = false;
+			this.y += (ground - this.y) * share;
+			this.land += (land - this.land) * share;
 			touch();
+		} else {
+			this.isSettled = this.#city.heights.at(this.x, this.z, GROUND) !== null;
 		}
-		let pitch = this.p;
-		while (pitch > LEAST_PITCH && this.#isBlocked(pitch)) pitch -= 2;
+		const pitch = this.#freePitch();
 		if (isFirst || this.#isFree && pitch === this.p) {
 			this.shownPitch = pitch;
 		} else if (Math.abs(pitch - this.shownPitch) > .02) {
@@ -136,9 +175,9 @@ export class Camera {
 	#floor() {
 		const { kind, sea } = this.#city.about, height = this.#city.heights.at(this.x, this.z, GROUND);
 		// Stays as high as it is until that is here
-		if (height === null) return this.y - 2;
+		if (height === null) return this.land - 2;
 		// Between islands there is nothing to stand on: stays as high as it is
-		if (kind === 'floating') return height > BOTTOM ? height : this.y - 2;
+		if (kind === 'floating') return height > BOTTOM ? height : this.land - 2;
 		return Math.max(sea - 1, height);
 	}
 
@@ -146,6 +185,36 @@ export class Camera {
 	#behind(degrees) {
 		const back = Math.sin(radians(degrees)) * this.d, turn = radians(this.r);
 		return [this.x - back * Math.sin(turn), this.z + back * Math.cos(turn)];
+	}
+
+	/** The lean with which no building is in the way. */
+	#freePitch() {
+		let pitch = this.p;
+		while (pitch > LEAST_PITCH && this.#isBlocked(pitch)) pitch -= 2;
+		if (pitch === this.p || this.d > CLOSE || this.lookUp === null) return pitch;
+		return this.#pitchThatSees(pitch);
+	}
+
+	/**
+	 * Heights alone cannot tell a ship in the air from a tower, and from above both hide whoever the camera follows. So it leans as wanted if
+	 * it sees them that way, and otherwise goes up only as far as it has to. When a roof right above them hides them, that is no reason to go up.
+	 */
+	#pitchThatSees(safe) {
+		const head = [this.#onMap(this.x), this.y - .5, this.z];
+		let best = safe;
+		for (let pitch = this.p; pitch > safe; pitch -= 2) {
+			const left = this.blocks.leftBehind(this.#eyeAt(pitch), head);
+			if (left === 0) return pitch;
+			if (left === null || left === undefined) return safe;
+			if (left <= Math.min(HOUSE, this.d * WAY) && best === safe) best = pitch;
+		}
+		return best;
+	}
+
+	/** Where it is when it looks down so steeply. */
+	#eyeAt(degrees) {
+		const pitch = radians(degrees), turn = radians(this.r), reach = this.#reachAt(degrees), back = Math.sin(pitch) * reach;
+		return [this.#onMap(this.x - back * Math.sin(turn)), this.y + Math.cos(pitch) * reach, this.z + back * Math.cos(turn)];
 	}
 
 	#isBlocked(degrees) {
@@ -159,19 +228,23 @@ export class Camera {
 			this.#city.heights.atLeast(this.#onMap(x + dx), z + dz, GROUND)));
 	}
 
+	/** Seen from straight above, the camera goes far away and zooms in, so that towers do not lean. */
+	#reachAt(degrees) {
+		const angled = Math.min(1, degrees / FLAT_BELOW), away = Math.max(this.d * (12 - 9 * roundness(this, this.#city.about)), 900);
+		return away + (this.d - away) * angled * angled * (3 - 2 * angled);
+	}
+
 	/** Works out the matrix, and what lies in the picture. Heights in here are counted from the bottom of the world. */
 	aim(width, height) {
-		const degrees = (this.shownPitch ?? this.p) * leanAt(this, this.#city.about), pitch = radians(degrees), turn = radians(this.r);
-		// Seen from straight above, the camera goes far away and zooms in, so that towers do not lean
-		const angled = Math.min(1, degrees / FLAT_BELOW), away = Math.max(this.d * (12 - 9 * roundness(this, this.#city.about)), 900);
-		this.reach = away + (this.d - away) * angled * angled * (3 - 2 * angled);
+		const { flight } = this, degrees = flight ? this.p : (this.shownPitch ?? this.p) * leanAt(this, this.#city.about), pitch = radians(degrees), turn = radians(this.r);
+		this.reach = flight?.reach ?? this.#reachAt(degrees);
 		this.zoom = this.reach / this.d / Math.tan(LENS);
 		/** From how far away the colour of the sky covers more and more. */
 		this.fogFrom = Math.max(2600, this.reach * 1.7) * (this.#city.about.haze ?? 100) / 100;
 		/** How many degrees it leans in the picture, and how many blocks lie in a pixel in the middle of the picture. */
 		this.lean = degrees;
 		this.blocksPerPixel = 2 * this.d * Math.tan(LENS) / height;
-		const near = Math.max(.4, this.d * .02, (this.reach - this.d) * .9 - 320);
+		const near = Math.max(flight ? .2 : .4, this.d * (flight ? .005 : .02), (this.reach - this.d) * .9 - 320);
 		const far = Math.max(HORIZON, this.d * 6) + this.reach;
 
 		const back = [Math.sin(pitch) * -Math.sin(turn), Math.cos(pitch), Math.sin(pitch) * Math.cos(turn)];
@@ -180,11 +253,11 @@ export class Camera {
 			back[0] * right[1] - back[1] * right[0]];
 		Object.assign(this, { near, far, back, right, up, forward: [Math.sin(turn), 0, -Math.cos(turn)] });
 
-		const eye = [this.x + back[0] * this.reach, this.y - BOTTOM + back[1] * this.reach, this.z + back[2] * this.reach];
-		eye[1] = Math.max(eye[1], this.#city.heights.atLeast(this.#onMap(eye[0]), eye[2], GROUND) - BOTTOM + 3);
+		const eye = flight?.eyeOf(back) ?? [this.x + back[0] * this.reach, this.y - BOTTOM + back[1] * this.reach, this.z + back[2] * this.reach];
+		if (!flight) eye[1] = Math.max(eye[1], this.#city.heights.atLeast(this.#onMap(eye[0]), eye[2], GROUND) - BOTTOM + 3);
 		this.eye = eye;
 		/** The world as a ball, or null while it is flat. */
-		this.ball = Ball.of(this, this.#city.about, this.#city.about.sea + 61, eye);
+		this.ball = flight ? null : Ball.of(this, this.#city.about, this.#city.about.sea + 61, eye);
 
 		// Everything is drawn relative to the eye, so the matrix only turns and projects
 		const lens = [this.zoom * height / width, 0, 0, 0, 0, this.zoom, 0, 0,
@@ -283,10 +356,15 @@ export class Camera {
 		return this.sees(this.westOf(west, width), -this.eye[1], north - this.eye[2], width, TALLEST, edges);
 	}
 
+	/** The direction from the eye through a point of the picture. */
+	rayAt(px, py, width, height) {
+		const a = (px / width * 2 - 1) * width / height / this.zoom, b = (1 - py / height * 2 - this.lift) / this.zoom;
+		return [0, 1, 2].map(i => this.right[i] * a + this.up[i] * b - this.back[i]);
+	}
+
 	/** The place on the ground under a point of the picture. Null in the sky. */
 	groundAt(px, py, width, height) {
-		const a = (px / width * 2 - 1) * width / height / this.zoom, b = (1 - py / height * 2 - this.lift) / this.zoom;
-		const ray = [0, 1, 2].map(i => this.right[i] * a + this.up[i] * b - this.back[i]);
+		const ray = this.rayAt(px, py, width, height);
 		if (this.ball) {
 			const at = this.ball.meet(ray, this.y - BOTTOM - this.#city.about.sea - 61);
 			return at && [this.eye[0] + at[0], this.eye[2] + at[1]];

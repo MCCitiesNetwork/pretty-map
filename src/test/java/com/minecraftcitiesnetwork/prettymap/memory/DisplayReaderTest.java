@@ -85,6 +85,18 @@ class DisplayReaderTest {
     }
 
     @Test
+    void nothingIsHeldOnceAWorldIsGone() {
+        this.reader.appeared(display(false, true));
+        next();
+        this.reader.stop();
+        for (int i = 0; i < 1000; i++) {
+            next();
+        }
+        Assertions.assertEquals(0, this.asked);
+        Assertions.assertTrue(this.tasks.isEmpty());
+    }
+
+    @Test
     void waitsForOneWhoseTimeStandsStill() {
         this.reader.appeared(display(false, true));
         for (int i = 0; i < 700; i++) {

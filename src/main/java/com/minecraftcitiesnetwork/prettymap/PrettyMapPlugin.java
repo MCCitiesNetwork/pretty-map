@@ -781,6 +781,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 + (problems.size() > MOST_PROBLEMS ? "\nThe server's log names the others." : "");
     }
 
+    /**
+     * Paper keeps the object of every plugin that it ever had, also when somebody loads the plugin anew while the server
+     * runs. So this one must not keep anything large.
+     */
     @Override
     public void onDisable() {
         PrettyMap running;
@@ -795,10 +799,21 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             this.map = null;
         }
         if (this.markers != null) {
-            this.markers.close();
+            this.markers.stop();
         }
         if (running != null) {
             running.close();
         }
+        if (this.markers != null) {
+            this.markers.close();
+        }
+        letGo();
+    }
+
+    private void letGo() {
+        this.modules = null;
+        this.shown.values().forEach(world -> world.watch.stop());
+        List.of(this.shown, this.doubts, this.lands, this.props, this.parts, this.partWorlds, this.feeds, this.clocks, this.packs)
+                .forEach(Map::clear);
     }
 }

@@ -24,11 +24,14 @@ import org.jetbrains.annotations.Nullable;
 final class ReadAhead {
 
     /** @param savedAt when it was saved, in seconds. What is in it is as new as that, or newer */
-    private record Coming(int savedAt, @NotNull Future<List<ChunkSection>> sections) {
+    private record Coming(int savedAt, @NotNull Future<Saved> chunk) {
     }
 
-    /** @param sections null when it is not saved any more */
-    record Saved(int savedAt, @Nullable List<ChunkSection> sections) {
+    /**
+     * @param sections    null when it is not saved any more
+     * @param fingerprint of the sections, as working it out takes longer than all else that is done with them on the thread that draws
+     */
+    record Saved(int savedAt, @Nullable List<ChunkSection> sections, int fingerprint) {
     }
 
     private final Path folder;
@@ -53,7 +56,7 @@ final class ReadAhead {
         this.coming.entrySet().removeIf(one -> {
             boolean isLeft = !chunks.contains(one.getKey());
             if (isLeft) {
-                one.getValue().sections.cancel(false);
+                one.getValue().chunk.cancel(false);
             }
             return isLeft;
         });
@@ -69,7 +72,7 @@ final class ReadAhead {
                 this.coming.remove(chunk);
             } else if (before == null || before.savedAt != now) {
                 // The time was looked up before the chunk is read, or nobody would notice a change in between
-                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk))));
+                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk, now))));
             }
         }
     }
@@ -78,11 +81,12 @@ final class ReadAhead {
         return new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
     }
 
-    private @Nullable List<ChunkSection> read(@NotNull ChunkPlace chunk) throws IOException {
+    private @NotNull Saved read(@NotNull ChunkPlace chunk, int savedAt) throws IOException {
         RegionFolder spare = this.readers.poll();
         RegionFolder reader = spare == null ? new RegionFolder(this.folder) : spare;
         try {
-            return reader.chunk(chunk.x(), chunk.z());
+            List<ChunkSection> sections = reader.chunk(chunk.x(), chunk.z());
+            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections));
         } finally {
             this.readers.add(reader);
         }
@@ -95,7 +99,7 @@ final class ReadAhead {
             return null;
         }
         try {
-            return new Saved(one.savedAt, one.sections.get());
+            return one.chunk.get();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException("Stopped while reading", ex);
@@ -108,7 +112,7 @@ final class ReadAhead {
 
     /** Gives the memory back. */
     void clear() {
-        this.coming.values().forEach(one -> one.sections.cancel(false));
+        this.coming.values().forEach(one -> one.chunk.cancel(false));
         this.coming.clear();
         try {
             this.times.close();

@@ -1,5 +1,5 @@
 // Mouse, fingers, keys and buttons.
-import { touch } from './redraw.js';
+import { touch, wake } from './redraw.js';
 import { settings } from './settings.js';
 import { shareOf, Spring } from './spring.js';
 import { leadOf, nextDistance } from './travel.js';
@@ -18,7 +18,7 @@ const PACE = 100, WHEEL_PACE = 80;
 const NOTCH = 40, TOUCHPAD_PACE = 20;
 /** What is further away than so many times the camera's distance does not stay under the pointer: there a pixel is a long way. */
 const HORIZON = 9;
-const KEYS = { forward: ['w', 'arrowup'], back: ['s', 'arrowdown'], left: ['a', 'arrowleft'], right: ['d', 'arrowright'] };
+const KEYS = { forward: ['w', 'arrowup'], back: ['s', 'arrowdown'], left: ['a', 'arrowleft'], right: ['d', 'arrowright'], up: [' '], down: ['shift'] };
 /** A finger that only taps slips about this far, in pixels. */
 const SLIP = 6;
 /** How long the map glides on after a hand has thrown it, in milliseconds, and how much longer a ball does. */
@@ -56,6 +56,9 @@ export class Controls {
 	#camera;
 	#flat = document.querySelector('#flat');
 	#solid = document.querySelector('#solid');
+	#fly = document.querySelector('#fly');
+	/** Somebody wants to fly freely, and it begins with the next frame in which nothing else moves the camera: its class, see free-flight.js. */
+	#takesOff = null;
 	#keys = new Set();
 	/** How the camera should lean and turn, or null. */
 	#goal = null;
@@ -64,14 +67,16 @@ export class Controls {
 	/** Where it zooms to: { distance, at }, with the point of the window that keeps its place, or null for the middle. */
 	#zoom = null;
 	#zooming = new Spring(PACE);
-	/** How the keys move the map: ahead, to the right, and round, each between -1 and 1. */
-	#pull = [0, 0, 0];
+	/** How the keys move the map: ahead, to the right, round, and up in free flight, each between -1 and 1. */
+	#pull = [0, 0, 0, 0];
 	#speed = [0, 0];
 	#lastMove = 0;
 	#dragged = 0;
 	#onPan;
 	#onRest;
 	#two = null;
+	/** Whether free flight went on in the last frame. */
+	#wasGoing = false;
 	/** The place that a zoom keeps under a point of the window, and how the camera was then: { place, at, x, z, p, r }. */
 	#kept = null;
 	/** Zooms towards the middle of the picture instead of the pointer. */
@@ -92,10 +97,19 @@ export class Controls {
 			this.#goal = { p, r };
 			touch();
 		};
-		this.#flat.onclick = () => lean(0, 0);
+		this.#flat.onclick = () => {
+			this.land();
+			lean(0, 0);
+		};
 		this.#solid.onclick = () => {
+			if (this.land()) return;
 			const now = this.#goal?.p ?? camera.p;
 			lean(now >= FLAT_TO && now < ANGLED_TO ? LOW : ANGLED, camera.r || 30);
+		};
+		this.#fly.onclick = () => {
+			// So that the address hears of it as soon as the camera is up there
+			this.#wasGoing = true;
+			this.fly().catch(error => console.warn(error));
 		};
 		for (const button of document.querySelectorAll('[data-zoom]')) button.onclick = () => this.#zoomBy(+button.dataset.zoom);
 		canvas.oncontextmenu = event => event.preventDefault();
@@ -124,32 +138,88 @@ export class Controls {
 		addEventListener('keydown', event => {
 			if (event.metaKey || event.ctrlKey || /INPUT|TEXTAREA/.test(event.target.tagName)) return;
 			if (ZOOM_KEYS[event.key]) this.#zoomBy(ZOOM_KEYS[event.key] ** (event.repeat ? HELD : 1));
+			if (event.key === ' ' && camera.flight) {
+				const { target } = event;
+				// Whoever finds buttons with the keyboard presses them with it. With a mouse the last one would go on and off
+				if (target !== this.#fly && target.matches(':focus-visible')) return;
+				event.preventDefault();
+				if (target !== document.body) target.blur();
+			}
 			this.#keys.add(event.key.toLowerCase());
 		});
 		addEventListener('keyup', event => this.#keys.delete(event.key.toLowerCase()));
 		addEventListener('blur', () => this.#keys.clear());
-		const showButtons = () => {
-			this.#flat.hidden = this.#solid.hidden = camera.isOnlyFlat;
-			if (camera.isOnlyFlat) this.#stopLeaning();
-			this.showPitch();
-		};
-		settings.onChange(showButtons);
-		showButtons();
+		settings.onChange(() => this.showButtons());
+		this.showButtons();
+	}
+
+	/** Not every world has all of them. */
+	showButtons() {
+		const camera = this.#camera;
+		this.#flat.hidden = this.#solid.hidden = camera.isOnlyFlat;
+		this.#fly.hidden = !camera.mayFly;
+		if (!camera.mayFly) this.land();
+		if (camera.isOnlyFlat) this.#stopLeaning();
+		this.showPitch();
 	}
 
 	/** Marks the button that fits the camera. */
 	showPitch() {
-		const isFlat = this.#camera.p < FLAT_TO;
-		if (this.#flat.ariaPressed === String(isFlat)) return;
-		this.#flat.ariaPressed = isFlat;
-		this.#solid.ariaPressed = !isFlat;
+		const { flight, p } = this.#camera, now = flight ? this.#fly : p < FLAT_TO ? this.#flat : this.#solid;
+		if (now.ariaPressed === 'true') return;
+		for (const button of [this.#flat, this.#solid, this.#fly]) button.ariaPressed = button === now;
+	}
+
+	/**
+	 * Flies freely from now on. The camera takes off from where it is, once it leans and is near enough. Or it is up there already, as
+	 * high as a link says.
+	 */
+	async fly(height = null) {
+		const camera = this.#camera, wish = this.#takesOff = {}, { FreeFlight } = await import('./free-flight.js');
+		// Somebody has chosen something else meanwhile
+		if (this.#takesOff !== wish || camera.flight || !camera.mayFly) return;
+		if (height !== null) {
+			this.#takesOff = null;
+			camera.flight = new FreeFlight(camera, height);
+			this.showPitch();
+			return touch();
+		}
+		this.#onPan();
+		this.#takesOff = FreeFlight;
+		if (camera.p < FLAT_TO) this.#goal = { p: ANGLED, r: camera.r || 30 };
+		if (camera.d > camera.highest) this.#zoomBy(camera.highest / camera.d);
+		touch();
+	}
+
+	#takeOff() {
+		const camera = this.#camera;
+		// On its way to a place somebody has clicked meanwhile, or the heights are not here yet
+		if (this.#goal || this.#zoom || !camera.isSettled) return wake();
+		this.#speed = [0, 0];
+		this.#aim();
+		camera.flight = new this.#takesOff(camera);
+		this.#takesOff = null;
+		this.showPitch();
+	}
+
+	/** Back from free flight to the land that it looks at. Says whether there was any. */
+	land() {
+		const { flight } = this.#camera;
+		this.#takesOff = null;
+		if (!flight) return false;
+		flight.end();
+		this.stop();
+		this.showPitch();
+		this.#onRest();
+		return true;
 	}
 
 	stop() {
+		this.#takesOff = null;
 		this.stopZoom();
 		this.#stopLeaning();
 		this.#speed = [0, 0];
-		this.#pull = [0, 0, 0];
+		this.#pull = [0, 0, 0, 0];
 	}
 
 	stopZoom() {
@@ -167,6 +237,7 @@ export class Controls {
 	move(dt) {
 		if (this.#goal) this.#approach(dt);
 		if (this.#zoom) this.#comeCloser(dt);
+		if (typeof this.#takesOff === 'function') this.#takeOff();
 		this.#moveByKeys(dt);
 		if (!this.hands.size && Math.hypot(...this.#speed) > .01) {
 			this.#slide(this.#speed[0] * dt, this.#speed[1] * dt);
@@ -189,6 +260,7 @@ export class Controls {
 
 	/** Zooms towards a point of the window, or the middle of the picture. Several clicks and notches add up. */
 	#zoomBy(factor, at = null, pace = PACE) {
+		if (this.#camera.flight) return this.#goAhead(factor, at);
 		const camera = this.#camera, goal = this.#zoom?.distance ?? camera.d;
 		// Who turns the wheel back does not have to wait for the rest of the way
 		const isTooLate = at && (goal - camera.d) * (factor - 1) < 0 && (goal * factor - camera.d) * (factor - 1) < 0;
@@ -208,14 +280,27 @@ export class Controls {
 		this.#onRest();
 	}
 
+	/** In free flight what zooms in goes towards a point of the window instead, or straight ahead. */
+	#goAhead(factor, at) {
+		const { clientWidth, clientHeight } = this.#canvas;
+		this.#camera.flight.goAhead(-Math.log(factor), this.ray(...at ?? [clientWidth / 2, clientHeight / 2]));
+	}
+
 	#moveByKeys(dt) {
 		const camera = this.#camera, isHeld = name => KEYS[name].some(key => this.#keys.has(key));
-		const wanted = [isHeld('forward') - isHeld('back'), isHeld('right') - isHeld('left'), this.#keys.has('e') - this.#keys.has('q')];
+		const wanted = [isHeld('forward') - isHeld('back'), isHeld('right') - isHeld('left'), this.#keys.has('e') - this.#keys.has('q'),
+			camera.flight ? isHeld('up') - isHeld('down') : 0];
 		// Not while it only comes to rest, or it would end what somebody has started since
 		if (wanted[0] || wanted[1]) this.#onPan();
 		this.#pull = this.#pull.map((pull, i) => follow(pull, wanted[i], dt));
-		const [ahead, aside, turn] = this.#pull;
-		if (ahead || aside) {
+		const [ahead, aside, turn, up] = this.#pull;
+		if (camera.flight) {
+			camera.flight.move(dt, [ahead, aside, up]);
+			// Nobody lets go of a hand then, so the address would never hear of it
+			const isGoing = ahead || aside || turn || up || camera.flight.isGoing;
+			if (this.#wasGoing && !isGoing) this.#onRest();
+			this.#wasGoing = Boolean(isGoing);
+		} else if (ahead || aside) {
 			this.#aim();
 			const step = camera.d * KEY_SPEED * dt;
 			camera.x += (camera.forward[0] * ahead + camera.right[0] * aside) * step;
@@ -234,14 +319,24 @@ export class Controls {
 
 	/** The place on the ground under a point of the window. */
 	ground(clientX, clientY) {
-		const box = this.#canvas.getBoundingClientRect();
+		return this.#camera.groundAt(...this.#inPicture(clientX, clientY));
+	}
+
+	/** The direction from the camera through a point of the window. */
+	ray(clientX, clientY) {
+		return this.#camera.rayAt(...this.#inPicture(clientX, clientY));
+	}
+
+	#inPicture(clientX, clientY) {
+		const { left, top } = this.#canvas.getBoundingClientRect();
 		this.#aim();
-		return this.#camera.groundAt(clientX - box.left, clientY - box.top, this.#canvas.clientWidth, this.#canvas.clientHeight);
+		return [clientX - left, clientY - top, this.#canvas.clientWidth, this.#canvas.clientHeight];
 	}
 
 	/** Zooms at once, for fingers: they are smooth by themselves. The place under the pointer stays under it. */
 	zoom(factor, clientX, clientY) {
 		this.stopZoom();
+		if (this.#camera.flight) return this.#goAhead(factor, [clientX, clientY]);
 		this.#goAway(this.#camera.reachable(this.#camera.d * factor), [clientX, clientY]);
 	}
 
@@ -314,7 +409,7 @@ export class Controls {
 		this.#canvas.setPointerCapture(event.pointerId);
 		this.hands.set(event.pointerId, [event.clientX, event.clientY]);
 		this.#speed = [0, 0];
-		this.#pull = [0, 0, 0];
+		if (!this.#camera.flight) this.#pull = [0, 0, 0, 0];
 		this.#dragged = 0;
 		this.#kept = null;
 		this.#lastMove = event.timeStamp;
@@ -324,11 +419,15 @@ export class Controls {
 	#drag(event) {
 		const was = this.hands.get(event.pointerId);
 		if (!was) return;
-		const is = [event.clientX, event.clientY], dx = is[0] - was[0], dy = is[1] - was[1];
+		const is = [event.clientX, event.clientY], dx = is[0] - was[0], dy = is[1] - was[1], { flight } = this.#camera, before = [...this.hands.values()];
 		this.hands.set(event.pointerId, is);
 		// The wheel still turns, and the place goes along with the hand
 		if (this.#zoom?.at) this.#zoom.at = is;
-		if (this.#two) {
+		if (flight) {
+			const now = [...this.hands.values()], { clientHeight } = this.#canvas;
+			if (now.length > 1) flight.carry(before, now, clientHeight);
+			else flight.look(dx, dy, clientHeight);
+		} else if (this.#two) {
 			this.#moveByTwo();
 		} else if (!this.#camera.isOnlyFlat && (event.buttons & 2 || event.ctrlKey || event.shiftKey)) {
 			this.#swing(dx, dy);

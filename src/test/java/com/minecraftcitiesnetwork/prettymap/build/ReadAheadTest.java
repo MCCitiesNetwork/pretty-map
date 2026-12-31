@@ -45,6 +45,18 @@ class ReadAheadTest {
     }
 
     @Test
+    void theThreadThatDrawsNeedNotWorkOutFingerprints() throws IOException {
+        TestWorld.write(this.folder, 7, "stone", "stone");
+        ReadAhead ahead = new ReadAhead(this.folder, this.threads);
+        ahead.need(List.of(CHUNK));
+        ReadAhead.Saved saved = ahead.take(CHUNK);
+        Assertions.assertNotNull(saved);
+        Assertions.assertEquals(7, saved.savedAt());
+        Assertions.assertEquals(ChunkReader.fingerprint(saved.sections()), saved.fingerprint());
+        Assertions.assertNotEquals(ChunkReader.fingerprint(null), saved.fingerprint());
+    }
+
+    @Test
     void aChunkThatCouldNotBeReadIsTriedAgain() throws IOException {
         TestWorld.write(this.folder, 7, "stone", "stone");
         Path file = this.folder.resolve("r.0.0.mca");

@@ -31,7 +31,7 @@ public record LookSettings(
     private static final List<String> THEMES = List.of(DEVICE, "light", "dark");
     /** map.css knows these words. */
     private static final List<String> PARTS = List.of("search", "worlds", "layers", "coordinates", "clock", "ruler", "globe", "zoom",
-            "time-of-day");
+            "time-of-day", "free-flight");
     private static final Pattern ICON = Pattern.compile("[a-z0-9_-]{1,64}");
 
     public LookSettings {
