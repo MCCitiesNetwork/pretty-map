@@ -1,0 +1,5 @@
+module-name: lands
+entry-class: com.minecraftcitiesnetwork.prettymap.lands.LandsModule
+author: MCCitiesNetwork
+expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
+reloadable: true
