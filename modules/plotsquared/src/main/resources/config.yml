@@ -1,0 +1,77 @@
+# The layers of the map: what the page calls them, and whether people see them before they switch them on.
+layers:
+  plots:
+    name: Plots
+    shown-at-first: true
+  for-sale:
+    name: Plots for sale
+    shown-at-first: false
+  free-plots:
+    name: Free plots
+    shown-at-first: false
+
+# How many free plots the layer has in each plot world, from the middle outwards. Only those on drawn land count. 0 leaves them out.
+most-free-plots: 1000
+
+# Whose each plot is, whom they trust there, and whom they keep out. Everybody who opens the map can see what you switch on here.
+owners: true
+trusted: false
+denied: false
+
+# Which plots are on the map: Steve, world:plots, plots/Steve, server, plot:3;4 or plot:plots;3;4. An empty "only" means all.
+only: []
+hide: []
+
+# for-sale is the colour of that layer. "none" leaves out the colours done or server-plots. one-for-each-owner and of-owners work only with "owners: true".
+# Your own choices look like  Steve: "#2b8a3e",  "3;4": "#2b8a3e"  or  plots: "#2b8a3e"
+colours:
+  plots: "#339af0"
+  for-sale: "#ffd43b"
+  free-plots: "#f1f3f5"
+  server-plots: "#868e96"
+  done: none
+  one-for-each-owner: true
+  of-owners: {}
+  of-plots: {}
+  of-worlds: {}
+
+# The outline in pixels, and how much the colour covers from 0 to 1.
+width: 2
+opacity: 0.25
+
+# Plots show from any distance. With "hide-from-afar: true" they show only from as near as "farthest" says, in blocks.
+hide-from-afar: false
+farthest: 2500
+
+# From how near the names of plots show, in blocks. With 0 no names stand on the map, and nobody finds a plot by its owner.
+farthest-names: 600
+
+# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+texts:
+  plot: "Plot {id}"
+  plot-with-alias: "{alias}"
+  free-plot: "Free plot {id}"
+  details:
+    - "**Plot:** {id}"
+    - "**Owner:** {owner}"
+    - "**For sale:** {price}"
+    - "**Size:** {size}"
+    - "**Merged:** {plots}"
+    - "**Rating:** {rating}"
+    - "**Finished:** {done}"
+    - "**Claimed:** {claimed}"
+    - "**About:** {description}"
+    - "**Trusted:** {trusted}"
+    - "**Members:** {members}"
+    - "**Denied:** {denied}"
+    - "**Go there:** /plot visit {visit}"
+  free-details:
+    - "**Size:** {size}"
+    - "**Price:** {price}"
+    - "**Make it yours:** stand on it and type /plot claim"
+
+# How prices are written.
+currency: "${amount}"
+
+# Changes show within about two seconds. In case one was missed, all plots are read again after so many seconds.
+read-again-after: 10

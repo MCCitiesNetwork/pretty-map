@@ -6,6 +6,8 @@ const INSIDE_FROM = 3;
 const CARD_FROM = 3, IN_CARD = 4;
 /** A line of a card such as **Mayor:** Steve. */
 const LINE = /^\*\*(.+?):?\*\*:?\s+(.+)$/;
+/** The id of a plot, such as 3;4. Its card tells it when the plot has a name of its own. Then all of it has to match, and it counts as much as the name. */
+const ID = /^-?\d+;-?\d+$/;
 
 /** Small letters without accents. */
 export const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -43,7 +45,7 @@ function linesOf(marker) {
  * @param layers those that are shown first, as something that is in several of them is listed once
  */
 export function findMarkers(layers, text) {
-	const found = [], inCards = text.length >= CARD_FROM && !/^[\d\W]/.test(text);
+	const found = [], isId = ID.test(text), inCards = isId || text.length >= CARD_FROM && !/^[\d\W]/.test(text);
 	for (const { id: layer, name: kind, markers } of layers) {
 		for (const marker of markers.values()) {
 			if (!marker.label) continue;
@@ -53,8 +55,8 @@ export function findMarkers(layers, text) {
 				found.push({ ...one, rank, kind });
 				continue;
 			}
-			const line = inCards && marker.point && linesOf(marker).find(({ value }) => (score(value, text) ?? IN_CARD) < 3);
-			if (line) found.push({ ...one, rank: IN_CARD, kind: line.line });
+			const line = inCards && marker.point && linesOf(marker).find(({ value }) => isId ? value === text : (score(value, text) ?? IN_CARD) < 3);
+			if (line) found.push({ ...one, rank: isId ? 0 : IN_CARD, kind: line.line });
 		}
 	}
 	return onlyOnce(found);

@@ -78,7 +78,11 @@ cards:
   size: '{width} x {height} blocks'
   up-to: up to {size}
   nobody: nobody
+  everybody: everybody
+  somebody: somebody unknown
+  server: the server
   more: '{names} and {count} more'
+  rating: '{rating} of {most}'
   password: a password
   invitation: an invitation
   password-and-invitation: a password and an invitation

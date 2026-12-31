@@ -57,6 +57,13 @@ test('plots are not found by the town on their card', () => {
 	assert.equal(find([layer('plots', plot)], 'farm').length, 1);
 });
 
+test('a plot with a name is found by its id, and only by all of it', () => {
+	const plots = layer('plots', town('a', 'Oak House', '**Plot:** 3;4'), town('b', 'Mill', '**Plot:** 3;41'), town('c', 'Plot -3;4'));
+	assert.deepEqual(find([plots], '3;4').map(({ name, rank }) => [name, rank]), [['Oak House', 0], ['Plot -3;4', 2]]);
+	assert.deepEqual(names(find([plots], '-3;4')), ['Plot -3;4']);
+	assert.deepEqual(names(find([plots], '3;')), ['Plot -3;4']);
+});
+
 test('one of several names in a line is enough', () => {
 	const towns = layer('towns', town('a', 'Oakford', '**Who lives here:** Alex, Berta'));
 	assert.deepEqual(names(find([towns], 'berta')), ['Oakford']);

@@ -377,6 +377,40 @@ Words for nations: `{nation}` `{tag}` `{owner}` `{capital}` `{lands}` `{members}
 
 Lands before 9.5 cannot say which admin lands are listed, so none show with `listed`. Before 9.0 it cannot say whether a level allows visitors either, so no land is public.
 
+### plotsquared
+
+| Setting | What it does | Values |
+|---|---|---|
+| `layers` | The name of each layer, and whether it is on at first: `plots`, `for-sale` and `free-plots` | Only `plots` is on |
+| `most-free-plots` | How many free plots the layer has in each plot world, from the middle outwards. Only those on drawn land count. `0` leaves them out | `1000` |
+| `owners` | Says whose each plot is | `true` |
+| `trusted` | Says who is trusted and who is added in a plot | `false` |
+| `denied` | Says who may not enter a plot | `false` |
+| `only`, `hide` | Also `server` for plots of the server, and `plot:3;4` or `plot:plots;3;4`, by id or by alias | Lists |
+| `colours` | `plots`, `for-sale` for the layer of that name, `free-plots`, `server-plots` and `done`, where `none` leaves out one of the last two. `one-for-each-owner` gives each owner one that never changes. `of-owners`, `of-plots` and `of-worlds` are your own choices by player, by id and by world. `one-for-each-owner` and `of-owners` work only with `owners` | Colours |
+| `width`, `opacity` | See above | `2`, `0.25` |
+| `hide-from-afar` | Plots show only from as near as `farthest` says. Without it they show from any distance | `false` |
+| `farthest` | See above. Counts only with `hide-from-afar` | `2500` |
+| `farthest-names` | From how near the names of plots show, in blocks. With `0` no names stand on the map, and the search does not find plots by their owner | `600` |
+| `texts` | `plot`, `plot-with-alias` and `free-plot` are the titles, `details` and `free-details` the lines below | Texts |
+| `currency` | See above | `"${amount}"` |
+| `read-again-after` | See above. Free plots on land that was drawn since show then, too | `10` |
+
+When more than one colour fits, the first of these counts: `of-plots`, `of-owners`, `done`, `server-plots`, `of-worlds`, `one-for-each-owner`, `plots`.
+
+Words for plots: `{id}` `{alias}` `{owner}` `{plots}` `{size}` `{area}` `{width}` `{height}` `{price}` `{rating}` `{done}` `{claimed}` `{description}` `{cluster}` `{visit}` `{world}` `{part}`. With `trusted` also `{trusted}` and `{members}`, and with `denied` also `{denied}`.
+
+- `{plots}` says how many plots are merged, and is missing for a single one.
+- `{price}` is there only while a plot is for sale and PlotSquared has an economy to pay with.
+- `{done}` and `{claimed}` are the days when somebody finished and claimed the plot, and `{description}` is the flag of that name.
+- `{members}` are those who may build only while the owner is online.
+- `{visit}` is the name for `/plot visit`. It is missing when the flag `untrusted-visit` keeps visitors out.
+- `{part}` is the name of the area, in worlds with more than one.
+
+A plot with the flag `hide-info` only has `{id}` `{size}` `{area}` `{width}` `{height}` `{world}` `{part}`. Its colour does not tell whose it is either, and the search does not find its owner.
+
+Words for free plots: `{id}` `{price}` `{size}` `{area}` `{width}` `{height}` `{world}` `{part}`. There `{price}` is what claiming one costs.
+
 ### playerwarps
 
 | Setting | What it does | Values |
