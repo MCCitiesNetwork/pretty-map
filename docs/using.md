@@ -89,7 +89,7 @@ At the bottom right stand the coordinates under the mouse, x, height and z, and 
 
 ## Measuring
 
-"Measure" under "Map look" starts it, or beside "Copy link" after a click on bare ground, with that place as the first point. Each click or tap on the map adds a point, and a click on the first point closes the line. The panel shows how long the line is, the height difference between its ends or the area it goes around, the steepest slope, and how high the ground is along it. With the keyboard, move the map and press Enter for a point in the middle. Escape ends it; the points are still there when it is opened again, until Clear or another world.
+"Measure" under "Map look" starts it, or beside "Copy link" after a click on bare ground, with that place as the first point. Each click or tap on the map adds a point, and a click on the first point closes the line. The panel shows how long the line is, the height difference between its ends or the area it goes around, the steepest slope, and how high the ground is along it. With the keyboard, move the map and press Enter for a point in the middle. Escape ends it; the points are still there when it is opened again, until Clear, another world, or "Measure" on another place.
 
 Heights are not exact: the map knows one for each 8 x 8 blocks, in steps of 2 blocks. In a test on one world the height was within 5 blocks for 9 of 10 places with grass or a road, but on steep rock it was often 10 blocks off, and sometimes 30. Slopes are measured over 16 blocks. A line longer than 16,000 blocks shows no slope and no heights along the way. On a map of a whole planet a line never crosses the edge in the west or east, so it can go the long way round.
 

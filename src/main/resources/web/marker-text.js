@@ -23,7 +23,11 @@ export function readCard(text) {
 	const lines = linesOf(text), all = document.createElement('dl');
 	if (!lines) return readText(text);
 	for (const { name, value } of lines) {
-		if (name) all.append(Object.assign(document.createElement('dt'), { textContent: name.replace(/\\([^])/g, '$1') }));
+		if (name) {
+			const title = document.createElement('dt');
+			title.append(readText(name));
+			all.append(title);
+		}
 		const said = document.createElement('dd');
 		said.className = name ? '' : 'alone';
 		said.append(readText(value));

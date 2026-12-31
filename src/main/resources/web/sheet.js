@@ -4,8 +4,10 @@ import { panel } from './panel.js';
 const isPhone = matchMedia('(max-width: 600px)');
 /** Low shows the search and who is online, in pixels. The others are shares of the window. */
 const LOW = 112, MIDDLE = .46, HIGH = .92;
+/** So much stays free above the middle one for the buttons of the map, in pixels. */
+const BUTTONS = 210;
 /** Where the sheet rests, from low to high. */
-const stops = () => [LOW, innerHeight * MIDDLE, innerHeight * HIGH];
+const stops = () => [LOW, Math.max(LOW, Math.min(innerHeight * MIDDLE, innerHeight - BUTTONS)), innerHeight * HIGH];
 /** A hand that moved further pulls, in pixels. */
 const SLIP = 6;
 /** The sheet goes on for as long as it would take a flick to come to rest, in milliseconds. */
@@ -67,7 +69,8 @@ box.addEventListener('click', event => {
 	event.preventDefault();
 }, true);
 
-grip.onclick = () => goTo(stop ? 0 : 1);
+// Whoever cannot pull it gets to all three heights as well
+grip.onclick = () => goTo((stop + 1) % 3);
 field.addEventListener('focus', () => goTo(2));
 panel.listeners.push(open => {
 	if (open && stop === 0) goTo(1);

@@ -8,14 +8,17 @@ import { roster } from './roster.js';
 /** So many have room in two rows. When there are more, the last place says how many. */
 const PLACES = 8;
 
-const part = document.createElement('div'), count = document.createElement('h2'), list = document.createElement('ul'), rest = document.createElement('button');
+const part = document.createElement('div'), title = document.createElement('h2'), count = document.createElement('span'), fewer = document.createElement('button');
+const list = document.createElement('ul'), rest = document.createElement('button');
 const lastRow = document.createElement('li'), number = document.createElement('b'), showAll = document.createElement('span');
 part.id = 'players';
-rest.type = 'button';
+rest.type = fewer.type = 'button';
 showAll.textContent = say('everybody', 'Show all');
 rest.append(number, showAll);
 lastRow.append(rest);
-part.append(count, list);
+fewer.textContent = say('fewer', 'Fewer');
+title.append(count, fewer);
+part.append(title, list);
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** The rows by the id of their player. */
 const rows = new Map();
@@ -50,6 +53,7 @@ function renew() {
 	number.textContent = `+${all.length - shown.length}`;
 	if (isLong) list.append(lastRow);
 	else lastRow.remove();
+	fewer.hidden = !isWhole || all.length <= PLACES;
 	list.hidden = !all.length;
 	mark();
 }
@@ -61,6 +65,13 @@ function mark() {
 rest.onclick = () => {
 	isWhole = true;
 	renew();
+	// Where this button was
+	list.children[PLACES - 1]?.firstChild.focus();
+};
+fewer.onclick = () => {
+	isWhole = false;
+	renew();
+	rest.focus();
 };
 roster.listeners.push(isOther => {
 	if (isOther) renew();

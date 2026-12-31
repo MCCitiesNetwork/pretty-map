@@ -104,7 +104,7 @@ canvas:active {
 #camera > div:not(:has(> :not([hidden]))),
 :root[data-hide~=zoom] #camera > div:has([data-zoom]),
 :root[data-hide~=layers][data-hide~=ruler][data-hide~=free-flight]:is([data-hide~=globe], :has(#globe[hidden])) :is(#look, #camera > div:has(#looks)),
-:root[data-hide~=search] #panel:not(.open, :has(#bar > button:not([hidden]), #start > :not([hidden]))) {
+:root[data-hide~=search] #panel:not(.open, :has(#bar > button:not([hidden], :root[data-hide~=worlds] *), #start > :not([hidden], :root[data-hide~=layers] #layers))) {
 	display: none;
 }
 
@@ -356,16 +356,13 @@ button,
 	gap: 10px;
 }
 
-#look:not([hidden]) ~ #readout {
-	visibility: hidden;
-}
-
 /* How the map looks */
 #look {
 	position: fixed;
 	right: calc(max(12px, env(safe-area-inset-right)) + var(--row) + 12px);
 	bottom: max(12px, env(safe-area-inset-bottom));
 	z-index: 1;
+	box-sizing: border-box;
 	width: 280px;
 	max-height: calc(100% - 24px);
 	padding: 8px 0;
@@ -479,15 +476,17 @@ button,
 /* In free flight */
 #steer {
 	position: fixed;
-	left: 50%;
-	top: max(12px, env(safe-area-inset-top));
+	inset: max(12px, env(safe-area-inset-top)) 12px auto;
 	display: none;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
+	box-sizing: border-box;
+	width: fit-content;
+	margin: 0 auto;
 	padding: 4px 4px 4px 14px;
 	font-weight: 400;
 	white-space: nowrap;
-	transform: translateX(-50%);
 }
 
 .flying #steer {
@@ -551,7 +550,7 @@ button,
 }
 
 /* Only buttons need no more room than they have to */
-:root[data-hide~=search] #bar:not(:has(button:not([hidden]))) {
+:root[data-hide~=search] #bar:not(:has(button:not([hidden], :root[data-hide~=worlds] *))) {
 	display: none;
 }
 
@@ -608,6 +607,12 @@ button,
 	max-width: 45%;
 	padding: 0 6px 0 10px;
 	white-space: nowrap;
+}
+
+#bar button span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 #bar button::after {
@@ -735,10 +740,8 @@ button,
 	padding: 0;
 }
 
-#worlds,
-#around,
-#card,
-#search {
+/* Also what modules and the owner put there */
+#panel > :where(:not(#grip, #bar, #head)) {
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -1074,17 +1077,15 @@ button,
 }
 
 /* Between the panel and the corner of the website there is no room for how to steer, so it goes below that */
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
 	#website ~ #steer {
 		top: calc(max(12px, env(safe-area-inset-top)) + 56px);
 	}
 }
 
-@media (min-width: 601px) and (max-width: 1100px) {
+@media (min-width: 601px) and (max-width: 1280px) {
 	#steer {
-		left: auto;
-		right: max(12px, env(safe-area-inset-right));
-		transform: none;
+		left: calc(max(12px, env(safe-area-inset-left)) + 352px);
 	}
 }
 

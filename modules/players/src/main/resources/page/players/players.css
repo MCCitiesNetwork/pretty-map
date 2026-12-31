@@ -25,11 +25,21 @@
 }
 
 #players h2 {
+	display: flex;
+	justify-content: space-between;
 	margin: 0 4px 4px;
 	color: var(--quiet);
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 20px;
+}
+
+#players h2 button {
+	min-height: 0;
+	padding: 0;
+	color: var(--action);
+	font: inherit;
+	font-weight: 500;
 }
 
 #players ul {
@@ -73,13 +83,14 @@
 
 #following {
 	position: fixed;
-	left: 50%;
-	top: max(12px, env(safe-area-inset-top));
+	inset: max(12px, env(safe-area-inset-top)) 12px auto;
 	box-sizing: border-box;
+	width: fit-content;
 	display: flex;
 	align-items: center;
 	gap: 10px;
 	max-width: calc(100% - 24px);
+	margin: 0 auto;
 	padding: 4px 4px 4px 12px;
 	border-radius: 6px;
 	background: var(--box);
@@ -87,7 +98,11 @@
 	color: var(--text);
 	font-weight: 400;
 	white-space: nowrap;
-	transform: translateX(-50%);
+}
+
+/* How to steer stands there */
+.flying #following {
+	display: none;
 }
 
 #following b {
@@ -121,17 +136,16 @@
 	mask: var(--cross);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
 	#website ~ #following {
 		top: calc(max(12px, env(safe-area-inset-top)) + 56px);
 	}
 }
 
-@media (min-width: 601px) and (max-width: 1100px) {
+@media (min-width: 601px) and (max-width: 1280px) {
 	#following {
-		left: auto;
-		right: max(12px, env(safe-area-inset-right));
-		transform: none;
+		left: calc(max(12px, env(safe-area-inset-left)) + 352px);
+		max-width: calc(100% - 376px);
 	}
 }
 

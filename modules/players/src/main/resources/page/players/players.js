@@ -14,8 +14,11 @@ parts.finders.push({
 	all: () => roster.players.map(player => ({
 		name: player.name,
 		place: player.to,
-		choose: () => choose(player.id),
+		choose: from => choose(player.id, from),
 		decorate: button => showFace(button, player),
 	})),
 });
-document.querySelector('#bar input').placeholder = say('search-hint-players', 'Search places, players, 120 -40');
+const field = document.querySelector('#bar input');
+field.placeholder = say('search-hint-players', 'Search places, players, 120 -40');
+// The page writes the texts of the owner again after each change of the settings
+field.dataset.say = field.dataset.say.replace('search-hint', 'search-hint-players');
