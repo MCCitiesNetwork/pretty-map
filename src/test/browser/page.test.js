@@ -4,9 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, open, openEmpty, page, rest, settle } from './open-page.js';
-
-const openLook = () => page.getByRole('button', { name: 'Map look' }).click();
+import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, noteErrors, open, openEmpty, openLook, page, rest, settle } from './open-page.js';
 
 test('buttons zoom and tilt', async () => {
 	await open();
@@ -62,7 +60,10 @@ test('typed coordinates bring the map there', async () => {
 });
 
 test('a link opens the card of its place, and the way back leads out of the card', async () => {
-	await open('0,0,150,0,0&show=12,-30');
+	await openEmpty();
+	noteErrors();
+	await page.goto(`${map.address}?at=0,0,150,0,0&show=12,-30`);
+	await settle();
 	const card = page.locator('#card', { hasText: 'This place' });
 	await card.waitFor();
 	assert.match(await page.locator('#place').textContent(), /12.*-30/);
