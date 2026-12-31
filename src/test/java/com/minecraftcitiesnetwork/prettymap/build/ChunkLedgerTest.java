@@ -146,9 +146,9 @@ class ChunkLedgerTest {
         Assertions.assertEquals(SAVED + 1, ledger.savedAt(64, 0));
     }
 
-    /** Version 0.1.5 unpacks the file in one go. */
+    /** As the plugin wrote it before the file had parts. */
     @Test
-    void olderVersionsCanStillReadIt() throws IOException {
+    void allInOnePartSaysTheSame() throws IOException {
         ChunkLedger ledger = load();
         ledger.look(500, 500, SAVED, FINGERPRINT);
         ledger.save(Set.of());
