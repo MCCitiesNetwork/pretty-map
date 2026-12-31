@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.zip.DataFormatException;
 import java.util.zip.GZIPInputStream;
@@ -83,9 +84,9 @@ public final class RegionFolder implements Closeable {
         return read(chunkX, chunkZ, this.reader::litSections);
     }
 
-    /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. */
-    public @Nullable List<BlockDetail> details(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::details);
+    /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
+    public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
+        return read(chunkX, chunkZ, nbt -> this.reader.details(nbt, sought));
     }
 
     /**

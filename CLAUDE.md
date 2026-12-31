@@ -106,6 +106,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces
   of level 0 to 2 in fewer bytes, and `Squeezer` finds the smallest gzip. What they show and the version stay.
+  Files of level 7 are so small that all lie in one (`props.log`, a `NoteFile`). Nobody else may notice: ask `content`, `write` and `delete`, never for their path.
   A file takes it many short steps (`LooseFiles`), as a change must not wait: whoever writes or deletes a file has to tell `LooseFiles`, or what it made of the old one takes its place.
   Levels 9 to 11 keep the gzip of Java, with `Cuts` to say where it should use other codes, as browsers unpack that quicker.
   A file of level 0 becomes a guessed one instead (`Guesser`) when that saves a block of the disk (`PieceStore.better`), as gzip is quicker to read.
@@ -231,9 +232,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
   that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
-- Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.txt`,
+- Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.log` (`BannerBook`),
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
-  all kinds are read in one go for each chunk. Raise `WorldDetails.SOUGHT` when more is looked for, so that every world is searched again; nothing is drawn anew for that.
+  all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is
+  searched again; nothing is drawn anew for that.
 - `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,

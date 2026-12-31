@@ -12,6 +12,7 @@ import com.minecraftcitiesnetwork.prettymap.shape.BlockShapes;
 import com.minecraftcitiesnetwork.prettymap.shape.HeadSkin;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
+import com.minecraftcitiesnetwork.prettymap.store.BannerBook;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
@@ -41,6 +42,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +65,8 @@ class DetailsOnMapTest {
     private static final int Y = 65;
     private static final String KNOWN = BlockDetail.SKIN + "12ab";
     private static final String OTHER = BlockDetail.SKIN + "34cd";
+    private static final String UNKNOWN = BlockDetail.SKIN + "dead";
+    private static final String STEVE = BlockDetail.PLAYER + "Steve";
     private static final int NUMBERS = 14;
     private static final String PATTERNS = BlockDetail.BANNER + "red=creeper light_blue=border";
 
@@ -226,6 +230,10 @@ class DetailsOnMapTest {
             while (map.lookForDetails(this.clock)) {
                 quiet = 0;
             }
+            // However long that takes, as other computers are slower
+            if (Stream.of(KNOWN, OTHER, UNKNOWN, STEVE).anyMatch(this.skins::isComing)) {
+                quiet = 0;
+            }
             TimeUnit.MILLISECONDS.sleep(20);
         }
     }
@@ -309,9 +317,9 @@ class DetailsOnMapTest {
         WorldDrawing map = map(this.memory);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
-        this.memory.build(CHUNK, chunk(head(8)), List.of(new BlockDetail(X, Y, Z, BlockDetail.PLAYER + "Steve")));
+        this.memory.build(CHUNK, chunk(head(8)), List.of(new BlockDetail(X, Y, Z, STEVE)));
         settle(map);
-        Assertions.assertEquals(Set.of(HeadBook.numberOf(BlockDetail.PLAYER + "Steve")), shown(map).keySet());
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(STEVE)), shown(map).keySet());
         Assertions.assertTrue(this.asked.contains("/who/Steve"));
         this.memory.build(CHUNK, chunk(null), List.of());
         settle(map);
@@ -355,7 +363,7 @@ class DetailsOnMapTest {
 
     @Test
     void withoutItsSkinAHeadStaysAsItWas() throws IOException, InterruptedException {
-        save(100, head(0), new BlockDetail(X, Y, Z, BlockDetail.SKIN + "dead"));
+        save(100, head(0), new BlockDetail(X, Y, Z, UNKNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertTrue(this.asked.contains("/skins/dead"));
@@ -379,9 +387,10 @@ class DetailsOnMapTest {
     }
 
     private int banner(@NotNull String design) throws IOException {
-        List<String> lines = Files.readAllLines(this.folder.resolve("banners.txt"));
-        Assertions.assertTrue(lines.contains(design), design + " in " + lines);
-        return 1 << 30 | lines.indexOf(design) - 1;
+        List<String> all = new ArrayList<>();
+        new BannerBook(this.folder.resolve("banners.log"), all::add);
+        Assertions.assertTrue(all.contains(design), design + " in " + all);
+        return 1 << 30 | all.indexOf(design);
     }
 
     @Test
@@ -418,9 +427,91 @@ class DetailsOnMapTest {
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
+        Assertions.assertTrue(Files.notExists(this.folder.resolve("banners.log")));
         map.follow(DrawingRules.USUAL, 0);
         settle(map);
         Assertions.assertEquals(1, shown(map).size());
+    }
+
+    /** All that is noted, however it was packed. */
+    private Set<String> noted(@NotNull String name) throws IOException {
+        Set<String> looks = new HashSet<>();
+        new DetailNotes(this.folder.resolve(name)).read(Logger.getLogger("test")).values().forEach(note -> note.details().forEach(detail -> looks.add(detail.look())));
+        return looks;
+    }
+
+    @Test
+    void whatTheOwnerDoesNotWantIsNotNotedAndGoesOnceItIsSwitchedOff() throws IOException, InterruptedException {
+        ChunkPlace other = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
+        save(100, head(3));
+        this.chunks.put(other, chunk("minecraft:white_banner[rotation=4]"));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 100, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)),
+                other, List.of(new BlockDetail(X + 16, Y, Z, PATTERNS))));
+        DrawingRules heads = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD));
+        DrawingRules nothing = new DrawingRules(50, 5, 400, 0, true, Set.of());
+        this.rules = nothing;
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        map.close(this.clock);
+        Assertions.assertTrue(Files.notExists(this.folder.resolve("map/details.log")) || Files.size(this.folder.resolve("map/details.log")) == 0);
+        this.rules = heads;
+        map = map(LiveChunks.NONE);
+        settle(map);
+        map.close(this.clock);
+        Assertions.assertEquals(Set.of(KNOWN), noted("map"));
+        this.rules = DrawingRules.USUAL;
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(2, shown(map).size());
+        Assertions.assertEquals(Set.of(KNOWN, PATTERNS), noted("map"));
+        // Without its head, but saved so long ago that nobody has to look at it again
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 50 : 100, this.chunks, Map.of());
+        touch(5000);
+        map.follow(heads, 0);
+        settle(map);
+        Assertions.assertEquals(Set.of(KNOWN), noted("map"));
+        ByteBuffer file = ByteBuffer.wrap(Files.readAllBytes(this.folder.resolve("map/details.log")));
+        Assertions.assertEquals(file.limit(), 16 + file.getInt(8), "nothing is left in notes from before in the same file");
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(KNOWN)), shown(map).keySet());
+        int[] notes = new int[1];
+        new DetailNotes(this.folder.resolve("map")).read(Logger.getLogger("test")).values().forEach(note -> notes[0] = note.readAt());
+        Assertions.assertEquals(100, notes[0], "what is known of heads stays, and nobody reads all of it again");
+        map.close(this.clock);
+        this.rules = nothing;
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(Set.of(), noted("map"), "also when it was switched off while the server was down");
+        Assertions.assertEquals(Map.of(), shown(map));
+    }
+
+    @Test
+    void whatTheServerTellsWhileItIsNotWantedDoesNotCount() throws IOException, InterruptedException {
+        save(100, null);
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD));
+        WorldDrawing map = map(this.memory);
+        settle(map);
+        this.memory.build(CHUNK, chunk(head(8)), List.of(new BlockDetail(X, Y, Z, KNOWN), new BlockDetail(X + 1, Y, Z, PATTERNS)));
+        settle(map);
+        map.save(this.clock);
+        Assertions.assertEquals(Set.of(KNOWN), noted("map"));
+        map.follow(DrawingRules.USUAL, 0);
+        Assertions.assertEquals(Set.of(CHUNK), this.memory.answers.keySet(), "it is asked again, as it was asked for less before");
+        settle(map);
+        Assertions.assertEquals(Set.of(KNOWN, PATTERNS), noted("map"));
+    }
+
+    @Test
+    void aFileOfPropsThatIsGoneIsMadeAgain() throws IOException, InterruptedException {
+        save(100, head(3), new BlockDetail(X, Y, Z, KNOWN));
+        WorldDrawing map = map(LiveChunks.NONE);
+        settle(map);
+        Map<Integer, List<Double>> before = shown(map);
+        Assertions.assertEquals(1, before.size());
+        map.close(this.clock);
+        Files.delete(this.folder.resolve("map/props.log"));
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(before, shown(map));
     }
 
     @Test
@@ -445,6 +536,15 @@ class DetailsOnMapTest {
                 note.details().stream().filter(detail -> detail.kind() == BlockDetail.Kind.HEAD).toList())));
         now.write(old);
         Files.move(notes, this.folder.resolve("map/heads.log"));
+        this.rules = new DrawingRules(50, 5, 400, 0, true, Set.of(BlockDetail.Kind.HEAD));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 50 : 200, this.chunks, Map.of(other, List.of(new BlockDetail(X + 16, Y, Z, PATTERNS))));
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(1, shown(map).size(), "for heads alone nobody reads again what was read before");
+        map.close(this.clock);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 200 : 100, this.chunks, Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)),
+                other, List.of(new BlockDetail(X + 16, Y, Z, PATTERNS))));
+        this.rules = DrawingRules.USUAL;
         map = map(LiveChunks.NONE);
         Assertions.assertNull(map.next(LATER * 2), "the head has not gone meanwhile");
         settle(map);

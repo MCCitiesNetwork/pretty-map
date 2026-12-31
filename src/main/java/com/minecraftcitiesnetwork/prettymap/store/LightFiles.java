@@ -77,8 +77,13 @@ public final class LightFiles {
         }
 
         @Override
-        public @NotNull Path path(@NotNull Place place) {
-            return file(place);
+        public long size(@NotNull Place place) throws IOException {
+            return Files.size(file(place));
+        }
+
+        @Override
+        public void write(@NotNull Place place, byte @NotNull [] content) throws IOException {
+            Pack.write(file(place), content);
         }
     });
 

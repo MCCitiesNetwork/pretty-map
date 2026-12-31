@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -102,7 +104,7 @@ class MapWorkerTest {
         Path pack = this.folder.resolve("pack/assets/minecraft");
         Files.createDirectories(pack.resolve("blockstates"));
         Files.createDirectories(pack.resolve("models"));
-        for (String block : new String[] {"stone", "gold_block", "black_concrete"}) {
+        for (String block : new String[] {"stone", "gold_block", "black_concrete", "red_banner"}) {
             Files.writeString(pack.resolve("blockstates/" + block + ".json"),
                     "{\"variants\":{\"\":{\"model\":\"cube\"}}}");
         }
@@ -333,6 +335,21 @@ class MapWorkerTest {
             this.rules = DrawingRules.USUAL;
             waitFor(() -> Files.exists(light));
         });
+    }
+
+    @Test
+    void bannersStayAsTheyAreWithAStart() throws IOException, InterruptedException {
+        ChunkPlace chunk = new ChunkPlace(1, 2);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), place -> 100, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:red_banner[rotation=0]"}, null))),
+                Map.of(chunk, List.of(new BlockDetail(20, 79, 40, BlockDetail.BANNER + "white=creeper"))));
+        this.rules = new DrawingRules(100, 5, 400, 0, false, Set.of(BlockDetail.Kind.values()));
+        Path props = this.folder.resolve("map/props.log");
+        run(worker -> waitFor(() -> Files.exists(props)));
+        byte[] notes = Files.readAllBytes(this.folder.resolve("map/details.log"));
+        Files.setLastModifiedTime(props, FileTime.fromMillis(5000));
+        run(worker -> waitFor(() -> this.turns.get() > 20));
+        Assertions.assertEquals(5000, Files.getLastModifiedTime(props).toMillis(), "the piece has not been written again");
+        Assertions.assertArrayEquals(notes, Files.readAllBytes(this.folder.resolve("map/details.log")));
     }
 
     @Test

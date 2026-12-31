@@ -3,18 +3,16 @@ package com.minecraftcitiesnetwork.prettymap.build;
 import com.minecraftcitiesnetwork.prettymap.anvil.BannerPattern;
 import com.minecraftcitiesnetwork.prettymap.shape.Assets;
 import com.minecraftcitiesnetwork.prettymap.shape.BannerPictures;
+import com.minecraftcitiesnetwork.prettymap.store.BannerBook;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -24,15 +22,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class BannerFiles {
 
-    /** Each takes about 100 bytes, on the disk and in memory. Further ones show no patterns. */
+    /** Each takes about 100 bytes in memory, and a quarter of that on the disk. Further ones show no patterns. */
     private static final int MOST = 100_000;
     private static final String BETWEEN = " ";
-    /** Browsers know whole numbers only up to 53 bits, and the sum of the pictures takes 32. */
-    private static final int MOST_SALT = 1 << 20;
 
-    private final Path names;
-    /** Another one for each file of names, so that no browser takes the designs of an older map for those of this one. */
-    private final long salt;
+    private final BannerBook book;
     private final Map<String, Integer> numbers = new HashMap<>();
     // Guarded by this
     private final List<String> designs = new ArrayList<>();
@@ -42,17 +36,7 @@ public final class BannerFiles {
     private int noted;
 
     public BannerFiles(@NotNull Path folder) throws IOException {
-        this.names = folder.resolve("banners.txt");
-        String all = Files.exists(this.names) ? Files.readString(this.names) : "";
-        // What came after the last end of a line was cut off, and nothing uses it
-        String whole = all.substring(0, all.lastIndexOf('\n') + 1);
-        List<String> lines = whole.lines().toList();
-        this.salt = lines.isEmpty() ? ThreadLocalRandom.current().nextInt(1, MOST_SALT) : Long.parseLong(lines.getFirst());
-        lines.stream().skip(1).forEach(this::add);
-        if (whole.length() != all.length() || lines.isEmpty()) {
-            Files.createDirectories(folder);
-            Files.writeString(this.names, whole.isEmpty() ? this.salt + "\n" : whole);
-        }
+        this.book = new BannerBook(folder.resolve("banners.log"), this::add);
         this.noted = this.designs.size();
     }
 
@@ -83,8 +67,7 @@ public final class BannerFiles {
     /** Has to come before pieces with new designs: a number must never get lost once a piece uses it. */
     void noteDesigns() throws IOException {
         if (this.designs.size() > this.noted) {
-            Files.writeString(this.names, String.join("\n", this.designs.subList(this.noted, this.designs.size())) + "\n",
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            this.book.write(this.designs, this.noted);
             this.noted = this.designs.size();
         }
     }
@@ -94,7 +77,7 @@ public final class BannerFiles {
         BannerPictures next = new BannerPictures(assets);
         this.designs.forEach(design -> next.learn(BannerPattern.all(design)));
         this.pictures = next;
-        this.version = this.salt << Integer.SIZE | next.sum();
+        this.version = this.book.salt() << Integer.SIZE | next.sum();
     }
 
     /** Is another number when the same designs look different. 0 while nobody knows. */

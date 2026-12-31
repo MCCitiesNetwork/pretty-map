@@ -200,7 +200,12 @@ final class WorldDrawing {
     }
 
     private void drawLostLand() {
-        List<ChunkLedger.Place> lost = this.ledger.drawn().stream().filter(patch -> this.ground.isLost(patch.x(), patch.z())).toList();
+        Set<ChunkLedger.Place> withoutProps = new HashSet<>();
+        for (PieceStore.Key file : this.store.lostProps()) {
+            withoutProps.add(new ChunkLedger.Place(Math.floorDiv(file.x() * 2 * Piece.CELLS, Patch.SIZE), Math.floorDiv(file.z() * 2 * Piece.CELLS, Patch.SIZE)));
+        }
+        List<ChunkLedger.Place> lost = this.ledger.drawn().stream()
+                .filter(patch -> withoutProps.contains(patch) || this.ground.isLost(patch.x(), patch.z())).toList();
         if (!lost.isEmpty()) {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
             lost.forEach(this.ledger.drawn()::remove);
@@ -480,6 +485,8 @@ final class WorldDrawing {
             this.arePropsNew = true;
             this.flights.clear();
         }
+        this.live.seekDetails(rules.details());
+        this.details.seek(rules.details()).forEach(this.live::askForDetails);
         this.rules = rules;
         this.waiting.setRest(rules.rest(), now);
     }
@@ -562,7 +569,7 @@ final class WorldDrawing {
     /** The kind of a block alone does not say whose head it is, or which patterns a banner has. */
     private void askForDetails(@NotNull ChunkReader reader) {
         if (!this.rules.details().isEmpty()) {
-            reader.changed().stream().filter(chunk -> reader.withDetails().contains(chunk) || this.details.holds(chunk))
+            reader.changed().stream().filter(chunk -> reader.mayHaveDetails(chunk, this.rules.details()) || this.details.holds(chunk))
                     .forEach(this.live::askForDetails);
         }
     }
@@ -1066,7 +1073,7 @@ final class WorldDrawing {
 
     /** Looks for blocks with a look of their own for a moment. Returns whether there was still something to look at. */
     boolean lookForDetails(long now) {
-        return !this.rules.details().isEmpty() && this.details.goOn(now);
+        return this.details.goOn(now);
     }
 
     /** Goes on for a moment to make files smaller that were written in a hurry. Returns whether there was one. */

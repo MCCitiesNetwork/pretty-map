@@ -39,8 +39,8 @@ final class WorldDetails {
     private static final int REGION = 32;
     private static final int PATCH = Patch.SIZE / 16;
     private static final int SECOND = 1000;
-    /** Another number for each other set of things to look for, so that whoever has notes from before looks for the new ones. */
-    private static final int SOUGHT = 1;
+    /** Makes numbers that are next to each other very different ones. */
+    private static final int SPREAD = 0x9e3779b9;
 
     /** A region file that is just being read. */
     private static final class Work {
@@ -81,7 +81,11 @@ final class WorldDetails {
     private final Set<ChunkPlace> changed = new HashSet<>();
     /** Chunks with a head whose skin is not here. */
     private final Set<ChunkPlace> incomplete = new HashSet<>();
+    /** What to look for. Null before anybody said so. */
+    private @Nullable Set<BlockDetail.Kind> sought;
     private @Nullable Work work;
+    /** Whether nothing of what was noted before may be left in the file. */
+    private boolean isToForget;
     private long lastLook = -LOOK_EVERY;
     private long lastSave;
     private long lastTry;
@@ -115,7 +119,16 @@ final class WorldDetails {
     }
 
     private int areaOf(@NotNull ChunkPlace region) {
-        return Long.hashCode(this.patches.get(region)) + SOUGHT;
+        return areaOf(region, bitsOf(this.sought));
+    }
+
+    /** Whoever has notes of other kinds of things looks for all of them again. For heads alone it is as it was before there were others. */
+    private int areaOf(@NotNull ChunkPlace region, int kinds) {
+        return Long.hashCode(this.patches.get(region)) + (kinds ^ 1 << BlockDetail.Kind.HEAD.ordinal()) * SPREAD;
+    }
+
+    private static int bitsOf(@NotNull Set<BlockDetail.Kind> kinds) {
+        return kinds.stream().mapToInt(kind -> 1 << kind.ordinal()).sum();
     }
 
     private boolean isOnMap(@NotNull ChunkPlace chunk) {
@@ -125,6 +138,50 @@ final class WorldDetails {
 
     boolean holds(@NotNull ChunkPlace chunk) {
         return this.details.containsKey(chunk);
+    }
+
+    /**
+     * Which kinds to look for from now on. What nobody wants any more goes out of the notes as well.
+     *
+     * @return the chunks that the server has to be asked for again, as it was not asked for all of these before
+     */
+    @NotNull Collection<ChunkPlace> seek(@NotNull Set<BlockDetail.Kind> kinds) {
+        Set<BlockDetail.Kind> before = this.sought;
+        if (kinds.equals(before)) {
+            return List.of();
+        }
+        this.sought = kinds;
+        // Whatever is being read was begun for others
+        this.work = null;
+        this.lastTouched.clear();
+        this.lastLook = -LOOK_EVERY;
+        this.read.replaceAll((region, read) -> knowsEnough(region, read) ? new Read(areaOf(region), read.at) : read);
+        for (Map.Entry<ChunkPlace, List<BlockDetail>> chunk : List.copyOf(this.details.entrySet())) {
+            List<BlockDetail> wanted = only(chunk.getValue());
+            if (wanted.size() < chunk.getValue().size()) {
+                this.isToForget = true;
+                set(chunk.getKey(), wanted);
+            }
+        }
+        if (this.isToForget) {
+            this.unsaved.addAll(this.read.keySet());
+        }
+        return before == null || before.containsAll(kinds) ? List.of() : List.copyOf(this.toldAt.keySet());
+    }
+
+    /** Whether a region was searched for all that is looked for now, and maybe for more. */
+    private boolean knowsEnough(@NotNull ChunkPlace region, @NotNull Read read) {
+        int wanted = bitsOf(this.sought);
+        for (int kinds = 0; kinds < 1 << BlockDetail.Kind.values().length && this.patches.containsKey(region); kinds++) {
+            if ((kinds & wanted) == wanted && read.area == areaOf(region, kinds)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private @NotNull List<BlockDetail> only(@NotNull List<BlockDetail> all) {
+        return all.stream().filter(detail -> this.sought.contains(detail.kind())).toList();
     }
 
     @NotNull Collection<ChunkPlace> chunks() {
@@ -147,7 +204,8 @@ final class WorldDetails {
         told.forEach((chunk, all) -> {
             if (isOnMap(chunk)) {
                 this.toldAt.put(chunk, (int) (now / SECOND));
-                set(chunk, all);
+                // The server may have been asked while more was wanted
+                set(chunk, only(all));
             }
         });
     }
@@ -209,16 +267,18 @@ final class WorldDetails {
 
     /** Goes on for a moment. Returns whether there was anything to do. */
     boolean goOn(long now) {
+        if (!this.unsaved.isEmpty() && (this.isToForget || now - this.lastSave >= SAVE_EVERY)) {
+            save(now);
+            return true;
+        }
+        if (this.sought.isEmpty()) {
+            return false;
+        }
         if (now - this.lastLook >= LOOK_EVERY) {
             this.lastLook = now;
             look();
         }
-        boolean isIdle = this.work == null && this.open.isEmpty();
-        if (!this.unsaved.isEmpty() && now - this.lastSave >= SAVE_EVERY) {
-            save(now);
-            return true;
-        }
-        if (isIdle) {
+        if (this.work == null && this.open.isEmpty()) {
             return false;
         }
         ChunkPlace region = this.work == null ? this.open.poll() : this.work.region;
@@ -290,7 +350,7 @@ final class WorldDetails {
                 continue;
             }
             try {
-                List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z());
+                List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
                 set(chunk, all == null ? List.of() : all);
                 this.toldAt.remove(chunk);
             } catch (IOException | RuntimeException ex) {
@@ -303,8 +363,11 @@ final class WorldDetails {
             }
         }
         if (work.isWhole) {
-            this.read.put(work.region, new Read(areaOf(work.region), work.readAt));
-            this.unsaved.add(work.region);
+            // After each start the last chunks are read once more, and mostly there is nothing new to note
+            Read read = new Read(areaOf(work.region), work.readAt);
+            if (!read.equals(this.read.put(work.region, read))) {
+                this.unsaved.add(work.region);
+            }
         }
         this.lastTouched.put(work.region, work.touched);
         this.work = null;
@@ -331,6 +394,10 @@ final class WorldDetails {
             fresh.put(region, new DetailNotes.Note(read.area, read.at, some));
         });
         try {
+            if (this.isToForget) {
+                this.notes.clear();
+                this.isToForget = false;
+            }
             this.notes.write(fresh);
             this.unsaved.clear();
         } catch (IOException ex) {

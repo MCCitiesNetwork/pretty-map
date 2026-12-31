@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -213,6 +214,11 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
         int end = text.indexOf('}');
         return this.names.saved(text.substring(text.indexOf('{') + 1, end),
                 end + 2 < text.length() ? text.substring(end + 2, text.length() - 1) : "");
+    }
+
+    @Override
+    public void seekDetails(@NotNull Set<BlockDetail.Kind> kinds) {
+        this.details.seek(kinds);
     }
 
     @Override

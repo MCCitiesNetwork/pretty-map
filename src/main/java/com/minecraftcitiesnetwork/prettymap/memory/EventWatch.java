@@ -14,6 +14,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.World;
@@ -284,6 +285,11 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBucket(@NotNull PlayerBucketFillEvent event) {
         mark(event.getBlock());
+    }
+
+    @Override
+    public void seekDetails(@NotNull Set<BlockDetail.Kind> kinds) {
+        this.details.seek(kinds);
     }
 
     @Override

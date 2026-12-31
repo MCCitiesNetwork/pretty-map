@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -54,9 +55,25 @@ class BlockDetailTest {
     }
 
     private static List<BlockDetail> read(Object... blocks) throws IOException {
+        return read(Set.of(BlockDetail.Kind.values()), blocks);
+    }
+
+    private static List<BlockDetail> read(Set<BlockDetail.Kind> sought, Object... blocks) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         write(new DataOutputStream(bytes), "", Map.of("Status", "full", "block_entities", List.of(blocks), "sections", List.of()));
-        return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()));
+        return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()), sought);
+    }
+
+    @Test
+    void onlyWhatIsSoughtIsRead() throws IOException {
+        Object[] blocks = {Map.of("id", "minecraft:skull", "x", 4, "y", 5, "z", 6, "profile", "Steve"),
+            Map.of("id", "minecraft:banner", "x", 7, "y", 8, "z", 9, "patterns", List.of(Map.of("color", "red", "pattern", "minecraft:creeper")))};
+        Assertions.assertEquals(2, read(blocks).size());
+        for (BlockDetail.Kind kind : BlockDetail.Kind.values()) {
+            Assertions.assertTrue(read(Set.of(kind), blocks).stream().allMatch(detail -> detail.kind() == kind));
+        }
+        Assertions.assertEquals(List.of(new BlockDetail(4, 5, 6, "player:Steve")), read(Set.of(BlockDetail.Kind.HEAD), blocks));
+        Assertions.assertEquals(List.of(), read(Set.of(), blocks));
     }
 
     private static String skin(String name, Object profile) throws IOException {

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,6 +45,10 @@ public interface LiveChunks {
 
     /** Whether {@link #blocks} knows this chunk, so that nobody needs to read it from the file. */
     boolean holds(@NotNull ChunkPlace chunk);
+
+    /** Which kinds of blocks {@link #details} tells of from now on. */
+    default void seekDetails(@NotNull Set<BlockDetail.Kind> kinds) {
+    }
 
     /**
      * Has the server say which blocks have a look of their own in a chunk that it has in memory. The answer comes later, from

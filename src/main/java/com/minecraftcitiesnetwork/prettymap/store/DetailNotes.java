@@ -10,9 +10,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.Deflater;
@@ -31,6 +33,11 @@ public final class DetailNotes {
      */
     public record Note(int area, int readAt, @NotNull List<BlockDetail> details) {
     }
+
+    private static final int SEVEN_BITS = 127;
+    private static final Comparator<BlockDetail> ORDER = Comparator.comparing(BlockDetail::kind).thenComparingInt(detail -> detail.z() >> 4)
+            .thenComparingInt(detail -> detail.x() >> 4).thenComparingInt(BlockDetail::y).thenComparingInt(BlockDetail::z).thenComparingInt(BlockDetail::x);
+    private static final List<ToIntFunction<BlockDetail>> COLUMNS = List.of(BlockDetail::x, BlockDetail::y, BlockDetail::z);
 
     private final NoteFile file;
 
@@ -65,13 +72,23 @@ public final class DetailNotes {
             List<BlockDetail> details = new ArrayList<>();
             if (in.available() > 0) {
                 try (DataInputStream list = new DataInputStream(new InflaterInputStream(in))) {
-                    for (int left = list.readInt(); left > 0; left--) {
+                    int count = list.readInt();
+                    if (count < 0) {
+                        details = columns(list, -count);
+                    }
+                    // As it was when there were only heads: one after another
+                    for (int left = count; left > 0; left--) {
                         details.add(new BlockDetail(list.readInt(), list.readInt(), list.readInt(), list.readUTF()));
                     }
                 }
             }
             return new Note(area, readAt, List.copyOf(details));
         }
+    }
+
+    /** Leaves nothing of it on the disk. */
+    public void clear() throws IOException {
+        this.file.clear();
     }
 
     public void write(@NotNull Map<ChunkPlace, Note> fresh) throws IOException {
@@ -92,15 +109,60 @@ public final class DetailNotes {
         if (!note.details.isEmpty()) {
             try (Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
                     DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes, deflater))) {
-                out.writeInt(note.details.size());
-                for (BlockDetail detail : note.details) {
-                    out.writeInt(detail.x());
-                    out.writeInt(detail.y());
-                    out.writeInt(detail.z());
+                // Those next to each other look alike and stand on the same height, so all of this packs to three quarters
+                List<BlockDetail> all = note.details.stream().sorted(ORDER).toList();
+                out.writeInt(-all.size());
+                for (ToIntFunction<BlockDetail> column : COLUMNS) {
+                    int before = 0;
+                    for (BlockDetail detail : all) {
+                        writeSmall(out, column.applyAsInt(detail) - before);
+                        before = column.applyAsInt(detail);
+                    }
+                }
+                for (BlockDetail detail : all) {
                     out.writeUTF(detail.look());
                 }
             }
         }
         return bytes.toByteArray();
+    }
+
+    private static @NotNull List<BlockDetail> columns(@NotNull DataInputStream in, int count) throws IOException {
+        List<int[]> columns = new ArrayList<>();
+        for (int i = 0; i < COLUMNS.size(); i++) {
+            int[] column = new int[count];
+            int before = 0;
+            for (int k = 0; k < count; k++) {
+                before += readSmall(in);
+                column[k] = before;
+            }
+            columns.add(column);
+        }
+        List<BlockDetail> all = new ArrayList<>();
+        for (int k = 0; k < count; k++) {
+            all.add(new BlockDetail(columns.get(0)[k], columns.get(1)[k], columns.get(2)[k], in.readUTF()));
+        }
+        return all;
+    }
+
+    /** In one byte when it is between -64 and 63, and in more otherwise. */
+    private static void writeSmall(@NotNull DataOutputStream out, int number) throws IOException {
+        int left = number << 1 ^ number >> 31;
+        for (; (left & ~SEVEN_BITS) != 0; left >>>= 7) {
+            out.writeByte(left | SEVEN_BITS + 1);
+        }
+        out.writeByte(left);
+    }
+
+    private static int readSmall(@NotNull DataInputStream in) throws IOException {
+        int all = 0;
+        int shift = 0;
+        int next;
+        do {
+            next = in.readByte();
+            all |= (next & SEVEN_BITS) << shift;
+            shift += 7;
+        } while (next < 0);
+        return all >>> 1 ^ -(all & 1);
     }
 }

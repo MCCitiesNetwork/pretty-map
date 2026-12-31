@@ -316,8 +316,8 @@ class MapUpdateTest {
     private void killBetween(@NotNull Map<Path, byte[]> before) throws IOException {
         Map<Path, byte[]> now = everything();
         List<Path> written = new ArrayList<>(now.keySet());
-        // Notes are written ahead of the files
-        written.removeIf(file -> file.toString().endsWith(".log") || Arrays.equals(now.get(file), before.get(file)));
+        // Notes are written ahead of the files, but for those that are the files of props
+        written.removeIf(file -> file.toString().endsWith(".log") && !file.endsWith("props.log") || Arrays.equals(now.get(file), before.get(file)));
         Map<Path, FileTime> times = new HashMap<>();
         for (Path file : written) {
             times.put(file, Files.getLastModifiedTime(file));
@@ -333,7 +333,10 @@ class MapUpdateTest {
         int end = written.indexOf(ends.get(this.random.nextInt(ends.size())));
         for (Path file : written.subList(end, written.size())) {
             if (before.containsKey(file)) {
-                Files.write(file, before.get(file));
+                byte[] was = before.get(file);
+                boolean isLonger = Arrays.mismatch(was, now.get(file)) == was.length;
+                // What was added at the end came bit by bit
+                Files.write(file, isLonger ? Arrays.copyOf(now.get(file), this.random.nextInt(was.length, now.get(file).length + 1)) : was);
             } else {
                 Files.delete(file);
             }
@@ -749,8 +752,7 @@ class MapUpdateTest {
                 .map(key -> key.level() + "/" + key.x() + "_" + key.z() + ".gz").sorted().toList());
         for (Map.Entry<PieceStore.Key, byte[]> file : this.page.entrySet()) {
             PieceStore.Key key = file.getKey();
-            Assertions.assertArrayEquals(Pack.unzip(Files.readAllBytes(this.folder.resolve("map/" + key.level() + "/"
-                    + key.x() + "_" + key.z() + ".gz"))), file.getValue(), "the page's " + key);
+            Assertions.assertArrayEquals(contentOf(map, "map", key.level() + "/" + key.x() + "_" + key.z() + ".gz"), file.getValue(), "the page's " + key);
         }
     }
 
@@ -776,11 +778,10 @@ class MapUpdateTest {
         });
         drawNow(fresh);
         fresh.show(LATER, change -> { });
-        List<String> files = files(name);
-        Assertions.assertEquals(files, files("map"), "round " + round);
+        List<String> files = filesAndProps(fresh, name);
+        Assertions.assertEquals(files, filesAndProps(map, "map"), "round " + round);
         for (String file : files) {
-            Assertions.assertArrayEquals(Pack.unzip(Files.readAllBytes(this.folder.resolve(name).resolve(file))),
-                    Pack.unzip(Files.readAllBytes(this.folder.resolve("map").resolve(file))), file + " in round " + round);
+            Assertions.assertArrayEquals(contentOf(fresh, name, file), contentOf(map, "map", file), file + " in round " + round);
         }
         Assertions.assertArrayEquals(heights(fresh), heights(map));
         Assertions.assertEquals(withoutVersions(fresh), withoutVersions(map));
@@ -796,6 +797,19 @@ class MapUpdateTest {
     private static @NotNull List<String> withoutVersions(@NotNull WorldDrawing map) {
         return IntStream.rangeClosed(0, 11).boxed().flatMap(level -> map.store().filesOf(level).stream())
                 .map(file -> file.key() + " " + file.pieces()).toList();
+    }
+
+    /** With the files of props as pages know them, though they lie in a single one. */
+    private @NotNull List<String> filesAndProps(@NotNull WorldDrawing map, @NotNull String name) throws IOException {
+        return Stream.concat(files(name).stream(), map.store().filesOf(PropWriter.LEVEL).stream().map(PieceStore.State::key)
+                .map(key -> key.level() + "/" + key.x() + "_" + key.z() + ".gz")).sorted().toList();
+    }
+
+    private byte @NotNull [] contentOf(@NotNull WorldDrawing map, @NotNull String name, @NotNull String file) throws IOException {
+        String[] parts = file.split("[/_.]");
+        return Pack.unzip(parts[0].equals(String.valueOf(PropWriter.LEVEL))
+                ? map.store().read(new PieceStore.Key(PropWriter.LEVEL, Integer.parseInt(parts[1]), Integer.parseInt(parts[2])), -1, -1).packed()
+                : Files.readAllBytes(this.folder.resolve(name).resolve(file)));
     }
 
     private @NotNull List<String> files(@NotNull String map) throws IOException {

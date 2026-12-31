@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -67,8 +68,8 @@ final class ChunkNbt {
         }
     }
 
-    /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. */
-    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt) {
+    /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. @param sought only blocks of these kinds */
+    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt, @NotNull Set<BlockDetail.Kind> sought) {
         this.in = nbt;
         this.in.get();
         string();
@@ -79,7 +80,7 @@ final class ChunkNbt {
                 for (int left = this.in.getInt(); left > 0; left--) {
                     BlockDetail detail = null;
                     if (kind == COMPOUND) {
-                        detail = detail();
+                        detail = detail(sought);
                     } else {
                         skip(kind);
                     }
@@ -95,16 +96,16 @@ final class ChunkNbt {
     }
 
     /** Null when nothing about the block can be seen that its kind does not say already. */
-    private @Nullable BlockDetail detail() {
+    private @Nullable BlockDetail detail(@NotNull Set<BlockDetail.Kind> sought) {
         int[] place = new int[3];
         String look = null;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             String name = string();
             if (type == INT && PLACE.contains(name)) {
                 place[PLACE.indexOf(name)] = this.in.getInt();
-            } else if (name.equals("profile") || name.equals("SkullOwner")) {
+            } else if (sought.contains(BlockDetail.Kind.HEAD) && (name.equals("profile") || name.equals("SkullOwner"))) {
                 look = skin(value(type));
-            } else if ((name.equals("patterns") || name.equals("Patterns")) && type == LIST) {
+            } else if (sought.contains(BlockDetail.Kind.BANNER) && type == LIST && (name.equals("patterns") || name.equals("Patterns"))) {
                 look = BannerPattern.look(((List<?>) value(type)).stream().map(BannerPattern::read).toList());
             } else {
                 skip(type);

@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz` and the files in `tops/`, `heads/` and `banners/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/` and `banners/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -37,7 +37,7 @@ how far the camera leans in degrees) and its `kind`:
 | 8 to 11 | | 512 to 4096 | no cells: pictures that levels 2 to 6 wear on top |
 
 The file `<level>/<x>_<z>.gz` starts at block `x * 128 * 2^level`, and likewise for z. Level 7 lies as
-level 0 does, level 8 as level 2 does, and 9 to 11 as 3 to 5 do.
+level 0 does, level 8 as level 2 does, and 9 to 11 as 3 to 5 do. On the disk all files of level 7 are in a single one, [`props.log`](#files-only-the-plugin-reads).
 
 ## One file
 
@@ -326,8 +326,12 @@ eighth bit says that more follow.
 - `heads.bin`, only in `map/` itself: the skins of heads for all worlds. It is a list of notes, as `light/saved.log` is, with the number of the skin instead of x, and 0 instead of z.
   Each note is the length of a name in two bytes, the name of the skin, and its dots, packed.
 - `details.log`: which heads and banners with patterns stand in the world, and up to when each region file was searched for them. This is such a list, too. Before there were banners it was `heads.log`.
-- `banners.txt`, only in `map/` itself: the designs of banners for all worlds. The first line is a number by chance that the version begins with, and each line after it a design:
-  the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
+  Only what the owner wants to see is in there. Each note is a number for what was searched and a time, and then, packed, how many there are (as a
+  number below 0), all x, all y and all z, each as the difference from the one before, and what each looks like. A number above 0 is the older way: x, y, z and look by turns.
+- `props.log`: the files of level 7, as another such list, with x and z of the file. Each takes only some hundred bytes, and as a file of its own a whole block of the disk.
+  Up to version 0.1.5 they lay in the folder `7/`. The plugin moves them here at its start.
+- `banners.log`, only in `map/` itself: the designs of banners for all worlds, once there is one. This is such a list, too. The note at x = -1 is a number by chance that the version begins with. The one at x = 0
+  holds the first 256 designs, packed, and so on, with one line for each: the colour of the cloth, and then each pattern with its own, such as `white red=creeper black=border`. The first design has the number 0.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
   its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
   At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another

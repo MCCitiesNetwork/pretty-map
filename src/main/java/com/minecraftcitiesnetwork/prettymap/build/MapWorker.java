@@ -320,8 +320,9 @@ public final class MapWorker implements Runnable {
         if (this.packs.isOther()) {
             readPacksAgain();
         }
-        followOrders();
+        // First, as worlds that open by other rules would forget what the owner wants to keep
         followRules();
+        followOrders();
         for (String id = this.landChanges.poll(); id != null; id = this.landChanges.poll()) {
             for (WorldDrawing world : this.worlds) {
                 if (world.id().equals(id)) {

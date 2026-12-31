@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Logger;
 import javax.imageio.ImageIO;
@@ -88,6 +89,33 @@ class BannerFilesTest {
     }
 
     @Test
+    void thereIsNoFileWithoutADesign() throws IOException {
+        BannerFiles banners = banners();
+        banners.noteDesigns();
+        Assertions.assertTrue(Files.notExists(this.map.resolve("banners.log")));
+    }
+
+    @Test
+    void manyDesignsTakeLittleRoomAndKeepTheirNumbers() throws IOException {
+        List<String> dyes = List.of("red", "green", "blue", "white", "black", "lime", "pink", "gray", "cyan", "brown");
+        BannerFiles banners = banners();
+        long version = 0;
+        for (int i = 0; i < 1000; i++) {
+            Assertions.assertEquals(i, banners.numberOf(dyes.get(i / 100), dyes.get(i / 10 % 10) + "=half " + dyes.get(i % 10) + "=stripe_top"));
+            if (i % 150 == 149 || i > 995) {
+                banners.noteDesigns();
+                version = version == 0 ? banners.version() >> 32 : version;
+                Assertions.assertEquals(version, banners().version() >> 32);
+            }
+        }
+        banners = banners();
+        for (int i = 999; i >= 0; i--) {
+            Assertions.assertEquals(i, banners.numberOf(dyes.get(i / 100), dyes.get(i / 10 % 10) + "=half " + dyes.get(i % 10) + "=stripe_top"));
+        }
+        Assertions.assertTrue(Files.size(this.map.resolve("banners.log")) < 15_000, Files.size(this.map.resolve("banners.log")) + " bytes");
+    }
+
+    @Test
     void numbersStayAndOtherPicturesMakeAnotherVersion() throws IOException {
         BannerFiles banners = banners();
         Assertions.assertEquals(0, banners.numberOf("white", "red=half"));
@@ -102,7 +130,7 @@ class BannerFilesTest {
         Assertions.assertEquals(version, banners().version());
         paint("half", 64, 0xff000000, 0);
         Assertions.assertNotEquals(version, banners().version());
-        Files.delete(this.map.resolve("banners.txt"));
+        Files.delete(this.map.resolve("banners.log"));
         paint("half", 64, 0, 0x80ffffff);
         BannerFiles anew = banners();
         anew.numberOf("lime", "red=half");
@@ -111,16 +139,23 @@ class BannerFilesTest {
     }
 
     @Test
-    void aLineThatWasCutOffIsWrittenAnew() throws IOException {
+    void whatWasCutOffIsWrittenAnew() throws IOException {
         BannerFiles banners = banners();
         banners.numberOf("white", "red=half");
         banners.noteDesigns();
-        Path file = this.map.resolve("banners.txt");
-        Files.writeString(file, Files.readString(file) + "red red=ha");
+        long salt = banners.version() >> 32;
+        Path file = this.map.resolve("banners.log");
+        long size = Files.size(file);
+        banners.numberOf("red", "red=half");
+        banners.noteDesigns();
+        // In the middle of the second one
+        Files.write(file, Arrays.copyOf(Files.readAllBytes(file), (int) size + 20));
         banners = banners();
+        Assertions.assertEquals(salt, banners.version() >> 32);
+        Assertions.assertEquals(0, banners.numberOf("white", "red=half"));
         Assertions.assertEquals(1, banners.numberOf("blue", "red=half"));
         banners.noteDesigns();
-        Assertions.assertEquals(List.of("white red=half", "blue red=half"), Files.readAllLines(file).subList(1, 3));
         Assertions.assertEquals(1, banners().numberOf("blue", "red=half"));
+        Assertions.assertEquals(salt, banners().version() >> 32);
     }
 }

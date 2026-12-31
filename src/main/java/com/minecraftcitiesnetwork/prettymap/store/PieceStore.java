@@ -3,11 +3,13 @@ package com.minecraftcitiesnetwork.prettymap.store;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.city.Picture;
 import com.minecraftcitiesnetwork.prettymap.city.Piece;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +34,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The files the page loads. Each holds four neighbouring pieces, as the page always needs those together. One thread
- * writes, and any may read.
+ * The files the page loads. Each holds four neighbouring pieces, as the page always needs those together. Those of props are so small
+ * that all of them lie in one file on the disk. One thread writes, and any may read.
  */
 public final class PieceStore {
 
@@ -54,6 +57,11 @@ public final class PieceStore {
     private static final int BLOCK = 4096;
     /** {@link Squeezer} makes one in a hundred files smaller than this share of those of Java. */
     private static final double SMALLEST = 0.8;
+    /** The level of props. A file there has some hundred bytes, and each would take a whole block. */
+    private static final int TOGETHER = 7;
+    /** The file of props is written as a whole again after so many milliseconds at the earliest. */
+    private static final long SHORTEN_EVERY = 600_000;
+    private static final Pattern LOOSE_PROPS = Pattern.compile("(-?\\d+)_(-?\\d+)\\.gz");
     private static final Pattern LOOSE = Pattern.compile("(\\d+)/(-?\\d+)_(-?\\d+)");
     /** After the server was killed, versions go on this much higher, in case some were given out that nobody noted. */
     private static final int LEAP = 1000;
@@ -88,6 +96,9 @@ public final class PieceStore {
     }
 
     private final Path folder;
+    /** All files of props, packed as if each lay there on its own. */
+    private final NoteFile together;
+    private long shortened;
     private final Map<Key, Entry> entries = new ConcurrentHashMap<>();
     private final Steps<Key> steps = new Steps<>();
     /** Files that changed since the list was last written. */
@@ -109,8 +120,14 @@ public final class PieceStore {
         }
 
         @Override
-        public @NotNull Path path(@NotNull Key key) {
-            return file(key);
+        public long size(@NotNull Key key) throws IOException {
+            byte[] note = key.level == TOGETHER ? content(key) : null;
+            return note == null ? Files.size(file(key)) : note.length;
+        }
+
+        @Override
+        public void write(@NotNull Key key, byte @NotNull [] content) throws IOException {
+            PieceStore.this.write(key, content);
         }
 
         @Override
@@ -134,6 +151,7 @@ public final class PieceStore {
     public PieceStore(@NotNull Path folder) throws IOException {
         this.folder = folder;
         this.journal = new Journal(folder.resolve("list.log"), 5);
+        this.together = new NoteFile(folder.resolve("props.log"));
         if (Files.exists(listFile())) {
             read(new String(Pack.unzip(Files.readAllBytes(listFile())), StandardCharsets.UTF_8));
         }
@@ -167,14 +185,24 @@ public final class PieceStore {
             this.version = ThreadLocalRandom.current().nextInt(1, HIGHEST_START);
         }
         this.settled = this.version;
+        takeLooseProps();
+        for (ChunkPlace place : this.together.places()) {
+            // Such as after a kill, as the journal hears of it first when something goes
+            if (!this.entries.containsKey(new Key(TOGETHER, place.x(), place.z()))) {
+                this.together.remove(place);
+            }
+        }
     }
 
     /** Throws all files away. */
     public void clear() throws IOException {
         Files.deleteIfExists(listFile());
         for (Key key : this.entries.keySet()) {
-            Files.deleteIfExists(file(key));
+            if (key.level != TOGETHER) {
+                Files.deleteIfExists(file(key));
+            }
         }
+        this.together.clear();
         this.entries.clear();
         this.loose.clear();
         this.unsure.clear();
@@ -194,7 +222,70 @@ public final class PieceStore {
     /** Forgets what is in a file that cannot be read, so that the next one to write it need not read it. It keeps its version until then. */
     void discard(@NotNull Key key) throws IOException {
         this.loose.remove(key);
-        Files.deleteIfExists(file(key));
+        delete(key);
+    }
+
+    /** Before version 0.1.6 each file of props lay on its own. After a kill in between, those that are in the one file already count. */
+    private void takeLooseProps() throws IOException {
+        Path folder = this.folder.resolve(String.valueOf(TOGETHER));
+        if (!Files.isDirectory(folder)) {
+            return;
+        }
+        Map<ChunkPlace, byte[]> taken = new HashMap<>();
+        // Also those that nobody knows any more
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> all = Files.newDirectoryStream(folder)) {
+            for (Path file : all) {
+                Matcher name = LOOSE_PROPS.matcher(file.getFileName().toString());
+                files.add(file);
+                if (name.matches()) {
+                    ChunkPlace place = new ChunkPlace(Integer.parseInt(name.group(1)), Integer.parseInt(name.group(2)));
+                    if (this.together.note(place) == null) {
+                        taken.put(place, Files.readAllBytes(file));
+                    }
+                }
+            }
+        }
+        if (!taken.isEmpty()) {
+            this.together.put(taken);
+        }
+        for (Path file : files) {
+            Files.delete(file);
+        }
+        Files.delete(folder);
+    }
+
+    /** Files of props that the list knows and the disk does not. As all lie in one file, a damaged spot there can cost several. */
+    public @NotNull List<Key> lostProps() {
+        return this.entries.keySet().stream().filter(key -> key.level == TOGETHER && this.together.note(new ChunkPlace(key.x, key.z)) == null).toList();
+    }
+
+    /** A file just as it is on the disk, or null when it is not there. */
+    private byte @Nullable [] content(@NotNull Key key) throws IOException {
+        if (key.level == TOGETHER) {
+            return this.together.note(new ChunkPlace(key.x, key.z));
+        }
+        try {
+            return Files.readAllBytes(file(key));
+        } catch (NoSuchFileException ex) {
+            return null;
+        }
+    }
+
+    private void write(@NotNull Key key, byte @NotNull [] content) throws IOException {
+        if (key.level == TOGETHER) {
+            this.together.put(new ChunkPlace(key.x, key.z), content);
+        } else {
+            Pack.write(file(key), content);
+        }
+    }
+
+    private void delete(@NotNull Key key) throws IOException {
+        if (key.level == TOGETHER) {
+            this.together.remove(new ChunkPlace(key.x, key.z));
+        } else {
+            Files.deleteIfExists(file(key));
+        }
     }
 
     private @NotNull Path listFile() {
@@ -315,7 +406,7 @@ public final class PieceStore {
             this.settled = this.version;
             forgetList();
             this.loose.remove(key);
-            Files.deleteIfExists(file(key));
+            delete(key);
             return true;
         }
         ByteBuffer content = Packer.room(this.fresh, size);
@@ -340,7 +431,7 @@ public final class PieceStore {
         this.journal.add(key.level, key.x, key.z, pieces, now.version);
         this.version = now.version;
         this.loose.add(key, System.currentTimeMillis());
-        Pack.write(file(key), zipped);
+        write(key, zipped);
         this.entries.put(key, now);
         this.settled = now.version;
         forgetList();
@@ -349,20 +440,27 @@ public final class PieceStore {
 
     /**
      * Goes on for some milliseconds to pack files as small as they get, those that are not and did not change for a while. Their pieces are
-     * then written in the dense way. They show the same, so their versions stay.
+     * then written in the dense way. They show the same, so their versions stay. Then the file of props forgets what counts no more.
      *
      * @return whether there was one, so that there may be more
      */
     public boolean tidy(long now) throws IOException {
-        return this.loose.goOn(now);
+        if (this.loose.goOn(now)) {
+            return true;
+        }
+        if (now - this.shortened < SHORTEN_EVERY) {
+            return false;
+        }
+        this.shortened = now;
+        return this.together.shorten();
     }
 
     /** What is to be in a file, or null when it need not be packed again. */
     private @Nullable ByteBuffer openLoose(@NotNull Key key) throws IOException {
-        if (!this.entries.containsKey(key) || Files.notExists(file(key))) {
+        byte[] zipped = this.entries.containsKey(key) ? content(key) : null;
+        if (zipped == null) {
             return null;
         }
-        byte[] zipped = Files.readAllBytes(file(key));
         if (key.level == GUESSED) {
             return openBlocks(key, zipped);
         }
@@ -373,7 +471,7 @@ public final class PieceStore {
         this.unzipped = this.packer.unzip(zipped, this.unzipped);
         if (!isSqueezed) {
             // Quick enough to do at once
-            Pack.write(file(key), this.packer.zip(this.unzipped, false));
+            write(key, this.packer.zip(this.unzipped, false));
             return null;
         }
         return Dense.isFor(key.level) ? this.dense.shrink(this.unzipped) : this.unzipped;
@@ -387,13 +485,13 @@ public final class PieceStore {
         this.unzipped = this.packer.unzip(zipped, this.unzipped);
         this.guessed = this.guesser.pack(this.dense.widen(this.unzipped));
         if (Packer.isPacked(zipped, Packer.SQUEEZED)) {
-            Pack.write(file(key), better(zipped));
+            write(key, better(zipped));
             return null;
         }
         ByteBuffer small = this.dense.shrink(this.unzipped);
         if (this.guessed != null && blocks(this.guessed.length) < blocks(this.packer.zip(small, false).length * SMALLEST)) {
             // Hardly any gzip can be as small, and looking for it takes ten times as long as all of this
-            Pack.write(file(key), this.guessed);
+            write(key, this.guessed);
             return null;
         }
         return small;
@@ -414,10 +512,10 @@ public final class PieceStore {
 
     /** Gets what is in a file now, with all pieces in the plain way. Returns false when there is none. */
     private boolean load(@NotNull Key key) throws IOException {
-        if (!this.entries.containsKey(key) || Files.notExists(file(key))) {
+        byte[] file = this.entries.containsKey(key) ? content(key) : null;
+        if (file == null) {
             return false;
         }
-        byte[] file = Files.readAllBytes(file(key));
         if (Guesser.isGuessed(file)) {
             this.old = this.guesser.unpack(file, this.unzipped);
             this.unzipped = this.old;
@@ -472,13 +570,9 @@ public final class PieceStore {
             return new MapFile(steps, true);
         }
         Entry before = this.entries.get(key);
-        try {
-            byte[] content = Files.readAllBytes(file(key));
-            return new MapFile(content, before != null && before.isWritten && before.version == wanted
-                    && before == this.entries.get(key));
-        } catch (NoSuchFileException ex) {
-            return null;
-        }
+        byte[] content = content(key);
+        return content == null ? null : new MapFile(content, before != null && before.isWritten && before.version == wanted
+                && before == this.entries.get(key));
     }
 
     /** The list of all files, packed, which the page loads first. */

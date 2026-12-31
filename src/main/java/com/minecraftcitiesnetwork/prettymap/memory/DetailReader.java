@@ -26,7 +26,6 @@ import org.bukkit.Registry;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Banner;
-import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Skull;
 import org.bukkit.block.banner.Pattern;
@@ -55,6 +54,7 @@ final class DetailReader {
 
     private final Plugin plugin;
     private final World world;
+    private volatile Set<BlockDetail.Kind> sought = Set.of();
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
@@ -62,6 +62,11 @@ final class DetailReader {
     DetailReader(@NotNull Plugin plugin, @NotNull World world) {
         this.plugin = plugin;
         this.world = world;
+    }
+
+    /** Which kinds of blocks to look at. From the thread of the map. */
+    void seek(@NotNull Set<BlockDetail.Kind> kinds) {
+        this.sought = kinds;
     }
 
     /** From the thread of the map. */
@@ -103,7 +108,7 @@ final class DetailReader {
 
     private @NotNull List<Seen> look(@NotNull ChunkPlace chunk) {
         List<Seen> all = new ArrayList<>();
-        for (BlockState block : this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(DetailReader::mayHaveOwnLook, false)) {
+        for (BlockState block : this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(block -> isSought(block.getType()), false)) {
             Supplier<@Nullable String> look = switch (block) {
                 case Skull skull -> head(skull.getProfile());
                 case Banner banner when banner.numberOfPatterns() > 0 -> banner(banner.getPatterns());
@@ -116,9 +121,9 @@ final class DetailReader {
         return all;
     }
 
-    private static boolean mayHaveOwnLook(@NotNull Block block) {
-        Material kind = block.getType();
-        return kind == Material.PLAYER_HEAD || kind == Material.PLAYER_WALL_HEAD || Tag.BANNERS.isTagged(kind);
+    private boolean isSought(@NotNull Material block) {
+        return block == Material.PLAYER_HEAD || block == Material.PLAYER_WALL_HEAD ? this.sought.contains(BlockDetail.Kind.HEAD)
+                : Tag.BANNERS.isTagged(block) && this.sought.contains(BlockDetail.Kind.BANNER);
     }
 
     private static @Nullable Supplier<@Nullable String> head(@Nullable ResolvableProfile profile) {

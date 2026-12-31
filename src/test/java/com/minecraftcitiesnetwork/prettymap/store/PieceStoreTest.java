@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.city.Piece;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -64,6 +65,90 @@ class PieceStoreTest {
         store.put(patch(0, 0, 1));
         store.put(patch(1, 1, 2));
         Assertions.assertEquals(0b1001, store.stateOf(SHARED).pieces());
+    }
+
+    private static @NotNull List<Piece> props(int x, int content) {
+        return List.of(new Piece(7, x, 0, ByteBuffer.wrap(new byte[] {1, 2, 3, (byte) content})));
+    }
+
+    private static byte[] packed(@NotNull PieceStore store, int x) throws IOException {
+        MapFile file = store.read(new PieceStore.Key(7, x, 0), store.stateOf(new PieceStore.Key(7, x, 0)).version(), -1);
+        return file == null ? null : Pack.unzip(file.packed());
+    }
+
+    @Test
+    void allPropsLieInOneFile() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        Assertions.assertTrue(Files.notExists(this.folder.resolve("props.log")), "nobody needs it without props");
+        store.put(props(0, 4));
+        store.put(props(2, 5));
+        store.put(props(4, 6));
+        store.put(props(2, 7));
+        Assertions.assertTrue(Files.notExists(this.folder.resolve("7")));
+        tidyAll(store);
+        Assertions.assertFalse(new NoteFile(this.folder.resolve("props.log")).shorten(), "nothing of before is left in there");
+        Assertions.assertTrue(store.remove(new PieceStore.Key(7, 2, 0), 1));
+        store.save();
+        PieceStore again = new PieceStore(this.folder);
+        for (PieceStore one : List.of(store, again)) {
+            Assertions.assertArrayEquals(new byte[] {1, 2, 3, 4}, Arrays.copyOfRange(packed(one, 0), 16, 20));
+            Assertions.assertEquals(7, packed(one, 1)[19]);
+            Assertions.assertNull(packed(one, 2));
+        }
+        Assertions.assertEquals(store.filesOf(7), again.filesOf(7));
+        Assertions.assertTrue(again.put(props(0, 4)).isEmpty());
+        again.clear();
+        Assertions.assertNull(packed(again, 0));
+        Assertions.assertEquals(0, Files.size(this.folder.resolve("props.log")));
+    }
+
+    /** As they were up to version 0.1.5. */
+    private void layPropsLoose(@NotNull PieceStore store, int x) throws IOException {
+        Files.createDirectories(this.folder.resolve("7"));
+        Files.write(this.folder.resolve("7/" + x + "_0.gz"), store.read(new PieceStore.Key(7, x, 0), -1, -1).packed());
+    }
+
+    @Test
+    void propsOfOlderVersionsGoIntoTheOneFileAndKeepTheirVersions() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(props(0, 4));
+        store.put(props(2, 5));
+        store.save();
+        List<PieceStore.State> before = store.filesOf(7);
+        layPropsLoose(store, 0);
+        layPropsLoose(store, 1);
+        // Nothing in the list
+        Files.write(this.folder.resolve("7/9_0.gz"), new byte[50]);
+        Files.delete(this.folder.resolve("props.log"));
+        store = new PieceStore(this.folder);
+        Assertions.assertTrue(Files.notExists(this.folder.resolve("7")));
+        Assertions.assertEquals(before, store.filesOf(7));
+        Assertions.assertEquals(List.of(), store.lostProps());
+        Assertions.assertEquals(4, packed(store, 0)[19]);
+        Assertions.assertEquals(5, packed(store, 1)[19]);
+        Assertions.assertNull(packed(store, 9));
+        Assertions.assertNull(new NoteFile(this.folder.resolve("props.log")).note(new ChunkPlace(9, 0)));
+        // A kill before the last of them went, and then something new
+        layPropsLoose(store, 1);
+        store.put(props(2, 6));
+        Assertions.assertEquals(6, packed(new PieceStore(this.folder), 1)[19], "the older one does not come back");
+    }
+
+    @Test
+    void whatIsMissingInTheFileOfPropsIsKnown() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(props(0, 4));
+        store.put(props(2, 5));
+        store.save();
+        Path file = this.folder.resolve("props.log");
+        byte[] all = Files.readAllBytes(file);
+        Files.write(file, Arrays.copyOf(all, all.length - 1));
+        store = new PieceStore(this.folder);
+        Assertions.assertEquals(List.of(new PieceStore.Key(7, 1, 0)), store.lostProps());
+        int version = store.version();
+        Assertions.assertEquals(1, store.put(props(2, 5)).size());
+        Assertions.assertTrue(store.stateOf(new PieceStore.Key(7, 1, 0)).version() > version);
+        Assertions.assertEquals(List.of(), store.lostProps());
     }
 
     @Test
