@@ -7,6 +7,7 @@ import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
@@ -192,9 +193,9 @@ final class WebServer implements AutoCloseable {
             https.setKeyStorePassword(CertificateReader.PASSWORD);
             HttpConnectionFactory older = new HttpConnectionFactory(http);
             HTTP2ServerConnectionFactory newer = new HTTP2ServerConnectionFactory(http);
-            // The first one that the browser knows is taken
+            // The first one that the browser knows is taken. It has to be written in the same letters, and Jetty itself says HTTP/1.1
             ALPNServerConnectionFactory choice =
-                    new ALPNServerConnectionFactory(newer.getProtocol(), older.getProtocol());
+                    new ALPNServerConnectionFactory(newer.getProtocol(), older.getProtocol().toLowerCase(Locale.ROOT));
             choice.setDefaultProtocol(older.getProtocol());
             // Plain http on this port gets as far as being sent to https
             connector = new ServerConnector(this.server, 1, 2,
