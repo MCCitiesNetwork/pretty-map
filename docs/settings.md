@@ -134,11 +134,22 @@ To add HTML and scripts, or to change those of the page, see [Changing the page 
 | `redraw-same-place-every` | So many seconds pass before the same place is drawn again | From 0.4; usual 0.4 |
 | `wait-while-nobody-looks` | So many seconds a change waits for others while nobody has the map open | 0 to 3600; usual 30 |
 | `night` | With `false` the plugin looks for no lamps, and the page has no Night and World time. Lamps found before stay on the disk | `true` or `false`; usual `true` |
+| `player-heads` | With `false` all placed heads of players look like Steve. See below | `true` or `false`; usual `true` |
+| `heads-from` | The address of a website that says which skin a player has, with `{player}` where the id or name goes, or `none`. See below | PlayerDB |
 | `hide-blocks` | Blocks that are never drawn. A change draws the map anew | A list of exact names such as `cobweb` or `minecraft:cobweb` |
 | `resource-packs` | Your own packs. The first one wins | Folders and zips, from the server's folder |
 | `map-folder` | Another place for the map, such as a larger disk. Needs a restart | A folder of its own, from the server's folder |
 | `game-menu` | The name of the map in the game's pause menu | A text; `''` for none. Without this setting it is the `title` of the page |
 | `aliases` | Other names for `/prettymap`. Need a restart | A list; usual `map` |
+
+**`player-heads`:** heads that stand in the world or hang on walls show their skins. Heads from before are found while there is nothing to draw, and nothing is drawn anew. A head keeps the look of Steve when:
+
+- its skin cannot be had. The server asks again half an hour later, or after a restart
+- there are more than 20,000 different skins on the server, or more than 1,024 in the picture of a visitor. The nearest ones have theirs
+
+When a plugin gives a head another skin without placing it anew, the map shows that about a minute after the server has saved the chunk.
+
+**`heads-from`:** most heads bring their skin along, such as those that somebody dropped or that come from a website of heads. The server gets it once from `textures.minecraft.net`, where the game gets it too. Only a head that merely names a player is looked up here, by the id or name of that player. The answer has to hold the profile that Mojang gives, or the address of the skin. The usual address is `https://playerdb.co/api/player/minecraft/{player}`. With `none` nobody is asked, and such heads look like Steve. A head that was looked up keeps that skin, also when the player changes theirs.
 
 **`hide-blocks`:** common solid blocks such as stone open caves to daylight. Drawing then takes more time, and the map more space. Water cannot be hidden, and stays where a hidden block stands in it.
 

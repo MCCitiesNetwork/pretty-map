@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz` and the files in `tops/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz` and the files in `tops/` and `heads/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -193,7 +193,7 @@ the ones outside. Props that nobody can see are left out.
 | --- | --- |
 | 12 | x and z from the corner of the piece, and the height above -64 between them: three floats |
 | 36 | how it is turned and sized: nine floats, where its x, y and z point to |
-| 4 | the number of its model in `props.gz` |
+| 4 | the number of its model in `props.gz`, or for the head of a player the number of its skin, with the highest bit set |
 | 4 | how light it is there: a float |
 
 ## props.gz
@@ -210,6 +210,15 @@ How props look. It is there once a world has any. `props` in `map.json` is its v
 
 A corner takes 16 bytes: three times two for its place in 1/4096 of a block, three for where the face looks (127 is 1),
 three for the red, green and blue that its picture is dyed with, and two times two for its place on the picture.
+
+## heads/
+
+`heads/<number>,<number>.gz` holds the skins of up to 32 heads of players, one after the other. A number stands for the same skin for good,
+on every server, so browsers may keep these files. When one of the skins is not there the answer is 404.
+
+Each skin is 64 dots wide and 16 high, with four bytes per dot: the upper quarter of a skin as the game has it, where the head and its hat are. A prop with
+such a number is a box half a block wide around its place, and the hat a slightly larger one. The piece of level 0 has a head of Steve in the same place, which
+shows until the skin is here.
 
 ## shapes.json.gz
 
@@ -305,6 +314,9 @@ eighth bit says that more follow.
 
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
+- `heads.bin`, only in `map/` itself: the skins of heads for all worlds. It is a list of notes, as `light/saved.log` is, with the number of the skin instead of x, and 0 instead of z.
+  Each note is the length of a name in two bytes, the name of the skin, and its dots, packed.
+- `heads.log`: which heads stand in the world, and up to when each region file was searched for them. This is such a list, too.
 - `chunks.gz`: how each chunk looked when it was drawn, with its props, and which patches are drawn. For each region file come first the times when
   its chunks were saved and then their fingerprints, as that packs to three quarters of both by turns.
   At the end stands how blocks looked in all that is drawn: how many kinds were known, a number for how these looked, and `ShapeFiles.STYLE`. When one of them is another
