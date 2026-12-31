@@ -53,6 +53,8 @@ final class Heads implements AutoCloseable {
     private final Map<String, byte[]> here = new ConcurrentHashMap<>();
     /** Those on their way, and those that failed and may be tried again at a time. */
     private final Map<String, Instant> notBefore = new ConcurrentHashMap<>();
+    /** The ids of the skins of players, so that the website is asked only once for each. */
+    private final Map<String, String> skinsOfPlayers = new ConcurrentHashMap<>();
     private volatile boolean hasWarned;
 
     /**
@@ -95,7 +97,7 @@ final class Heads implements AutoCloseable {
         try {
             this.free.acquire();
             try {
-                this.here.put(head, fetch(head, site));
+                this.here.put(head, fetch(head, wanted, site));
                 this.notBefore.remove(wanted);
             } finally {
                 this.free.release();
@@ -111,8 +113,11 @@ final class Heads implements AutoCloseable {
         }
     }
 
-    private byte @NotNull [] fetch(@NotNull String head, @NotNull String site) throws IOException, InterruptedException {
-        String skin;
+    private byte @NotNull [] fetch(@NotNull String head, @NotNull String wanted, @NotNull String site) throws IOException, InterruptedException {
+        String skin = this.skinsOfPlayers.get(wanted);
+        if (skin != null) {
+            return file(skin);
+        }
         if (head.startsWith(Icon.PLAYER)) {
             String player = URLEncoder.encode(head.substring(Icon.PLAYER.length()), StandardCharsets.UTF_8);
             skin = SkinAddress.inAnswer(new String(download(URI.create(site.replace(LandSettings.PLAYER, player))), StandardCharsets.UTF_8));
@@ -122,6 +127,13 @@ final class Heads implements AutoCloseable {
         if (skin == null) {
             throw new IOException("nobody says where it is");
         }
+        if (head.startsWith(Icon.PLAYER)) {
+            this.skinsOfPlayers.put(wanted, skin);
+        }
+        return file(skin);
+    }
+
+    private byte @NotNull [] file(@NotNull String skin) throws IOException, InterruptedException {
         Path file = this.folder.resolve(skin + ".png");
         if (Files.exists(file)) {
             return Files.readAllBytes(file);

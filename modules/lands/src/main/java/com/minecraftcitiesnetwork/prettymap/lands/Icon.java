@@ -26,9 +26,17 @@ record Icon(@NotNull ItemLook look, @NotNull String head) {
     /** Ids of real players. Others only mean something on the server that made them. */
     private static final int RANDOM = 4;
 
-    /** Main thread only. Null for no item at all. */
-    static @Nullable Icon of(@Nullable ItemStack item) {
+    /**
+     * Main thread only. Null for no item at all.
+     *
+     * @param hidden the owner of the land when nobody is to know them, or null
+     */
+    static @Nullable Icon of(@Nullable ItemStack item, @Nullable UUID hidden) {
         if (item == null || item.isEmpty()) {
+            return null;
+        }
+        ResolvableProfile profile = item.getData(DataComponentTypes.PROFILE);
+        if (hidden != null && profile != null && mayBe(hidden, profile.uuid(), profile.name())) {
             return null;
         }
         Key own = item.getData(DataComponentTypes.ITEM_MODEL);
@@ -37,7 +45,12 @@ record Icon(@NotNull ItemLook look, @NotNull String head) {
         String model = (own == null ? item.getType().getKey() : own).asString();
         return new Icon(new ItemLook(model, ItemPictures.PLACE, numbers == null || numbers.floats().isEmpty() ? 0 : numbers.floats().getFirst(),
                 dyed == null ? -1 : dyed.color().asRGB() & 0xffffff),
-                model.equals(ItemPictures.PLAYER_HEAD) ? head(item.getData(DataComponentTypes.PROFILE)) : "");
+                model.equals(ItemPictures.PLAYER_HEAD) ? head(profile) : "");
+    }
+
+    /** Whether a head may be that of somebody. A name alone does not say whose it is. */
+    static boolean mayBe(@NotNull UUID somebody, @Nullable UUID id, @Nullable String name) {
+        return id == null ? name != null : id.equals(somebody);
     }
 
     private static @NotNull String head(@Nullable ResolvableProfile profile) {

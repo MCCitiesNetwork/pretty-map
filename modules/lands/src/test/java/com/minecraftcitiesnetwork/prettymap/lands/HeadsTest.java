@@ -115,6 +115,9 @@ class HeadsTest {
             Assertions.assertNull(heads.get(Icon.PLAYER + "Steve"));
             await(this.come);
             Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(Icon.PLAYER + "Steve"));
+            Assertions.assertNull(heads.get(Icon.PLAYER + "Steve"), "each is given only once");
+            await(this.come);
+            Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(Icon.PLAYER + "Steve"));
         }
         Assertions.assertEquals(List.of("/who/Steve", "/skins/12ab"), this.asked);
     }
