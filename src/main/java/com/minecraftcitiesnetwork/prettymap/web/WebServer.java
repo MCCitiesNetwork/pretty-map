@@ -176,6 +176,8 @@ final class WebServer implements AutoCloseable {
     private @NotNull Door build(@NotNull WebAddress address) throws IOException {
         HttpConfiguration http = new HttpConfiguration();
         http.setSendServerVersion(false);
+        // It would take 98 kB for each connection over HTTP/1.1, to save about a microsecond with each request
+        http.setHeaderCacheSize(0);
         SslContextFactory.Server https = null;
         ServerConnector connector;
         if (address.certificate() == null) {
