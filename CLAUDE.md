@@ -299,8 +299,13 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `LandIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
   while the markers are made are drawn afterwards, and the markers made again. `Heads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
-- `claims` is for modules that show land claimed in squares, such as `towny` and `lands`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
-- `search.js` finds things. `found.js` works out what matches: names, and for points also the lines of their card. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
+- The module `plotsquared` copies the fields of plots on the main thread, about a millisecond in each tick (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
+  plots, the base plot or names: that may wait, or even write into its database. `ApiTest` fails when the module names one of those. It is built against 7.7, and also compiles against 7.3. Its events come before the change, and there are none for aliases and some
+  commands, so `PlotNews` listens to both and `PlotMap` looks twice. A mistake there hides behind `read-again-after`: test with `3600`.
+  Two plots are merged only when both say so. `PlotGroup` lays plots, roads and crossings on a finer grid, so `Piece` finds outlines with holes. What `hide-info` hides goes no further than `PlotCards` and `PlotColours`.
+  `PlotMarkers` keeps the markers of plots that did not change: whatever a card or colour depends on has to be compared there. 50,000 plots took 8 to 47 ms in all on the main thread and 0.05 to 0.1 s beside it.
+- `claims` is for modules that show land claimed in squares, such as `towny`, `lands` and `plotsquared`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
+- `search.js` finds things. `found.js` works out what matches: names, for points also the lines of their card, and ids such as `3;4`. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.
 - `spring.js` moves whatever goes to a goal on its own: the zoom of the wheel, buttons and keys, 2D and 3D, `travel.js` and following. It
   keeps its speed when the goal changes, so never start it anew for each notch of the wheel. Fingers move the map at once, without it.

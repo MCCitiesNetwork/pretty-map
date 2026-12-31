@@ -93,7 +93,7 @@ class PlotGroupTest {
     @Test
     void plotsAreMergedOnlyWhenBothSaySo() {
         List<PlotFacts> plots = List.of(Plots.plot(Plots.GRID, 1, 1, PlotFacts.EAST), Plots.plot(2, 1), Plots.plot(Plots.GRID, 3, 1, PlotFacts.EAST));
-        Assertions.assertEquals(3, groups(plots).size());
+        Assertions.assertEquals(List.of(1, 1, 1), groups(plots).stream().map(group -> group.plots().size()).toList());
     }
 
     @Test

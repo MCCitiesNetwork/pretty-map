@@ -86,6 +86,7 @@ Small jars for `plugins/PrettyMap/modules/`. Take only those you want. [What eac
 | `prettymap-playerwarps` | PlayerWarps by Olzie | Warps, with search |
 | `prettymap-towny` | Towny | Towns, nations, outposts and plots, with search |
 | `prettymap-lands` | Lands | Lands and nations, with search |
+| `prettymap-plotsquared` | PlotSquared | Plots, merged ones as one, and free plots, with search |
 | `prettymap-nexo` | Nexo 1.31 | Furniture and your own textures |
 
 ## More
