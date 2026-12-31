@@ -48,6 +48,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Paper server after changes there or to the relocation.
 - `preview` draws what chats show of a link, from the colours in the files of levels 1 and 8 to 11. It never saves a picture, never draws while the server is busy, and uses no
   Java2D, as small servers lack parts of the system for that. `LinkPreviews.find` and `readAddress` in `web/worlds.js` read the same addresses: change them together.
+- All open pages of a world get the same packed news: `NewsPacker` packs a message once for all who have heard about as much before, and `NewsStream` puts the gzip stream of
+  one page together from that. It works as packed bytes only point back at bytes that all of them have. So what one page hears alone goes through `News.own`, and
+  every message to all has to reach every page, in order. `NewsStreamTest` unpacks what pages get that come and go.
 - `WebApi` answers other websites under `/api/v1/`, only while `web-api` is on. Its addresses and what they give are fixed: add to them, but
   change nothing (`docs/api.md`). It must not tell more than pages hear. A module answers there with `LiveFeed.answer`, which any thread may
   call, so it only promises the answer. `Proxies` says whose

@@ -330,7 +330,7 @@ does not fit its checksum was cut off by a kill, as is all after it.
 ## Changes
 
 `live?world=<name>` tells open pages what happens, as events. For browsers that take gzip, all events of a page are one packed
-stream, so each needs only a few bytes for what was in those before it. Beyond 256 open pages, the others get them plain.
+stream, so each needs only a few bytes for what was in those before it.
 These are the events:
 
 - `version`: comes first, with the highest version so far. A page whose list is older loads the list again.
