@@ -15,8 +15,8 @@ uniform vec3 centre;
 uniform mat3 roll;
 `;
 
-/** Curves the world into a ball. */
-export const BEND = `${CURVE}
+/** Curves the world into a ball, in a shader that has the settings for that already. */
+export const ONLY_BEND = `
 vec3 bend(vec3 place) {
 	if (curve == 0.) return place;
 	vec3 from = place - pole, up;
@@ -32,6 +32,8 @@ vec3 bend(vec3 place) {
 	return centre + roll * up * (1. / curve + from.y * relief);
 }
 `;
+
+export const BEND = CURVE + ONLY_BEND;
 
 /** The other way round: over which x and z of the flat map a place lies. */
 export const UNBEND = `${CURVE}

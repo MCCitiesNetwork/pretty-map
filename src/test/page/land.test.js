@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOTTOM, GROUND } from '../../main/resources/web/heights.js';
-import { insideLandOf, landOf, smoothLandOf, steepLandOf } from '../../main/resources/web/marker-ground.js';
+import { insideLandOf, smoothLandOf, steepLandOf } from '../../main/resources/web/marker-ground.js';
 
 const NONE = -500;
 
@@ -12,17 +12,14 @@ function world(spotAt) {
 	return { at, atLeast: at };
 }
 
-test('markers do not climb houses', () => {
-	const land = landOf(world((x, z) => [64, x === 3 && z === 3 ? 100 : 64]));
+test('a house is no land', () => {
+	const land = steepLandOf(world((x, z) => [64, x === 3 && z === 3 ? 100 : 64]));
 	assert.equal(land(25, 25), 64);
 	assert.equal(land(0, 0), 64);
 });
 
 test('on a slope land is higher than the lowest place around', () => {
-	const gentle = world(x => [60 + 4 * x, 64 + 4 * x]), steep = world(x => [60 + 8 * x, 68 + 8 * x]);
-	assert.equal(landOf(gentle)(0, 0), 64);
-	assert.equal(landOf(steep)(0, 0), 60, 'markers take what is so steep for a house');
-	assert.equal(steepLandOf(steep)(0, 0), 68, 'people hear the height of the slope itself');
+	for (const rise of [4, 8]) assert.equal(steepLandOf(world(x => [60 + rise * x, 60 + rise * (x + 1)]))(0, 0), 60 + rise);
 });
 
 test('land is never below the ground or above the roofs', () => {
@@ -33,12 +30,11 @@ test('land is never below the ground or above the roofs', () => {
 		if (!spots.has(name)) spots.set(name, [40 + random(30), 0].map((v, i, all) => i ? all[0] + random(40) : v));
 		return spots.get(name);
 	});
-	for (const land of [landOf(heights), steepLandOf(heights)]) {
-		for (let i = 0; i < 300; i++) {
-			const x = random(400) - 200, z = random(400) - 200;
-			const [ground, roofs] = [heights.at(x, z, GROUND), heights.at(x, z, 1 - GROUND)];
-			assert.ok(land(x, z) >= ground && land(x, z) <= roofs, `${x}, ${z}: ${land(x, z)} in ${ground} to ${roofs}`);
-		}
+	const land = steepLandOf(heights);
+	for (let i = 0; i < 300; i++) {
+		const x = random(400) - 200, z = random(400) - 200;
+		const [ground, roofs] = [heights.at(x, z, GROUND), heights.at(x, z, 1 - GROUND)];
+		assert.ok(land(x, z) >= ground && land(x, z) <= roofs, `${x}, ${z}: ${land(x, z)} in ${ground} to ${roofs}`);
 	}
 });
 

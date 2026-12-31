@@ -60,6 +60,7 @@ const relief = {
 		const now = wanted(), { gl, about } = view, depths = copyDepth(gl, camera, film, city, now.dark > 0 && camera.blocksPerPixel < (night.painter?.roomsUntil ?? 0));
 		if (now.dark) night.painter?.draw(camera, about, depths, now.dark);
 		if (now.needsRelief) heights.painter?.draw(camera, about, depths, now);
+		return depths;
 	},
 };
 

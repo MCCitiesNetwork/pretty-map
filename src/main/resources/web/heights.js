@@ -179,11 +179,22 @@ export class Heights {
 		return lowest * 2;
 	}
 
-	/** Squares are as wide as pieces, and so never smaller than a rough spot. */
-	#eachRough(x, z, width, plane, look) {
+	/** Both for a rectangle of any size, from the lowest ground to the highest roof. */
+	rangeIn(west, north, east, south) {
+		let lowest = 255, highest = 0;
+		this.#eachRough(west, north, east - west, GROUND, height => {
+			lowest = Math.min(lowest, height);
+		}, south - north);
+		this.#eachRough(west, north, east - west, ROOFS, height => {
+			highest = Math.max(highest, height);
+		}, south - north);
+		return [lowest * 2, highest * 2];
+	}
+
+	#eachRough(x, z, width, plane, look, depth = width) {
 		const wide = this.#size >> ROUGH_BITS, rough = (at, from) => this.#spot(at, from) >> ROUGH_BITS;
 		const west = rough(x, this.#west), east = rough(x + width - 1, this.#west);
-		const north = rough(z, this.#north), south = rough(z + width - 1, this.#north);
+		const north = rough(z, this.#north), south = rough(z + depth - 1, this.#north);
 		for (let row = north; row <= south; row++) {
 			for (let column = west; column <= east; column++) look(this.#rough[(plane * wide + row) * wide + column]);
 		}

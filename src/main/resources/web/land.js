@@ -85,7 +85,7 @@ export function onClick(hear) {
 }
 
 /** The height that where.js would tell, as far as heights are here. */
-function heightAt(x, z) {
+export function heightAt(x, z) {
 	let height = view.heightAt(x, z, GROUND);
 	if (ground) {
 		view.whenHeights([], heights => {

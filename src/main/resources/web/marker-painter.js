@@ -1,7 +1,8 @@
 // Draws the markers into the picture of the city, so that buildings can stand before them.
 import { mayCurve, radiusOf, settingsOf, wayAround } from './globe.js';
 import { makePrograms } from './graphics.js';
-import { FILLS, LINES, SIGNS } from './marker-shaders.js';
+import { GroundPaint } from './marker-paint.js';
+import { AREAS, EDGES, FILLS, LINES, SIGNS } from './marker-shaders.js';
 import { LINE } from './marker-shapes.js';
 
 const BYTES = 4, HEIGHT_OF_ZERO = 64;
@@ -30,7 +31,7 @@ const LINE_PARTS = [[0, 3, 0], [1, 3, 3], [2, 4, 6, true], [3, 1, 7], [5, 4, 8],
 const SIGN_PARTS = [[0, 3, 0], [1, 4, 3], [2, 4, 7], [3, 1, 11]];
 
 /** On a ball, lines have to follow its curve: in so many parts for each of its radii. */
-const PARTS = 50;
+export const PARTS = 50;
 
 /** Cuts lines into short parts where the world may be a ball. */
 function follow(lines) {
@@ -64,6 +65,8 @@ export class MarkerPainter {
 	#fills;
 	#lines;
 	#signs;
+	/** Does all that lies on the ground. */
+	#ground;
 	/** For each layer its triangles and its pieces of line. */
 	#layers = new Map();
 	#points;
@@ -71,7 +74,9 @@ export class MarkerPainter {
 
 	constructor(gl) {
 		this.#gl = gl;
-		[this.#fills, this.#lines, this.#signs] = makePrograms(gl, FILLS, LINES, SIGNS);
+		const [fills, lines, signs, areas, edges] = makePrograms(gl, FILLS, LINES, SIGNS, AREAS, EDGES);
+		[this.#fills, this.#lines, this.#signs] = [fills, lines, signs];
+		this.#ground = new GroundPaint(gl, areas, edges);
 		this.#points = this.#list(SIGN, SIGN_PARTS, 1);
 		this.#chosen = this.#list(LINE, LINE_PARTS, 1);
 	}
@@ -99,11 +104,9 @@ export class MarkerPainter {
 
 	/** Takes the lines and areas of a layer, once markers.js has made them. */
 	take({ id, markers }) {
-		const shapes = [];
-		for (const marker of markers.values()) {
-			if (!marker.point) shapes.push(marker.shape);
-		}
-		if (!shapes.length) return this.drop(id);
+		const all = [...markers.values()].filter(({ point }) => !point).map(({ shape }) => shape), shapes = all.filter(({ rings }) => !rings);
+		this.#ground.take(id, all.filter(({ rings }) => rings));
+		if (!shapes.length) return this.#dropLists(id);
 		let lists = this.#layers.get(id);
 		if (!lists) {
 			lists = { fills: this.#list(FILL, FILL_PARTS, 0), lines: this.#list(LINE, LINE_PARTS, 1) };
@@ -141,6 +144,16 @@ export class MarkerPainter {
 	}
 
 	drop(id) {
+		this.#ground.drop(id);
+		this.#dropLists(id);
+	}
+
+	/** Forgets all layers. */
+	clear() {
+		for (const id of [...this.#layers.keys(), ...this.#ground.ids]) this.drop(id);
+	}
+
+	#dropLists(id) {
 		const lists = this.#layers.get(id);
 		this.#layers.delete(id);
 		for (const { layout, buffer, order } of Object.values(lists ?? {})) {
@@ -150,12 +163,11 @@ export class MarkerPainter {
 		}
 	}
 
-	keepOnly(ids) {
-		for (const id of [...this.#layers.keys()]) if (!ids.has(id)) this.drop(id);
-	}
-
-	/** @param layers the ids of those to be drawn, @param signs { numbers, count, sheet } from marker-signs.js */
-	draw(camera, middle, layers, signs, chosen) {
+	/**
+	 * @param layers the ids of those to be drawn, @param signs { numbers, count, sheet } from marker-signs.js
+	 * @param picture what is drawn on: { film, city, depths }, for what lies on the ground
+	 */
+	draw(camera, middle, layers, signs, chosen, { film, city, depths }) {
 		const gl = this.#gl, density = gl.canvas.width / gl.canvas.clientWidth, { eye } = camera;
 		const lens = camera.d / camera.reach;
 		const common = {
@@ -164,7 +176,8 @@ export class MarkerPainter {
 			scale: camera.zoom * gl.canvas.height / 2, wider: 0, looksAt: Math.max(NEARBY, camera.d),
 			...settingsOf(camera.ball), around: wayAround(view.about),
 		};
-		const lists = layers.map(id => this.#layers.get(id)).filter(Boolean);
+		const lists = layers.map(id => this.#layers.get(id)).filter(Boolean), outline = { wider: CHOSEN, looksAt: NO_END };
+		this.#ground.draw(camera, layers, (...how) => this.#use(...how), common, chosen?.shape?.rings && { edges: chosen.shape.edges, settings: outline }, film, city, depths);
 		gl.enable(gl.BLEND);
 		// The picture itself stays solid, or the page behind it would shine through
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -179,10 +192,10 @@ export class MarkerPainter {
 		}
 		const lines = lists.map(list => list.lines);
 		this.#drawTwice(this.#lines, common, lines, LINES_BEHIND, camera.d * BEHIND_REACH + BEHIND_MORE);
-		if (chosen?.shape) {
-			const outline = follow(chosen.shape.lines);
-			this.#fill(this.#chosen, outline, outline.length / LINE, gl.STREAM_DRAW);
-			this.#drawTwice(this.#lines, { ...common, wider: CHOSEN, looksAt: NO_END }, [this.#chosen], 1);
+		if (chosen?.shape?.lines) {
+			const all = follow(chosen.shape.lines);
+			this.#fill(this.#chosen, all, all.length / LINE, gl.STREAM_DRAW);
+			this.#drawTwice(this.#lines, { ...common, ...outline }, [this.#chosen], 1);
 		}
 		gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
 		signs.sheet.use();

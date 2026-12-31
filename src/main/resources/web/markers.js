@@ -1,11 +1,12 @@
 // Points, lines and areas on the map. Loaded once there are any.
 import { BOTTOM, GROUND } from './heights.js';
+import { radiusOf } from './globe.js';
 import { isShown, listLayers } from './layers.js';
+import { heightAt, knowLand, placeAt } from './land.js';
 import { book } from './marker-book.js';
 import { Card } from './marker-card.js';
-import { landOf } from './marker-ground.js';
-import { MarkerPainter } from './marker-painter.js';
-import { cutShape } from './marker-shapes.js';
+import { MarkerPainter, PARTS } from './marker-painter.js';
+import { LONGEST, makeShape, standOn } from './marker-shapes.js';
 import { pick } from './marker-pick.js';
 import { Signs } from './marker-signs.js';
 import { inTurns } from './turns.js';
@@ -40,11 +41,11 @@ let shownLayers = [], camera, hand, lastClick, guest = null;
 let coming = null;
 
 const middle = () => view.about.middle;
-/** Where nothing is drawn, as around the round piece of a world, the sea goes on. */
-const orSea = heightAt => (x, z) => {
-	const height = heightAt(x, z);
-	return height > BOTTOM ? height : view.about.sea;
-};
+/** Where areas on the ground lie, as marker-shapes.js wants to know it. */
+function landNow() {
+	const { half, radius, sea, globe } = view.about, all = half ? Math.hypot(...half) : radius;
+	return { middle: middle(), radius: all, sea, rangeIn: view.rangeIn, longest: globe ? radiusOf(view.about) / PARTS : LONGEST };
+}
 /** By the ids of layers: for whom their shapes are being made. Whoever comes later takes the place. */
 const making = new Map();
 const shapesShown = () => shownLayers.flatMap(({ markers }) => [...markers.values()].filter(marker => marker.shape));
@@ -53,7 +54,7 @@ const hasSomethingToSay = ({ label, detail }) => label || detail;
 /** @param changes the layers that changed, and for each whether its lines or areas did. Null: everything */
 function take(changes) {
 	if (!changes) {
-		painter.keepOnly(new Set());
+		painter.clear();
 		making.clear();
 		// Coordinates mean another place in another world
 		if (card.layer === SPOT) card.hide();
@@ -73,33 +74,34 @@ function forget(id) {
 }
 
 /**
- * Makes the lines and areas of a layer that are not made yet. Those on the ground have to wait until it is known how high that is
- * there. There can be thousands, so other work gets its turn in between. What was made stays when the layer changes meanwhile.
+ * Makes the lines and areas of a layer that are not made yet. There can be thousands, so other work gets its turn in between. What was
+ * made stays when the layer changes meanwhile.
  */
 async function make(layer) {
-	const { id, markers } = layer, me = {}, cut = [];
+	const { id, markers } = layer, me = {};
 	making.set(id, me);
-	const isOver = () => making.get(id) !== me, finish = () => {
-		making.delete(id);
-		painter.take(layer);
-		touch();
-		if (!coming?.shape) return;
-		if (coming === guest) arrive(coming);
-		coming = null;
-	};
-	const shapes = [...markers.values()].filter(({ point, shape }) => !point && !shape);
-	if (!shapes.length) return finish();
-	const radius = view.about.half ? Math.hypot(...view.about.half) : view.about.radius;
-	await inTurns(shapes, marker => cut.push([marker, cutShape(marker, middle(), radius)]), isOver);
+	const isOver = () => making.get(id) !== me, shapes = [...markers.values()].filter(({ point, shape }) => !point && !shape), land = landNow();
+	await inTurns(shapes, marker => {
+		marker.shape = makeShape(marker, land);
+	}, isOver);
 	if (isOver()) return;
-	view.whenHeights(cut.flatMap(([, { blocks }]) => blocks), async heights => {
-		if (isOver()) return;
-		const landAt = orSea(landOf(heights));
-		await inTurns(cut, ([marker, { build }]) => {
-			marker.shape = build(landAt);
-		}, isOver);
-		if (!isOver()) finish();
-	});
+	making.delete(id);
+	painter.take(layer);
+	touch();
+	if (!coming?.shape) return;
+	if (coming === guest) arrive(coming);
+	coming = null;
+}
+
+/** Something was built or torn down: areas on the ground have to reach as high as it does. */
+function measureAgain() {
+	const land = landNow();
+	// Hidden layers as well, as nobody makes theirs anew once they show again
+	for (const layer of new Set([...book.layers.values(), ...shownLayers])) {
+		let isNew = false;
+		for (const { shape } of layer.markers.values()) if (shape?.rings) isNew = standOn(shape, land) || isNew;
+		if (isNew && !making.has(layer.id) && !unmade.has(layer.id)) painter.take(layer);
+	}
 }
 
 function showLayers() {
@@ -149,7 +151,10 @@ export function showFound(layer, id) {
 export function showSpot(x, z) {
 	const { id } = view.about;
 	view.whenHeights([[x, z]], heights => {
-		if (id === view.about.id) goTo(SPOT, { id: SPOT, colour: parseInt(view.about.accent?.slice(1) ?? '0063c0', 16), point: [x + .5, orSea((...at) => heights.at(...at, GROUND))(x, z) + 1, z + .5] });
+		if (id !== view.about.id) return;
+		const ground = heights.at(x, z, GROUND);
+		// Where nothing is drawn, as around the round piece of a world, the sea goes on
+		goTo(SPOT, { id: SPOT, colour: parseInt(view.about.accent?.slice(1) ?? '0063c0', 16), point: [x + .5, (ground > BOTTOM ? ground : view.about.sea) + 1, z + .5] });
 	});
 }
 
@@ -185,7 +190,7 @@ function open(marker, place) {
 }
 
 /** What there is to show at a point of the screen. */
-const findAt = (x, y, slack) => pick(x, y, slack, { signs: signs.shown, shapes: shapesShown(), camera, middle: middle(), canvas })
+const findAt = (x, y, slack) => pick(x, y, slack, { signs: signs.shown, shapes: shapesShown(), camera, middle: middle(), canvas, ground: groundAt(x, y) })
 	.filter(hasSomethingToSay);
 
 /** Returns whether there was anything. */
@@ -242,14 +247,23 @@ addEventListener('keydown', event => {
 	card.focus();
 });
 
+/** The land under a point of the window, for `pick`. */
+function groundAt(x, y) {
+	const place = placeAt(x, y);
+	return place && [place[0], heightAt(...place.map(Math.floor)), place[1]];
+}
+
 view.overlay = {
-	draw(now, dt) {
+	measureAgain,
+	draw(now, dt, picture) {
 		camera = now;
 		if (!shownLayers.length) return;
 		signs.place(camera, middle(), canvas, dt, card.marker);
-		painter.draw(camera, middle(), shownLayers.map(({ id }) => id), signs, card.marker);
+		painter.draw(camera, middle(), shownLayers.map(({ id }) => id), signs, card.marker, picture);
 		card.mark();
 	},
 };
+// A click has to find the land itself
+knowLand();
 book.onChange = take;
 take(null);

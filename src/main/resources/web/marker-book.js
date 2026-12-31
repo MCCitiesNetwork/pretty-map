@@ -2,7 +2,7 @@
 
 const LATER = 5000;
 /** What markers.js is made of. Sent for at once, not one after the other. */
-const PARTS = ['card', 'ground', 'painter', 'pick', 'shaders', 'shapes', 'sheet', 'signs', 'text'].map(name => `marker-${name}`);
+const PARTS = ['card', 'paint', 'painter', 'pick', 'shaders', 'shapes', 'sheet', 'signs', 'text'].map(name => `marker-${name}`);
 
 export const book = {
 	/** By id: { id, name, order, shown, names, markers, isHere }, with the markers by their id. Large layers that are hidden at first have none until `bring`. */
@@ -98,7 +98,7 @@ const onlyOf = (wanted, { to, goneLayers, layers }) => ({ to, goneLayers: goneLa
 	layers: layers.filter(({ id }) => id === wanted) });
 
 function loadDrawing() {
-	for (const name of [...PARTS, 'triangles', 'turns', 'markers']) import(`./${name}.js`);
+	for (const name of [...PARTS, 'convex', 'city-depth', 'depth-spot', 'land', 'triangles', 'turns', 'markers']) import(`./${name}.js`);
 }
 
 /** What pages need of a world at first, or all of one layer. Null when it did not come. */

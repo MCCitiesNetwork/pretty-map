@@ -101,7 +101,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `AppManifest` tells browsers how to install the map as an app. Its icon is `web/app.png`, made from `docs/images/logo.svg` without its round corners, or
   the owner's `app-icon.png`, which `Icons` reads. Ours may be cut to a circle, so keep its edges empty.
 - `heights.js` knows exact heights only of some places. `at` gives null and sends for them when they are not here, `atLeast`
-  something lower, and `when` waits for all that a marker needs. Never ask for all heights: large worlds have 134 MB.
+  something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have 134 MB.
 - The page never gives up: whatever does not come is asked for again. After an update of the plugin, open pages load anew
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces
@@ -193,7 +193,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `card.js` is what the panel says about one thing: `markers.js` and modules show theirs with it. `coordinates.js` tells and copies coordinates, there and in `where.js`.
 - `where.js` tells the coordinates under the mouse, or in the middle of the picture without one, and the height of the ground, which
   stays empty until it is known, and on the globe. Its x and z are fields: whoever types others goes there, and meanwhile they stand still. Heights for people and modules come from `steepLandOf` in `marker-ground.js`, as GROUND alone lies
-  deep inside hills; markers use `landOf`, which never climbs a house.
+  deep inside hills.
   A right-click opens its own small box, the only thing besides the panel that opens.
 - `measure.js` measures lines and areas, and `where.js` loads it with the first click on the ruler. `measure-line.js` works out the numbers and
   `measure-picture.js` draws over the map. While it is open it hears of clicks before all others and calls `preventDefault()`, so
@@ -256,8 +256,12 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   keeps its speed when the goal changes, so never start it anew for each notch of the wheel. Fingers move the map at once, without it.
 - `marker-shapes.js` makes areas only once their layer is shown, as a layer can hold thousands. `markers.js` makes only those that are new, in short
   steps with `turns.js`, so that the page never stands still. Measure such things with thousands of markers: a real city has too few to show what is slow.
-- `marker-ground.js` cuts an area that lies on the ground along the spots of 8 blocks whose heights the page knows, by halving it until a part is one spot or full.
-  Never cut it into ears first: the long thin triangles of that become four times as many, and 2,000 corners took six times as long.
+- Areas on the ground (`Marker.ground`) are painted onto the finished picture by `marker-paint.js`, as the page knows heights too roughly to lay anything on a cliff.
+  Each part is an upright box (`AREAS` and `EDGES` in `marker-shaders.js`), and each pixel looks up the depth of the city to see whether its place lies inside. So `convex.js` only
+  has to make few parts without bays, and nobody waits for heights. A box must hold all that stands there: `standOn` in `marker-shapes.js` asks the rough heights, again after each change
+  (`measureAgain`). Two parts have to work out the side between them in the same way, or a seam shows. `pick` asks for the land under the mouse, so a click on a leaning roof can find the claim behind it.
+  Lines, circles and areas with heights of their own are drawn as before, by `marker-painter.js`.
+- `relief.js` hands on its copy of the depth, so that the night, heights and areas need only one. `copyDepth` leaves blending off.
 - `ReadAhead` reads the chunks of the next patches on `ReadThreads`, only for land that is new and only above 100 percent.
   Never read through the server's own region file objects: when a thread that does so is interrupted, Java shuts the file,
   and the server loses what it still had to save there.

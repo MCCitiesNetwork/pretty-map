@@ -70,14 +70,14 @@ public void onEnable() {
 | A shop or station | `Marker.point`, with an icon |
 | The name of a town | `Marker.point(...).icon("none").size(1.8)`, with a high `importance`, and `distance(700, 1e9)` so that it goes when people come near |
 | A railway | `Marker.line` |
-| A plot from the bottom of the world to the sky | `Marker.ground`, which follows the land, with `hole` for each gap in it |
+| A plot from the bottom of the world to the sky | `Marker.ground`, which is painted onto all that stands there, with `hole` for each gap in it |
 | A room, a flat or a floor | `Marker.box`, or `Marker.area` with a height from and to |
 | A room or a roof with gaps | `Marker.area`, with `hole` for each of them |
 | An area around a place | `Marker.circle` |
 
 For a border or an outline alone, use `Marker.ground` with `fill(colour, 0)`. A click inside it then goes to what lies there.
 
-`Marker.area` with one height is flat and does not follow hills, `Marker.ground` does. Lines behind a building shine through faintly, icons and names lie over everything.
+`Marker.area` with one height is flat and does not follow hills. `Marker.ground` lies on cliffs, roofs and trees as well. Lines behind a building shine through faintly, but not those of `Marker.ground`. Icons and names lie over everything.
 
 An area can have 10,000 corners, those of its holes included, and a line 10,000 points.
 
