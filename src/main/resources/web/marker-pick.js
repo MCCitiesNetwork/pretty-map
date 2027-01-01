@@ -40,9 +40,9 @@ export function pick(x, y, slack, { signs, shapes, camera, middle, canvas, groun
 	return [points, lines, filled].flatMap(found => found.sort((a, b) => a[1] - b[1]).map(([marker]) => marker));
 }
 
-function distanceToSign({ picture, label, box, labelBox }, x, y) {
+function distanceToSign({ picture, dot, label, box, labelBox }, x, y) {
 	const away = ([left, top, right, bottom]) => Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
-	return Math.min(picture && box ? away(box) : Infinity, label && labelBox ? away(labelBox) : Infinity);
+	return Math.min((picture || dot) && box ? away(box) : Infinity, label && labelBox ? away(labelBox) : Infinity);
 }
 
 const bent = (camera, x, y, z) => camera.from(x + camera.eye[0], y + camera.eye[1], z + camera.eye[2]);
