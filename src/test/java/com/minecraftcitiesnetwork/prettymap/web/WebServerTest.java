@@ -172,6 +172,8 @@ class WebServerTest {
     void manySmallFilesInASecondAreNoAttack() throws IOException {
         this.server.moveTo(new WebAddress(HERE, 0, null));
         try (Socket socket = new Socket(HERE, this.server.port())) {
+            // Or Linux waits 40 ms with each small message
+            socket.setTcpNoDelay(true);
             OutputStream out = socket.getOutputStream();
             DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
             out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
