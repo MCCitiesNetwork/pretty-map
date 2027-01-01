@@ -15,14 +15,14 @@ import './mesh-parts.js';
 
 /** What is known about blocks, or a promise of it. */
 let shapes, showShapes;
-/** Those that this worker has read last. */
-let read;
+/** The tables that all workers have got last. */
+let learned;
 expectShapes();
 
 /**
  * Takes { expectShapes }: other shapes will come, and real blocks have to wait for them.
  * Takes { shapes }: reads the shapes for all workers, and answers with the tables for them and the graphics chip.
- * Takes { tables }: those tables, worked out by another worker.
+ * Takes { tables }: those tables, which each worker gets from the page, also the one that worked them out.
  * Takes { picture, url, base, isInCells }: the name of a file with what the map wears from afar, where it is, as below, and
  * whether it has cells as well, before each picture.
  * And takes { ids, kind, url, base, isWorn }: the names of the four pieces of a file, null for those nobody needs, where the file
@@ -37,9 +37,8 @@ onmessage = async ({ data: message }) => {
 		const about = JSON.parse(new TextDecoder().decode(message.shapes));
 		free(message.shapes);
 		const tables = new ShapeTables(about), table = tableOf(about.quads);
-		postMessage({ tables: { ...tables }, table, tints: about.tints, isOther: !!read && !goesOn(read, tables) }, [table.buffer]);
-		read = tables;
-		learn(tables);
+		postMessage({ tables, table, tints: about.tints, isOther: !!learned && !goesOn(learned, tables) },
+			[table, ...Object.values(tables)].map(({ buffer }) => buffer));
 		return;
 	}
 	if (message.tables) return learn(message.tables);
@@ -83,9 +82,9 @@ function expectShapes() {
 }
 
 function learn(tables) {
-	const known = new BlockShapes(tables);
-	showShapes(known);
-	shapes = known;
+	learned = tables;
+	shapes = new BlockShapes(tables);
+	showShapes(shapes);
 }
 
 async function loadPicture({ picture, url, base, isInCells }) {

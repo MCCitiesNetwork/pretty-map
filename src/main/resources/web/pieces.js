@@ -1,5 +1,6 @@
 // Fetches the pieces of the city that the picture needs, and keeps them on the graphics chip.
 import { freest, giveBack, take } from './aside.js';
+import { free } from './free.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
 import { BLOCKS, ByPlace, COARSEST, LAST_CELLS, nameOf, PICTURES, placesAbove, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
 import { Pictures } from './pictures.js';
@@ -54,6 +55,12 @@ export class Pieces {
 	/** Who waits for the runs of a file, by numbers. */
 	#readers = new Map();
 	#reads = 0;
+	#isReading = false;
+	#learned;
+	/** Kept once the workers know the first shapes of blocks. */
+	#haveLearned = new Promise(resolve => {
+		this.#learned = resolve;
+	});
 	/** The number of the frame that is being drawn. */
 	frame = 0;
 
@@ -80,9 +87,7 @@ export class Pieces {
 		worker.onmessage = ({ data }) => {
 			this.#begin();
 			if (data.tables) {
-				for (const other of workers) if (other !== worker) other.postMessage({ tables: data.tables });
-				giveBack(...Object.values(data.tables));
-				this.#onTable(data);
+				this.#learn(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);
 			} else if (data.runs) {
@@ -404,7 +409,32 @@ export class Pieces {
 	/** Hands the shapes to one worker, who reads them for all. Until then, those who have to mesh real blocks wait. */
 	showShapes(shapes) {
 		for (const worker of workers) worker.postMessage({ expectShapes: true });
-		workers[0].postMessage({ shapes }, [shapes.buffer]);
+		const read = () => workers[0].postMessage({ shapes }, [shapes.buffer]);
+		// Only who knows the earlier ones can say whether these are others
+		if (this.#isReading) {
+			this.#haveLearned.then(read);
+			return;
+		}
+		this.#isReading = true;
+		// Reading them leaves 30 MB behind, and a worker of its own takes those with it
+		const reader = new Worker(new URL('mesher.js', import.meta.url), { type: 'module' });
+		reader.onmessage = ({ data }) => {
+			reader.terminate();
+			free(shapes);
+			this.#learn(data);
+		};
+		reader.onerror = () => {
+			reader.terminate();
+			read();
+		};
+		reader.postMessage({ shapes });
+	}
+
+	#learn(data) {
+		for (const worker of workers) worker.postMessage({ tables: data.tables });
+		giveBack(...Object.values(data.tables));
+		this.#learned();
+		this.#onTable(data);
 	}
 
 	#wantAgain(piece) {
