@@ -115,7 +115,7 @@ final class WorldDetails {
     private final Map<ChunkPlace, Set<Integer>> framed = new HashMap<>();
     private final Map<ChunkPlace, Read> read = new HashMap<>();
     private final Map<ChunkPlace, Known> known = new HashMap<>();
-    /** When the server told of a chunk, in seconds. What was saved before that knows less. */
+    /** When the server told of a chunk, in seconds. What was saved before that or in the same second may know less. */
     private final Map<ChunkPlace, Integer> toldAt = new HashMap<>();
     /** Chunks that are known only as the server told of them, maybe before the last start. When it was killed, it may have lost that. */
     private final Set<ChunkPlace> ahead = new HashSet<>();
@@ -381,7 +381,7 @@ final class WorldDetails {
             ChunkPlace region = regionOf(chunk);
             Read before = this.read.get(region);
             // The same as whoever looks through the regions leaves out
-            if (!isOnMap(chunk) || found.savedAt < this.toldAt.getOrDefault(chunk, 0) || before != null && before.area == areaOf(region) && found.savedAt < before.at) {
+            if (!isOnMap(chunk) || found.savedAt <= this.toldAt.getOrDefault(chunk, 0) || before != null && before.area == areaOf(region) && found.savedAt < before.at) {
                 return;
             }
             note(chunk, found.details);
@@ -610,7 +610,11 @@ final class WorldDetails {
         while (!work.chunks.isEmpty()) {
             int place = work.chunks.poll();
             ChunkPlace chunk = chunkOf(work.region, place);
-            if (work.savedAt[place] < this.toldAt.getOrDefault(chunk, 0)) {
+            if (work.savedAt[place] <= this.toldAt.getOrDefault(chunk, 0)) {
+                // Nobody has seen what is in the file, and after a kill that counts again
+                if (this.ahead.add(chunk)) {
+                    this.unsaved.add(work.region);
+                }
                 continue;
             }
             try {
