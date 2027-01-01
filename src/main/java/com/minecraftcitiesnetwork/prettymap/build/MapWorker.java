@@ -120,6 +120,7 @@ public final class MapWorker implements Runnable {
     private final BuildThreads builders = new BuildThreads(this.alarm::release);
     private volatile boolean isRedrawWanted;
     private volatile int left;
+    private volatile boolean hasCounted;
     private volatile int done;
     private volatile int missed;
     private volatile boolean hasEnded;
@@ -224,9 +225,14 @@ public final class MapWorker implements Runnable {
         return this.isStopped;
     }
 
-    /** Patches of all worlds that still have to be drawn. */
+    /** Patches of all worlds that still have to be drawn. It says nothing before {@link #hasCounted}. */
     public int left() {
         return this.left;
+    }
+
+    /** Whether it knows by now how many patches are left. Opening a very large world takes some seconds. */
+    public boolean hasCounted() {
+        return this.hasCounted;
     }
 
     /** Whether new land has to wait, as the server needs its time for other things. */
@@ -453,6 +459,7 @@ public final class MapWorker implements Runnable {
         WorldDrawing.Task next = this.worlds.stream().map(world -> world.next(now)).filter(Objects::nonNull)
                 .min(Comparator.comparingDouble(WorldDrawing.Task::rank)).orElse(null);
         this.left = this.worlds.stream().mapToInt(WorldDrawing::left).sum();
+        this.hasCounted = this.orders.isEmpty();
         this.missed = this.worlds.stream().mapToInt(WorldDrawing::missed).sum();
         return next;
     }
@@ -527,6 +534,7 @@ public final class MapWorker implements Runnable {
 
     private void followOrders() throws InterruptedException {
         for (Order next = this.orders.poll(); next != null; next = this.orders.poll()) {
+            this.hasCounted = false;
             switch (next) {
                 case Added added -> open(added);
                 case Removed removed -> close(removed.id);
