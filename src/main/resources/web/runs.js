@@ -1,6 +1,7 @@
 // Reads the runs of equal cells that a piece of level 0 to 2 is made of. There are two ways to write them down: plain, and
 // dense, which takes less room and is made of the plain one while the server has nothing to draw. Files of level 0 can also be
 // guessed (guesses.js). docs/map-format.md describes all of them.
+import { free } from './free.js';
 import { isGuessed, readGuesses } from './guesses.js';
 
 /** Cells along each side of a piece, with one more on each side: what the neighbouring pieces hold there. */
@@ -29,6 +30,9 @@ export function readRuns(piece) {
 	return { lowest, height, ...runs, rest: piece.subarray(end) };
 }
 
+/** Gives back what `readRuns` has made. */
+export const freeRuns = ({ counts, kinds, lengths }) => free(counts, kinds, lengths);
+
 function readPlain(bytes, height) {
 	let at = KINDS + 2;
 	// First the low bytes of all numbers, then the high bytes
@@ -49,6 +53,7 @@ function readPlain(bytes, height) {
 		lengths[run++] = left;
 	}
 	for (let i = 0; i < all; i++) kinds[i] = table[kinds[i]];
+	free(written);
 	return { counts, kinds, lengths, end: at };
 }
 
@@ -111,6 +116,7 @@ function readDense(bytes, height) {
 		if (left) lengths[runs++] = left;
 		counts[i] = runs - start;
 	}
+	free(floors, firsts, lasts);
 	return { counts, kinds: kinds.subarray(0, runs), lengths: lengths.subarray(0, runs), end: at };
 }
 

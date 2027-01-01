@@ -192,13 +192,13 @@ test('newer shapes count at once', () => {
 
 test('a program that fails or is forbidden costs nothing but time', () => {
 	const roll = dice(9), piece = land(roll, 40, 30, 3), shapes = new BlockShapes(manyShapes(roll, 20).tables), expected = meshSlowly(piece, shapes);
-	const { hides } = shapes;
+	const { isBehind } = shapes;
 	// It stops halfway through a piece
 	let left = 50;
 	const stops = new BlockShapes(manyShapes(dice(9), 0).tables);
-	stops.hides = function (...pair) {
+	stops.isBehind = function (...pair) {
 		if (left-- === 0) throw new Error('stopped');
-		return hides.apply(this, pair);
+		return isBehind.apply(this, pair);
 	};
 	assert.equal(meshQuickly(piece, stops), null);
 	assert.equal(isRunning(), false);

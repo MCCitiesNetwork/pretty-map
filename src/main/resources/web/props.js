@@ -1,7 +1,7 @@
 // Draws what stands in the city without being a block, such as furniture. painter.js loads this once it is needed.
 // Every model lies on the graphics chip only once, and is drawn wherever it stands in as few calls as there are models.
-import { load, loadChange } from './file.js';
-import { free } from './free.js';
+import { giveBack, load } from './aside.js';
+import { loadChange } from './file.js';
 import { cornerOrder, makeProgramAside } from './graphics.js';
 import { PROPS } from './levels.js';
 import { nameOfMap } from './map-names.js';
@@ -354,7 +354,7 @@ class Props {
 			all[to + 13] = numbers[i + 13];
 		});
 		if (total) this.#sendPlaces(all, rows);
-		free(all);
+		giveBack(all);
 	}
 
 	/** Notes how much is shown of each piece. Its texture is the active one. */

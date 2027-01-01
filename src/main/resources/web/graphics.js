@@ -114,6 +114,7 @@ export function loadTextures(gl, table, pictures) {
 	gl.bindTexture(gl.TEXTURE_2D, shapes);
 	const wide = QUADS_IN_ROW * PIXELS;
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, table.length / wide / 4, 0, gl.RGBA, gl.FLOAT, table);
+	free(table);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
@@ -121,7 +122,7 @@ export function loadTextures(gl, table, pictures) {
 	gl.activeTexture(gl.TEXTURE1);
 	gl.bindTexture(kind, sheet);
 	gl.texImage3D(kind, 0, gl.RGBA8, TEXTURE, TEXTURE, pictures.byteLength / (TEXTURE * TEXTURE * 4), 0, gl.RGBA,
-		gl.UNSIGNED_BYTE, new Uint8Array(pictures));
+		gl.UNSIGNED_BYTE, pictures);
 	gl.generateMipmap(kind);
 	gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 	gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -147,6 +148,7 @@ export function cornerOrder(gl) {
 		buffer = gl.createBuffer();
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
 		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+		free(order);
 		return buffer;
 	};
 }
