@@ -49,7 +49,8 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
     }
 
     /**
-     * The words for {@code CardText}. The price in the title is that of one item, as the search sorts equal items by it.
+     * The words for {@code CardText}. The price in the title is that of one item, as the search sorts equal items by it, and says when nobody
+     * can trade for it.
      *
      * @param money writes an amount
      */
@@ -57,7 +58,8 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
         Map<String, String> values = new HashMap<>(Map.of("amount", String.valueOf(this.amount)));
         if (this.sell != null) {
             String each = each(this.sell, words, money);
-            values.put(PRICE, words.of("cards.buys-for", PRICE, each));
+            String price = words.of("cards.buys-for", PRICE, each);
+            values.put(PRICE, isFull() ? words.of("cards.full", "deal", price) : price);
             values.put("each", each);
             values.put("sellprice", money.apply(this.sell));
             String deal = deal(words, money.apply(this.sell));
@@ -68,7 +70,7 @@ public record Offer(int amount, @Nullable BigDecimal buy, @Nullable BigDecimal s
         }
         if (this.buy != null) {
             String each = each(this.buy, words, money);
-            values.put(PRICE, each);
+            values.put(PRICE, isSoldOut() ? words.of("cards.sold-out", "deal", each) : each);
             values.put("each", each);
             values.put("buyprice", money.apply(this.buy));
             String deal = deal(words, money.apply(this.buy));

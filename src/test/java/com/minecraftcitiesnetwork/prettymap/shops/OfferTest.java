@@ -32,6 +32,9 @@ class OfferTest {
         Assertions.assertFalse(new Offer(2, null, PRICE, null, 1).canSell());
         Assertions.assertTrue(new Offer(2, null, PRICE, null, null).canSell());
         Assertions.assertEquals("2 for $8,000", values(new Offer(2, PRICE, null, null, null)).get("buy"));
+        Assertions.assertEquals("$4000 (sold out)", values(new Offer(2, PRICE, null, 1, null)).get("price"));
+        Assertions.assertEquals("(buys for $4000) (full)", values(new Offer(2, null, PRICE, null, 1)).get("price"));
+        Assertions.assertEquals("$4000", values(new Offer(2, PRICE, null, 1, null)).get("each"));
     }
 
     @Test

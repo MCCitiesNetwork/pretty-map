@@ -73,6 +73,7 @@ class ShopMarkersTest {
     @Test
     void whatCannotBeHadComesLast() {
         Marker soldOut = shop("5", null, 16, 15, 100, "Ann");
+        Assertions.assertEquals("Diamond $0.31 (sold out)", soldOut.label());
         Assertions.assertTrue(soldOut.detail().contains("(sold out)"));
         Marker full = shop(null, "5", 16, 640, 3, "Ann");
         Assertions.assertTrue(full.detail().contains("(full)"));

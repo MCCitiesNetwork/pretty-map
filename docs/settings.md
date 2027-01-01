@@ -441,7 +441,7 @@ Words: `{name}` `{warp}` `{owner}` `{description}` `{category}` `{rating}` `{sta
 | `texts` | `title` and `details`. The title has to begin with `{item}`, as the search sorts by it, and `{price}` next to it lists the cheapest first | Texts |
 | `read-again-after` | See above. Shops change only this way | `60`, at least 30 |
 
-Words: `{item}` `{price}` `{buy}` `{sell}` `{owner}` `{amount}` `{buyprice}` `{sellprice}` `{each}` `{stock}` `{world}`. `{price}` and `{each}` are for one item, `{buyprice}` and `{sellprice}` for the `{amount}` that is traded at once. Prices look as Treasury writes them.
+Words: `{item}` `{price}` `{buy}` `{sell}` `{owner}` `{amount}` `{buyprice}` `{sellprice}` `{each}` `{stock}` `{world}`. `{price}` and `{each}` are for one item, and `{price}` also says when a shop is sold out or full. `{buyprice}` and `{sellprice}` are for the `{amount}` that is traded at once. Prices look as Treasury writes them.
 
 ### quickshop
 
@@ -459,7 +459,7 @@ Words: `{item}` `{price}` `{buy}` `{sell}` `{owner}` `{amount}` `{buyprice}` `{s
 
 Words: `{item}` `{price}` `{buy}` `{sell}` `{stack}` `{stock}` `{room}` `{about}` `{name}` `{owner}` `{frozen}` `{amount}` `{buyprice}` `{sellprice}` `{each}` `{world}`.
 
-- `{price}` and `{each}` are for one item, `{buyprice}` and `{sellprice}` for the `{amount}` that is traded at once, and `{stack}` for a full stack.
+- `{price}` and `{each}` are for one item, and `{price}` also says when a shop is sold out or full. `{buyprice}` and `{sellprice}` are for the `{amount}` that is traded at once, and `{stack}` for a full stack.
 - `{room}` says how many items a shop still takes. It and `{stock}` are missing for unlimited shops, and until QuickShop has counted what is in the chest.
 - `{about}` is what players read under the name of the item, such as enchantments, and `{name}` is the name of the shop.
 - `{frozen}` is a sentence that is there only while nobody can trade.

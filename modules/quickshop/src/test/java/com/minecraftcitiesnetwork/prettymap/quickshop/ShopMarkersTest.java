@@ -75,6 +75,8 @@ class ShopMarkersTest {
         Marker soldOut = show(Shops.selling(Shops.DIAMOND, 1, "5"), 0, -1);
         Marker full = show(Shops.buying(Shops.DIAMOND, 1, "5"), -1, 0);
         Marker frozen = show(Shops.frozen(Shops.selling(Shops.DIAMOND, 1, "5")), 9, -1);
+        Assertions.assertEquals("Diamond $5 (sold out)", soldOut.label());
+        Assertions.assertEquals("Diamond (buys for $5) (full)", full.label());
         Assertions.assertTrue(soldOut.detail().contains("(sold out)") && full.detail().contains("(full)"));
         Assertions.assertTrue(frozen.detail().startsWith("Nobody can trade here right now\n"));
         for (Marker one : List.of(soldOut, full, frozen)) {
