@@ -39,6 +39,7 @@ export class Heights {
 	#around = new Set();
 
 	/**
+	 * @param rough those of a world of another size, as just after its area has changed, count as if nothing was known
 	 * @param load gets names, and promises their bytes, one after the other. It has to go on until it has them
 	 * @param onNews is called when exact heights have come
 	 */
@@ -46,7 +47,8 @@ export class Heights {
 		this.#size = size;
 		this.#west = west;
 		this.#north = north;
-		this.#rough = rough;
+		const count = (size >> ROUGH_BITS) ** 2 * 2;
+		this.#rough = rough?.length === count ? rough : new Uint8Array(count);
 		this.#load = load;
 		this.#onNews = onNews;
 	}

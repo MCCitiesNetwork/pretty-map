@@ -108,6 +108,9 @@ public final class PrettyMap implements AutoCloseable {
 
     /** What pages hear of settings under. No module can have this name for its part. */
     private static final String SETTINGS = ":settings";
+    /** And under what they hear which skins of heads have come, or that any may have come before they were connected. */
+    private static final String SKINS = ":skins";
+    private static final String ANY_SKIN = "null";
 
     private final AtomicReference<PrettyMapSettings> settings;
     private final MapServer.Extras extras;
@@ -167,7 +170,8 @@ public final class PrettyMap implements AutoCloseable {
         this.visitorRules = settings.get().web().rules();
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(), logger);
+        this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(),
+                numbers -> this.worlds.values().forEach(shown -> shown.feed.send(SKINS, numbers.toString(), () -> ANY_SKIN)), logger);
         this.banners = new BannerFiles(folder);
         this.mapPictures = new MapPictures(folder, around.maps(), logger);
         this.signs = new SignFiles(logger);
@@ -321,6 +325,7 @@ public final class PrettyMap implements AutoCloseable {
             Shown shown = this.worlds.computeIfAbsent(id, any -> new Shown(path,
                     this.feeds.computeIfAbsent(id, name -> new LiveFeed()), new AtomicReference<>(), new AtomicReference<>(wish)));
             shown.wish.set(wish);
+            shown.feed.greet(SKINS, () -> ANY_SKIN);
             // Until the new one is open, pages still get the files of the one before
             this.worker.remove(id);
             this.worker.add(world, this.folder.resolve(path), live, shown.feed::isWatched, (store, ground) -> {

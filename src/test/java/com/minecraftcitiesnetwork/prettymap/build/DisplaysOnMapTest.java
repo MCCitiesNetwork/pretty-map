@@ -115,7 +115,7 @@ class DisplaysOnMapTest {
         this.files = new DisplayFiles(Logger.getLogger("test"));
         this.files.follow(true, packs.open());
         this.builder = new PatchBuilder(this.shapes);
-        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test"));
         Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
         for (int i = 0; i < 1024; i++) {
             long[] data = new long[256];

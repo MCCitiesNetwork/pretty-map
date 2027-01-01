@@ -117,7 +117,7 @@ class MapUpdateTest {
     private @NotNull WorldDrawing open(@NotNull String name, @NotNull LiveChunks live) throws IOException {
         if (this.models == null) {
             this.models = new PropFiles(this.folder);
-            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test"));
         }
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
                 WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins, new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")),

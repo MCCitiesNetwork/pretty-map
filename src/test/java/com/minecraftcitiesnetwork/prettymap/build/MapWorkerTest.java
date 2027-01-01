@@ -4,12 +4,15 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
+import com.minecraftcitiesnetwork.prettymap.city.Picture;
+import com.minecraftcitiesnetwork.prettymap.city.PropWriter;
 import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.shape.Packs;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -23,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -35,7 +40,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
@@ -133,7 +140,7 @@ class MapWorkerTest {
         Files.createDirectories(out);
         this.turns.set(0);
         this.packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
-        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(out), new MapPictures(out, null, Logger.getLogger("test")), new SignFiles(Logger.getLogger("test")), new DisplayFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
+        MapWorker worker = new MapWorker(this.packs, new ShapeFiles(out), new PropFiles(out), new HeadSkins(out, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test")), new BannerFiles(out), new MapPictures(out, null, Logger.getLogger("test")), new SignFiles(Logger.getLogger("test")), new DisplayFiles(Logger.getLogger("test")), () -> this.isBusy, () -> {
             this.turns.incrementAndGet();
             return this.rules.withShare(percent);
         },
@@ -475,15 +482,19 @@ class MapWorkerTest {
                 WorldKind.LAND);
     }
 
-    /** With several cores the map has to become the same as with one, whatever is built meanwhile. */
+    /** With several cores the map has to become the same as with one, whatever is built meanwhile, and from afar too. */
     @Test
     @ResourceLock(CORES)
     void severalThreadsDrawTheSameMap() throws IOException, InterruptedException {
+        paint(Map.of("stone", 0x7f7f7f, "gold_block", 0xf5cc27, "black_concrete", 0x080a0f));
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:gold_block");
         AtomicLong most = new AtomicLong();
-        List<List<Integer>> maps = new ArrayList<>();
+        List<SortedMap<String, Integer>> maps = new ArrayList<>();
         for (int percent : new int[] {100, 800}) {
             Memory live = new Memory();
+            // Which thread meets a kind first is chance, and pieces name kinds by numbers in that order
+            Files.createDirectories(this.folder.resolve("map"));
+            Files.writeString(this.folder.resolve("map").resolve(ShapeFiles.NAMES), "minecraft:air\nminecraft:water\nminecraft:stone\nminecraft:gold_block\nminecraft:black_concrete\n");
             run(large(1500), live, percent, worker -> {
                 for (int i = 0; i < 4000 && (i < 40 || worker.left() > 0 || worker.done() == 0); i++) {
                     if (i < 40) {
@@ -501,18 +512,37 @@ class MapWorkerTest {
             maps.add(pieces());
         }
         Assertions.assertTrue(most.get() > 1 || BuildThreads.count(800) == 1, "builders: " + most.get());
-        Assertions.assertFalse(maps.getFirst().isEmpty());
+        for (int level = 0; level <= Picture.LAST; level++) {
+            String start = level + "/";
+            Assertions.assertTrue(level == PropWriter.LEVEL || maps.getFirst().keySet().stream().anyMatch(file -> file.startsWith(start)), "level " + level);
+        }
         Assertions.assertEquals(maps.getFirst(), maps.getLast());
         assertNoBuilders();
     }
 
-    /** The content of all pieces, and then deletes the map. */
-    private @NotNull List<Integer> pieces() throws IOException {
-        List<Integer> sums = new ArrayList<>();
+    /** Full blocks of one colour each. Those of the usual pack have none, so they cannot be seen from afar. */
+    private void paint(@NotNull Map<String, Integer> blocks) throws IOException {
+        Path pack = this.folder.resolve("pack/assets/minecraft");
+        Files.createDirectories(pack.resolve("textures/block"));
+        for (Map.Entry<String, Integer> block : blocks.entrySet()) {
+            BufferedImage picture = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+            picture.setRGB(0, 0, 16, 16, IntStream.generate(block::getValue).limit(256).toArray(), 0, 16);
+            ImageIO.write(picture, "png", pack.resolve("textures/block/" + block.getKey() + ".png").toFile());
+            String faces = Stream.of("up", "down", "north", "south", "west", "east").map(side -> "\"" + side + "\":{\"texture\":\"#a\"}").collect(Collectors.joining(","));
+            Files.writeString(pack.resolve("models/" + block.getKey() + ".json"), "{\"textures\":{\"a\":\"block/" + block.getKey()
+                    + "\"},\"elements\":[{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{" + faces + "}}]}");
+            Files.writeString(pack.resolve("blockstates/" + block.getKey() + ".json"), "{\"variants\":{\"\":{\"model\":\"" + block.getKey() + "\"}}}");
+        }
+    }
+
+    /** The content of all files of the levels by their names, and then deletes the map. */
+    private @NotNull SortedMap<String, Integer> pieces() throws IOException {
+        SortedMap<String, Integer> sums = new TreeMap<>();
         try (Stream<Path> all = Files.walk(this.folder.resolve("map"))) {
             for (Path file : all.sorted(Comparator.reverseOrder()).toList()) {
-                if (file.getParent().getFileName().toString().matches("\\d")) {
-                    sums.add(Arrays.hashCode(Pack.unzip(Files.readAllBytes(file))));
+                String level = file.getParent().getFileName().toString();
+                if (level.matches("\\d+")) {
+                    sums.put(level + "/" + file.getFileName(), Arrays.hashCode(Pack.unzip(Files.readAllBytes(file))));
                 }
                 Files.delete(file);
             }

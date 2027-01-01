@@ -105,3 +105,11 @@ test('a line without any width has heights as well, also where two of the rough 
 		assert.deepEqual(heights.rangeIn(-100, side, 100, side), [80, 80], `z = ${side}`);
 	}
 });
+
+test('rough heights of a world of another size give lowest heights, and never something that is no number', () => {
+	for (const rough of [undefined, new Uint8Array(0), new Uint8Array(8 * 8 * 2).fill(40)]) {
+		const heights = open(server(), rough ?? null);
+		for (const plane of [ROOFS, GROUND]) assert.equal(heights.atLeast(300, 300, plane), BOTTOM);
+		assert.deepEqual(heights.rangeIn(-500, -500, 500, 500), [0, 0]);
+	}
+});

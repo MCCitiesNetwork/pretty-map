@@ -69,6 +69,12 @@ final class Steps<K> {
         }
     }
 
+    /** Whether somebody with an older version can get this one, and would need the next step as well. */
+    synchronized boolean leadTo(@NotNull K key, long version) {
+        List<Step> steps = this.files.get(key);
+        return steps != null && !steps.isEmpty() && steps.getLast().to == version;
+    }
+
     /** Gives back the memory that only {@link #add} needs. From the same thread as that. */
     void relax() {
         this.difference = null;
