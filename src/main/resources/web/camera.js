@@ -33,6 +33,9 @@ const CLOSE = 300;
 /** Whoever stands in a house is hidden by it: so many blocks before them at most, and no more than this share of the way to them. */
 const HOUSE = 16, WAY = .5;
 
+/** Where `toScreen` lets the ball put a place. */
+const BENT = [0, 0, 0];
+
 const radians = degrees => degrees * Math.PI / 180;
 
 export class Camera {
@@ -346,9 +349,9 @@ export class Camera {
 		let a = this.westOf(x, 0), b = y - this.eye[1], c = z - this.eye[2];
 		at.seen = 1;
 		if (this.ball) {
-			const place = this.ball.bend(a, b, c);
-			at.seen = this.ball.visibility(place);
-			[a, b, c] = place;
+			this.ball.bend(a, b, c, BENT);
+			at.seen = this.ball.visibility(BENT);
+			[a, b, c] = BENT;
 		}
 		at.depth = m[3] * a + m[7] * b + m[11] * c + m[15];
 		at.left = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / at.depth + 1) / 2 * width;

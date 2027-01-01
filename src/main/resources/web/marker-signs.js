@@ -16,6 +16,10 @@ const APART = 40, PALE_BELOW = 24, SMALLEST = .75, PALEST = .6;
 /** Painting text takes time. What does not fit into this many milliseconds comes with the next picture. */
 const PAINTING = 3;
 const ZERO = 64;
+/** So many points share a square of the land on average, if they are spread evenly. None is smaller than so many blocks. */
+const IN_SQUARE = 64, LEAST_SQUARE = 64;
+/** What lies so many points of the screen outside of it still counts, as an icon may reach into it. */
+const OUTSIDE = 40;
 
 export class Signs {
 	#points = [];
@@ -30,6 +34,10 @@ export class Signs {
 	#dotOf = new Map();
 	/** For each icon how many in the picture have it. Its points know theirs as `sign.crowd`. */
 	#crowds = [];
+	/** The points in the picture. The same list for each, as thousands may be in it. */
+	#seen = [];
+	/** The squares of land with points, so that those far outside of the picture need not be looked up one by one. */
+	squares = [];
 	/** Whether all icons have their names beside them. */
 	#hasNames = false;
 	/** Which cells of the window are taken: one bit for each, and `#words` numbers for each row. */
@@ -56,11 +64,13 @@ export class Signs {
 	/** Takes all points that may be shown. Those with a higher importance choose first. */
 	take(points) {
 		this.#points = points.sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
-		const crowds = new Map();
+		const crowds = new Map(), squareOf = squaresFor(points), squares = new Set();
 		for (const point of points) {
 			if (!crowds.has(point.icon)) crowds.set(point.icon, { count: 0 });
-			point.sign = { x: 0, y: 0, picture: 0, label: 0, box: null, labelBox: null, dot: null, ...point.sign, version: 0, crowd: crowds.get(point.icon) };
+			point.sign = { x: 0, y: 0, picture: 0, label: 0, box: null, labelBox: null, dot: null, ...point.sign, version: 0, crowd: crowds.get(point.icon), square: squareOf(point.point) };
+			squares.add(point.sign.square);
 		}
+		this.squares = [...squares];
 		this.#crowds = [...crowds.values()];
 	}
 
@@ -79,7 +89,7 @@ export class Signs {
 		this.sheet.next();
 		this.count = 0;
 		this.#raised.length = this.#dots.length = 0;
-		const step = dt / FADE, seen = findOnScreen(this.#points, camera, clientWidth, clientHeight);
+		const step = dt / FADE, seen = findOnScreen(this.#points, this.squares, camera, clientWidth, clientHeight, this.#seen);
 		for (const crowd of this.#crowds) crowd.count = 0;
 		for (const { sign } of seen) sign.crowd.count++;
 		const first = seen.indexOf(chosen);
@@ -261,20 +271,63 @@ function fade(sign, name, isWanted, step) {
 	redraw.isNeeded = true;
 }
 
-/** The points in the picture that are near and far enough, in their order. Each notes where it is on the screen. */
-function findOnScreen(points, camera, width, height) {
-	const lens = camera.d / camera.reach, margin = 40, at = {};
-	return points.filter(({ point, sign, nearest = 0, farthest = Infinity }) => {
-		const { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height, at);
-		if (depth > .4 && seen > 0) {
-			sign.x = left;
-			sign.y = top;
-			sign.seen = seen;
-			if (left > -margin && top > -margin && left < width + margin && top < height + margin
-				&& far * lens >= nearest && far * lens <= farthest) return true;
+/** Returns what gives each place its square, where points were noted: { west, north, width, low, high, isSeen, isLeft }. */
+function squaresFor(points) {
+	let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
+	for (const { point: [x, , z] } of points) {
+		west = Math.min(west, x);
+		east = Math.max(east, x);
+		north = Math.min(north, z);
+		south = Math.max(south, z);
+	}
+	const width = Math.max(LEAST_SQUARE, Math.sqrt((east - west) * (south - north) * IN_SQUARE / points.length) || 0), across = Math.floor((east - west) / width) + 1, squares = new Map();
+	return ([x, y, z]) => {
+		const column = Math.floor((x - west) / width), row = Math.floor((z - north) / width), key = row * across + column;
+		let square = squares.get(key);
+		// As if it was seen before, so that all its points hear that they are not in the picture
+		if (!square) squares.set(key, square = { west: west + column * width, north: north + row * width, width, low: y, high: y, isSeen: true, isLeft: false });
+		square.low = Math.min(square.low, y);
+		square.high = Math.max(square.high, y);
+		return square;
+	};
+}
+
+function lookFor(squares, camera) {
+	const edges = camera.edgesBeyond(OUTSIDE), [eyeX, eyeY, eyeZ] = camera.eye;
+	for (const square of squares) {
+		const { west, north, width, low, high } = square, x = camera.nearest(west + width / 2) - width / 2;
+		// On the far side of a planet its points may lie at both ends of the map
+		const isSplit = Math.abs(camera.nearest(west) - x) > 1 || Math.abs(camera.nearest(west + width) - x - width) > 1;
+		const isSeen = isSplit || camera.sees(x - eyeX, low + ZERO - eyeY, north - eyeZ, width, high - low, edges);
+		square.isLeft = square.isSeen && !isSeen;
+		square.isSeen = isSeen;
+	}
+}
+
+/** The points in the picture that are near and far enough, in their order. Each notes where it is on the screen. @param found gets them */
+export function findOnScreen(points, squares, camera, width, height, found = []) {
+	const lens = camera.d / camera.reach, at = {};
+	lookFor(squares, camera);
+	let count = 0;
+	for (const one of points) {
+		const { sign } = one, { square } = sign;
+		if (square.isSeen) {
+			const { point, nearest = 0, farthest = Infinity } = one, { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height, at);
+			if (depth > .4 && seen > 0) {
+				sign.x = left;
+				sign.y = top;
+				sign.seen = seen;
+				if (left > -OUTSIDE && top > -OUTSIDE && left < width + OUTSIDE && top < height + OUTSIDE && far * lens >= nearest && far * lens <= farthest) {
+					found[count++] = one;
+					continue;
+				}
+			}
+		} else if (!square.isLeft) {
+			continue;
 		}
 		sign.picture = sign.label = 0;
 		sign.dot = null;
-		return false;
-	});
+	}
+	found.length = count;
+	return found;
 }
