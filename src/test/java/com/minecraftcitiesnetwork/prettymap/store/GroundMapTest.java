@@ -576,6 +576,38 @@ class GroundMapTest {
         }
     }
 
+    /** What it is made of or what lies beside it cannot be read just then. It must not pass for empty land after that. */
+    @ParameterizedTest
+    @ValueSource(strings = {"3/1_1.gz", "4/1_0.gz"})
+    void aBrokenCoarseFileWaitsForThoseThatCannotBeOpened(String closed) throws IOException {
+        Random random = random(4);
+        this.store = new PieceStore(this.folder);
+        GroundMap map = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        for (int i = 0; i < 100; i++) {
+            GroundMap.Place place = new GroundMap.Place(i % 10, i / 10);
+            land.put(place, hills(random));
+            map.put(place.x(), place.z(), land.get(place));
+        }
+        map.draw();
+        map.relax();
+        Files.write(this.folder.resolve("4/0_0.gz"), new byte[] {1, 2, 3});
+        Path file = this.folder.resolve(closed);
+        Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Files.setPosixFilePermissions(file, Set.of());
+        Assumptions.assumeFalse(Files.isReadable(file), "somebody who may read everything");
+        GroundMap.Place middle = new GroundMap.Place(2, 2);
+        land.put(middle, hills(random));
+        map.put(middle.x(), middle.z(), land.get(middle));
+        for (int i = 0; i < 2; i++) {
+            Assertions.assertThrows(IOException.class, map::draw);
+            map.relax();
+        }
+        Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        map.draw();
+        compareWithPlain(land, this.folder);
+    }
+
     /** As they are after version 0.1.4 made a map larger. */
     @Test
     void whenAllIsDrawnAnewFilesThatWereBehindAreRight() throws IOException {

@@ -42,7 +42,7 @@ final class GroundLevel {
         /** Whether the file itself is broken or gone. Otherwise whoever needs it tries again later, such as when too many files are open. */
         boolean isBroken(@NotNull IOException problem);
 
-        /** @param area what the file covers. All of it is empty by now */
+        /** @param area what the file covers. All of it is empty by now, and broken again if this throws */
         void mend(@NotNull Box area) throws IOException;
     }
 
@@ -147,7 +147,14 @@ final class GroundLevel {
             File empty = new File();
             empty.isChanged = true;
             this.files.put(place, empty);
-            this.broken.mend(areaOf(key));
+            try {
+                this.broken.mend(areaOf(key));
+            } catch (IOException | UncheckedIOException failure) {
+                // Or it would pass for empty land the next time
+                this.files.remove(place);
+                forgetLast();
+                throw failure;
+            }
             return empty;
         }
         clearBeyond(file, areaOf(key));
@@ -323,6 +330,10 @@ final class GroundLevel {
                 oldest.remove();
             }
         }
+        forgetLast();
+    }
+
+    private void forgetLast() {
         this.lastPlace = -1;
         this.last = NOTHING;
     }
