@@ -1,9 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.FreshSaves;
-import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,9 +59,10 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
         }
     }
 
+    private final Plugin plugin;
     private final World world;
     /** Main thread only. */
-    private MapArea area;
+    private volatile MapArea area;
     private final ServerSections server;
     private final BlockNames names;
     private final DetailReader details;
@@ -68,8 +71,9 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
     private final Map<Object, String> nameOf = new IdentityHashMap<>();
     private int round;
 
-    MemoryWatch(@NotNull World world, @NotNull ServerSections server, @NotNull BlockNames names,
+    MemoryWatch(@NotNull Plugin plugin, @NotNull World world, @NotNull ServerSections server, @NotNull BlockNames names,
                 @NotNull FreshSaves saves, @NotNull DetailReader details) {
+        this.plugin = plugin;
         this.world = world;
         this.server = server;
         this.names = names;
@@ -83,7 +87,16 @@ final class MemoryWatch implements WorldWatch.Watch, Listener {
         this.chunks.keySet().removeIf(chunk -> !area.mayShow(chunk.x(), chunk.z()));
         // Those that are there already
         for (Chunk chunk : this.world.getLoadedChunks()) {
-            add(chunk);
+            int x = chunk.getX();
+            int z = chunk.getZ();
+            if (area.mayShow(x, z)) {
+                // Only the thread that owns a chunk may open it
+                Sched.region(this.plugin, this.world, x, z, () -> {
+                    if (this.world.isChunkLoaded(x, z)) {
+                        add(this.world.getChunkAt(x, z));
+                    }
+                });
+            }
         }
     }
 

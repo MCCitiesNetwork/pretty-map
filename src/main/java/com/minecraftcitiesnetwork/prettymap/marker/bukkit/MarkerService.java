@@ -1,8 +1,9 @@
 package com.minecraftcitiesnetwork.prettymap.marker.bukkit;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
-import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
+import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.marker.Icons;
 import com.minecraftcitiesnetwork.prettymap.marker.MarkerBook;
@@ -119,7 +120,7 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
         if (problems != null) {
             problems.forEach(problem -> this.plugin.getLogger().warning("Left out of the map: " + problem));
         }
-        this.plugin.getServer().getScheduler().runTask(this.plugin, () -> whenRead.accept(problems));
+        Sched.main(this.plugin, () -> whenRead.accept(problems));
     }
 
     /** From now on the pages of this world hear about its markers. */

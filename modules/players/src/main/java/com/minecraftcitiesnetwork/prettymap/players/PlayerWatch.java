@@ -4,13 +4,15 @@ import com.google.gson.JsonElement;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -29,6 +31,17 @@ final class PlayerWatch implements Runnable {
         boolean holds(@NotNull World world, int x, int z);
     }
 
+    /** Runs something on the thread that owns a player. */
+    @FunctionalInterface
+    interface Owner {
+        void run(@NotNull Player player, @NotNull Runnable work);
+    }
+
+    private final Owner owner;
+    /** What the threads of players have seen. Those of Folia write here at once. */
+    private final Map<UUID, Share> shares = new ConcurrentHashMap<>();
+    private final Map<UUID, Spot> spotOf = new ConcurrentHashMap<>();
+    private final Map<UUID, Mount> mountOf = new ConcurrentHashMap<>();
     private final World world;
     private final Ground ground;
     private final LiveFeed feed;
@@ -48,6 +61,12 @@ final class PlayerWatch implements Runnable {
     /** @param settings may change at any time */
     PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull PlayerRules rules,
                 @NotNull PlayerFaces faces, @NotNull Supplier<PlayerSettings> settings) {
+        this(world, ground, feed, rules, faces, settings, (player, work) -> work.run());
+    }
+
+    PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull PlayerRules rules,
+                @NotNull PlayerFaces faces, @NotNull Supplier<PlayerSettings> settings, @NotNull Owner owner) {
+        this.owner = owner;
         this.world = world;
         this.ground = ground;
         this.feed = feed;
@@ -75,6 +94,7 @@ final class PlayerWatch implements Runnable {
                 return;
             }
         }
+        askOwners(now);
         if (this.seconds >= now.every() || now != this.used || isAnybodyShownTooMuch()) {
             this.used = now;
             this.seconds = 0;
@@ -87,42 +107,75 @@ final class PlayerWatch implements Runnable {
         this.answers.tell(this.spots, this.mounts);
     }
 
+    /** Each player is looked at by the thread that owns them. What those of Folia find counts from the next second on. */
+    private void askOwners(@NotNull PlayerSettings now) {
+        List<Player> here = List.copyOf(this.world.getPlayers());
+        Set<UUID> ids = here.stream().map(Player::getUniqueId).collect(Collectors.toSet());
+        this.shares.keySet().retainAll(ids);
+        this.spotOf.keySet().retainAll(ids);
+        this.mountOf.keySet().retainAll(ids);
+        here.forEach(player -> this.owner.run(player, () -> see(player, now)));
+        if (now.hasMounts() && now.hasPeople()) {
+            synchronized (this.reader) {
+                this.reader.begin(1);
+            }
+            // After all players, as a mount shows only when all on it do
+            here.forEach(player -> this.owner.run(player, () -> seeMount(player)));
+        } else {
+            this.mountOf.clear();
+        }
+    }
+
+    private void see(@NotNull Player player, @NotNull PlayerSettings now) {
+        UUID id = player.getUniqueId();
+        Share share = player.getWorld().equals(this.world) ? shareOf(player) : Share.HIDDEN;
+        this.shares.put(id, share);
+        if (share == Share.HIDDEN) {
+            this.spotOf.remove(id);
+        } else {
+            this.spotOf.put(id, spot(player, share, now));
+        }
+    }
+
+    private void seeMount(@NotNull Player player) {
+        UUID id = player.getUniqueId();
+        Entity on = this.shares.get(id) == Share.FULL && player.isInsideVehicle() ? player.getVehicle() : null;
+        Mount mount = null;
+        if (on != null) {
+            synchronized (this.reader) {
+                mount = this.reader.read(on, this.shares);
+            }
+        }
+        if (mount == null) {
+            this.mountOf.remove(id);
+        } else {
+            this.mountOf.put(id, mount);
+        }
+    }
+
     private void look(@NotNull PlayerSettings now) {
         Map<UUID, Share> shown = new HashMap<>();
         List<Spot> spots = new ArrayList<>();
-        for (Player player : this.world.getPlayers()) {
-            Share share = shareOf(player);
+        this.spotOf.forEach((id, spot) -> {
+            Share share = this.shares.getOrDefault(id, Share.HIDDEN);
             if (share != Share.HIDDEN) {
-                shown.put(player.getUniqueId(), share);
-                spots.add(spot(player, share, now));
+                shown.put(id, share);
+                spots.add(spot);
             }
-        }
+        });
+        // Each only once, however many sit on it. Somebody on it may have hidden since it was looked at
+        Map<Integer, Mount> mounts = new LinkedHashMap<>();
+        this.mountOf.values().stream().filter(mount -> mount.riders().stream().allMatch(rider -> shown.get(rider.player()) == Share.FULL))
+                .forEach(mount -> mounts.putIfAbsent(mount.id(), mount));
         this.shown = shown;
         this.spots = spots;
-        this.mounts = now.hasMounts() && now.hasPeople() ? mounts(shown) : List.of();
-    }
-
-    /** Each only once, however many sit on it. */
-    private @NotNull List<Mount> mounts(@NotNull Map<UUID, Share> shown) {
-        this.reader.begin(this.settings.get().every());
-        Set<Entity> seen = new HashSet<>();
-        List<Mount> mounts = new ArrayList<>();
-        for (Player player : this.world.getPlayers()) {
-            Entity on = shown.get(player.getUniqueId()) == Share.FULL && player.isInsideVehicle() ? player.getVehicle() : null;
-            Mount mount = on != null && seen.add(on) ? this.reader.read(on, shown) : null;
-            if (mount != null) {
-                mounts.add(mount);
-            }
-        }
-        return mounts;
+        this.mounts = List.copyOf(mounts.values());
     }
 
     /** Whoever hides or leaves does so at once, however long the next look is away. */
     private boolean isAnybodyShownTooMuch() {
-        Map<UUID, Share> now = new HashMap<>();
-        this.world.getPlayers().forEach(player -> now.put(player.getUniqueId(), shareOf(player)));
         return this.shown.entrySet().stream()
-                .anyMatch(each -> now.getOrDefault(each.getKey(), Share.HIDDEN).compareTo(each.getValue()) < 0);
+                .anyMatch(each -> this.shares.getOrDefault(each.getKey(), Share.HIDDEN).compareTo(each.getValue()) < 0);
     }
 
     private @NotNull Share shareOf(@NotNull Player player) {

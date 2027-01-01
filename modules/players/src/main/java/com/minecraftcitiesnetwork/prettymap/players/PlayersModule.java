@@ -4,13 +4,14 @@ import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRegi
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleCommandRoot;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.command.GameTexts;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
+import com.minecraftcitiesnetwork.prettymap.web.PagePart;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
-import com.minecraftcitiesnetwork.prettymap.web.PagePart;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -21,7 +22,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.PluginManager;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -118,10 +118,9 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
 
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
-        BukkitScheduler scheduler = plugin.getServer().getScheduler();
         // Whoever looks where players are asks for the settings each time
-        return this.settings.readAgain(work -> scheduler.runTaskAsynchronously(plugin, work),
-                scheduler.getMainThreadExecutor(plugin), now -> { });
+        return this.settings.readAgain(work -> Sched.async(plugin, work),
+                Sched.mainExecutor(plugin), now -> { });
     }
 
     @Override

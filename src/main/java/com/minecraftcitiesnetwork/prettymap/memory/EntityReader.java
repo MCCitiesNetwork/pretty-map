@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.build.EntityLooks;
@@ -16,7 +17,6 @@ import io.papermc.paper.registry.RegistryKey;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -94,11 +94,11 @@ final class EntityReader implements Listener {
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
+    private final Pace pace = new Pace(NANOS_PER_TICK);
     private final DisplayReader displays;
-    private @Nullable Work work;
     private final @Nullable ServerMaps maps;
-    /** The numbers of maps whose colours are wanted, and when those were copied that were. Only the main thread uses both. */
-    private final Set<Integer> mapsWanted = new LinkedHashSet<>();
+    /** The numbers of maps whose colours are wanted, and when those were copied that were. Any thread adds to the first, and only the main thread uses the second. */
+    private final Set<Integer> mapsWanted = ConcurrentHashMap.newKeySet();
     private final Map<Integer, Long> mapsSeen = new HashMap<>();
     private final Map<Integer, LiveChunks.Painted> painted = new ConcurrentHashMap<>();
 
@@ -133,7 +133,6 @@ final class EntityReader implements Listener {
     void stop() {
         HandlerList.unregisterAll(this);
         this.displays.stop();
-        this.work = null;
     }
 
     /** Null for what the map does not show. */
@@ -197,7 +196,7 @@ final class EntityReader implements Listener {
 
     private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::answer, ticks);
+            Sched.later(this.plugin, this::answer, ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody looks at entities any more", ex);
@@ -209,24 +208,26 @@ final class EntityReader implements Listener {
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
         copyMaps(end);
-        goOn(end);
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
+        int left = this.pace.next();
+        for (Iterator<ChunkPlace> next = this.asked.iterator(); left > 0 && next.hasNext();) {
             ChunkPlace place = next.next();
             // First, as it may change once more and be asked for again
             next.remove();
             if (this.world.isChunkLoaded(place.x(), place.z())) {
-                Chunk chunk = this.world.getChunkAt(place.x(), place.z());
-                // They come a little after their blocks, and until then the file knows best
-                if (chunk.isEntitiesLoaded()) {
-                    this.work = new Work(chunk);
-                    goOn(end);
-                }
-            }
-            if (System.nanoTime() >= end) {
-                break;
+                Sched.region(this.plugin, this.world, place.x(), place.z(), () -> this.pace.run(() -> {
+                    if (!this.world.isChunkLoaded(place.x(), place.z())) {
+                        return;
+                    }
+                    Chunk chunk = this.world.getChunkAt(place.x(), place.z());
+                    // They come a little after their blocks, and until then the file knows best
+                    if (chunk.isEntitiesLoaded()) {
+                        goOn(new Work(chunk));
+                    }
+                }));
+                left--;
             }
         }
-        if (!(this.work == null && this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
+        if (!(this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
             // Without a delay the server would go on with this in the same tick
             schedule(1);
         }
@@ -247,11 +248,12 @@ final class EntityReader implements Listener {
     }
 
     /** Looks at the rest of a chunk, or as much of it as there is time for. */
-    private void goOn(long end) {
-        Work now = this.work;
+    private void goOn(@NotNull Work now) {
+        long end = System.nanoTime() + NANOS_PER_TICK;
         // Whatever unloads it saves it as well
-        for (; now != null && now.chunk.isLoaded() && now.next < now.entities.length; now.next++) {
+        for (; now.chunk.isLoaded() && now.next < now.entities.length; now.next++) {
             if (now.next > 0 && System.nanoTime() >= end) {
+                Sched.region(this.plugin, this.world, now.chunk.getX(), now.chunk.getZ(), () -> this.pace.run(() -> goOn(now)));
                 return;
             }
             Entity entity = now.entities[now.next];
@@ -263,12 +265,12 @@ final class EntityReader implements Listener {
                 }
             }
         }
-        if (now != null && now.chunk.isLoaded()) {
-            // First, so that a frame mostly comes together with what its map shows
-            copyMaps(end);
+        if (now.chunk.isLoaded()) {
             this.found.put(new ChunkPlace(now.chunk.getX(), now.chunk.getZ()), now.found);
         }
-        this.work = null;
+        if (!this.mapsWanted.isEmpty() && this.isScheduled.compareAndSet(false, true)) {
+            schedule(1);
+        }
     }
 
     /** Asks the entity only for what another thread cannot. */

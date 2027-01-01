@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.towny;
 
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.settings.ShownFilter;
@@ -8,6 +9,7 @@ import com.palmergames.bukkit.towny.TownySettings;
 import com.palmergames.bukkit.towny.TownyUniverse;
 import com.palmergames.bukkit.towny.object.Nation;
 import com.palmergames.bukkit.towny.object.Town;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -27,7 +29,6 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.bukkit.Server;
 import org.bukkit.World;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,7 +57,7 @@ final class TownMap implements AutoCloseable {
     private final Map<TownLayer, MarkerLayer> layers = new EnumMap<>(TownLayer.class);
     private final Map<String, String> icons;
     private final TownyNews news;
-    private final BukkitTask ticks;
+    private final ScheduledTask ticks;
     private TownSettings settings;
     private TownReader reader;
     private TownMarkers markers;
@@ -121,7 +122,7 @@ final class TownMap implements AutoCloseable {
         this.worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("PrettyMap towny").factory());
         settings.layers().forEach((layer, head) -> this.layers.put(layer, map.layer(plugin, "towny." + layer.setting(), head.name())));
         use(settings);
-        this.ticks = this.server.getScheduler().runTaskTimer(plugin, this::tick, 0, 1);
+        this.ticks = Sched.timer(plugin, this::tick, 1, 1);
     }
 
     static @NotNull TownMap start(@NotNull PrettyMapPlugin plugin, @NotNull TownSettings settings) {

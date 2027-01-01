@@ -2,10 +2,10 @@ package com.minecraftcitiesnetwork.prettymap.towny;
 
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.SimplePluginModule;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -37,9 +37,8 @@ public final class TownyModule extends SimplePluginModule<PrettyMapPlugin> {
 
     @Override
     public @NotNull CompletableFuture<Void> reload(@NotNull PrettyMapPlugin plugin) {
-        BukkitScheduler scheduler = plugin.getServer().getScheduler();
-        return this.settings.readAgain(work -> scheduler.runTaskAsynchronously(plugin, work),
-                scheduler.getMainThreadExecutor(plugin), now -> {
+        return this.settings.readAgain(work -> Sched.async(plugin, work),
+                Sched.mainExecutor(plugin), now -> {
                     if (this.shown != null) {
                         this.shown.use(now);
                     }

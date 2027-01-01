@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.anvil.BannerPattern;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
@@ -70,6 +71,7 @@ final class DetailReader implements Listener {
     private final Set<ChunkPlace> asked = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean isScheduled = new AtomicBoolean();
     private final Map<ChunkPlace, List<Seen>> found = new ConcurrentHashMap<>();
+    private final Pace pace = new Pace(NANOS_PER_TICK);
 
     /** @param maps null when nobody can tell what maps show */
     DetailReader(@NotNull Plugin plugin, @NotNull World world, @Nullable ServerMaps maps) {
@@ -113,7 +115,7 @@ final class DetailReader implements Listener {
 
     private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::answer, ticks);
+            Sched.later(this.plugin, this::answer, ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody looks at blocks any more", ex);
@@ -123,16 +125,18 @@ final class DetailReader implements Listener {
     private void answer() {
         // Whoever asks from here on starts another round
         this.isScheduled.set(false);
-        long end = System.nanoTime() + NANOS_PER_TICK;
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); next.hasNext();) {
+        int left = this.pace.next();
+        for (Iterator<ChunkPlace> next = this.asked.iterator(); left > 0 && next.hasNext();) {
             ChunkPlace chunk = next.next();
             // First, as it may change once more and be asked for again
             next.remove();
             if (this.world.isChunkLoaded(chunk.x(), chunk.z())) {
-                this.found.put(chunk, look(chunk));
-            }
-            if (System.nanoTime() >= end) {
-                break;
+                Sched.region(this.plugin, this.world, chunk.x(), chunk.z(), () -> this.pace.run(() -> {
+                    if (this.world.isChunkLoaded(chunk.x(), chunk.z())) {
+                        this.found.put(chunk, look(chunk));
+                    }
+                }));
+                left--;
             }
         }
         if (!this.asked.isEmpty() && this.isScheduled.compareAndSet(false, true)) {

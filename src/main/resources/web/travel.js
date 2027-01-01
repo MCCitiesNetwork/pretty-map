@@ -66,6 +66,7 @@ export const travel = {
 
 	/** @param distance how far the camera ends up from the place. Without one it stays as far as it is */
 	to(x, z, distance = null) {
+		if (!Number.isFinite(x + z)) return;
 		this.onStart();
 		// On the way already, it only takes a turn
 		if (!goal) flight.stop();

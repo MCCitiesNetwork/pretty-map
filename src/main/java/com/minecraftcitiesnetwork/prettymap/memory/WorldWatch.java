@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.anvil.FreshSaves;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
@@ -42,7 +43,7 @@ public final class WorldWatch {
         plugin.getServer().getPluginManager().registerEvents(details.entities(), plugin);
         if (!Boolean.getBoolean(API_ONLY)) {
             try {
-                MemoryWatch watch = new MemoryWatch(world, ServerSections.find(chunkClass()), names,
+                MemoryWatch watch = new MemoryWatch(plugin, world, ServerSections.find(chunkClass()), names,
                         new FreshSaves(new RegionFolder(shown.regions())), details);
                 watch.show(area);
                 plugin.getServer().getPluginManager().registerEvents(watch, plugin);
@@ -52,10 +53,10 @@ public final class WorldWatch {
                         + " Changes by commands and some plugins show later.", ex);
             }
         }
-        EventWatch watch = new EventWatch(world, names, details);
+        EventWatch watch = new EventWatch(plugin, world, names, details);
         watch.show(area);
         plugin.getServer().getPluginManager().registerEvents(watch, plugin);
-        watch.runBy(plugin.getServer().getScheduler().runTaskTimer(plugin, watch, 1, 1));
+        watch.runBy(Sched.timer(plugin, watch, 1, 1));
         return watch;
     }
 

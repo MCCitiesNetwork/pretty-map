@@ -3,7 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.players;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.profile.PlayerTextures;
 import org.jetbrains.annotations.NotNull;
@@ -32,8 +31,9 @@ final class PlayerFaces {
     }
 
     /** Empty while there is no face, or no skin at all. */
-    @NotNull String of(@NotNull Player player) {
-        int now = Bukkit.getCurrentTick();
+    synchronized @NotNull String of(@NotNull Player player) {
+        // No common clock on Folia
+        int now = (int) (System.nanoTime() / 50_000_000L);
         Look look = this.looks.get(player);
         if ((look == null || now >= look.until) && mayRead(now)) {
             // The first round is shorter by a different time for everybody, so not all are read in the same tick
