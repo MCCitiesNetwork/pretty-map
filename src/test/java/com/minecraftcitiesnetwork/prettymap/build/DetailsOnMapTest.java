@@ -463,6 +463,28 @@ class DetailsOnMapTest {
         Assertions.assertEquals(Set.of(saved, lost, removed, never), start(Map.of(), Set.of(saved, lost, never)));
     }
 
+    /** Somebody breaks a banner before its region was looked through, and the server loses that. */
+    @ParameterizedTest
+    @ValueSource(longs = {50_999, 60_000})
+    void whatWasToldBeforeItsFileWasReadIsReadAfterAKill(long toldAt) throws IOException {
+        this.chunks.put(CHUNK, chunk("minecraft:white_banner[rotation=4]"));
+        // Each start reads what was saved last
+        this.chunks.put(new ChunkPlace(4, 1), chunk(null));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(CHUNK) ? 50 : 100, this.chunks, banners("red=creeper", CHUNK));
+        for (boolean isTold : new boolean[] {true, false}) {
+            WorldDetails details = manyRegions(1);
+            if (isTold) {
+                details.hear(Map.of(CHUNK, List.of()), toldAt);
+            }
+            boolean isLooking = true;
+            while (isLooking) {
+                isLooking = details.goOn(1_000_000);
+            }
+            Assertions.assertEquals(isTold ? Set.of() : Set.of(CHUNK), Set.copyOf(details.chunks()));
+            details.close(1_000_000);
+        }
+    }
+
     private WorldDetails manyRegions(int count) throws IOException {
         List<ChunkLedger.Place> patches = IntStream.range(0, count).mapToObj(i -> new ChunkLedger.Place(i * 2, 0)).toList();
         WorldDetails details = new WorldDetails(this.folder.resolve("region"), new RegionFolder(this.folder.resolve("region")), DetailNotes.ofBlocks(this.folder), patches, this.skins,

@@ -44,7 +44,7 @@ final class Realm {
             List<TownFacts> shown = new ArrayList<>();
             for (TownFacts town : towns) {
                 TownFacts.Land land = town.land().get(name);
-                if (land != null && land.blocks().count() > 0 && filter.shows(world, entries(town), List.of())) {
+                if (land != null && land.blocks().count() > 0 && (filter.showsAll() || filter.shows(world, entries(town), List.of()))) {
                     shown.add(town);
                     this.towns.put(town.facts().id(), town);
                     this.blocks.merge(town.facts().id(), land.blocks().count(), Integer::sum);
@@ -88,7 +88,7 @@ final class Realm {
     /** Null when there is none that may be shown there. */
     @Nullable NationFacts nation(@NotNull List<String> world, @Nullable UUID id) {
         NationFacts nation = id == null ? null : this.nations.get(id);
-        return nation != null && this.filter.shows(world, entries("nation:", nation.facts()), List.of()) ? nation : null;
+        return nation != null && (this.filter.showsAll() || this.filter.shows(world, entries("nation:", nation.facts()), List.of())) ? nation : null;
     }
 
     /** Null when nobody may see it anywhere. */

@@ -1,9 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.towny;
 
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.settings.PlainText;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,26 @@ final class TownCards {
     /** Of the ranks of a town together. */
     private static final int MOST_RANKS = 10;
 
+    /**
+     * All that the texts of a town and its plots depend on, besides the settings.
+     *
+     * @param blocks  how many of its town blocks show
+     * @param nation  the title of the one that shows, or null
+     * @param allies  the titles of those that show, as are the enemies
+     */
+    record OfTown(@NotNull TownFacts town, @NotNull Where world, int blocks, @Nullable String nation, @NotNull List<String> allies,
+                  @NotNull List<String> enemies, int blockSize) {
+    }
+
+    /**
+     * The same for a nation.
+     *
+     * @param capital the title of it, or null when it does not show
+     */
+    record OfNation(@NotNull NationFacts nation, @NotNull Where world, @NotNull Realm.Sums sums, @Nullable String capital,
+                    @NotNull List<String> allies, @NotNull List<String> enemies, int blockSize) {
+    }
+
     private final TownSettings settings;
     private final Messages messages;
     private final ZoneId zone;
@@ -33,16 +54,40 @@ final class TownCards {
         this.zone = zone;
     }
 
-    @NotNull Map<String, String> town(@NotNull Realm realm, @NotNull List<String> world, @NotNull TownFacts town, int blockSize) {
-        Map<String, String> words = common(world, town.facts(), realm.blocks(town), blockSize);
+    static @NotNull OfTown ofTown(@NotNull Realm realm, @NotNull Where world, @NotNull TownFacts town, int blockSize) {
+        NationFacts nation = realm.nation(world.names(), town.nation());
+        Function<UUID, Facts> toTown = id -> {
+            TownFacts other = realm.town(id);
+            return other == null ? null : other.facts();
+        };
+        return new OfTown(town, world, realm.blocks(town), nation == null ? null : nation.facts().title(), titles(town.facts().allies(), toTown),
+                titles(town.facts().enemies(), toTown), blockSize);
+    }
+
+    static @NotNull OfNation ofNation(@NotNull Realm realm, @NotNull Where world, @NotNull NationFacts nation, int blockSize) {
+        TownFacts capital = realm.town(nation.capital());
+        Function<UUID, Facts> toNation = id -> {
+            NationFacts other = realm.nation(world.names(), id);
+            return other == null ? null : other.facts();
+        };
+        return new OfNation(nation, world, realm.sums(nation), capital == null ? null : capital.facts().title(),
+                titles(nation.facts().allies(), toNation), titles(nation.facts().enemies(), toNation), blockSize);
+    }
+
+    private static @NotNull List<String> titles(@NotNull List<UUID> of, @NotNull Function<UUID, @Nullable Facts> shown) {
+        return of.isEmpty() ? List.of() : of.stream().map(shown).filter(Objects::nonNull).map(Facts::title).toList();
+    }
+
+    @NotNull Map<String, String> words(@NotNull OfTown of) {
+        TownFacts town = of.town;
+        Map<String, String> words = common(of.world, town.facts(), of.blocks, of.blockSize);
         words.put("town", town.facts().title());
         words.put("mayor", leader(town.facts().leader()));
         words.put("founder", leader(town.founder()));
         words.put("residents", number(town.facts().residents()));
-        NationFacts nation = realm.nation(world, town.nation());
-        if (nation != null) {
-            words.put("nation", nation.facts().title());
-            words.put("capital", town.isCapital() ? nation.facts().title() : "");
+        if (of.nation != null) {
+            words.put("nation", of.nation);
+            words.put("capital", town.isCapital() ? of.nation : "");
         }
         words.put("ruined", town.ruined() == null ? "" : day(town.ruined()));
         words.put("price", town.price() == null ? "" : price(town.price()));
@@ -52,33 +97,26 @@ final class TownCards {
         words.put("explosions", onOrOff(town.rules().hasExplosions()));
         int outposts = town.land().values().stream().mapToInt(land -> land.outposts().size()).sum();
         words.put("outposts", outposts == 0 ? "" : number(outposts));
-        Function<UUID, Facts> toTown = id -> realm.town(id) == null ? null : Objects.requireNonNull(realm.town(id)).facts();
-        words.put("allies", titles(town.facts().allies(), toTown));
-        words.put("enemies", titles(town.facts().enemies(), toTown));
+        words.put("allies", list(of.allies, MOST_NAMES));
+        words.put("enemies", list(of.enemies, MOST_NAMES));
         return words;
     }
 
-    @NotNull Map<String, String> nation(@NotNull Realm realm, @NotNull List<String> world, @NotNull NationFacts nation, int blockSize) {
-        Realm.Sums sums = realm.sums(nation);
-        Map<String, String> words = common(world, nation.facts(), sums.blocks(), blockSize);
-        words.put("nation", nation.facts().title());
-        words.put("leader", leader(nation.facts().leader()));
-        words.put("towns", number(sums.towns()));
-        words.put("residents", number(sums.residents()));
-        TownFacts capital = realm.town(nation.capital());
-        words.put("capital", capital == null ? "" : capital.facts().title());
-        Function<UUID, Facts> toNation = id -> {
-            NationFacts other = realm.nation(world, id);
-            return other == null ? null : other.facts();
-        };
-        words.put("allies", titles(nation.facts().allies(), toNation));
-        words.put("enemies", titles(nation.facts().enemies(), toNation));
+    @NotNull Map<String, String> words(@NotNull OfNation of) {
+        Map<String, String> words = common(of.world, of.nation.facts(), of.sums.blocks(), of.blockSize);
+        words.put("nation", of.nation.facts().title());
+        words.put("leader", leader(of.nation.facts().leader()));
+        words.put("towns", number(of.sums.towns()));
+        words.put("residents", number(of.sums.residents()));
+        words.put("capital", of.capital == null ? "" : of.capital);
+        words.put("allies", list(of.allies, MOST_NAMES));
+        words.put("enemies", list(of.enemies, MOST_NAMES));
         return words;
     }
 
-    private @NotNull Map<String, String> common(@NotNull List<String> world, @NotNull Facts facts, int blocks, int blockSize) {
+    private @NotNull Map<String, String> common(@NotNull Where world, @NotNull Facts facts, int blocks, int blockSize) {
         Map<String, String> words = new HashMap<>();
-        words.put("world", world.getFirst());
+        words.put("world", world.name());
         words.put("size", this.messages.count("cards.plot", blocks));
         words.put("area", number((long) blocks * blockSize * blockSize));
         words.put("founded", facts.founded() > 0 ? day(facts.founded()) : "");
@@ -86,7 +124,7 @@ final class TownCards {
         words.put("public", yesOrNo(facts.isPublic()));
         words.put("peaceful", yesOrNo(facts.isPeaceful()));
         words.put("spawn", facts.isPublic() && facts.canVisit() ? facts.name() : "");
-        words.put("board", facts.board());
+        words.put("board", PlainText.of(facts.board()));
         if (this.settings.showsResidents()) {
             words.put("names", list(facts.names(), MOST_NAMES));
             words.put("ranks", new TreeMap<>(facts.ranks()).entrySet().stream().filter(rank -> !rank.getValue().isEmpty())
@@ -103,22 +141,17 @@ final class TownCards {
     }
 
     /** @param blocks how many town blocks are sold or shown together */
-    @NotNull Map<String, String> plot(@NotNull List<String> world, @NotNull TownFacts town, @NotNull TownFacts.Plot plot, int blocks,
-                                      int blockSize) {
+    @NotNull Map<String, String> plot(@NotNull OfTown of, @NotNull TownFacts.Plot plot, int blocks) {
         Map<String, String> words = new HashMap<>();
-        words.put("world", world.getFirst());
-        words.put("town", town.facts().title());
+        words.put("world", of.world.name());
+        words.put("town", of.town.facts().title());
         words.put("kind", this.settings.plots().name(plot.kind()));
         words.put("plot", plot.name());
         words.put("size", this.messages.count("cards.plot", blocks));
-        words.put("area", number((long) blocks * blockSize * blockSize));
+        words.put("area", number((long) blocks * of.blockSize * of.blockSize));
         words.put("price", plot.price() == null ? "" : price(plot.price()));
         words.put("owner", this.settings.showsResidents() && plot.owner() != null ? plot.owner() : "");
         return words;
-    }
-
-    private @NotNull String titles(@NotNull Collection<UUID> of, @NotNull Function<UUID, @Nullable Facts> shown) {
-        return list(of.stream().map(shown).filter(Objects::nonNull).map(Facts::title).toList(), MOST_NAMES);
     }
 
     private @NotNull String list(@NotNull List<String> names, int most) {

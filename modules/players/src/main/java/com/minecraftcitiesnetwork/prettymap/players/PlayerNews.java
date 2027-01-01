@@ -9,7 +9,7 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 import org.jetbrains.annotations.NotNull;
 
-/** Tells open pages who is there when that changes, and otherwise only who moved or does something else. */
+/** Tells open pages who is there when that changes, and otherwise only who moved or does something else. From any thread, one after the other. */
 final class PlayerNews {
 
     /** The name of the module's part of the page. */
@@ -21,6 +21,7 @@ final class PlayerNews {
     /** What pages have to know of the settings, as JSON. Empty when all is as usual. */
     private String look = "";
     private boolean isLookNew;
+    private boolean isClosed;
 
     PlayerNews(@NotNull LiveFeed feed) {
         this.feed = feed;
@@ -28,13 +29,16 @@ final class PlayerNews {
     }
 
     /** Pages hear of it with the next {@link #tell}. */
-    void look(@NotNull String now) {
+    synchronized void look(@NotNull String now) {
         this.isLookNew |= !now.equals(this.look);
         this.look = now;
     }
 
     /** @param mounts what those sit on who are told in full. All riders have to be in the other list */
-    void tell(@NotNull List<Spot> now, @NotNull List<Mount> mounts) {
+    synchronized void tell(@NotNull List<Spot> now, @NotNull List<Mount> mounts) {
+        if (this.isClosed) {
+            return;
+        }
         String look = this.look;
         List<Spot> before = this.last;
         List<Mount> mountsBefore = this.lastMounts;
@@ -121,12 +125,20 @@ final class PlayerNews {
     }
 
     /** Nobody looks: the next page has to hear about everybody. */
-    final void forget() {
+    final synchronized void forget() {
+        if (this.isClosed) {
+            return;
+        }
         this.last = List.of();
         this.lastMounts = List.of();
         // Told all the same: a page that comes back may still show players from before
         String look = this.look;
         this.feed.greet(PART, () -> everybody(List.of(), List.of(), look));
+    }
+
+    /** From now on this says nothing any more, so that whoever takes the part off the page can be sure of it. */
+    synchronized void close() {
+        this.isClosed = true;
     }
 
     private static <T> boolean isSameGroup(@NotNull List<T> before, @NotNull List<T> now, @NotNull BiPredicate<T, T> isSame) {

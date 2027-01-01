@@ -11,4 +11,5 @@ repositories {
 dependencies {
     // Alone, as it brings along whatever other plugins it works with
     compileOnly(libs.towny) { isTransitive = false }
+    testImplementation(libs.towny) { isTransitive = false }
 }

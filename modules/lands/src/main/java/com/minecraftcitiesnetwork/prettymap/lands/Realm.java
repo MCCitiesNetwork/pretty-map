@@ -29,10 +29,6 @@ final class Realm {
         }
     }
 
-    /** What is shown of a land in one world. */
-    record Here(@NotNull LandFacts land, @NotNull Blocks chunks) {
-    }
-
     private final LandSettings settings;
     private final Names names;
     /** All that Lands tells of, by id. */
@@ -40,7 +36,7 @@ final class Realm {
     private final Map<String, LandFacts> lands = new HashMap<>();
     private final Map<String, NationFacts> nations = new HashMap<>();
     /** By the name of the world. */
-    private final Map<String, List<Here>> ofWorlds = new LinkedHashMap<>();
+    private final Map<String, List<LandFacts>> ofWorlds = new LinkedHashMap<>();
     private final Map<String, Integer> chunks = new HashMap<>();
     private final Map<String, Sums> sums = new HashMap<>();
     /** The nations of lands that nobody is to see. */
@@ -74,15 +70,14 @@ final class Realm {
         }
     }
 
-    private @NotNull List<Here> landsIn(@NotNull List<String> world, @NotNull List<LandFacts> lands) {
-        List<Here> shown = new ArrayList<>();
+    private @NotNull List<LandFacts> landsIn(@NotNull List<String> world, @NotNull List<LandFacts> lands) {
+        List<LandFacts> shown = new ArrayList<>();
         for (LandFacts land : lands) {
-            long[] claimed = land.chunks().get(world.getFirst());
-            if (claimed != null && claimed.length > 0 && mayShow(land) && shows(world, land)) {
-                Here here = new Here(land, Blocks.of(claimed));
-                shown.add(here);
+            Blocks claimed = land.chunks().get(world.getFirst());
+            if (claimed != null && claimed.count() > 0 && mayShow(land) && shows(world, land)) {
+                shown.add(land);
                 this.lands.put(land.facts().id(), land);
-                this.chunks.merge(land.facts().id(), here.chunks.count(), Integer::sum);
+                this.chunks.merge(land.facts().id(), claimed.count(), Integer::sum);
             }
         }
         return shown;
@@ -123,7 +118,7 @@ final class Realm {
         return owner == null ? List.of() : List.of(owner.toString(), this.names.of(owner));
     }
 
-    @NotNull List<Here> landsIn(@NotNull String world) {
+    @NotNull List<LandFacts> landsIn(@NotNull String world) {
         return this.ofWorlds.getOrDefault(world, List.of());
     }
 

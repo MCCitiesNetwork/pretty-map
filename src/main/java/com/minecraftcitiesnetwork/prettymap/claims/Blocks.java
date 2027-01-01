@@ -19,11 +19,29 @@ public final class Blocks {
     }
 
     public static @NotNull Blocks of(long... blocks) {
-        return new Blocks(Arrays.stream(blocks).sorted().distinct().toArray());
+        return sort(blocks.clone());
     }
 
     public static @NotNull Blocks together(@NotNull Collection<Blocks> parts) {
-        return of(parts.stream().flatMapToLong(part -> Arrays.stream(part.sorted)).toArray());
+        long[] all = new long[parts.stream().mapToInt(Blocks::count).sum()];
+        int count = 0;
+        for (Blocks part : parts) {
+            System.arraycopy(part.sorted, 0, all, count, part.count());
+            count += part.count();
+        }
+        return sort(all);
+    }
+
+    /** Without streams, as they make an object of each block, and some land is looked at again and again. */
+    private static @NotNull Blocks sort(long @NotNull [] blocks) {
+        Arrays.sort(blocks);
+        int count = 0;
+        for (long block : blocks) {
+            if (count == 0 || blocks[count - 1] != block) {
+                blocks[count++] = block;
+            }
+        }
+        return new Blocks(count == blocks.length ? blocks : Arrays.copyOf(blocks, count));
     }
 
     /** One number for the x and z of a square. */
