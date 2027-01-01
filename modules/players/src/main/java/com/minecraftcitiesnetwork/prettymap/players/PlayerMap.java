@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.io.IOException;
@@ -44,6 +45,8 @@ final class PlayerMap implements AutoCloseable {
         this.plugin = plugin;
         this.store = new FaceStore(faces, () -> settings.get().skinsFrom(), SKIN_WITHIN, plugin.getLogger());
         this.settings = settings;
+        PlayerProfile nobody = plugin.getServer().createProfile(Rehearsal.NOBODY);
+        this.beside.execute(() -> Rehearsal.run(nobody));
     }
 
     /** This world is on the map, and its pages listen to the feed. Main thread only. */

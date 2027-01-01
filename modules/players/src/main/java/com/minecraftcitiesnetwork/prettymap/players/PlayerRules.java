@@ -39,8 +39,7 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
             return "spectator";
         }
         // Vanish plugins mark their players this way. No setting shows those
-        if (player.isInvisible() && !this.settings.get().showsInvisible()
-                || player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean)) {
+        if (player.isInvisible() && !this.settings.get().showsInvisible() || isVanished(player)) {
             return "invisible";
         }
         if (!player.hasPermission(SHOWN)) {
@@ -52,6 +51,15 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
         World world = player.getWorld();
         return this.settings.get().whyHidden(List.of(world.getName(), world.getKey().toString()),
                 player.getGameMode().name().toLowerCase(Locale.ROOT), player.isSneaking(), () -> isUnderground(player));
+    }
+
+    private static boolean isVanished(@NotNull Player player) {
+        for (MetadataValue note : player.getMetadata("vanished")) {
+            if (note.asBoolean()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether there is no light of the sky and natural ground above, so that cellars count and rooms without a window do not. */
