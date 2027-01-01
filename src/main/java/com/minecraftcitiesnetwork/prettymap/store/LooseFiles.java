@@ -68,6 +68,15 @@ final class LooseFiles<K> {
         }
     }
 
+    /** How many wait for their turn. */
+    int count() {
+        return this.since.size();
+    }
+
+    boolean holds(@NotNull K file) {
+        return this.since.containsKey(file);
+    }
+
     void clear() {
         this.since.clear();
         this.current = null;

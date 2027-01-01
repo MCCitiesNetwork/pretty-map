@@ -425,6 +425,22 @@ With twelve threads at work that save then drew for about 1,100 patches at once,
 
 What would change this: nothing that is known. The heights are less than 3 bytes for each chunk of 16 x 16 blocks.
 
+## More for very large worlds (January 2027)
+
+The map had a limit of 40,000 blocks from its middle. Without it, an area of 196,608 x 98,304 blocks was tried: 294,912 patches and, once all is drawn, 1.8 million files. What grew badly went in: patches
+without any land are passed instead of drawn, the book of files takes 25 MB instead of 195, pages get the list of files in parts (272 kB instead of 1.9 MB after each change), and the notes of chunks are written less
+often. Times are from a Ryzen 5 5600.
+
+Left out:
+
+- Notes of chunks (`chunks.gz`) of which only the changed parts are written. At this size they take about 300 MB, and 1.6 s of the thread that draws each time. At most every 25 minutes that is 17 GB a day while somebody builds
+  all day, and nothing changes for worlds up to about 64,000 x 64,000 blocks. Parts in files of their own would need an order for kills that spans many files. That is worth it only for somebody with such a world and a disk that wears out.
+- Saving the heights packed, for a quicker start. After a start the land from afar is worked out again from 18,432 files of level 3, which takes about 20 s of processor time. A file of the packed heights would by our estimate be 70 MB more to write with each save, where a third is land,
+  and has to be thrown away after each kill, as it may be older than the files.
+- Lamps, signs and other details that learn from the region files which chunks changed: they look at the times of all 73,728 files once a minute. That was not measured at this size with all files there.
+
+What would change this: a server that runs such a world for good.
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.

@@ -15,6 +15,9 @@ import org.jetbrains.annotations.Nullable;
 public final class DrawnArea {
 
     private static final String FILE = "area.txt";
+    /** Before version 0.1.6 a map ended here, whatever the settings said, and before 0.1.5 there. Nobody heard of it. */
+    private static final int ENDED_AT = 40_000;
+    private static final int ENDED_BEFORE = 30_000;
 
     private DrawnArea() {
     }
@@ -33,6 +36,24 @@ public final class DrawnArea {
             // Written in one step, so somebody has changed it
             return null;
         }
+    }
+
+    /** The same, and for a map from before this was written down the area that it must have had with these settings. Null when nothing was drawn yet. */
+    public static @Nullable MapArea before(@NotNull Path folder, @NotNull MapArea next) throws IOException {
+        MapArea known = of(folder, next.seaLevel());
+        if (known != null || Files.notExists(folder.resolve("chunks.gz"))) {
+            return known;
+        }
+        return new MapArea(next.middleX(), next.middleZ(), Math.min(next.radius(), ENDED_BEFORE), Math.min(next.radiusZ(), ENDED_BEFORE), next.seaLevel());
+    }
+
+    /** Whether a map ended only because no version before let it reach any farther, so that its owner may not know how much more they ask for. */
+    public static boolean wasCut(@NotNull MapArea before, @NotNull MapArea next) {
+        return isCut(before.radius(), next.radius()) || isCut(before.radiusZ(), next.radiusZ());
+    }
+
+    private static boolean isCut(int before, int next) {
+        return (before == ENDED_AT || before == ENDED_BEFORE) && next > before;
     }
 
     /** What {@link com.minecraftcitiesnetwork.prettymap.city.Sight} said then, or null when nobody knows. */

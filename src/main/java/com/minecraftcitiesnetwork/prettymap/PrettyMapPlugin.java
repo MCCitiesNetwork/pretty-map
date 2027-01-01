@@ -1,6 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap;
 
+import com.minecraftcitiesnetwork.prettymap.build.DrawnArea;
 import com.minecraftcitiesnetwork.prettymap.build.Land;
+import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.build.Props;
 import com.minecraftcitiesnetwork.prettymap.command.MapOwner;
@@ -127,8 +129,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         try {
             OldFolder.move(this.folder, getLogger());
             World first = getServer().getWorlds().getFirst();
-            int[] area = Worlds.firstArea(first);
-            this.loader.writeFirst(first.getName(), area[0], area[1], area[2]);
+            Worlds.FirstArea area = Worlds.firstArea(first);
+            String about = area.describe(first.getName());
+            if (this.loader.writeFirst(first.getName(), area.middleX(), area.middleZ(), area.radius()) && about != null) {
+                getLogger().info(about);
+            }
             this.choices = new Choices(this.folder);
             this.settings.set(this.loader.loadToFollow().with(this.choices));
             this.isPaused = this.choices.isPaused();
@@ -552,7 +557,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 this.props.forEach(started.worker()::showProps);
                 started.start(List.copyOf(this.packs.values()));
                 showParts();
-                followWorlds(getLogger()::severe);
+                followWorlds(getLogger()::severe, true);
                 this.markers.readFiles(problems -> { });
                 this.isStarting = false;
                 done.accept(true);
@@ -592,16 +597,17 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         if (this.map == null) {
             return;
         }
-        followWorlds(problem -> { });
+        followWorlds(problem -> { }, false);
         this.markers.readFiles(problems -> { });
     }
 
     /**
      * Makes the worlds on the map those of the settings, as far as the server has them now. Main thread only.
      *
-     * @param answer hears what is not as the settings want it
+     * @param answer  hears what is not as the settings want it
+     * @param isAsked whether somebody asked for that. Otherwise worlds that are on the map keep their areas, as nobody would hear the question whether land may go
      */
-    private void followWorlds(@NotNull Consumer<String> answer) {
+    private void followWorlds(@NotNull Consumer<String> answer, boolean isAsked) {
         PrettyMap running = this.map;
         if (running == null) {
             return;
@@ -618,7 +624,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 answer.accept("There is no world named " + wanted.world() + " yet. If that stays so, change it in worlds.yml.");
                 continue;
             }
-            MapWorld next = Worlds.describe(world, wanted);
+            MapWorld next = asLargeAsPossible(running, Worlds.describe(world, wanted), i, wanted.title(), answer);
+            if (next == null) {
+                continue;
+            }
             PrettyMap.Wish wish = new PrettyMap.Wish(i, wanted);
             if (wishes.putIfAbsent(next.id(), wish) != null) {
                 answer.accept(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
@@ -633,7 +642,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 MapWorld drawn = running.world(next.id());
                 if (drawn == null) {
                     answer.accept("The map of " + wanted.title() + " is still opening. If you changed its area, reload again in a moment.");
-                } else if (!drawn.equals(next)) {
+                } else if (isAsked && !drawn.equals(next)) {
                     getServer().getScheduler().runTaskAsynchronously(this, () -> change(running, next, wish, before, answer));
                 }
             }
@@ -650,6 +659,27 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             }
             return isGone;
         });
+    }
+
+    /** The world as the settings want it. When the server has too little memory for that, it stays as it was drawn, such as by an older version that did not go so far. Null when nothing was. */
+    private @Nullable MapWorld asLargeAsPossible(@NotNull PrettyMap running, @NotNull MapWorld next, int place, @NotNull String title, @NotNull Consumer<String> answer) {
+        long memory = Runtime.getRuntime().maxMemory();
+        String tooLarge = Worlds.tooLarge(title, next.area(), memory);
+        if (tooLarge == null) {
+            return next;
+        }
+        MapArea before = null;
+        try {
+            before = running.areaBefore(next, place);
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "Could not find out how far " + next.id() + " was drawn.", ex);
+        }
+        if (before == null || Worlds.tooLarge(title, before, memory) != null) {
+            answer.accept(tooLarge);
+            return null;
+        }
+        answer.accept(tooLarge + " Until then the map stays as it was drawn.");
+        return new MapWorld(next.id(), next.regions(), before, next.sight());
     }
 
     private void add(@NotNull PrettyMap running, @NotNull World world, @NotNull MapWorld next, @NotNull PrettyMap.Wish wish,
@@ -677,13 +707,16 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                         @NotNull Consumer<String> answer) {
         try {
             int lost = running.lostBy(next);
+            MapWorld drawn = running.world(next.id());
+            String growth = drawn != null && DrawnArea.wasCut(drawn.area(), next.area()) ? PrettyMap.aboutGrowth(drawn.area(), next.area()) : null;
             long now = System.nanoTime();
             Doubt before = this.doubts.remove(next.id());
             boolean isSure = before != null && before.next.equals(next) && now - before.since < SURE_WITHIN;
-            if (lost > 0 && !isSure) {
+            if ((lost > 0 || growth != null) && !isSure) {
                 this.doubts.put(next.id(), new Doubt(next, now));
-                onMainThread(() -> answer.accept("The new area of " + wish.settings().title() + " leaves out " + PrettyMap.inWords(lost)
-                        + " that are drawn. To delete them from the map, use /prettymap reload again within five minutes."));
+                onMainThread(() -> answer.accept(lost > 0 ? "The new area of " + wish.settings().title() + " leaves out " + PrettyMap.inWords(lost)
+                        + " that are drawn. To delete them from the map, use /prettymap reload again within five minutes."
+                        : "The map of " + wish.settings().title() + " would become larger. " + growth + " To let it grow, use /prettymap reload again within five minutes."));
                 return;
             }
             onMainThread(() -> {
@@ -727,7 +760,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                     return;
                 }
                 if (isRead) {
-                    followWorlds(answer);
+                    followWorlds(answer, true);
                     this.markers.readFiles(problems -> answer.accept(aboutMarkers(problems)));
                     this.modules.reload(answer);
                 }

@@ -87,13 +87,22 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- No size that an owner sets is cut down. `Worlds.tooLarge` only refuses what the server has no memory for (then the map stays as it was drawn), and `FARTHEST_BORDER` only limits what a new map begins with. So think of a world of 196,608 x 98,304 blocks:
+  it has 1.7 million files, 74,000 region files and heights whose number does not fit into 31 bits. Whatever goes through all files, patches or regions may do so once at the start, and otherwise only a part at a time, as
+  `WorldDrawing.look` does. `FileBook` holds what is known of each file in about 10 bytes: never keep an object for each.
+- `WorldDrawing.passEmpty` counts patches as drawn at once when neither the world nor the map has anything there, as most of an area is that reaches farther than anybody has been. What makes a patch look different has to
+  stand in `isEmpty`: region files also around its edge, the memory of the server, props, and what the map had drawn there. The ledger must go on saying that there was no chunk, or nobody notices when one comes. `EmptyLandTest` has a place for each that looks empty and is not.
+- Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
+  Until it is here, `choose.js` keeps the rough city and `pieces.read` waits. A part that does not come, whatever the answer, is asked for again and never taken for empty, or the page shows open sea.
+  `-Dprettymap.files-at-once=1` gives any map its list in parts: `picture.test.js` runs like that. A new address below `data/` has to stand in `MapServer.DATA` as well, so test it through the web server.
 - Whoever takes a patch off `ledger.drawn()` also takes its view (`views.take`). Otherwise the next change there draws only itself, and the patch counts as drawn while the rest of it is lost.
 - `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
   has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
-  Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
+  Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. The same goes for a map that older
+  versions ended at 40,000 or 30,000 blocks and that the settings want larger (`DrawnArea.wasCut`): its owner has never seen that, and it can take a lot of the disk. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
 - `MapWorker.remove` and `add` are followed in their order, so both together exchange a world while the server runs. Pages get the files of the one before until the new one is open.
 - `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `Guesser`, `web/piece.js` and
   `web/runs.js`.
@@ -148,7 +157,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `AppManifest` tells browsers how to install the map as an app. Its icon is `web/app.png`, made from `docs/images/logo.svg` without its round corners, or
   the owner's `app-icon.png`, which `Icons` reads. Ours may be cut to a circle, so keep its edges empty.
 - `heights.js` knows exact heights only of some places. `at` gives null and sends for them when they are not here, `atLeast`
-  something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have 134 MB.
+  something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have hundreds of MB.
 - The page never gives up: whatever does not come is asked for again. After an update of the plugin, open pages load anew
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces

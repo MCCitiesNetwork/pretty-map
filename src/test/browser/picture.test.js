@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PATIENCE, errors, isFine, look, map, noteErrors, open, openEmpty, openLook, page, rest, settle } from './open-page.js';
 
+// All of these go the way of a very large world, and those in page.test.js that of a usual one
+map.isInParts = true;
+
 test('the whole town is drawn', async () => {
 	await open();
 	await isFine();

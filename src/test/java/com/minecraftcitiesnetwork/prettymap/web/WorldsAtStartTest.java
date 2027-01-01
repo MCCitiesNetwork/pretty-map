@@ -158,6 +158,22 @@ class WorldsAtStartTest {
         Assertions.assertEquals(world("city", RADIUS), this.map.withoutLoss(world("city", RADIUS), 0));
     }
 
+    /** Version 0.1.5 drew 40,000 blocks to each side and told nobody, whatever the settings said. */
+    @Test
+    void aMapThatWasCutGrowsOnlyOnceItsOwnerHasHeardOfIt() throws IOException {
+        Path drawn = Files.createDirectories(this.folder.resolve("map"));
+        Files.writeString(drawn.resolve("area.txt"), "0 0 40000 0\n");
+        Assertions.assertEquals(world("city", 40_000), this.map.withoutLoss(world("city", 60_000), 0));
+        Assertions.assertEquals(world("city", 40_000).area(), this.map.areaBefore(world("city", 30_000_000), 0));
+        String said = PrettyMap.aboutGrowth(world("city", 40_000).area(), world("city", 60_000).area());
+        for (String part : new String[] {"40,000", "60,000", "13 GB"}) {
+            Assertions.assertTrue(said.contains(part), part + " in: " + said);
+        }
+        // Somebody has changed the settings since
+        Files.writeString(drawn.resolve("area.txt"), "0 0 5000 0\n");
+        Assertions.assertEquals(world("city", 60_000), this.map.withoutLoss(world("city", 60_000), 0));
+    }
+
     /** What a page would hear: the names of all worlds, and how each opens. */
     private @NotNull String names() throws IOException, InterruptedException {
         try (HttpClient client = HttpClient.newHttpClient()) {

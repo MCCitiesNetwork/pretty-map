@@ -8,7 +8,7 @@ Object.assign(globalThis, { document: nothing, visualViewport: nothing, addEvent
 	matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 0, homeOf: () => [0, 0, 79, 0, 0] });
 const { Camera } = await import('../../main/resources/web/camera.js');
 const { Chooser } = await import('../../main/resources/web/choose.js');
-const { BLOCKS } = await import('../../main/resources/web/levels.js');
+const { BLOCKS, ROUGH } = await import('../../main/resources/web/levels.js');
 const { BOTTOM } = await import('../../main/resources/web/heights.js');
 
 /** The least detail that any computer gets. */
@@ -16,12 +16,12 @@ const LEAST = { blocks: 1, cells: 2.5, isFine: false };
 const LOW = 64, MOUNTAIN = 156, PEAK = 290, TREES = 10;
 
 /** Somebody looks at the middle of a world whose ground is flat and so high. */
-function visitor(ground, about = {}) {
+function visitor(ground, about = {}, knows = () => true) {
 	const heights = { at: () => ground, atLeast: () => ground, keepAround() { } };
 	const city = { heights, places: () => [-1, 0].flatMap(x => [[x, -1], [x, 0]]),
 		about: { sea: 62, kind: 'normal', middle: [0, 0], radius: 4000, start: [0, 0, 79], ...about } };
 	const here = { state: 'here' }, camera = new Camera(city);
-	const pieces = { frame: 0, has: () => true, topOf: () => ground - BOTTOM + TREES, groundOf: () => 0, find: () => here, get: level => ({ ...here, level }) };
+	const pieces = { frame: 0, has: () => true, knows, topOf: () => ground - BOTTOM + TREES, groundOf: () => 0, find: () => here, get: level => ({ ...here, level }) };
 	const chooser = new Chooser(pieces, camera, city);
 	return { camera, look(lean, distance) {
 		[camera.p, camera.d] = [lean, distance];
@@ -30,7 +30,7 @@ function visitor(ground, about = {}) {
 		camera.aim(innerWidth, innerHeight);
 		pieces.frame += 5;
 		const chosen = chooser.choose(LEAST);
-		return { nearest: Math.min(...chosen.map(({ distance }) => distance)), real: chosen.filter(({ piece }) => piece.level === BLOCKS).length };
+		return { nearest: Math.min(...chosen.map(({ distance }) => distance)), real: chosen.filter(({ piece }) => piece.level === BLOCKS).length, finest: Math.min(...chosen.map(({ piece }) => piece.level)) };
 	} };
 }
 
@@ -69,4 +69,10 @@ test('on a curved world as well', () => {
 		assert.ok(high.camera.ball, `a ball from ${distance}`);
 		assert.ok(Math.abs(far - near) < near * .05, `${far} and not ${near} from ${distance}`);
 	}
+});
+
+test('the rough city stays until it is known which finer pieces there are', () => {
+	const unknown = visitor(LOW, {}, () => false).look(0, 79);
+	assert.equal(unknown.finest, ROUGH);
+	assert.equal(visitor(LOW).look(0, 79).finest, BLOCKS);
 });

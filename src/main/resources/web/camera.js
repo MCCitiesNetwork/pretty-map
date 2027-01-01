@@ -9,8 +9,8 @@ const ISLANDS = 64;
 const NEAREST = 12;
 /** How far anybody can tilt it, in degrees, when the owner has said nothing else. */
 const STEEPEST = 86;
-/** Nobody comes farther away than this, and at least so far there is something to see. */
-const FARTHEST = 30000, HORIZON = 9000;
+/** At least so far there is something to see. */
+const HORIZON = 9000;
 /** All of a world fits into the window with this much room to spare. */
 const SPARE = 1.15;
 /** The same for a world that is a ball by then. */
@@ -79,7 +79,7 @@ export class Camera {
 		if (isBall(about)) return radiusOf(about) * BALL_SPARE / Math.tan(LENS) / narrow;
 		const most = about.half ? Math.max(about.half[1], about.half[0] * innerHeight / innerWidth) : about.radius / narrow;
 		const wanted = about.farthest ? Math.max(NEAREST, distanceFor(about.farthest)) : Infinity;
-		return Math.min(FARTHEST, most * SPARE / Math.tan(LENS), wanted);
+		return Math.min(most * SPARE / Math.tan(LENS), wanted);
 	}
 
 	/** The distance nearest to this one that the camera may have. */

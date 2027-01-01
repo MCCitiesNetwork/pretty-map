@@ -19,7 +19,7 @@ const { Pieces } = await import(`${WEB}pieces.js`);
 
 const DETAIL = { blocks: 4, cells: 6, isFine: false };
 const heights = { at: () => 64, atLeast: () => 64, keepAround() {}, highestIn: () => 140, lowestIn: () => 120 };
-const city = { heights, places: () => [[-1, -1], [-1, 0], [0, -1], [0, 0]], has: () => true, hasFile: () => false,
+const city = { heights, places: () => [[-1, -1], [-1, 0], [0, -1], [0, 0]], has: () => true, knows: () => true, hasFile: () => false,
 	address: (level, x, z) => `http://map/${level}/${x}_${z}?v=1`, firstAddress: () => undefined,
 	about: { sea: 62, kind: 'land', middle: [0, 0], radius: END, start: [0, 0, 79] } };
 

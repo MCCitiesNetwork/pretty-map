@@ -2,7 +2,7 @@
 import { load, loadChange } from './file.js';
 import { BYTES, Heights, namesFor } from './heights.js';
 import { forNow } from './keep.js';
-import { LAST_PICTURES, placeOf } from './levels.js';
+import { LAST_PICTURES, placeOf, widthOf } from './levels.js';
 import { touch } from './redraw.js';
 import { settings } from './settings.js';
 import { readAddress } from './worlds.js';
@@ -31,6 +31,21 @@ async function unzip(url) {
 
 // A world has no files yet when it has only just come onto the map
 const loadList = async ({ folder }) => (await unzip(`data/${folder}list.gz`) || new Response('{}')).json();
+
+/** A part of the list, or null once nobody wants it any more. Whatever else comes, also a 404, only means that it is not here yet: without it the page would take the land for open sea. */
+async function loadPart(world, name, isWanted) {
+	while (isWanted()) {
+		try {
+			const file = await unzip(`data/${world.folder}${name}.gz`);
+			if (file) return await file.json();
+		} catch {
+			// The line broke in the middle of it
+		}
+		await new Promise(done => setTimeout(done, TRY_AGAIN));
+	}
+	return null;
+}
+
 const bytesOf = async answer => new Uint8Array(await answer.arrayBuffer());
 /** So many places at once fit into one address. */
 const PLACES = 32;
@@ -99,6 +114,10 @@ function become(object, other) {
 	Object.assign(object, other);
 }
 
+/** What placeOf gives, back into a place: shifted up and down again, so that places below zero are below zero. */
+const atPlace = place => ({ x: place << 2 >> 17, z: place << 17 >> 17 });
+const partName = (east, south) => `list/${east}_${south}`;
+
 /** Starts as soon as this file is here, while the rest of the page is still on its way. */
 const start = loadAbout().then(async ({ worlds, ...about }) => {
 	const { world, place } = readAddress(worlds), names = namesFor(world, keptPlace() ?? place ?? homeOf(world));
@@ -123,6 +142,10 @@ export class City {
 	shapes;
 	/** Of each level, by place: sixteen times the version of the file, and which of its four pieces there are. */
 	#files;
+	/** The list of a large world leaves out what is only needed near by. That comes in squares so many blocks wide, or 0 when all is here. */
+	#part = 0;
+	/** What has come or is coming of those, by place. `isHere` says which. */
+	#parts = new Map();
 	/** The address of each file when it was loaded first, by the same without a version. */
 	#first = new Map();
 	/** The highest version of any file that this page has heard of. */
@@ -158,7 +181,55 @@ export class City {
 		this.heights = heights;
 		this.#files = Array.from({ length: LAST_PICTURES + 1 }, () => new Map());
 		this.version = list.version ?? 0;
+		this.#part = list.parts ?? 0;
+		this.#parts = new Map();
 		readList(list, (...file) => this.note(file));
+	}
+
+	/** Gets the part of the list with the files near a place, unless it is here. */
+	#partAt(x, z) {
+		const east = Math.floor(x / this.#part), south = Math.floor(z / this.#part), name = placeOf(east, south);
+		let part = this.#parts.get(name);
+		if (!part) {
+			this.#parts.set(name, part = { name: partName(east, south), isHere: false });
+			// Another world may be open by then
+			const files = this.#files, isWanted = () => files === this.#files;
+			part.coming = loadPart(this.about, part.name, isWanted).then(list => {
+				if (!isWanted()) return;
+				// News that came meanwhile know more than this
+				readList(list, (...file) => file[4] > (this.#versionOf(...file) || 0) && this.note(file));
+				part.isHere = true;
+				touch();
+			});
+		}
+		return part;
+	}
+
+	/** The world has grown so large that its list comes in parts, or is no longer that large. Of what the page knew until now it has all parts, as nothing there may become rough again. */
+	#changeTo(part) {
+		this.#part = part;
+		this.#parts = new Map();
+		if (!part) return;
+		this.#files.forEach((files, level) => {
+			// Four pieces lie in a file
+			const wide = widthOf(level) * 2;
+			if (wide > part) return;
+			for (const place of files.keys()) {
+				const { x, z } = atPlace(place), east = Math.floor(x * wide / part), south = Math.floor(z * wide / part), name = placeOf(east, south);
+				if (!this.#parts.has(name)) this.#parts.set(name, { name: partName(east, south), isHere: true, coming: Promise.resolve() });
+			}
+		});
+	}
+
+	/** Whether the page knows all files of finer pieces at the place of this one. When not, it sends for them. */
+	knows(level, x, z) {
+		const width = widthOf(level);
+		return !this.#part || this.#partAt(x * width, z * width).isHere;
+	}
+
+	/** Waits until it does. */
+	async know(level, x, z) {
+		if (!this.knows(level, x, z)) await this.#partAt(x * widthOf(level), z * widthOf(level)).coming;
 	}
 
 	/** Takes over what the owner of the server has changed. Returns false when that needs a new page. */
@@ -201,8 +272,7 @@ export class City {
 	/** The places of all pieces of a level. */
 	places(level) {
 		return [...this.#files[level]].flatMap(([place, file]) => {
-			// Shifted up and down again, so that places below zero are below zero
-			const x = place << 2 >> 17, z = place << 17 >> 17;
+			const { x, z } = atPlace(place);
 			return [0, 1, 2, 3].filter(i => file % 16 >> i & 1).map(i => [x * 2 + (i & 1), z * 2 + (i >> 1)]);
 		});
 	}
@@ -253,11 +323,16 @@ export class City {
 
 	/** What changed on the server since this page last heard of it. */
 	async missed() {
+		const known = this.#files, isWanted = () => known === this.#files;
 		const [about, list] = await Promise.all([json('map.json'), loadList(this.about)]);
+		if (isWanted() && !!list.parts !== !!this.#part) this.#changeTo(list.parts ?? 0);
+		const parts = await Promise.all([...this.#parts.values()].map(({ name }) => loadPart(this.about, name, isWanted)));
 		const files = [];
-		readList(list, (level, x, z, pieces, version) => {
-			if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
-		});
+		for (const one of [list, ...parts]) {
+			readList(one ?? {}, (level, x, z, pieces, version) => {
+				if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
+			});
+		}
 		return { shapes: about.shapes, props: about.props, banners: about.banners, signs: about.signs, displayTexts: about.displayTexts, files, version: list.version };
 	}
 }

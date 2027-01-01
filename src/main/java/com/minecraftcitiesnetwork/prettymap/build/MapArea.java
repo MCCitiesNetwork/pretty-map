@@ -45,6 +45,12 @@ public record MapArea(int middleX, int middleZ, int radius, int radiusZ, int sea
         return Math.max(east - west(), south - north()) / GroundMap.STEP + 1;
     }
 
+    /** About how many patches lie in it. */
+    public double patches() {
+        double wide = 2.0 * this.radius;
+        return (isRound() ? Math.PI / 4 * wide * wide : wide * 2 * this.radiusZ) / (Patch.SIZE * Patch.SIZE);
+    }
+
     /** How many spots of 8 x 8 blocks the map is wide and long. */
     public int size() {
         return steps() * GroundMap.STEP / Patch.Ground.SPOT;

@@ -366,7 +366,11 @@ public final class MapWorker implements Runnable {
         }
         if (now - this.lastLook >= LOOK_EVERY) {
             this.lastLook = now;
-            each("look at the saved files of", world -> world.look(now));
+            each("look at the saved files of", world -> {
+                if (world.look(now)) {
+                    this.lastLook = 0;
+                }
+            });
         }
         boolean isBusy = this.isServerBusy.getAsBoolean();
         boolean isPaused = this.isPaused;
@@ -395,7 +399,7 @@ public final class MapWorker implements Runnable {
         show();
         saveIfDue();
         // With nothing to draw there is time to take away land outside the map, to look for heads, banners, lamps and what somebody painted on maps, and to make the files smaller, for some milliseconds in each turn
-        boolean hasTidied = next == null && !isPaused && !isBusy && this.builders.busy() == 0 && this.pace.left(start, percent) <= 0
+        boolean hasTidied = next == null && !isPaused && this.worlds.stream().noneMatch(WorldDrawing::isPassing) && !isBusy && this.builders.busy() == 0 && this.pace.left(start, percent) <= 0
                 && (lookAtMaps(now) || this.worlds.stream().anyMatch(world -> world.trim() || world.lookForDetails(now) || world.light(now) || world.tidy(now)));
         if (!isIdle || hasTidied) {
             this.pace.add(start, this.clock.getCurrentThreadCpuTime() - worked, percent);
@@ -583,7 +587,11 @@ public final class MapWorker implements Runnable {
         } catch (IOException | RuntimeException ex) {
             this.logger.log(Level.WARNING, "Could not get the shapes of blocks ready for pages. Trying again later.", ex);
         }
-        saveWorlds();
+        each("save the map of", world -> {
+            if (world.isSaveDue(now)) {
+                world.save(now);
+            }
+        });
     }
 
     private void saveWorlds() {

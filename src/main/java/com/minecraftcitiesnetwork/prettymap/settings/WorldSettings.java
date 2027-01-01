@@ -35,7 +35,6 @@ public record WorldSettings(
 ) {
 
     public static final int DEFAULT_RADIUS = 3000;
-    public static final int LARGEST_RADIUS = 40_000;
     private static final Set<String> KINDS = Set.of("land", "roofed", "floating");
     private static final Set<String> GLOBES = Set.of("part", "whole");
 
@@ -44,8 +43,8 @@ public record WorldSettings(
         start = start == null ? StartSettings.WHOLE_WORLD : start;
         look = look == null ? WorldLook.USUAL : look;
         // A number that is missing arrives as 0
-        radius = radius <= 0 ? DEFAULT_RADIUS : Math.min(LARGEST_RADIUS, radius);
-        radiusZ = Math.clamp(radiusZ, 0, LARGEST_RADIUS);
+        radius = radius <= 0 ? DEFAULT_RADIUS : radius;
+        radiusZ = Math.max(0, radiusZ);
         kind = kind == null ? "" : kind.strip().toLowerCase(Locale.ROOT);
         kind = KINDS.contains(kind) ? kind : null;
         globe = globe == null ? "" : globe.strip().toLowerCase(Locale.ROOT);

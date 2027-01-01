@@ -3,7 +3,7 @@
 Everything the page loads lies in `plugins/PrettyMap/generated/map/`, or in `map-folder`, as plain files packed with gzip.
 Only some files of level 0 are packed in [a way of their own](#the-guessed-way), though they are named `.gz` as well. The files of the levels are
 always up to date there. `list.gz` is some minutes old, as the plugin answers for it from memory. `shapes.json.gz`, `textures.gz`,
-`props.gz`, `rough.gz`, the files of level 7 and those in `tops/`, `heads/`, `banners/`, `signs/` and `texts/` are nowhere on disk. A web server in front
+`props.gz`, `rough.gz`, the files of level 7 and those in `list/`, `tops/`, `heads/`, `banners/`, `signs/` and `texts/` are nowhere on disk. A web server in front
 has to pass all of those on, and everything with `from=` in its address.
 
 `rough.gz` holds two heights for each square of 8 x 8 spots of 8 x 8 blocks: the highest roof of each, and then the lowest ground.
@@ -11,7 +11,7 @@ has to pass all of those on, and everything with `from=` in its address.
 `tops/<x>_<z>,<x>_<z>.gz` holds several of them one after the other, at most 32. Places beside the map are all 0.
 
 Pages keep `rough.gz` and only those places that they need: where the camera is, and where markers lie on the ground.
-All exact heights together would be 2 MB for a small world and 134 MB for the largest. All numbers are little endian.
+All exact heights together would be 2 MB for a small world, and 600 MB for one of 196,608 x 98,304 blocks. All numbers are little endian.
 
 ## Worlds
 
@@ -304,6 +304,10 @@ as the difference to the file before, starting from 0, since that packs far smal
 The version goes into the address of the file, so browsers keep every file until it changes. A version never stands for
 two contents, so none is used again, and a new map begins at a random one, as browsers may still have files of a map that
 was deleted. Older maps have a list without `files`; the plugin reads it and writes a new one.
+
+With more than 100,000 files, so from about 30,000 x 30,000 blocks full of land, pages get a shorter list: without the files of level 0, 1, 2 and 7, and with `parts`, which says
+how many blocks wide the squares are that those come in (8192). `list/<x>_<z>.gz` has those of one square, in the same form, with the place of its north-west corner
+divided by that width. The page asks for a square once it needs finer pieces than level 3 there. `list.gz` on the disk always has all files.
 
 ## Lamps at night
 

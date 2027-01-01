@@ -24,7 +24,7 @@ class HeightNewsTest {
         Assertions.assertFalse(news.isEmpty());
         Assertions.assertTrue(news.areFew());
         Assertions.assertEquals(1000, news.heights().size());
-        Assertions.assertArrayEquals(new int[] {999, 999 % 256}, news.heights().getLast());
+        Assertions.assertArrayEquals(new long[] {999, 999 % 256}, news.heights().getLast());
         Assertions.assertEquals(10, news.places().size());
     }
 
