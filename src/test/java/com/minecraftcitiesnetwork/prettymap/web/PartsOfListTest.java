@@ -10,6 +10,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.build.LiveChunks;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
+import com.minecraftcitiesnetwork.prettymap.build.OneChair;
 import com.minecraftcitiesnetwork.prettymap.city.RandomWorld;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.settings.PrettyMapSettings;
@@ -32,6 +33,7 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import java.util.zip.GZIPInputStream;
 import org.jetbrains.annotations.NotNull;
@@ -101,6 +103,13 @@ class PartsOfListTest {
         return found;
     }
 
+    /** Those of the whole list that only come with the parts in a large world. */
+    private static @NotNull Set<String> nearFiles(@NotNull PrettyMap map, @NotNull String data) throws IOException, InterruptedException {
+        Set<String> files = files(map, data + "list.gz");
+        files.removeIf(file -> !NEAR.contains(file.split(" ")[0]));
+        return files;
+    }
+
     private static int @NotNull [] numbers(@NotNull JsonArray numbers) {
         return StreamSupport.stream(numbers.spliterator(), false).mapToInt(JsonElement::getAsInt).toArray();
     }
@@ -122,6 +131,8 @@ class PartsOfListTest {
                 new PrettyMap.Surroundings(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), null, () -> false), new Nothing(), Logger.getLogger("test"))) {
             map.start(List.of());
             map.add(new MapWorld("town", this.folder.resolve("region"), new MapArea(0, 0, REACH * 16, 63), WorldKind.LAND), new PrettyMap.Wish(place, wanted), LiveChunks.NONE);
+            // What stands there has files of its own
+            map.worker().showProps("town", new OneChair(new ChunkPlace(-2, 1)));
             String data = "/data/" + (place == 0 ? "" : "worlds/town/");
             while (!map.isOpen("town")) {
                 TimeUnit.MILLISECONDS.sleep(20);
@@ -129,14 +140,15 @@ class PartsOfListTest {
             Set<String> parts;
             Set<String> whole;
             do {
+                whole = nearFiles(map, data);
                 parts = new TreeSet<>();
                 for (String part : new String[] {"0_0", "-1_0", "0_-1", "-1_-1"}) {
                     parts.addAll(files(map, data + "list/" + part + ".gz"));
                 }
-                whole = files(map, data + "list.gz");
-                whole.removeIf(file -> !NEAR.contains(file.split(" ")[0]));
                 // Until all is drawn, and no file came between the questions
-            } while (whole.stream().filter(file -> file.startsWith("0 ")).count() < 4 || !whole.equals(parts));
+            } while (!NEAR.equals(whole.stream().map(file -> file.split(" ")[0]).collect(Collectors.toSet()))
+                    || whole.stream().filter(file -> file.startsWith("0 ")).count() < 4 || !whole.equals(nearFiles(map, data)));
+            Assertions.assertEquals(whole, parts);
             for (String file : parts) {
                 String[] numbers = file.split(" ");
                 String path = data + numbers[0] + "/" + numbers[1] + "_" + numbers[2] + ".gz?v=" + numbers[4];
