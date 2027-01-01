@@ -51,22 +51,25 @@ class LightFilesTest {
 
     @Test
     void lightUnderCoverComesBackAsItWas() throws IOException {
-        byte[][] chunks = new byte[LightFiles.CHUNKS][];
-        chunks[5] = new byte[12 * 512];
-        chunks[1023] = new byte[12 * 512];
-        chunks[5][0] = 7;
-        chunks[5][12 * 512 - 1] = 15;
-        chunks[1023][700] = 1;
+        byte[][][] chunks = new byte[LightFiles.CHUNKS][][];
+        chunks[5] = new byte[12][];
+        chunks[1023] = new byte[12][];
+        chunks[5][0] = new byte[256];
+        chunks[5][0][0] = 7;
+        chunks[5][11] = new byte[256];
+        chunks[5][11][255] = (byte) (15 << 4);
+        chunks[1023][1] = new byte[256];
+        chunks[1023][1][94] = 1;
         LightFiles files = new LightFiles(this.map);
-        files.putBoxes(-3, 7, chunks);
+        files.putBricks(-3, 7, chunks);
         files.saveList();
         Assertions.assertEquals(Set.of("3/-3_7.gz"), list().keySet());
-        Assertions.assertArrayEquals(chunks, new LightFiles(this.map).boxes(-3, 7));
+        Assertions.assertArrayEquals(chunks, new LightFiles(this.map).bricks(-3, 7));
         // Dark again
-        files.putBoxes(-3, 7, new byte[LightFiles.CHUNKS][]);
+        files.putBricks(-3, 7, new byte[LightFiles.CHUNKS][][]);
         files.saveList();
         Assertions.assertEquals(Set.of(), list().keySet());
-        Assertions.assertArrayEquals(new byte[LightFiles.CHUNKS][], files.boxes(-3, 7));
+        Assertions.assertArrayEquals(new byte[LightFiles.CHUNKS][][], files.bricks(-3, 7));
     }
 
     @Test

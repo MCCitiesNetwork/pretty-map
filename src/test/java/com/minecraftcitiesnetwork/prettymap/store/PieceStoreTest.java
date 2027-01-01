@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -428,6 +429,8 @@ class PieceStoreTest {
         after.put(after.limit() - 5, (byte) (before.get(after.limit() - 5) + 1));
         PieceStore store = new PieceStore(this.folder);
         store.put(List.of(new Piece(0, 0, 0, before), new Piece(0, 1, 0, after)));
+        // Somebody has it
+        store.read(NEAR, -1, -1);
         Path file = this.folder.resolve("0/0_0.gz");
         byte[] plain = Pack.unzip(Files.readAllBytes(file));
         int version = store.stateOf(NEAR).version();
@@ -440,6 +443,33 @@ class PieceStoreTest {
         Assertions.assertTrue(steps.packed().length < 200, "only what is different");
         // The page makes its older version plain before it takes these
         Assertions.assertArrayEquals(now, StepsReader.apply(plain, steps.packed()));
+    }
+
+    @Test
+    void stepsBeginWithWhatSomebodyMayHave() throws IOException {
+        byte[] dots = new byte[4000];
+        new Random(8).nextBytes(dots);
+        PieceStore store = new PieceStore(this.folder);
+        List<Integer> versions = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            dots[i] = 1;
+            dots[i + 9] ^= 1;
+            store.put(List.of(new Piece(3, 0, 0, ByteBuffer.wrap(dots.clone()))));
+            PieceStore.Key key = store.filesOf(3).getFirst().key();
+            versions.add(store.stateOf(key).version());
+            if (i == 2) {
+                store.read(key, versions.getLast(), -1);
+            }
+        }
+        PieceStore.Key key = store.filesOf(3).getFirst().key();
+        // Nobody can have the second, and the fourth is on the way from the third to the fifth
+        Assertions.assertTrue(store.read(key, versions.get(4), versions.get(1)).packed().length > 3000);
+        Assertions.assertTrue(store.read(key, versions.get(4), versions.get(2)).packed().length < 200);
+        store.save();
+        PieceStore again = new PieceStore(this.folder);
+        dots[20] ^= 1;
+        again.put(List.of(new Piece(3, 0, 0, ByteBuffer.wrap(dots))));
+        Assertions.assertTrue(again.read(key, again.stateOf(key).version(), versions.get(4)).packed().length < 200, "browsers keep what they had before a start");
     }
 
     @Test

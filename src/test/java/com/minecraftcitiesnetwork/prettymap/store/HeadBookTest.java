@@ -46,10 +46,14 @@ class HeadBookTest {
     }
 
     @Test
-    void nobodyGetsHalfAnAnswer() throws IOException {
+    void thePlaceOfASkinThatIsNotHereIsEmpty() throws IOException {
         HeadBook book = open();
         book.put("skin:1", dots(1));
-        Assertions.assertNull(book.read(List.of(HeadBook.numberOf("skin:1"), HeadBook.numberOf("skin:2"))));
+        MapFile file = book.read(List.of(HeadBook.numberOf("skin:2"), HeadBook.numberOf("skin:1")));
+        Assertions.assertFalse(file.isFixed(), "browsers must not keep it");
+        byte[] all = Pack.unzip(file.packed());
+        Assertions.assertArrayEquals(new byte[SIZE], Arrays.copyOf(all, SIZE));
+        Assertions.assertArrayEquals(dots(1), Arrays.copyOfRange(all, SIZE, 2 * SIZE));
         Assertions.assertFalse(book.holds("skin:2"));
         Assertions.assertThrows(IllegalArgumentException.class, () -> book.put("skin:3", new byte[7]));
     }
@@ -67,7 +71,9 @@ class HeadBookTest {
             second = first == null ? null : next;
         }
         HeadBook book = open();
+        Assertions.assertTrue(book.hasRoomFor(second));
         Assertions.assertTrue(book.put(first, dots(1)));
+        Assertions.assertFalse(book.hasRoomFor(second));
         Assertions.assertFalse(book.put(second, dots(2)));
         Assertions.assertFalse(book.holds(second));
         Assertions.assertTrue(book.holds(first));

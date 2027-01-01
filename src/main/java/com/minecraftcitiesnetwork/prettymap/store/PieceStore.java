@@ -81,8 +81,9 @@ public final class PieceStore {
     /**
      * @param pieces    which of the four there are, one bit each
      * @param isWritten false while the file is being replaced, when nobody knows which version is on disk
+     * @param isKnown   whether somebody may have this version already
      */
-    private record Entry(int pieces, int version, boolean isWritten) {
+    private record Entry(int pieces, int version, boolean isWritten, boolean isKnown) {
     }
 
     /** What packs and unpacks files. */
@@ -179,7 +180,7 @@ public final class PieceStore {
             if (note[3] == 0) {
                 this.entries.remove(key);
             } else {
-                this.entries.put(key, new Entry(note[3], note[4], true));
+                this.entries.put(key, new Entry(note[3], note[4], true, true));
             }
         }
         if (!notes.isEmpty()) {
@@ -339,7 +340,7 @@ public final class PieceStore {
                 x += columns[0][i];
                 z += columns[1][i];
                 version += columns[3][i];
-                this.entries.put(new Key(Integer.parseInt(level.getKey()), x, z), new Entry(columns[2][i], version, true));
+                this.entries.put(new Key(Integer.parseInt(level.getKey()), x, z), new Entry(columns[2][i], version, true, true));
             }
         }
     }
@@ -356,7 +357,7 @@ public final class PieceStore {
             int[] numbers = numbers(level.getValue());
             for (int i = 0; i + NUMBERS <= numbers.length; i += NUMBERS) {
                 this.entries.put(new Key(Integer.parseInt(level.getKey()), numbers[i], numbers[i + 1]),
-                        new Entry(numbers[i + 2], numbers[i + 3], true));
+                        new Entry(numbers[i + 2], numbers[i + 3], true, true));
                 this.version = Math.max(this.version, numbers[i + 3]);
             }
         }
@@ -470,11 +471,14 @@ public final class PieceStore {
         if (was != null && isThere && this.old.equals(content)) {
             return false;
         }
-        Entry now = new Entry(pieces, this.version + 1, true);
+        Entry now = new Entry(pieces, this.version + 1, true, false);
         byte[] zipped = packed == null ? tools().packer.zip(content, true) : packed;
         if (was != null && isThere) {
-            this.steps.add(key, was.version, now.version, this.old, content);
-            this.entries.put(key, new Entry(was.pieces, was.version, false));
+            // New land is mostly written several times before anybody looks at it
+            if (was.isKnown || this.steps.leadTo(key, was.version)) {
+                this.steps.add(key, was.version, now.version, this.old, content);
+            }
+            this.entries.put(key, new Entry(was.pieces, was.version, false, true));
         }
         // Noted first: a version that was given out once must never stand for other content
         this.journal.add(key.level, key.x, key.z, pieces, now.version);
@@ -614,11 +618,12 @@ public final class PieceStore {
      * @param has    the version it has already, or -1. The answer may then be only what is different
      */
     public @Nullable MapFile read(@NotNull Key key, long wanted, long has) throws IOException {
+        // Noted first, or the next version may come without the step that leads there
+        Entry before = this.entries.computeIfPresent(key, (name, entry) -> entry.isKnown ? entry : new Entry(entry.pieces, entry.version, entry.isWritten, true));
         byte[] steps = has < 0 ? null : this.steps.between(key, has, wanted);
         if (steps != null) {
             return new MapFile(steps, true);
         }
-        Entry before = this.entries.get(key);
         byte[] content = content(key);
         return content == null ? null : new MapFile(content, before != null && before.isWritten && before.version == wanted
                 && before == this.entries.get(key));

@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -48,6 +49,14 @@ class DetailNotesTest {
         Assertions.assertEquals(Set.copyOf(all), Set.copyOf(note.details()));
         DetailNotes.ofBlocks(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, List.of())));
         Assertions.assertEquals(List.of(), read("").details());
+        BitSet ahead = new BitSet();
+        ahead.set(3);
+        ahead.set(1023);
+        DetailNotes.ofBlocks(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, all, ahead)));
+        Assertions.assertEquals(ahead, read("").ahead());
+        Assertions.assertEquals(all.size(), read("").details().size());
+        DetailNotes.ofBlocks(this.folder).write(Map.of(REGION, new DetailNotes.Note(7, 9, List.of(), ahead)));
+        Assertions.assertEquals(new DetailNotes.Note(7, 9, List.of(), ahead), read(""));
     }
 
     @Test

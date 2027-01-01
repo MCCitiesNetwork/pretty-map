@@ -72,27 +72,27 @@ class LampLightTest {
         Assertions.assertEquals(15, this.light.find(List.of(section), (x, z) -> x == 1).cells()[0] & 15);
     }
 
-    private byte @NotNull [] boxes(byte[] sky, @NotNull ChunkSection above) {
+    private LampLight.@NotNull Lit underCover(byte[] sky, @NotNull ChunkSection above) {
         // Light in the layer above the floor of section 4, and in its highest one
         byte[] light = lit(256, 12);
         light[15 * 128] = 9;
-        return this.light.find(List.of(new LitSection(floor(4, STONE, AIR), light, sky), new LitSection(above, null)), (x, z) -> true).boxes();
+        return this.light.find(List.of(new LitSection(floor(4, STONE, AIR), light, sky), new LitSection(above, null)), (x, z) -> true);
     }
 
     @Test
     void lampsUnderARoofShineWhereDaylightComes() {
         ChunkSection roof = new ChunkSection(5, new String[] {STONE}, null);
-        byte[] boxes = boxes(lit(256, 3), roof);
+        LampLight.Lit lit = underCover(lit(256, 3), roof);
         // 128 blocks from the bottom of the world are 32 boxes
-        Assertions.assertEquals(12, boxes[32 * 64]);
+        Assertions.assertEquals(12, lit.lightIn(32 * 64));
         // No daylight reaches this one
-        Assertions.assertEquals(0, boxes[35 * 64]);
-        Assertions.assertArrayEquals(new byte[96 * 64], boxes(null, roof));
+        Assertions.assertEquals(0, lit.lightIn(35 * 64));
+        Assertions.assertNull(underCover(null, roof).bricks());
     }
 
     @Test
     void whatLiesUnderTheOpenSkyIsNoBox() {
-        Assertions.assertArrayEquals(new byte[96 * 64], boxes(lit(256, 15), new ChunkSection(5, new String[] {AIR}, null)));
+        Assertions.assertNull(underCover(lit(256, 15), new ChunkSection(5, new String[] {AIR}, null)).bricks());
     }
 
     @Test
@@ -102,12 +102,12 @@ class LampLightTest {
         Arrays.fill(data, 16, 48, 0x1111111111111111L);
         ChunkSection low = new ChunkSection(4, new String[] {STONE, AIR}, data);
         // The highest block is the top of the section, so the room below is seen
-        Assertions.assertEquals(12, this.light.find(List.of(new LitSection(low, lit(256, 12), lit(256, 9))), (x, z) -> true).boxes()[32 * 64]);
+        Assertions.assertEquals(12, this.light.find(List.of(new LitSection(low, lit(256, 12), lit(256, 9))), (x, z) -> true).lightIn(32 * 64));
         // Now a roof right above the room
         long[] thin = new long[256];
         Arrays.fill(thin, 16, 256, 0x1111111111111111L);
         Arrays.fill(thin, 32, 48, 0);
         Assertions.assertEquals(0, this.light.find(List.of(new LitSection(new ChunkSection(4, new String[] {STONE, AIR}, thin), lit(256, 12),
-                lit(256, 9))), (x, z) -> true).boxes()[32 * 64]);
+                lit(256, 9))), (x, z) -> true).lightIn(32 * 64));
     }
 }

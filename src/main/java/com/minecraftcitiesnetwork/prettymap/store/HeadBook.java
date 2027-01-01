@@ -12,7 +12,6 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * What heads of players look like, all in one file, as each takes less than a tenth of a block of the disk. The number of a head comes
@@ -45,6 +44,11 @@ public final class HeadBook {
         return note != null && skin.equals(nameIn(ByteBuffer.wrap(note)));
     }
 
+    /** Whether its number stands for this skin or for none yet. */
+    public synchronized boolean hasRoomFor(@NotNull String skin) {
+        return this.notes.note(place(numberOf(skin))) == null || holds(skin);
+    }
+
     public synchronized int count() {
         return this.notes.places().size();
     }
@@ -70,24 +74,26 @@ public final class HeadBook {
         return true;
     }
 
-    /** The heads with these numbers one after the other, as a file for a page. Null when one of them is not here. */
-    public @Nullable MapFile read(@NotNull Collection<Integer> numbers) throws IOException {
+    /** The heads with these numbers one after the other, as a file for a page. The place of one that is not here is empty, and then browsers must not keep the file. */
+    public @NotNull MapFile read(@NotNull Collection<Integer> numbers) throws IOException {
         byte[] all = new byte[numbers.size() * this.size];
         int to = 0;
+        boolean isWhole = true;
         for (int number : numbers) {
             byte[] note;
             synchronized (this) {
                 note = this.notes.note(place(number));
             }
             if (note == null) {
-                return null;
+                isWhole = false;
+            } else {
+                ByteBuffer in = ByteBuffer.wrap(note);
+                nameIn(in);
+                unpack(in, all, to);
             }
-            ByteBuffer in = ByteBuffer.wrap(note);
-            nameIn(in);
-            unpack(in, all, to);
             to += this.size;
         }
-        return new MapFile(Pack.zip(all), true);
+        return new MapFile(Pack.zip(all), isWhole);
     }
 
     private static byte @NotNull [] pack(byte @NotNull [] dots) {
