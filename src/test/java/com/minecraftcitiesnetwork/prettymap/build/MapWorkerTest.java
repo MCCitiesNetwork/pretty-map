@@ -183,6 +183,22 @@ class MapWorkerTest {
         Assertions.assertTrue(Files.exists(this.folder.resolve("map/worlds/two/list.gz")));
     }
 
+    /** Opening a very large world takes seconds. Until then none of its patches count, and nobody may take that for a map with nothing left to draw. */
+    @Test
+    void nothingIsSaidOfWhatIsLeftWhileAWorldOpens() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        TestWorld.write(this.folder.resolve("other"), 100, "minecraft:gold_block", "minecraft:stone");
+        run(worker -> {
+            waitFor(() -> worker.hasCounted() && worker.left() == 0);
+            List<Boolean> counted = new CopyOnWriteArrayList<>();
+            worker.add(world("two", "other"), this.folder.resolve("map/worlds/two"), LiveChunks.NONE, () -> true,
+                    (store, ground) -> { }, () -> counted.add(worker.hasCounted()));
+            waitFor(() -> !counted.isEmpty() && worker.hasCounted() && worker.left() == 0);
+            Assertions.assertEquals(List.of(false), counted);
+            Assertions.assertEquals(2, worker.done());
+        });
+    }
+
     @Test
     void whatOnlyOlderVersionsWroteGoes() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
