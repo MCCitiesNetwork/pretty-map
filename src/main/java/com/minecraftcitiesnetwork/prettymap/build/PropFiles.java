@@ -4,11 +4,15 @@ import com.minecraftcitiesnetwork.prettymap.shape.Assets;
 import com.minecraftcitiesnetwork.prettymap.shape.PropShapes;
 import com.minecraftcitiesnetwork.prettymap.store.GrowingFile;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
+import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -30,8 +34,13 @@ public final class PropFiles {
         this.names = folder.resolve("props.txt");
         // Older versions also wrote what pages get from memory
         Files.deleteIfExists(folder.resolve("props.gz"));
-        this.shapes = new PropShapes(Files.exists(this.names) ? Files.readAllLines(this.names) : List.of());
+        this.shapes = new PropShapes(NameFile.read(this.names, number -> ""));
         this.noted = this.shapes.count();
+        byte[] whole = this.shapes.names().stream().map(name -> name + "\n").collect(Collectors.joining()).getBytes(StandardCharsets.UTF_8);
+        if (Files.exists(this.names) && !Arrays.equals(whole, Files.readAllBytes(this.names))) {
+            // Or the next name would be written right behind half a one
+            Pack.write(this.names, whole);
+        }
     }
 
     int numberOf(@NotNull String look) {
