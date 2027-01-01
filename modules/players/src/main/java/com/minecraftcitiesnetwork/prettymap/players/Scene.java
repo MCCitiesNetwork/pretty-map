@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Whom the map shows in one world, and what they ride, as it was at one look. It gets old while nobody may know of some of them any more,
@@ -48,16 +50,29 @@ final class Scene {
      * @return whether there was anybody like that
      */
     boolean askAgain(@NotNull Collection<Player> players, @NotNull SpotReader reader, boolean hasFaces) {
+        return lower(players, player -> reader.isHere(player) ? reader.shareOf(player) : Share.HIDDEN, player -> reader.read(player, hasFaces));
+    }
+
+    /** The same for players whom a newer one has seen in this very tick, without asking the server again. */
+    boolean follow(@NotNull Collection<Player> players, @NotNull Scene newer) {
+        return lower(players, player -> {
+            Spot spot = newer.spots.get(player.getUniqueId());
+            return spot == null ? Share.HIDDEN : share(spot);
+        }, player -> newer.spots.get(player.getUniqueId()));
+    }
+
+    private boolean lower(@NotNull Collection<Player> players, @NotNull Function<Player, Share> shareOf,
+                          @NotNull Function<Player, @Nullable Spot> pinOf) {
         Set<UUID> less = new HashSet<>();
         for (Player player : players) {
             Spot spot = this.spots.get(player.getUniqueId());
             if (spot == null) {
                 continue;
             }
-            Share share = reader.isHere(player) ? reader.shareOf(player) : Share.HIDDEN;
+            Share share = shareOf.apply(player);
             if (share.compareTo(share(spot)) < 0) {
                 less.add(spot.id());
-                Spot pin = share == Share.HIDDEN ? null : reader.read(player, hasFaces);
+                Spot pin = share == Share.HIDDEN ? null : pinOf.apply(player);
                 if (pin == null) {
                     this.spots.remove(spot.id());
                 } else {
@@ -70,6 +85,13 @@ final class Scene {
 
     /** Takes out everybody else. Returns whether there was anybody. */
     boolean keepOnly(@NotNull Collection<Player> players) {
+        int known = 0;
+        for (Player player : players) {
+            known += this.spots.containsKey(player.getUniqueId()) ? 1 : 0;
+        }
+        if (known == this.spots.size()) {
+            return false;
+        }
         Set<UUID> gone = new HashSet<>(this.spots.keySet());
         players.forEach(player -> gone.remove(player.getUniqueId()));
         this.spots.keySet().removeAll(gone);

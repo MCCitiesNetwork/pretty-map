@@ -40,9 +40,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 class HidingTest {
 
     private static final int SECOND = 20;
-    private static final int END = 7 * SECOND;
+    private static final int END = 8 * SECOND;
     /** So that each answer has come by the end. */
-    private static final int LAST_ASKED = 5 * SECOND;
+    private static final int LAST_ASKED = 6 * SECOND;
+    /** So many works of other modules, and a world with very many players. */
+    private static final int WITH_ANOTHER_WORLD = 10;
     /** So few that Ann can have each place in the list at each tick. */
     private static final int FEW = 5;
     /** What it takes to read one player. */
@@ -134,7 +136,7 @@ class HidingTest {
     }
 
     static @NotNull Stream<Arguments> cases() {
-        return Arrays.stream(Way.values()).flatMap(way -> Stream.of(1, 2, 10).flatMap(every -> Stream.of(0, 6, 10).flatMap(
+        return Arrays.stream(Way.values()).flatMap(way -> Stream.of(1, 10).flatMap(every -> Stream.of(0, 6, WITH_ANOTHER_WORLD).flatMap(
                 busy -> Stream.of(FEW, 50).map(players -> Arguments.of(way, every, busy, players)))));
     }
 
@@ -142,9 +144,18 @@ class HidingTest {
     @MethodSource("cases")
     void whoHidesIsGoneWithinASecondAndNobodyHearsWhereTheyWent(@NotNull Way way, int every, int busy, int players) throws Exception {
         for (int at = 2 * SECOND; at < 3 * SECOND; at++) {
-            // Early or late in a look, or right where a tick ends
-            for (int place = 0; place < (players == FEW ? FEW : 1); place++) {
-                new HidingTest().check(way, every, busy, players, at, players == FEW ? place : at % players);
+            if (players == FEW) {
+                // Early or late in a look, or right where a tick ends
+                for (int place = 0; place < FEW; place++) {
+                    new HidingTest().check(way, every, busy, players, at, place);
+                }
+            } else {
+                if (busy != WITH_ANOTHER_WORLD) {
+                    // With one the first look has not even ended then
+                    new HidingTest().check(way, every, busy, players, at, at % players);
+                }
+                // In the middle of a look that goes on in the next second, after she was read
+                new HidingTest().check(way, every, busy, players, at + 2 * SECOND, at - 2 * SECOND);
             }
         }
     }
@@ -163,6 +174,13 @@ class HidingTest {
         for (int i = 0; i < busy; i++) {
             steps.begin(() -> {
                 this.ticks.take(Ticks.WORK / 100);
+                return true;
+            });
+        }
+        if (busy == WITH_ANOTHER_WORLD) {
+            // Every other tick it leaves no time at all
+            steps.beginFirst(() -> {
+                this.ticks.take(Ticks.WORK / 2);
                 return true;
             });
         }

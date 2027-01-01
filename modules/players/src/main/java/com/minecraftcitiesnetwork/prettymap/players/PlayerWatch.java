@@ -85,26 +85,10 @@ final class PlayerWatch implements Runnable, AutoCloseable {
                 begin(new Look(now));
             }
         } else {
-            askAgain(now);
+            List<Player> players = this.world.getPlayers();
+            this.scene.keepOnly(players);
+            this.scene.askAgain(players, this.reader, now.hasFaces());
             tell();
-        }
-    }
-
-    /** Whoever hides or leaves does so at once, however long the next look is away. Returns whether anybody did. */
-    private boolean askAgain(@NotNull PlayerSettings now) {
-        List<Player> players = this.world.getPlayers();
-        // Both have to happen
-        return this.scene.keepOnly(players) | this.scene.askAgain(players, this.reader, now.hasFaces());
-    }
-
-    /** Most looks end in the tick in which they begin, and have asked everybody then. So this is only for those that do not. */
-    private void askWhilePagesWait() {
-        if (!this.isQuestionDue || this.isClosed) {
-            return;
-        }
-        this.isQuestionDue = false;
-        if (askAgain(this.settings.get()) && this.isTold) {
-            tellPages();
         }
     }
 
@@ -179,14 +163,38 @@ final class PlayerWatch implements Runnable, AutoCloseable {
 
         @Override
         public void waitForNextTick() {
+            noteTick();
             askWhilePagesWait();
         }
 
-        private boolean doStep() {
+        private void noteTick() {
             if (this.go != PlayerWatch.this.steps.goes()) {
                 this.go = PlayerWatch.this.steps.goes();
                 this.early = this.nextPlayer;
             }
+        }
+
+        /**
+         * Whoever hides or leaves does so within a second, also when this takes longer. Most looks end in the tick in which they begin, and
+         * have asked everybody then. So this is only for those that do not.
+         */
+        private void askWhilePagesWait() {
+            if (!PlayerWatch.this.isQuestionDue || PlayerWatch.this.isClosed) {
+                return;
+            }
+            PlayerWatch.this.isQuestionDue = false;
+            Scene known = PlayerWatch.this.scene;
+            boolean isLess = known.keepOnly(this.players);
+            isLess |= known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            isLess |= known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
+            isLess |= known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
+            if (isLess && PlayerWatch.this.isTold) {
+                tellPages();
+            }
+        }
+
+        private boolean doStep() {
+            noteTick();
             if (this.nextPlayer < this.players.size()) {
                 look(this.players.get(this.nextPlayer++));
                 return true;
