@@ -270,8 +270,9 @@ class GroundMapTest {
     @Test
     void whoAsksWhileTheLandChangesGetsWhatThereWasOrWhatThereIs() throws Exception {
         GroundMap ground = open(2);
-        Patch.Ground low = hills(random(5));
-        Patch.Ground high = hills(random(6));
+        // Always the same: with nine holes around it, the height of a spot comes from many others, as at the edge
+        Patch.Ground low = hills(new Random(5));
+        Patch.Ground high = hills(new Random(6));
         List<byte[]> tops = new ArrayList<>();
         List<List<Heights>> heights = new ArrayList<>();
         List<byte[]> rough = new ArrayList<>();

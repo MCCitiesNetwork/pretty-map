@@ -415,6 +415,13 @@ Left out:
 - Heights in a file that the system maps into memory. The map on disk must not grow, and a height that is not in memory right then waits for the disk.
 - Bringing heights back from the files when somebody asks. The first question for each place would wait.
 
+What it costs: a patch that is drawn again and comes out the same, such as after a new pack that changes nothing, took 0.02 ms here while all was in memory. Now it takes about 0.3 ms, measured on a Ryzen 5 5600.
+Before two changes it was 0.62 ms: files from afar are now drawn with the next save instead of after every few patches, and nobody looks up heights again that cannot have changed. Left out for the rest:
+
+- Keeping more files in memory. Patches are drawn in rings around the middle, and a ring 40,000 blocks away from it crosses about 320 files of level 3, by our estimate 29 MB. It would save a tenth of a millisecond.
+- A number for each patch that tells whether it is the same. It would have to be read or worked out at each start.
+- Not looking at files from afar at all when a patch stays the same. After a kill they may be behind, and a whole drawing is what puts them right. To leave that out, each old map would need all its files checked once, and a note that says so.
+
 What would change this: nothing that is known. The heights are less than 3 bytes for each chunk of 16 x 16 blocks.
 
 ## Smaller savings that were not worth it (December 2026)
