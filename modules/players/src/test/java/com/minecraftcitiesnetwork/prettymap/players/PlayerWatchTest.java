@@ -41,6 +41,8 @@ class PlayerWatchTest {
     private static final UUID ANN = new UUID(0, 1);
     /** What the player and the world answer, by the names of the methods. */
     private final Map<String, Object> ann = new HashMap<>();
+    /** How often the player was asked each of these. */
+    private final Map<String, Integer> questions = new HashMap<>();
     private final Set<Object> marks = new HashSet<>();
     private final List<Player> here = new ArrayList<>();
     private final LiveFeed feed = new LiveFeed();
@@ -87,6 +89,7 @@ class PlayerWatchTest {
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
             Assertions.assertTrue(this.ann.containsKey(name), name);
+            this.questions.merge(name, 1, Integer::sum);
             return this.ann.get(name);
         });
         this.here.add(this.player);
@@ -247,6 +250,26 @@ class PlayerWatchTest {
         Assertions.assertThrows(AssertionError.class, this::hear);
         this.ann.put("getName", name);
         Assertions.assertTrue(hear().contains(FULL));
+    }
+
+    @Test
+    void whoHidesIsGoneAlsoWhenTheLookFails() {
+        Assertions.assertTrue(hear().contains(FULL));
+        this.here.addFirst(standIn(Player.class, name -> given -> switch (name) {
+            case "getUniqueId" -> new UUID(0, 2);
+            default -> throw new IllegalStateException("Nobody can read this one");
+        }));
+        this.choices.choose(this.player, Share.HIDDEN);
+        Assertions.assertThrows(IllegalStateException.class, this::hear);
+        Assertions.assertTrue(String.join("", this.page.heard()).contains("{\"all\":[]"));
+    }
+
+    @Test
+    void nobodyIsAskedTwiceWhenALookEndsInItsTick() {
+        hear();
+        this.questions.clear();
+        hear();
+        Assertions.assertEquals(1, this.questions.get("hasPermission"));
     }
 
     @Test

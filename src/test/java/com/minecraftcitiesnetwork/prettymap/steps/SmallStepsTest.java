@@ -106,6 +106,38 @@ class SmallStepsTest {
         Assertions.assertEquals("xxxxxa", tick());
     }
 
+    /** Also those that had no time at all, and when a step of somebody else fails. */
+    @Test
+    void whatCannotWaitHearsOfEachTickInWhichItHasTo() {
+        int[] waits = new int[2];
+        for (int i = 0; i < 2; i++) {
+            int me = i;
+            SmallSteps.Work slow = work('x', 15);
+            this.steps.beginFirst(new SmallSteps.Work() {
+                @Override
+                public boolean goOn() {
+                    return slow.goOn();
+                }
+
+                @Override
+                public void waitForNextTick() {
+                    waits[me]++;
+                }
+            });
+        }
+        tick();
+        Assertions.assertArrayEquals(new int[] {1, 1}, waits);
+        tick();
+        Assertions.assertArrayEquals(new int[] {2, 2}, waits);
+        this.steps.begin(() -> {
+            throw new IllegalStateException("This one fails");
+        });
+        Assertions.assertThrows(IllegalStateException.class, this::tick);
+        Assertions.assertArrayEquals(new int[] {2, 3}, waits);
+        tick();
+        Assertions.assertArrayEquals(new int[] {2, 3}, waits);
+    }
+
     @Test
     void stepsOfOneTickKnowThatTheyAre() {
         List<Integer> goes = new ArrayList<>();

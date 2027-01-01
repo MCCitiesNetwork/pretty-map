@@ -23,7 +23,7 @@ final class Rehearsal {
 
     /** For any thread but the main one. @param nobody belongs to no player, so any thread may ask it */
     static void run(@NotNull PlayerProfile nobody) {
-        ClassesAhead.load(PlayerWatch.class, PlayerFaces.class, MountReader.class, Horse.class, PlayerTextures.class);
+        ClassesAhead.load(PlayerWatch.class, Scene.class, PlayerFaces.class, MountReader.class, Horse.class, PlayerTextures.class);
         nobody.getTextures().getSkin();
         tell();
     }

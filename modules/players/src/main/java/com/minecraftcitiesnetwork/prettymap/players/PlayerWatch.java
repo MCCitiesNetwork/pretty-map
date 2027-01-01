@@ -4,12 +4,9 @@ import com.google.gson.JsonElement;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -21,6 +18,9 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only
  * while somebody looks. Each player is a step of its own, so a full server spreads a look over some ticks.
+ *
+ * <p>Whoever hides must be gone within a second, and nobody may hear where they went since. So nothing leaves before everybody in it was
+ * asked once more in the same tick, and each second those are asked whom pages know, whatever else the server has to do.
  */
 final class PlayerWatch implements Runnable, AutoCloseable {
 
@@ -33,14 +33,16 @@ final class PlayerWatch implements Runnable, AutoCloseable {
     private final PlayerNews news;
     private final PlayerAnswers answers = new PlayerAnswers();
     /** What was seen at the last look, how long ago that was, and with which settings. */
-    private Map<UUID, Share> shown = Map.of();
-    private List<Spot> spots = List.of();
-    private List<Mount> mounts = List.of();
+    private Scene scene = new Scene();
     private final MountReader mountReader = new MountReader();
     private int seconds;
     private PlayerSettings used;
-    /** What goes on right now. Null when nothing does, or something went wrong. */
-    private SmallSteps.Work current;
+    /** Whether open pages know what was seen then. */
+    private boolean isTold;
+    /** Whether it is a second since everybody whom pages know was asked. */
+    private boolean isQuestionDue;
+    /** The one that goes on right now. Null when none does, or something went wrong. */
+    private Look current;
     private boolean isClosed;
 
     /**
@@ -71,40 +73,60 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         this.news.look(now.look());
         if (!this.feed.isWatched()) {
             this.news.forget();
+            this.isTold = false;
             if (!this.answers.isAsked()) {
                 return;
             }
         }
-        // So many players that the last look still goes on
-        if (this.current == null) {
-            begin(this.seconds >= now.every() || now != this.used ? new Look(now) : new Check(now));
+        // There may be so many players that the last look still goes on
+        if (this.current != null || this.seconds >= now.every() || now != this.used) {
+            this.isQuestionDue = true;
+            if (this.current == null) {
+                begin(new Look(now));
+            }
+        } else {
+            askAgain(now);
+            tell();
         }
     }
 
-    private void begin(@NotNull SmallSteps.Work work) {
-        this.current = work;
-        this.steps.begin(() -> {
-            if (this.isClosed) {
-                return false;
-            }
-            // Should this step fail, the next second begins anew
-            this.current = null;
-            boolean isLeft = work.goOn();
-            if (isLeft) {
-                this.current = work;
-            }
-            return isLeft;
-        });
+    /** Whoever hides or leaves does so at once, however long the next look is away. Returns whether anybody did. */
+    private boolean askAgain(@NotNull PlayerSettings now) {
+        List<Player> players = this.world.getPlayers();
+        // Both have to happen
+        return this.scene.keepOnly(players) | this.scene.askAgain(players, this.reader, now.hasFaces());
     }
 
+    /** Most looks end in the tick in which they begin, and have asked everybody then. So this is only for those that do not. */
+    private void askWhilePagesWait() {
+        if (!this.isQuestionDue || this.isClosed) {
+            return;
+        }
+        this.isQuestionDue = false;
+        if (askAgain(this.settings.get()) && this.isTold) {
+            tellPages();
+        }
+    }
+
+    private void begin(@NotNull Look look) {
+        this.current = look;
+        this.steps.beginFirst(look);
+    }
+
+    /** Only what was asked for again in this tick. */
     private void tell() {
-        List<Spot> spots = this.spots;
-        List<Mount> mounts = this.mounts;
         if (this.feed.isWatched()) {
-            this.beside.execute(() -> this.news.tell(spots, mounts));
+            tellPages();
         }
         // Websites hear no more than pages do, so also the same places for a while
-        this.answers.tell(spots, mounts);
+        this.answers.tell(this.scene.spots(), this.scene.mounts());
+    }
+
+    private void tellPages() {
+        List<Spot> spots = this.scene.spots();
+        List<Mount> mounts = this.scene.mounts();
+        this.isTold = true;
+        this.beside.execute(() -> this.news.tell(spots, mounts));
     }
 
     /** Pages hear nothing more of this world. */
@@ -114,60 +136,57 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         this.news.close();
     }
 
-    /** Whoever hides or leaves does so at once, however long the next look is away. */
-    private final class Check implements SmallSteps.Work {
-
-        private final PlayerSettings now;
-        private final List<Player> players = PlayerWatch.this.world.getPlayers();
-        private int next;
-        /** Of those whom pages know, and who may still show as much. */
-        private int found;
-
-        private Check(@NotNull PlayerSettings now) {
-            this.now = now;
-        }
-
-        @Override
-        public boolean goOn() {
-            if (this.next < this.players.size()) {
-                Player player = this.players.get(this.next++);
-                Share told = PlayerWatch.this.shown.get(player.getUniqueId());
-                if (told != null && PlayerWatch.this.reader.isHere(player) && PlayerWatch.this.reader.shareOf(player).compareTo(told) >= 0) {
-                    this.found++;
-                }
-                return true;
-            }
-            if (this.found < PlayerWatch.this.shown.size()) {
-                begin(new Look(this.now));
-            } else {
-                tell();
-            }
-            return false;
-        }
-    }
-
     /** First all players, then what they ride, as a mount shows only when all who sit on it do. */
     private final class Look implements SmallSteps.Work {
 
         private final PlayerSettings now;
         private final List<Player> players = PlayerWatch.this.world.getPlayers();
-        private final Map<UUID, Share> shown = new HashMap<>();
-        private final List<Spot> spots = new ArrayList<>();
-        private final List<Mount> mounts = new ArrayList<>();
+        private final Scene scene = new Scene();
         private final Set<Entity> seen = new HashSet<>();
         private final List<Player> riders = new ArrayList<>();
         private int nextPlayer;
         private int nextRider;
+        private int go = PlayerWatch.this.steps.goes();
+        /** So many players were looked at in earlier ticks, and may have hidden since. */
+        private int early;
 
         private Look(@NotNull PlayerSettings now) {
             this.now = now;
-            PlayerWatch.this.used = now;
             PlayerWatch.this.seconds = 0;
             PlayerWatch.this.mountReader.begin(now.every());
         }
 
         @Override
         public boolean goOn() {
+            if (PlayerWatch.this.isClosed) {
+                return false;
+            }
+            boolean isLeft = false;
+            boolean hasFailed = true;
+            try {
+                isLeft = doStep();
+                hasFailed = false;
+            } finally {
+                if (!isLeft) {
+                    PlayerWatch.this.current = null;
+                    // The next second begins anew after a failure
+                    PlayerWatch.this.used = hasFailed ? null : this.now;
+                    askWhilePagesWait();
+                }
+            }
+            return isLeft;
+        }
+
+        @Override
+        public void waitForNextTick() {
+            askWhilePagesWait();
+        }
+
+        private boolean doStep() {
+            if (this.go != PlayerWatch.this.steps.goes()) {
+                this.go = PlayerWatch.this.steps.goes();
+                this.early = this.nextPlayer;
+            }
             if (this.nextPlayer < this.players.size()) {
                 look(this.players.get(this.nextPlayer++));
                 return true;
@@ -176,9 +195,9 @@ final class PlayerWatch implements Runnable, AutoCloseable {
                 lookBelow(this.riders.get(this.nextRider++));
                 return true;
             }
-            PlayerWatch.this.shown = this.shown;
-            PlayerWatch.this.spots = this.spots;
-            PlayerWatch.this.mounts = this.mounts;
+            this.scene.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            PlayerWatch.this.scene = this.scene;
+            PlayerWatch.this.isQuestionDue = false;
             tell();
             return false;
         }
@@ -188,10 +207,8 @@ final class PlayerWatch implements Runnable, AutoCloseable {
             if (spot == null) {
                 return;
             }
-            Share share = spot.doing() == Doing.UNTOLD ? Share.PIN : Share.FULL;
-            this.shown.put(spot.id(), share);
-            this.spots.add(spot);
-            if (share == Share.FULL && this.now.hasMounts() && this.now.hasPeople() && player.isInsideVehicle()) {
+            this.scene.add(spot);
+            if (this.now.hasMounts() && this.now.hasPeople() && this.scene.hasInFull(spot.id()) && player.isInsideVehicle()) {
                 this.riders.add(player);
             }
         }
@@ -199,9 +216,9 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         /** Each mount only once, however many sit on it. */
         private void lookBelow(@NotNull Player player) {
             Entity on = PlayerWatch.this.reader.isHere(player) ? player.getVehicle() : null;
-            Mount mount = on != null && this.seen.add(on) ? PlayerWatch.this.mountReader.read(on, this.shown) : null;
+            Mount mount = on != null && this.seen.add(on) ? PlayerWatch.this.mountReader.read(on, this.scene::hasInFull) : null;
             if (mount != null) {
-                this.mounts.add(mount);
+                this.scene.add(mount, MountReader.playersOn(on));
             }
         }
     }

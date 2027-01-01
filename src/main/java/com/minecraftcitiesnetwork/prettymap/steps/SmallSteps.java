@@ -21,6 +21,10 @@ public final class SmallSteps {
 
         /** Does one step, which should take a few microseconds. Returns whether there is another. */
         boolean goOn();
+
+        /** Only after {@link #beginFirst}: called at the end of each tick in which it was not finished, also when it had no time at all. */
+        default void waitForNextTick() {
+        }
     }
 
     /** What {@link #beginFirst} may use of it while others wait. */
@@ -95,6 +99,7 @@ public final class SmallSteps {
             if (!this.first.isEmpty() || !this.waiting.isEmpty()) {
                 plan(1);
             }
+            this.first.forEach(Work::waitForNextTick);
         }
     }
 
