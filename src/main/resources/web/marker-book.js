@@ -2,7 +2,9 @@
 
 const LATER = 5000;
 /** What markers.js is made of. Sent for at once, not one after the other. */
-const PARTS = ['card', 'paint', 'painter', 'pick', 'shaders', 'shapes', 'sheet', 'signs', 'text'].map(name => `marker-${name}`);
+const PARTS = [...['card', 'paint', 'painter', 'pick', 'shaders', 'shapes', 'sheet', 'signs', 'text'].map(name => `marker-${name}`),
+	'convex', 'city-depth', 'depth-spot', 'land', 'triangles', 'turns', 'markers'];
+let isDrawingLoaded = false;
 
 export const book = {
 	/** By id: { id, name, order, shown, names, markers, isHere }, with the markers by their id. Large layers that are hidden at first have none until `bring`. */
@@ -97,8 +99,20 @@ export function followMarkers(world) {
 const onlyOf = (wanted, { to, goneLayers, layers }) => ({ to, goneLayers: goneLayers.filter(id => id === wanted),
 	layers: layers.filter(({ id }) => id === wanted) });
 
-function loadDrawing() {
-	for (const name of [...PARTS, 'convex', 'city-depth', 'depth-spot', 'land', 'triangles', 'turns', 'markers']) import(`./${name}.js`);
+async function loadDrawing() {
+	if (isDrawingLoaded) return;
+	isDrawingLoaded = true;
+	await Promise.all(PARTS.map(bringScript));
+	import('./markers.js');
+}
+
+/** Promises that the browser has a script. It never asks again for one that did not come when another needed it, so this has to come first. */
+export async function bringScript(name) {
+	while (true) {
+		const answer = await fetch(new URL(`./${name}.js`, import.meta.url)).catch(() => null);
+		if (answer?.ok && await answer.arrayBuffer().catch(() => null)) return;
+		await new Promise(resolve => setTimeout(resolve, LATER));
+	}
 }
 
 /** What pages need of a world at first, or all of one layer. Null when it did not come. */
