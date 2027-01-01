@@ -281,7 +281,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `DisplayFiles` reads the world again when a page asks for those numbers, and `DisplayPictures` paints them. `web/display-text.js` turns them to the camera. From above the camera stands far away and zooms in,
   so what depends on how far something is has to count `camera.reach / camera.d`.
 - A task that a running task gives to Bukkit's scheduler without a delay runs in the same tick. Whoever spreads work over ticks has to ask for a delay of 1.
-- `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
+- `ItemPictures` draws items as an inventory shows them, and `ItemIcons` makes icons of them for modules, on a pin (`ItemPin`). `marker.bukkit.ItemReader` says how an item looks. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,
   and `DrawnBlocks` says which block gets which. `Pictures` packs small parts of large pictures into shared layers.
@@ -304,14 +304,24 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
   133,000 chunks took 2 to 12 ms in all there and 0.1 to 0.3 s beside it. It is built against the API of Lands 9.8 and should run from 7.25 on: name no class of the frameworks inside
   that API, as they moved (`ApiTest`), and look up by name what only newer versions have (`NewerLands`). What nobody can tell counts as hidden.
-  `LandIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
-  while the markers are made are drawn afterwards, and the markers made again. `Heads` gets skins, and never asks any address that an item names, only the id of the skin in it.
+  `ItemIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
+  while the markers are made are drawn afterwards, and the markers made again. `ItemHeads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
 - The module `plotsquared` copies the fields of plots on the main thread, about a millisecond in each tick (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
   plots, the base plot or names: that may wait, or even write into its database. `ApiTest` fails when the module names one of those. It is built against 7.7, and also compiles against 7.3. Its events come before the change, and there are none for aliases and some
   commands, so `PlotNews` listens to both and `PlotMap` looks twice. A mistake there hides behind `read-again-after`: test with `3600`.
   Two plots are merged only when both say so. `PlotGroup` lays plots, roads and crossings on a finer grid, so `Piece` finds outlines with holes. What `hide-info` hides goes no further than `PlotCards` and `PlotColours`.
   `PlotMarkers` keeps the markers of plots that did not change: whatever a card or colour depends on has to be compared there. 50,000 plots took 8 to 47 ms in all on the main thread and 0.05 to 0.1 s beside it.
+- The module `quickshop` reads all shops of QuickShop-Hikari once and then only those of which an event tells. No timer looks for what was missed, so a new kind of change needs its event in `ShopNews`.
+  All events of QuickShop share one list of listeners: one method takes them all, or each would hear every event. Only the phase `POST` counts. `RETRIEVE` comes whenever somebody asks a shop, so also
+  while the module reads. `ShopUnloadEvent` only says that a chunk went. Some events come from other threads, and the id of a new shop is there only at the end, so `Place` names a shop.
+  Whatever looks into the chest loads its chunk, and `ApiTest` fails when the module names it. What is in the chests comes from the event that QuickShop calls when it has counted, and at first from its
+  database (`SavedCounts`). It counts deals, and only what the shop needs: -1 is unknown. A shop shows only while a stranger may find it with `/qs find` and look at it (`ShopReader`).
+  `ShopManager.getShops()` hands out QuickShop's own maps, which change from other threads, too: `ShopReading` copies the shops of one chunk in one step, and never goes through such a map across ticks.
+  `ShopWork` does all but what needs a server, so `ShopWorkTest` can let shops come, go and fail while it reads. What was taken from the news and then failed is lost, so all shops are read again, but only
+  a minute later, as a failure may last. 10,000 shops took 31 to 41 ms in all on the main thread, 1 to 2 ms at most in a tick, and 0.1 s beside it.
+  The first reading after a start took 62 to 107 ms there and up to 13 ms in one tick, as the first shops load classes, and 3 s beside it for all icons. One change took less than a millisecond on the main thread.
+- `shops` is for modules of shops: `Offer` says what a card tells of prices, stock and room.
 - `claims` is for modules that show land claimed in squares, such as `towny`, `lands` and `plotsquared`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, for points also the lines of their card, and ids such as `3;4`. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.

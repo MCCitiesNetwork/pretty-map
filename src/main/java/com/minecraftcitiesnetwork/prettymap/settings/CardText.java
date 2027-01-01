@@ -2,19 +2,13 @@ package com.minecraftcitiesnetwork.prettymap.settings;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * What the owner of the server wants a marker to say, with places in braces for what is different in each. For modules.
  */
 public record CardText(@NotNull String title, @NotNull List<String> details) {
-
-    private static final Pattern PLACE = Pattern.compile("\\{([a-z]+)}");
 
     /** Empty when something that belongs into the title is not there. */
     public @NotNull String title(@NotNull Map<String, String> values) {
@@ -27,26 +21,59 @@ public record CardText(@NotNull String title, @NotNull List<String> details) {
      * @param safe what to do with values, so that marks in them do nothing
      */
     public @NotNull String details(@NotNull Map<String, String> values, @NotNull UnaryOperator<String> safe) {
-        Set<String> told = title(values).isEmpty() ? Set.of() : places(this.title);
-        return this.details.stream().filter(line -> places(line).isEmpty() || !told.containsAll(places(line)))
-                .map(line -> fill(line, values, safe)).filter(line -> !line.isEmpty()).collect(Collectors.joining("\n"));
+        boolean isTitleShown = !title(values).isEmpty();
+        StringBuilder all = new StringBuilder();
+        for (String line : this.details) {
+            String filled = isTitleShown && saysOnlyTheTitle(line) ? "" : fill(line, values, safe);
+            if (!filled.isEmpty()) {
+                all.append(all.isEmpty() ? "" : "\n").append(filled);
+            }
+        }
+        return all.toString();
     }
 
-    private static @NotNull Set<String> places(@NotNull String text) {
-        return PLACE.matcher(text).results().map(place -> place.group(1)).collect(Collectors.toSet());
+    private boolean saysOnlyTheTitle(@NotNull String line) {
+        int place = nextPlace(line, 0);
+        if (place < 0) {
+            return false;
+        }
+        while (place >= 0) {
+            int end = line.indexOf('}', place) + 1;
+            if (!this.title.contains(line.substring(place, end))) {
+                return false;
+            }
+            place = nextPlace(line, end);
+        }
+        return true;
+    }
+
+    /** Where the next word in braces begins, or -1. Looked for by hand, as thousands of cards are written at once. */
+    private static int nextPlace(@NotNull String text, int from) {
+        for (int at = text.indexOf('{', from); at >= 0; at = text.indexOf('{', at + 1)) {
+            int end = at + 1;
+            while (end < text.length() && text.charAt(end) >= 'a' && text.charAt(end) <= 'z') {
+                end++;
+            }
+            if (end > at + 1 && end < text.length() && text.charAt(end) == '}') {
+                return at;
+            }
+        }
+        return -1;
     }
 
     private static @NotNull String fill(@NotNull String text, @NotNull Map<String, String> values,
                                         @NotNull UnaryOperator<String> safe) {
-        Matcher places = PLACE.matcher(text);
         StringBuilder filled = new StringBuilder();
-        while (places.find()) {
-            String value = values.getOrDefault(places.group(1), "");
+        int from = 0;
+        for (int place = nextPlace(text, 0); place >= 0; place = nextPlace(text, from)) {
+            int end = text.indexOf('}', place);
+            String value = values.getOrDefault(text.substring(place + 1, end), "");
             if (value.isEmpty()) {
                 return "";
             }
-            places.appendReplacement(filled, Matcher.quoteReplacement(safe.apply(value)));
+            filled.append(text, from, place).append(safe.apply(value));
+            from = end + 1;
         }
-        return places.appendTail(filled).toString();
+        return filled.append(text, from, text.length()).toString();
     }
 }

@@ -1,17 +1,17 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap;
 
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 
-/** Something of Lands or of the server that knows only the answers it was given, so whoever asks for more fails. */
-final class StandIn {
+/** Something of the server or of another plugin that knows only the answers it was given, so whoever asks for more fails. */
+public final class StandIn {
 
     private StandIn() {
     }
 
     /** @param answers by the names of methods */
-    static <T> @NotNull T of(@NotNull Class<T> kind, @NotNull Map<String, Object> answers) {
+    public static <T> @NotNull T of(@NotNull Class<T> kind, @NotNull Map<String, Object> answers) {
         return kind.cast(Proxy.newProxyInstance(StandIn.class.getClassLoader(), new Class<?>[] {kind}, (self, method, given) -> {
             if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {

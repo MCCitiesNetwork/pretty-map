@@ -4,6 +4,7 @@ import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
@@ -38,6 +39,7 @@ class LandMarkersTest {
     private static final UUID ZOE = new UUID(3, 3);
     private static final long NEW_YEAR = 1_767_225_600_000L;
     private static final Function<UUID, @Nullable String> PLAYERS = Map.of(STEVE, "Steve", ALEX, "Alex", ZOE, "Zoe")::get;
+    private static final Map<Integer, String> RINGS = Map.of(0x2F9E44, "land", 0xF2B01E, "capital", 0x9C36B5, "admin-land", 0x8D6E53, "camp");
 
     private static Facts facts(String id, String name, Integer colour, UUID owner, int members, List<String> allies) {
         return new Facts(id, name, name.equals("Oakford") ? "OAK" : "", colour, owner, members, NEW_YEAR, "Village", 1234.5, List.of(STEVE, ZOE), allies, List.of());
@@ -45,7 +47,7 @@ class LandMarkersTest {
 
     private static LandFacts land(Facts facts, LandFacts.Kind kind, String nation, boolean isPublic, Map<String, long[]> chunks) {
         return new LandFacts(facts, kind, kind != LandFacts.Kind.ADMIN, nation,
-                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), new Icon(new ItemLook("minecraft:" + facts.id(), "gui", 0, -1), ""), 20.0, chunks);
+                isPublic ? new LandFacts.Spot("world", 5, 70, 6) : null, "Shops", facts.name().equals("Oakford") ? "Home of *old* trees" : facts.name(), new ItemIcon(new ItemLook("minecraft:" + facts.id(), "gui", 0, -1), ""), 20.0, chunks);
     }
 
     private static long[] chunks(int x, int z, int wide, int high) {
@@ -88,7 +90,7 @@ class LandMarkersTest {
         List<String> problems = new ArrayList<>();
         LandMarkers markers = new LandMarkers(settings(problems, lines), Map.of("land", "own:land", "capital", "own:capital",
                 "admin-land", "own:admin-land", "camp", "own:camp"),
-                (icon, kind) -> icon.look().item().endsWith("hill") ? null : kind + " with " + icon.look().item(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80,
+                (icon, colour, hasCrown) -> icon.look().item().endsWith("hill") ? null : RINGS.get(colour) + " with " + icon.look().item(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80,
                 new Names(PLAYERS));
         Assertions.assertEquals(List.of(), problems);
         return markers;

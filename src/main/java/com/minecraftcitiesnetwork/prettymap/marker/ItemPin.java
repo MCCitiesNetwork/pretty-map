@@ -7,11 +7,11 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import org.jetbrains.annotations.NotNull;
 
-/** Puts the picture of an item on a pin, as a block alone could not be told from the map behind it. For modules. */
-public final class ItemPin {
+/** Puts the picture of an item on a pin, as a block alone could not be told from the map behind it. */
+final class ItemPin {
 
     /** How large the picture of the item has to be. */
-    public static final int ITEM = 64;
+    static final int ITEM = 64;
 
     private static final int WIDE = 96;
     private static final int HIGH = 116;
@@ -40,15 +40,14 @@ public final class ItemPin {
     /**
      * A PNG file.
      *
-     * @param item     alpha, red, green and blue of {@link #ITEM} times as many dots
-     * @param colour   of the ring around it
-     * @param hasCrown whether a crown stands on it
+     * @param item alpha, red, green and blue of {@link #ITEM} times as many dots
+     * @param pin  what {@link #empty} gave
      */
-    public static byte @NotNull [] png(int @NotNull [] item, int colour, boolean hasCrown) throws IOException {
+    static byte @NotNull [] png(int @NotNull [] item, int @NotNull [] pin) throws IOException {
         BufferedImage picture = new BufferedImage(WIDE, HIGH, BufferedImage.TYPE_INT_ARGB);
         int[] dots = new int[WIDE * HIGH];
         for (int i = 0; i < dots.length; i++) {
-            dots[i] = over(item, i % WIDE, i / WIDE, pin(i % WIDE, i / WIDE, colour, hasCrown));
+            dots[i] = over(item, i % WIDE, i / WIDE, pin[i]);
         }
         picture.getRaster().setDataElements(0, 0, WIDE, HIGH, dots);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -56,6 +55,20 @@ public final class ItemPin {
             ImageIO.write(picture, "png", stream);
         }
         return out.toByteArray();
+    }
+
+    /**
+     * A pin without an item. Slow to make, and the same for all items.
+     *
+     * @param colour   of the ring around the item
+     * @param hasCrown whether a crown stands on it
+     */
+    static int @NotNull [] empty(int colour, boolean hasCrown) {
+        int[] dots = new int[WIDE * HIGH];
+        for (int i = 0; i < dots.length; i++) {
+            dots[i] = pin(i % WIDE, i / WIDE, colour, hasCrown);
+        }
+        return dots;
     }
 
     private static int pin(int x, int y, int colour, boolean hasCrown) {

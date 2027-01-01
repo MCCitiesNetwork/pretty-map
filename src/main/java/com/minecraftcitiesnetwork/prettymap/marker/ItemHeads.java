@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.marker;
 
 import com.minecraftcitiesnetwork.prettymap.skin.SkinAddress;
 import com.minecraftcitiesnetwork.prettymap.skin.SkinDownload;
@@ -23,9 +23,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Gets the skins of heads, and keeps them on disk. Most heads say themselves which skin they have. Of the others only the player is
- * known, so a website says it.
+ * known, so a website says it. For modules.
  */
-final class Heads implements AutoCloseable {
+public final class ItemHeads implements AutoCloseable {
 
     private static final int AT_ONCE = 2;
     private static final Duration KEEP = Duration.ofDays(60);
@@ -49,7 +49,7 @@ final class Heads implements AutoCloseable {
      * @param websites who is asked, and may be others each time
      * @param whenHere hears of each that has come, on any thread
      */
-    Heads(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Runnable whenHere, @NotNull Logger logger) {
+    public ItemHeads(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Runnable whenHere, @NotNull Logger logger) {
         this.folder = folder;
         this.websites = websites;
         this.whenHere = whenHere;
@@ -61,9 +61,9 @@ final class Heads implements AutoCloseable {
      * The file of a skin if it is here. Otherwise null, and it is sent for. Never waits, and gives
      * each only once, as the picture made of it is kept.
      *
-     * @param head as in {@link Icon#head}
+     * @param head as in {@link ItemIcon#head}
      */
-    byte @Nullable [] get(@NotNull String head) {
+    public byte @Nullable [] get(@NotNull String head) {
         byte[] skin = this.here.remove(head);
         if (skin != null) {
             return skin;
@@ -72,7 +72,7 @@ final class Heads implements AutoCloseable {
         // Another website may know what the one before did not
         String wanted = head + " " + sites.players() + " " + sites.skins();
         Instant until = this.notBefore.get(wanted);
-        if ((until == null || Instant.now().isAfter(until)) && sites.canTell(head.startsWith(Icon.PLAYER))) {
+        if ((until == null || Instant.now().isAfter(until)) && sites.canTell(head.startsWith(ItemIcon.PLAYER))) {
             this.notBefore.put(wanted, Instant.MAX);
             this.threads.execute(() -> fetchInTurn(head, wanted, sites));
         }
@@ -92,7 +92,7 @@ final class Heads implements AutoCloseable {
         } catch (IOException | IllegalArgumentException ex) {
             this.notBefore.put(wanted, Instant.now().plus(RETRY));
             this.logger.log(this.hasWarned ? Level.FINE : Level.WARNING,
-                    "Could not get the skin of a head, so a land keeps its usual icon: " + ex.getMessage());
+                    "Could not get the skin of a head, so it keeps the usual icon: " + ex.getMessage());
             this.hasWarned = true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -104,15 +104,15 @@ final class Heads implements AutoCloseable {
         if (skin != null) {
             return file(skin, sites);
         }
-        if (head.startsWith(Icon.PLAYER)) {
-            skin = this.download.skinOf(head.substring(Icon.PLAYER.length()), sites);
+        if (head.startsWith(ItemIcon.PLAYER)) {
+            skin = this.download.skinOf(head.substring(ItemIcon.PLAYER.length()), sites);
         } else {
-            skin = SkinAddress.inProfile(head.substring(Icon.TEXTURES.length()));
+            skin = SkinAddress.inProfile(head.substring(ItemIcon.TEXTURES.length()));
         }
         if (skin == null) {
             throw new IOException("nobody says where it is");
         }
-        if (head.startsWith(Icon.PLAYER)) {
+        if (head.startsWith(ItemIcon.PLAYER)) {
             this.skinsOfPlayers.put(wanted, skin);
         }
         return file(skin, sites);
