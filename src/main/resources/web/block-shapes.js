@@ -136,7 +136,8 @@ export class ShapeTables {
 
 /** What a worker knows about blocks: the tables, and what it finds out with them. */
 export class BlockShapes {
-	#known = new PairCache();
+	/** Only the slow way to find faces asks again and again for the same. */
+	#known;
 	#hiding = new Map();
 
 	constructor(tables) {
@@ -155,18 +156,20 @@ export class BlockShapes {
 		for (let i = this.firstFace[block]; i < this.firstFace[block + 1]; i++) {
 			const place = this.facePlaces[i];
 			if (place & FLUID) continue;
-			if (!(place & FLUSH) || !this.isOpaque[block] && !this.joinsItself[block] && !this.hides(this.faceQuads[i], place & SIDE, block)) return false;
+			if (!(place & FLUSH) || !this.isOpaque[block] && !this.joinsItself[block] && !this.isBehind(this.faceQuads[i], place & SIDE, block)) return false;
 		}
 		return true;
 	}
 
-	/** Whether a face that lies on the edge of its block is wholly behind a face of the next block. */
+	/** The same as `isBehind`, for whoever asks for every face. */
 	hides(quad, side, next) {
+		this.#known ??= new PairCache();
 		const known = this.#known.find(quad, next);
-		return known < 0 ? this.#known.note(this.#hides(quad, side, next)) : known === 1;
+		return known < 0 ? this.#known.note(this.isBehind(quad, side, next)) : known === 1;
 	}
 
-	#hides(quad, side, next) {
+	/** Whether a face that lies on the edge of its block is wholly behind a face of the next block. */
+	isBehind(quad, side, next) {
 		const all = this.rectangles, mine = quad * 4;
 		for (let i = this.firstFace[next]; i < this.firstFace[next + 1]; i++) {
 			const other = this.faceQuads[i], its = other * 4;
