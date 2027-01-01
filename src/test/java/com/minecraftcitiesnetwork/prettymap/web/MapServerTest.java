@@ -269,12 +269,17 @@ class MapServerTest {
         waitUntilNothingIsOnTheWay();
     }
 
-    /** As behind a tunnel: one who takes nothing must not hold up all others, but may not get more by asking for many at once either. */
+    /**
+     * As behind a tunnel: one who takes nothing must not hold up all others, but may not get more by asking for many at once either. Nor may a
+     * program get all there is with many connections.
+     */
     @Test
     void behindAProxyThatNamesNobodyEachConnectionCounts() throws IOException, InterruptedException {
         Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
-        this.server.onTheWay().allow(20 << 20);
-        try (Streams first = new Streams(this.server.port(), 0)) {
+        this.server.onTheWay().allow(80 << 20);
+        try (Streams first = new Streams(this.server.port(), 0);
+                Streams second = new Streams(this.server.port(), 0);
+                Streams third = new Streams(this.server.port(), 0)) {
             first.ask(1, "/data/0/7_7.gz?v=5");
             first.headersOf(1);
             first.ask(3, "/data/0/-1_2.gz?v=5");
@@ -289,6 +294,12 @@ class MapServerTest {
                 Thread.sleep(5);
             }
             Assertions.assertTrue(this.server.onTheWay().size() > 8 << 20);
+            second.ask(1, "/data/0/7_7.gz?v=5");
+            second.headersOf(1);
+            third.ask(1, "/data/0/7_7.gz?v=5");
+            while (this.server.onTheWay().waiting() == 0) {
+                Thread.sleep(5);
+            }
         }
         waitUntilNothingIsOnTheWay();
     }
@@ -301,7 +312,7 @@ class MapServerTest {
         onTheWay.follow(now::get);
         onTheWay.allow(8 << 20);
         // Somebody elsewhere has all there is
-        Assertions.assertTrue(onTheWay.take(new OnTheWay.Turn(1, 1, false) {
+        Assertions.assertTrue(onTheWay.take(new OnTheWay.Turn(new OnTheWay.Who(1, 1, false), false) {
             @Override
             void goOn() {
                 Assertions.fail("it has its turn");

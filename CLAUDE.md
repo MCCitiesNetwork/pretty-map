@@ -60,7 +60,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   2 to 3 kB. Without room even for that, or after waiting for more than 25 seconds without taking anything, they hear 503: always without content, as refusals would wait as well. The files of the page itself have a
   part that is kept free of all else: browsers never ask again for a script or a picture that did not come. So whatever sends an answer goes through `MapServer.send`.
   It counts for each address, and within one for each connection, as a whole school may share an address: a connection that has some already gets only a third of what the others there left,
-  and 503 for one that takes nothing reaches no other. Behind a web server in front that names nobody, each connection counts like an address.
+  and 503 for one that takes nothing reaches no other. Behind a web server in front that names nobody is a crowd (`OnTheWay.Who`): together it gets
+  about half, or one program with many connections would hold up everybody, and each connection in it as much as an address.
   Whatever goes wrong while answering, also an `Error`, has to end the request (`MapServer.tryTo`), or its place is gone until the server restarts.
   Jetty does not tell when a connection ended just before `addFailureListener`, so `OnTheWay` itself has to end all waiting at some time.
 - `Trouble` cuts off connections with HTTP/2 that ask and take back at once. Jetty counts two kinds of messages alike that browsers send for small files and that attackers send.

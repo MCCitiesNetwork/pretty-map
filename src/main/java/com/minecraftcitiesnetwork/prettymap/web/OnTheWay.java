@@ -20,6 +20,9 @@ import org.jetbrains.annotations.Nullable;
  * until others have to wait for them. Behind one address may be a whole school, so there each connection may have only a third of what the others left: it
  * takes about ten that take nothing until the rest of the school has to wait, or fewer with a small heap. Whoever wants more waits for a turn, which takes
  * little memory, as the content is only read then. Slow visitors get all files that way, a few at a time.
+ *
+ * <p>A web server in front that names nobody brings a crowd. All of a crowd together get about half of what there is, so others always find some, and each
+ * connection in it gets as much as a visitor with an address of their own.
  */
 final class OnTheWay {
 
@@ -60,7 +63,7 @@ final class OnTheWay {
     /** What many get at once, such as markers, is in memory only once. */
     private final Map<byte[], Held> contents = new IdentityHashMap<>();
     private final Map<Long, Address> addresses = new HashMap<>();
-    private final Map<Place, Visitor> visitors = new HashMap<>();
+    private final Map<Who, Visitor> visitors = new HashMap<>();
     /** Visitors with requests that wait. Whoever got a turn goes to the end. */
     private final Queue<Visitor> waiting = new ArrayDeque<>();
     private boolean isClosed;
@@ -77,15 +80,26 @@ final class OnTheWay {
         }
     }
 
-    /** @param address see {@link VisitorLimit#numberOf} */
-    private record Place(long address, long connection) {
+    /**
+     * Who asks.
+     *
+     * @param address    see {@link VisitorLimit#numberOf}
+     * @param connection another number for each one
+     * @param isCrowd    whether many come from this address, and nobody knows who they are
+     */
+    record Who(long address, long connection, boolean isCrowd) {
     }
 
     /** What all who come from one address have on the way. */
     private static final class Address {
 
+        private final boolean isCrowd;
         private final long[] sizes = new long[Need.values().length];
         private int visitors;
+
+        private Address(boolean isCrowd) {
+            this.isCrowd = isCrowd;
+        }
     }
 
     /** What one connection has on the way. */
@@ -113,7 +127,7 @@ final class OnTheWay {
     /** One request, until its visitor has the answer. */
     abstract static class Turn {
 
-        private final Place place;
+        private final Who who;
         private final Need need;
         private long expected = UNKNOWN;
         /** Null while it neither runs nor waits. */
@@ -125,12 +139,8 @@ final class OnTheWay {
         /** Whether this was the first with its content, so that it counts for this visitor. */
         private boolean isFirst;
 
-        /**
-         * @param address    see {@link VisitorLimit#numberOf}
-         * @param connection another number for each one
-         */
-        Turn(long address, long connection, boolean isForPage) {
-            this.place = new Place(address, connection);
+        Turn(@NotNull Who who, boolean isForPage) {
+            this.who = who;
             this.need = isForPage ? Need.PAGE : Need.MAP;
         }
 
@@ -208,9 +218,12 @@ final class OnTheWay {
         long mine = visitor.address.sizes[need.ordinal()];
         long own = visitor.sizes[need.ordinal()];
         long after = (need == Need.PAGE ? this.size : all) + more;
-        long share = (this.most * need.limit / 8 - after) / need.parts;
-        // Whoever has something already leaves twice as much to others at the same address
-        return mine + more <= share && (need != Need.MAP || own == 0 || own + more <= (share - mine + own) / 3)
+        long free = this.most * need.limit / 8 - after;
+        boolean isCrowd = visitor.address.isCrowd;
+        long share = isCrowd ? free : free / need.parts;
+        // Whoever has something already leaves twice as much to others at the same address, and in a crowd as much as if it had one of its own
+        long parts = isCrowd ? 3 * need.parts : 3;
+        return mine + more <= share && (need != Need.MAP || own == 0 || own + more <= (share - mine + own) / parts)
                 || mine == 0 && after <= this.most * need.limitOfFirst / 8
                 // Something very large gets its turn as well, once there is nothing else
                 || all == 0;
@@ -344,8 +357,8 @@ final class OnTheWay {
     }
 
     private @NotNull Visitor visitor(@NotNull Turn turn) {
-        return this.visitors.computeIfAbsent(turn.place, place -> {
-            Visitor visitor = new Visitor(this.addresses.computeIfAbsent(place.address, number -> new Address()));
+        return this.visitors.computeIfAbsent(turn.who, who -> {
+            Visitor visitor = new Visitor(this.addresses.computeIfAbsent(who.address, number -> new Address(who.isCrowd)));
             visitor.address.visitors++;
             visitor.tookAt = this.nanos.getAsLong();
             return visitor;
@@ -353,8 +366,8 @@ final class OnTheWay {
     }
 
     private void forgetIfIdle(@NotNull Turn turn, @NotNull Visitor visitor) {
-        if (visitor.isIdle() && this.visitors.remove(turn.place, visitor) && --visitor.address.visitors == 0) {
-            this.addresses.remove(turn.place.address);
+        if (visitor.isIdle() && this.visitors.remove(turn.who, visitor) && --visitor.address.visitors == 0) {
+            this.addresses.remove(turn.who.address);
         }
     }
 

@@ -28,7 +28,11 @@ class OnTheWayTest {
         }
 
         private Turn(long address, long connection, boolean isForPage) {
-            super(address, connection, isForPage);
+            this(new OnTheWay.Who(address, connection, false), isForPage);
+        }
+
+        private Turn(OnTheWay.@NotNull Who who, boolean isForPage) {
+            super(who, isForPage);
         }
 
         @Override
@@ -276,6 +280,38 @@ class OnTheWayTest {
         Assertions.assertTrue(other.take(new byte[4 * SIZE]));
     }
 
+    /** As behind a tunnel that says of nobody who they are. */
+    @Test
+    void inACrowdItTakesManyWhoTakeNothing() {
+        this.onTheWay.allow(1000 * SIZE);
+        for (int connection = 0; connection < 50; connection++) {
+            OnTheWay.Who who = new OnTheWay.Who(1, connection, true);
+            Turn turn = new Turn(who, false);
+            while (turn.enter() == OnTheWay.Room.NOW && turn.take(new byte[SIZE])) {
+                turn = new Turn(who, false);
+            }
+        }
+        Turn other = new Turn(new OnTheWay.Who(1, 100, true), false);
+        Assertions.assertEquals(OnTheWay.Room.NOW, other.enter());
+        Assertions.assertTrue(other.take(new byte[SIZE]));
+    }
+
+    /** Or one program with many connections would hold up everybody. */
+    @Test
+    void aCrowdLeavesRoomForAllOthers() {
+        for (int connection = 0; connection < 20_000; connection++) {
+            Turn turn = new Turn(new OnTheWay.Who(1, connection, true), connection % 9 == 0);
+            if (turn.enter() == OnTheWay.Room.NOW && !turn.take(new byte[SIZE / 2])) {
+                turn.enter();
+            }
+        }
+        with(2, new byte[SIZE]);
+        Turn more = turn(2);
+        Assertions.assertFalse(more.take(new byte[20 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, more.enter());
+        Assertions.assertTrue(new Turn(2, true).take(new byte[SIZE]));
+    }
+
     @Test
     void whatIsCutOffRefusesNobodyElseAtTheSameAddress() {
         Turn large = new Turn(1, 1, false);
@@ -311,7 +347,7 @@ class OnTheWayTest {
     @Test
     void whoeverCannotBeginMakesRoomForOthers() {
         Turn large = with(1, new byte[60 * SIZE]);
-        OnTheWay.Turn broken = new OnTheWay.Turn(2, 2, false) {
+        OnTheWay.Turn broken = new OnTheWay.Turn(new OnTheWay.Who(2, 2, false), false) {
             @Override
             void goOn() {
                 OnTheWayTest.this.onTheWay.leave(this);
@@ -410,7 +446,7 @@ class OnTheWayTest {
 
         private void come() {
             int address = this.random.nextInt(this.people);
-            Turn turn = new Turn(address, this.random.nextInt(3), this.random.nextInt(8) == 0);
+            Turn turn = new Turn(new OnTheWay.Who(address, this.random.nextInt(3), address % 4 == 1), this.random.nextInt(8) == 0);
             ask(turn);
         }
 

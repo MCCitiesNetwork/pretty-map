@@ -283,7 +283,7 @@ public final class MapServer implements AutoCloseable {
         private boolean hasWaited;
 
         private Exchange(@NotNull Request request, @NotNull Response response, @NotNull Callback done, @NotNull String path) {
-            super(addressOf(request, MapServer.this.rules.get().proxies()), connectionOf(request), isPageOrPicture(path));
+            super(whoIs(request, MapServer.this.rules.get().proxies()), isPageOrPicture(path));
             this.request = request;
             this.response = response;
             this.done = new Callback.Nested(done) {
@@ -301,16 +301,13 @@ public final class MapServer implements AutoCloseable {
             this.path = path;
         }
 
-        /** A web server in front that names nobody stands for many, so each of its connections counts like an address. */
-        private static long addressOf(@NotNull Request request, @NotNull Proxies proxies) {
+        private static OnTheWay.@NotNull Who whoIs(@NotNull Request request, @NotNull Proxies proxies) {
             InetAddress from = from(request);
             InetAddress visitor = proxies.visitor(from, forwarded(request));
-            return Objects.equals(visitor, from) && proxies.isTrusted(from) ? Long.MIN_VALUE | connectionOf(request) : VisitorLimit.numberOf(visitor);
-        }
-
-        /** The same for all that is asked at once over HTTP/2. */
-        private static long connectionOf(@NotNull Request request) {
-            return System.identityHashCode(request.getConnectionMetaData().getConnection());
+            // The same for all that is asked at once over HTTP/2
+            long connection = System.identityHashCode(request.getConnectionMetaData().getConnection());
+            // Otherwise a web server in front has named somebody else
+            return new OnTheWay.Who(VisitorLimit.numberOf(visitor), connection, Objects.equals(visitor, from) && proxies.isTrusted(from));
         }
 
         @Override
