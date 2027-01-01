@@ -18,9 +18,9 @@ A map can be as large as you like: say so with `radius` and `radius-z` in `world
 
 Land where nobody has been costs next to no time and no space. What is there takes about as much space as its [pictures need](comparison.md), and drawing goes on where it was after a stop, a restart or `/prettymap pause`.
 
-Measured for an area of 196,608 x 98,304 blocks, all of it full of land:
+Measured for an area of 196,608 x 98,304 blocks, of which a third is land and the rest sea, as on the Earth:
 
-- About 160 MB of memory, added up from its parts, which is 550 bytes for each 256 x 256 blocks of the area. When that would be more than half of what the server has, the map of that world stays away and the console says why.
+- About 160 MB of memory, added up from its parts. Were all of it land, it would be about 300 MB by our estimate, or 1,000 bytes for each 256 x 256 blocks. When an area could need more than half of the memory that the server has, the map of that world stays away and the console says why.
 - About 20 s of processor time at each start before the map opens.
 - While nothing is left to draw, the list of what was drawn is written at most every 25 minutes instead of every 5. What changes still shows within seconds, and nothing is lost when the server is killed.
 

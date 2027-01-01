@@ -133,7 +133,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `AppManifest` tells browsers how to install the map as an app. Its icon is `web/app.png`, made from `docs/images/logo.svg` without its round corners, or
   the owner's `app-icon.png`, which `Icons` reads. Ours may be cut to a circle, so keep its edges empty.
 - `heights.js` knows exact heights only of some places. `at` gives null and sends for them when they are not here, `atLeast`
-  something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have 134 MB.
+  something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have hundreds of MB.
 - The page never gives up: whatever does not come is asked for again. After an update of the plugin, open pages load anew
   (`openNewPage`), so the scripts only have to read what this version writes and what lies on disk from before.
 - `PieceStore` packs quickly at first, and `tidy` makes files small while there is nothing to draw: `Dense` writes the pieces

@@ -434,7 +434,7 @@ Left out:
 
 - Notes of chunks (`chunks.gz`) of which only the changed parts are written. At this size they take about 300 MB, and 1.6 s of the thread that draws each time. At most every 25 minutes that is 17 GB a day while somebody builds
   all day, and nothing changes for worlds up to about 64,000 x 64,000 blocks. Parts in files of their own would need an order for kills that spans many files. That is worth it only for somebody with such a world and a disk that wears out.
-- Saving the heights packed, for a quicker start. After a start the land from afar is worked out again from 18,432 files of level 3, which takes about 20 s of processor time. A file of the packed heights would by our estimate be 70 MB more to write with each save,
+- Saving the heights packed, for a quicker start. After a start the land from afar is worked out again from 18,432 files of level 3, which takes about 20 s of processor time. A file of the packed heights would by our estimate be 70 MB more to write with each save, where a third is land,
   and has to be thrown away after each kill, as it may be older than the files.
 - Lamps, signs and other details that learn from the region files which chunks changed: they look at the times of all 73,728 files once a minute. That was not measured at this size with all files there.
 

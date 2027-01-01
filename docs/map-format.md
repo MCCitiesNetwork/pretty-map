@@ -11,7 +11,7 @@ has to pass all of those on, and everything with `from=` in its address.
 `tops/<x>_<z>,<x>_<z>.gz` holds several of them one after the other, at most 32. Places beside the map are all 0.
 
 Pages keep `rough.gz` and only those places that they need: where the camera is, and where markers lie on the ground.
-All exact heights together would be 2 MB for a small world and 134 MB for the largest. All numbers are little endian.
+All exact heights together would be 2 MB for a small world, and 600 MB for one of 196,608 x 98,304 blocks. All numbers are little endian.
 
 ## Worlds
 

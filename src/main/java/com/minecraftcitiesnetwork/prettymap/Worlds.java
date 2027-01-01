@@ -24,8 +24,8 @@ final class Worlds {
      */
     private static final int FARTHEST_BORDER = 40_000;
 
-    /** Roughly the bytes that the map needs for each patch of its area, whether anything is there or not. */
-    private static final int BYTES_OF_PATCH = 600;
+    /** Roughly the bytes that the map needs for each patch of its area once there is land everywhere. With a third of it land it is about half of that. */
+    private static final int BYTES_OF_PATCH = 1000;
 
     private Worlds() {
     }
