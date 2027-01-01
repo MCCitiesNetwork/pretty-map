@@ -293,6 +293,37 @@ class LightDrawingTest {
         Assertions.assertEquals(9, light(FAR, 7, 7));
     }
 
+    /** As with a full disk. */
+    @Test
+    void lampsThatCouldNotBeWrittenAreFoundAgain() throws IOException {
+        save(1, 9);
+        Path inTheWay = Files.createDirectories(this.folder.resolve("light/0/-1_-1.gz.new"));
+        LightDrawing light = open();
+        finish(light);
+        Files.delete(inTheWay);
+        finish(light);
+        finish(open());
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+    }
+
+    /** What shines on was not read, so a chunk that somebody takes out of the world has to count as another one than that. */
+    @Test
+    void lampsThatShineOnGoOutWithTheirChunk() throws IOException {
+        save(1, 9);
+        LightDrawing light = open();
+        finish(light);
+        light.redraw();
+        light.take(whileDrawing(light, NEAR));
+        draw(light, patch -> true);
+        Assertions.assertEquals(9, light(FAR, 7, 7));
+        // The server stops before all is drawn, and the owner takes land out of the world
+        light.close();
+        save(2, 9, List.of(NEAR));
+        finish(open());
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+        Assertions.assertEquals(0, light(FAR, 7, 7));
+    }
+
     @Test
     void aNewLookOfThingsFindsLampsAnew() throws IOException {
         save(1, 9);

@@ -1,11 +1,15 @@
 package com.minecraftcitiesnetwork.prettymap.city;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
-import java.util.ArrayList;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
+import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -243,6 +247,28 @@ class PatchBuilderTest {
             // The ground below shows a little, and has its light. All of it in five bits, as in the pictures
             Assertions.assertEquals(Math.round((seen / day[i] + .03 * 100) * 31 / 255), Math.round((colour >> 16 - 8 * i & 255) * 31 / 255.));
         }
+    }
+
+    /**
+     * Deep water is added up in one go, and has to give what one block after the other gave. An update would make the same mistake as a full drawing, so no
+     * other test notices. Put a new number here when blocks are meant to look different from afar.
+     */
+    @Test
+    void landWithWaterLooksFromAfarAsItDid() {
+        CRC32 sum = new CRC32();
+        for (int seed = 0; seed < 4; seed++) {
+            Random random = new Random(seed);
+            RandomWorld world = new RandomWorld(random, new ChunkPlace(-2, -2), new ChunkPlace(17, 17));
+            for (int i = 0; i < 30; i++) {
+                int x = random.nextInt(-30, 250);
+                int y = random.nextInt(20, 90);
+                int z = random.nextInt(-30, 250);
+                world.fill(x, y, z, x + random.nextInt(90), y + random.nextInt(40), z + random.nextInt(90), RandomWorld.KINDS.indexOf("minecraft:water"));
+            }
+            new PatchBuilder(new RandomWorld.KnownLooks()).build(new PatchView(0, 0, WorldKind.LAND), world).pieces().stream().filter(piece -> piece.level() > 0 && piece.content() != null)
+                    .sorted(Comparator.comparingInt(Piece::level).thenComparingInt(Piece::x).thenComparingInt(Piece::z)).forEach(piece -> sum.update(piece.content().duplicate()));
+        }
+        Assertions.assertEquals(2_732_917_626L, sum.getValue());
     }
 
     /** The open sea around the map takes its colour from the ground, and what lies beside it on the map wears a picture. */

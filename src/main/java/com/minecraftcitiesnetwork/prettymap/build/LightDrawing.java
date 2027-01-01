@@ -40,6 +40,7 @@ final class LightDrawing {
     private static final long AT_ONCE = TimeUnit.MILLISECONDS.toNanos(8);
     /** On a huge world the list of files is long, so it is not written after each of them. */
     private static final long SAVE_EVERY = 10_000;
+    private static final int KEPT = -1;
     /** Raise this when the same chunks are lit in another way. */
     private static final int STYLE = 1;
     private static final int REGION = 32;
@@ -362,6 +363,8 @@ final class LightDrawing {
             byte[][][] bricks = this.files.bricks(region.x(), region.z());
             for (int chunk : work.chunks) {
                 if (isWhole(new ChunkPlace(region.x() * REGION + chunk % REGION, region.z() * REGION + chunk / REGION))) {
+                    // Not read, so even a chunk that is gone by then counts as another one
+                    work.note[chunk + 1] = KEPT;
                     work.bricks[chunk] = bricks[chunk];
                     copy(cells, cornerOf(chunk), LightFiles.WIDE, work.cells, chunk);
                 }

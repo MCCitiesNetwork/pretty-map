@@ -347,11 +347,15 @@ public final class MapWorker implements Runnable {
                 }
             }
         }
+        long now = System.currentTimeMillis();
         if (this.isRedrawWanted) {
             this.isRedrawWanted = false;
-            this.worlds.forEach(WorldDrawing::redraw);
+            each("draw anew", world -> {
+                world.redraw();
+                // At once: the next start would not know of it, and take blocks that have changed since for those on the map
+                world.save(now);
+            });
         }
-        long now = System.currentTimeMillis();
         if (now - this.lastNotice >= NOTICE_EVERY) {
             this.lastNotice = now;
             each("look for changes in", world -> {
