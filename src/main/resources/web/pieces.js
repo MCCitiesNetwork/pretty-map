@@ -66,6 +66,8 @@ export class Pieces {
 	});
 	/** The number of the frame that is being drawn. */
 	frame = 0;
+	/** How often something that was here has changed or gone, as somebody built there. */
+	changes = 0;
 
 	/** Kept as soon as a worker has said something: from then on nothing holds up the first picture any more. */
 	hasBegun = new Promise(resolve => {
@@ -326,9 +328,10 @@ export class Pieces {
 		}
 		this.#measured.meshMs += mesh.ms;
 		this.#measured.meshes++;
+		if (piece.solid) this.changes++;
 		this.#drop(piece);
 		if (piece.level === COARSEST) this.#noteWater(piece, mesh.solid);
-		piece.solid = upload(this.#gl, mesh.solid);
+		piece.solid = upload(this.#gl, mesh.solid, mesh.count);
 		piece.clear = upload(this.#gl, mesh.clear);
 		piece.skin = uploadSkin(this.#gl, mesh.skin);
 		piece.biomes = uploadBiomes(this.#gl, mesh.biomes);
@@ -336,6 +339,8 @@ export class Pieces {
 		this.#bytes += sizeOf(piece);
 		piece.first = mesh.first ?? 0;
 		piece.parts = mesh.parts;
+		piece.spans = mesh.spans;
+		piece.starts = mesh.starts;
 		piece.lowest = mesh.lo;
 		piece.height = mesh.h;
 		piece.state = 'here';
@@ -488,6 +493,7 @@ export class Pieces {
 			this.#noteRoofs(level, fileX, fileZ);
 			for (const piece of this.#inFile(level, fileX, fileZ)) {
 				if (piece && !this.has(level, piece.x, piece.z)) {
+					this.changes++;
 					this.#remove(piece);
 				} else if (piece && piece.state !== 'wanted') {
 					// One that was empty may have something now

@@ -1,6 +1,7 @@
 // Draws the chosen pieces.
 import { mayCurve, setBall } from './globe.js';
 import { BIOMES_UNIT, drawFaces, FACES_UNIT, loadTextures, makeCorners, SKIN_UNIT, startPrograms } from './graphics.js';
+import { NOT_DRAWN } from './hidden.js';
 import { BLOCKS, LAST_CELLS, PROPS, widthOf } from './levels.js';
 import { BIOMES_WIDE } from './piece.js';
 import { touch } from './redraw.js';
@@ -62,6 +63,8 @@ export class Painter {
 	#clear = [];
 	/** Draws furniture and the like, once there is any in the picture. */
 	#props;
+	/** What lay in the last picture, hidden or not. */
+	seen = [];
 	/** Faces in the last picture. */
 	faces = 0;
 	/** The colours of the patches at the poles, or null without any. */
@@ -105,7 +108,7 @@ export class Painter {
 		gl.bindVertexArray(this.#corners);
 		this.faces = 0;
 		// Near ones first: what they cover need not be painted
-		const seen = items.filter(item => this.#isInPicture(item.piece, camera)).sort((a, b) => a.distance - b.distance);
+		const seen = this.seen = items.filter(item => this.#isInPicture(item.piece, camera)).sort((a, b) => a.distance - b.distance);
 		const blocks = seen.filter(({ piece }) => piece.level === BLOCKS);
 		this.#meetWaters(blocks);
 		if (this.only !== 'far') this.#drawBlocks(blocks, camera);
@@ -156,8 +159,8 @@ export class Painter {
 		const gl = this.#gl;
 		this.#startBlocks(items, camera, 0);
 		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-		for (const { piece, distance, amount } of items) {
-			if (!piece.solid) continue;
+		for (const { piece, distance, amount, isHidden } of items) {
+			if (!piece.solid || isHidden) continue;
 			const at = this.#showBiomes(piece, camera);
 			gl.uniform1f(at.amount, amount);
 			// The faces lie in groups: outside, small parts, rooms. Each has the six sides and the slanted ones
@@ -237,8 +240,8 @@ export class Painter {
 	#drawCells(items, camera) {
 		const gl = this.#gl, at = this.#use(this.#cells, camera);
 		gl.uniform1i(at.skin, SKIN_UNIT);
-		for (const { piece, amount, gone } of items) {
-			if (piece.level === BLOCKS || piece.level > LAST_CELLS || !piece.solid) continue;
+		for (const { piece, amount, gone, isHidden } of items) {
+			if (piece.level === BLOCKS || piece.level > LAST_CELLS || !piece.solid || isHidden) continue;
 			this.#leaveOut(gone, at);
 			gl.uniform1f(at.amount, amount);
 			gl.uniform1f(at.cell, 2 ** piece.level);
@@ -268,7 +271,7 @@ export class Painter {
 	#drawColumns(items, camera) {
 		const gl = this.#gl, at = this.#use(this.#columns, camera);
 		gl.uniform1i(at.skin, SKIN_UNIT);
-		for (const { piece, amount, gone } of items) {
+		for (const { piece, amount, gone, squares } of items) {
 			if (piece.level <= LAST_CELLS || !piece.solid) continue;
 			this.#leaveOut(gone, at);
 			gl.uniform1f(at.amount, amount);
@@ -276,7 +279,8 @@ export class Painter {
 			const picture = piece.picture?.texture;
 			gl.uniform1f(at.worn, picture ? piece.picture.shown : 0);
 			if (picture) this.#dress(picture, at);
-			this.#drawAll(piece, piece.solid, at, camera);
+			if (squares) this.#drawSquares(piece, squares, at, camera);
+			else this.#drawAll(piece, piece.solid, at, camera);
 		}
 	}
 
@@ -360,8 +364,8 @@ export class Painter {
 		const gl = this.#gl;
 		gl.activeTexture(gl.TEXTURE0 + FACES_UNIT);
 		this.#startBlocks(items, camera, 1);
-		for (const { piece, amount } of items) {
-			if (!piece.clear) continue;
+		for (const { piece, amount, isHidden } of items) {
+			if (!piece.clear || isHidden) continue;
 			const at = this.#showBiomes(piece, camera);
 			gl.uniform1f(at.amount, amount);
 			this.#drawAll(piece, piece.clear, at, camera);
@@ -369,11 +373,34 @@ export class Painter {
 	}
 
 	#drawAll(piece, list, at, camera) {
+		this.#take(piece, list, at, camera);
+		drawFaces(this.#gl, at.first, 0, list.count);
+		this.faces += list.count;
+	}
+
+	/** Makes the faces of a piece those that are drawn next. */
+	#take(piece, { texture }, at, camera) {
 		const { eye } = camera, gl = this.#gl, width = widthOf(piece.level);
 		gl.uniform3f(at.at, camera.westOf(piece.x * width, width), -eye[1], piece.z * width - eye[2]);
-		gl.bindTexture(gl.TEXTURE_2D, list.texture);
-		drawFaces(gl, at.first, 0, list.count);
-		this.faces += list.count;
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+	}
+
+	/** Draws only some squares of a rough piece, with the walls around them. `squares` says for each how far down those go, or NOT_DRAWN. */
+	#drawSquares(piece, squares, at, camera) {
+		const gl = this.#gl;
+		this.#take(piece, piece.solid, at, camera);
+		for (let i = 0; i < squares.length; i++) {
+			if (squares[i] === NOT_DRAWN) continue;
+			const from = i;
+			while (squares[i + 1] === squares[from]) i++;
+			gl.uniform1f(at.foot, squares[from]);
+			for (const starts of piece.starts) {
+				const count = starts[i + 1] - starts[from];
+				drawFaces(gl, at.first, starts[from], count);
+				this.faces += count;
+			}
+		}
+		gl.uniform1f(at.foot, 0);
 	}
 
 	/** Leaves out the sides that face away from the eye, and draws the rest in as few calls as possible. */

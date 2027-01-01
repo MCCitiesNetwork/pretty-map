@@ -174,7 +174,7 @@ export function drawFaces(gl, first, from, count) {
  * Hands a list of faces over, two numbers each. In a single call, with the last row filled up: browsers keep a copy of
  * the texture around when a second call follows.
  */
-export function upload(gl, faces) {
+export function upload(gl, faces, count = faces.length / 2) {
 	if (!faces.length) return null;
 	const texture = gl.createTexture(), kind = gl.TEXTURE_2D, rows = Math.ceil(faces.length / 2 / FACES_IN_ROW);
 	const wholeRows = new Uint32Array(rows * FACES_IN_ROW * 2);
@@ -186,7 +186,7 @@ export function upload(gl, faces) {
 	gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 	gl.texSubImage2D(kind, 0, 0, 0, FACES_IN_ROW, rows, gl.RG_INTEGER, gl.UNSIGNED_INT, wholeRows);
 	free(wholeRows);
-	return { texture, count: faces.length / 2 };
+	return { texture, count };
 }
 
 /** Hands over what a piece of cells wears on top, a square picture. */

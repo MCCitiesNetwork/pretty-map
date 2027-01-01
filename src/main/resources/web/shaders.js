@@ -336,7 +336,7 @@ void main() {
 /** The land from far away: tops and walls of columns. The tops wear a picture, once it is here. */
 export const COLUMNS = {
 	vertex: START + FACE + GONE + `
-uniform float cell;
+uniform float cell, foot;   // nothing goes further down than the foot
 flat out uint kind;   // from the lowest bit: colour 16, side 3, higher neighbours of a top 3, how much finer pieces show 7
 out vec2 inPiece;
 
@@ -356,7 +356,9 @@ void main() {
 
 	inPiece = top.xz / cell + corner.xz / cell;
 	float goneHere = goneAt(vec2(face.x & 63u, face.x >> 6 & 63u));
-	gl_Position = goneHere == 1. ? vec4(0, 0, 2, 1) : matrix * vec4(bend(top + corner + at), 1);
+	vec3 place = top + corner;
+	place.y = max(place.y, foot);
+	gl_Position = goneHere == 1. ? vec4(0, 0, 2, 1) : matrix * vec4(bend(place + at), 1);
 	kind = face.y & 65535u | uint(side) << 16 | (face.y >> 25 & 7u) << 19 | uint(goneHere * 127. + .5) << 22;
 }`,
 	fragment: FRAGMENT_START + FADE + LIGHT + WATERY + `

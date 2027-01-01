@@ -275,6 +275,37 @@ appear later still.
 
 What would change this: WebGPU, where the chip can decide by itself what it draws.
 
+### The rough city behind walls (January 2027)
+
+This went in (`web/hidden.js`): what nobody sees is not missing, but drawn by the rough city of level 3, which is in memory anyway. So answers may come late. Measured on an M4 in Chrome, first with the best that could be had:
+
+| View | Faces nobody sees, laptop | The same, phone |
+| --- | --- | --- |
+| Streets | 54 and 72 % | 44 and 51 % |
+| On the ground | 60 % | 41 % |
+| At an angle, 300 blocks away | 18 % | 32 % |
+| At an angle, 900 blocks away | 7 % | 6 % |
+| Flat | 2 % | 2 % |
+| Straight from above | 0 % | 0 % |
+
+Before and after, with the questions: along a street 23.5 and 22.2 ms for each picture, and 1,150 and 1,030 MB in the process of the chip (467 and 439 in the view of a phone). Through walls 21.7 and 20.2 ms, turning in a street 13.9 and 13.4.
+Where little is hidden, as from above or at an angle, it costs about 0.1 ms, as what is in sight is then asked about only once in 32 pictures.
+
+| Idea | What happened | Why it was left out |
+| --- | --- | --- |
+| Leaving hidden pieces out with nothing in their place | Streets took 12.0 and 8.8 ms, 7.8 and 6.6, and on a phone 4.0 and 3.1, if all answers were known beforehand | With real answers at best 23 of 120 pictures of a flight through a street had a hole, and then only 16 % of the faces were gone. |
+| All of a rough piece instead of only its squares behind walls | Nothing was gained | It draws up to 64 squares where one is needed. |
+| Only what is far away, in rough cells already | 0.9 ms less along a street, without a wrong pixel | Nothing was gained anywhere else. |
+| Larger boxes for what stands near | Safer | Along a street 254 instead of 581 thousand faces less, and at 150 blocks a second none. |
+| Keeping everything as it is while something is closer than 2.5 or 6 blocks, instead of 1 | No fewer wrong pixels | At 150 blocks a second nearly nothing was left out any more: 0.1 instead of 1.4 ms. |
+| Drawing for real what reaches over the edge of the picture, as nobody knows what lies beyond | Nearly no rough pixel at the edges of the picture any more | Turning in a street took 0.3 to 0.5 ms more than without all of this. |
+| Walls around the squares that end 12 blocks below the lowest land, or go down further than the box around the piece | Simpler, as they then need no end of their own | Too short, and one could look in below where a real piece beside them has a pit or a tunnel. Too long, and from a canal or from underground they stood in front of real blocks, in up to a sixth of the picture. |
+| Walls around the squares in every picture, not only where a square is drawn alone | The same | 6 % more faces from afar, and 0.7 of 17.5 ms. |
+| Asking about what is hidden only in every other picture | 0.04 ms less script on a phone with the processor four times slower | Half as much was left out on a laptop. |
+
+Without walls around each square one could look in below its neighbours, and saw the sea there in up to 6,700 of 1.3 million pixels. What is left at 150 blocks a second are the outlines of buildings more than 100 blocks away, at the edge of the picture: some are lower in the
+rough city, so for one to three pictures up to 400 pixels show the sky. There a rough building can also stand before real ones, at most in 3 % of a single picture.
+
 ## Other ways to join the faces of cells (December 2026)
 
 From some way off, faces of cells become one also where the cells look different, and each pixel finds the look of its cell. In two
@@ -448,3 +479,6 @@ What went in: a page that nobody looks at keeps only what is in its picture, and
 
 - Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and moved the map at once saw sea, often in the whole picture, until the files were there: 300 milliseconds with a network that takes as long.
 - Keeping the rough city without the pictures it wears: 8 MB less, 3 on a phone, but its pieces are drawn with them.
+- Letting go also of the land that was left behind while somebody goes on: 88 MB of textures, but only about 60 MB of the process on a laptop, and nothing on a phone. Whoever came back waited 250 to 284 ms until it was sharp again, and 50 to 184 on a phone.
+- Waiting with the next picture until the chip has done the last one, so that only one is under way: nothing gained.
+- Two instead of four points for each pixel to smooth edges: about 110 MB less, but edges look worse.

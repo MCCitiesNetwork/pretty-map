@@ -89,6 +89,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Uneven frames must not cost detail, so the mean of a look counts (`Pace`), never its quickest frames, and only a few looks in a row (`SURE`) that show many more say that more are possible. Few frames (`BUSY`) allow no more detail.
   Looks at pictures where only people move go on through whole pictures in between, as browsers mix both all the time. Try changes there on the frames of a real browser as well: one that is a little too slow shows some after one frame of the screen and some after two.
   Screens of 120 Hz count as 60 everywhere (`ENOUGH`).
+- `hidden.js` asks the graphics chip which pieces nobody sees, and `painter.js` draws squares of the rough city (`ROUGH`) instead of those. They stay in the lists as `isHidden`, so props, waters and `keepOnly` still know them. Answers come some
+  pictures late, so each counts only while the camera has not gone farther than its box had room for. Unknown means real, and also near by where something fades (`NEARBY`) or after somebody built (`pieces.changes`). A square that is drawn alone has walls down to the end of the box (`foot`),
+  which `mesh-ground.js` puts behind the other faces. The box has to hold all that stands in, or the picture changes. The chip pays for the area of the boxes: ask less about what is in sight, not fewer boxes. After changes compare each picture of a flight with the same one where all is drawn, and look for the sea in it.
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
   blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by

@@ -8,6 +8,7 @@ import { Fader } from './fade.js';
 import { Film } from './film.js';
 import { GLOBE } from './globe.js';
 import { chipOf, openGraphics, reopenWhenLost, whenSeen } from './graphics.js';
+import { Hidden } from './hidden.js';
 import { forNow } from './keep.js';
 import { isLeftOut, isShown, toggle } from './layers.js';
 import { lead } from './lead.js';
@@ -57,6 +58,7 @@ const pieces = new Pieces(gl, city, showTable);
 const blocks = camera.blocks = new Blocks((x, z) => pieces.read(x, z), touch);
 const chooser = new Chooser(pieces, camera, city);
 const fader = new Fader(camera);
+const hidden = new Hidden(gl, pieces);
 const sharpness = new Sharpness(city.about.detail, chip);
 
 /** Where each world was looked at last. */
@@ -313,6 +315,7 @@ function frame(now) {
 	camera.keepInside();
 	camera.stand(dt);
 	pieces.unpack();
+	if (hidden.hear()) touch();
 	fitCanvas();
 	if (!redraw.isNeeded) {
 		if (!hasLookedAhead) lookAhead();
@@ -351,7 +354,8 @@ function draw(dt, now, isKept) {
 	hasLookedAhead = false;
 	if (pieces.frame % LOOK_AHEAD_EVERY === 0) lookAhead();
 	film.begin(sharpness.detail.points);
-	const near = painter.draw(items, camera);
+	const near = painter.draw(hidden.replace(items, camera), camera);
+	hidden.ask(painter.seen, camera);
 	// Both need to know how far away everything is, and copying that once is enough
 	const depths = window.view.relief?.draw(camera, film, painter) ?? null;
 	window.view.overlay?.draw(camera, dt, { film, city: painter, depths });

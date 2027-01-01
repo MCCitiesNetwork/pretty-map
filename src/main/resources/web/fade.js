@@ -4,7 +4,7 @@ import { touch } from './redraw.js';
 
 const FADE_MS = 220;
 /** A coarse piece can leave out parts of itself: squares, this many along each side. shaders.js knows them too. */
-const SQUARES = 8;
+export const SQUARES = 8;
 
 /**
  * Every piece has an `amount` between 0 and 1. Coarser pieces leave out just as much as the finer ones at the same place
