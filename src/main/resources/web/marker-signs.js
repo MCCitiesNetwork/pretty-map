@@ -9,7 +9,7 @@ const AROUND = 2, BESIDE_LABEL = 6;
 /** Between a picture and the name to its left or right. */
 const GAP = 2;
 /** From so many with the same icon in the picture they are a crowd. Each more adds as much empty space around them, up to MOST_AROUND, so that the
- *  others can be seen between them. */
+ *  others can be seen between them. Points without an icon are small dots already, and need none of that. */
 const CROWD = 14, ADDS = .9, MOST_AROUND = 46;
 /** Dots with less than so many points of the screen from one to the next are smaller, and closer together paler as well, but never by more than this. */
 const APART = 40, PALE_BELOW = 24, SMALLEST = .75, PALEST = .6;
@@ -142,7 +142,8 @@ export class Signs {
 		if (picture?.isDot) bottom += picture.height / 2;
 		sign.box = picture && boxOver(x, bottom, picture);
 		// Whoever points at one wants to see it, also in a crowd
-		const around = isWanted ? 0 : Math.min(MOST_AROUND, Math.max(AROUND, (sign.crowd.count - CROWD) * ADDS));
+		const crowd = point.icon && point.icon !== 'dot' ? sign.crowd.count : 0;
+		const around = isWanted ? 0 : Math.min(MOST_AROUND, Math.max(AROUND, (crowd - CROWD) * ADDS));
 		let hasRoom = !picture || this.#isFree(sign.box, around, sign.picture > 0);
 		// Only what shows is painted: a window can hold more different icons than the sheet does
 		if (picture && (hasRoom || isWanted || sign.picture > 0) && !(sign.entry ??= this.sheet.picture(point))) {

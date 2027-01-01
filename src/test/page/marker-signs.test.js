@@ -79,6 +79,15 @@ test('icons without room are dots, and thousands of icons share few of them', ()
 	assert.deepEqual(draw(signs, [1300, 900], 100), { asked: 0, painted: 0 });
 });
 
+test('points without an icon all show where there is room, however many they are', () => {
+	for (const icon of [undefined, 'dot']) {
+		const window = [1300, 900], signs = new Signs(gl, () => ({})), points = pointsIn(window, 400, { icon }).map((point, i) => ({ ...point, colour: i * 7919 }));
+		signs.take(points);
+		draw(signs, window, 100);
+		assert.equal(points.filter(({ sign }) => sign.picture === 1).length, 400);
+	}
+});
+
 test('whatever is under the mouse shows in full', () => {
 	const signs = new Signs(gl, () => ({})), points = pointsIn([1300, 900], 5000, { label: 'Name' });
 	signs.take(points);
