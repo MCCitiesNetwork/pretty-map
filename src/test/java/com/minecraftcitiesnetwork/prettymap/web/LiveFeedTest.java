@@ -50,6 +50,24 @@ class LiveFeedTest {
         Assertions.assertEquals(List.of("version 0", "part [\"a\",1]", "change new"), heard(page));
     }
 
+    /** All pages hear the same in the same order, as what is packed for one builds on what came before. So nobody may send beside others. */
+    @Test
+    void allWhoSendWaitForEachOther() throws InterruptedException {
+        this.feed.open();
+        for (Runnable sender : List.<Runnable>of(() -> this.feed.send("a", "1", () -> "2"), () -> this.feed.sendPage("1"),
+                () -> this.feed.sendMarkers("1", "2"), () -> this.feed.sendChange(() -> "1", 1))) {
+            Thread other;
+            synchronized (this.feed) {
+                other = Thread.ofPlatform().start(sender);
+                while (other.isAlive() && other.getState() != Thread.State.BLOCKED) {
+                    Thread.onSpinWait();
+                }
+                Assertions.assertTrue(other.isAlive());
+            }
+            other.join();
+        }
+    }
+
     @Test
     void aPageThatComesWhileAChangeIsWrittenHearsOfIt() {
         BlockingQueue<News> first = this.feed.open();

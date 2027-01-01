@@ -91,7 +91,7 @@ public final class LiveFeed {
     }
 
     /** Pages with other scripts than these load anew. */
-    public void sendPage(@NotNull String version) {
+    public synchronized void sendPage(@NotNull String version) {
         send("page", version);
     }
 
