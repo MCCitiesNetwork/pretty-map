@@ -55,6 +55,9 @@ export class Pieces {
 	/** Who waits for the runs of a file, by numbers. */
 	#readers = new Map();
 	#reads = 0;
+	/** The worker that reads the first shapes. Without it one of the others does. */
+	#reader;
+	#canRead = true;
 	#isReading = false;
 	#learned;
 	/** Kept once the workers know the first shapes of blocks. */
@@ -406,6 +409,18 @@ export class Pieces {
 		}
 	}
 
+	/**
+	 * Starts the worker that will read the shapes. That takes as long as reading them, so it begins before they are here. Reading leaves 30 MB behind, and
+	 * a worker of its own takes those with it.
+	 */
+	awaitShapes() {
+		if (this.#reader) return;
+		this.#reader = new Worker(new URL('mesher.js', import.meta.url), { type: 'module' });
+		this.#reader.onerror = () => {
+			this.#canRead = false;
+		};
+	}
+
 	/** Hands the shapes to one worker, who reads them for all. Until then, those who have to mesh real blocks wait. */
 	showShapes(shapes) {
 		for (const worker of workers) worker.postMessage({ expectShapes: true });
@@ -416,8 +431,12 @@ export class Pieces {
 			return;
 		}
 		this.#isReading = true;
-		// Reading them leaves 30 MB behind, and a worker of its own takes those with it
-		const reader = new Worker(new URL('mesher.js', import.meta.url), { type: 'module' });
+		this.awaitShapes();
+		if (!this.#canRead) {
+			read();
+			return;
+		}
+		const reader = this.#reader;
 		reader.onmessage = ({ data }) => {
 			reader.terminate();
 			free(shapes);

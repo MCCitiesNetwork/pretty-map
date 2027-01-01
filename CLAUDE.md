@@ -161,6 +161,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
   The shapes of blocks are read by one more worker, which ends then (`showShapes` in `pieces.js`): what reading leaves behind would stay for a long time.
+  It starts while the shapes are still on their way (`awaitShapes`), or they come 160 ms later.
   The workers also fetch and unpack what heads, banners, signs, maps, texts, lamps and props need: take `load` from `aside.js` for such files. Browsers do part of
   unpacking on the thread that asks, and on a phone that cost every fifth picture in flight.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,

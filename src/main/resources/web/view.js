@@ -344,7 +344,10 @@ function draw(dt, now, isKept) {
 	pieces.refresh(items);
 	pieces.ask();
 	pieces.wear(chosen, dt, camera);
-	if (mayLoadShapes && chooser.isNearBlocks && !city.shapes) loadShapes();
+	if (chooser.isNearBlocks && !city.shapes) {
+		pieces.awaitShapes();
+		if (mayLoadShapes) loadShapes();
+	}
 	hasLookedAhead = false;
 	if (pieces.frame % LOOK_AHEAD_EVERY === 0) lookAhead();
 	film.begin(sharpness.detail.points);
