@@ -823,6 +823,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     private void letGo() {
         this.modules = null;
+        this.smallSteps.stop();
         this.shown.values().forEach(world -> world.watch.stop());
         List.of(this.shown, this.doubts, this.lands, this.props, this.parts, this.partWorlds, this.feeds, this.clocks, this.packs)
                 .forEach(Map::clear);

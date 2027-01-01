@@ -9,30 +9,28 @@ class SmallStepsTest {
 
     private static final long STEP = SmallSteps.WORK / 10;
 
-    private final List<Runnable> now = new ArrayList<>();
-    private final List<Runnable> next = new ArrayList<>();
+    private final Ticks ticks = new Ticks();
+    private final SmallSteps steps = this.ticks.steps();
     private final StringBuilder done = new StringBuilder();
-    private long time;
-    private final SmallSteps steps = new SmallSteps((work, ticks) -> (ticks == 0 ? this.now : this.next).add(work), () -> this.time);
 
     /** Takes a tenth of what there is in a tick for each step. */
-    private void begin(char name, int count) {
+    private SmallSteps.Work work(char name, int count) {
         int[] left = {count};
-        this.steps.begin(() -> {
-            this.time += STEP;
+        return () -> {
+            this.ticks.take(STEP);
             this.done.append(name);
             return --left[0] > 0;
-        });
+        };
+    }
+
+    private void begin(char name, int count) {
+        this.steps.begin(work(name, count));
     }
 
     /** Returns what was done in it. */
     private String tick() {
         this.done.setLength(0);
-        this.now.addAll(this.next);
-        this.next.clear();
-        List<Runnable> all = List.copyOf(this.now);
-        this.now.clear();
-        all.forEach(Runnable::run);
+        this.ticks.pass();
         return this.done.toString();
     }
 
@@ -45,7 +43,7 @@ class SmallStepsTest {
         Assertions.assertEquals("a".repeat(10), tick());
         Assertions.assertEquals("aaa", tick());
         Assertions.assertEquals("", tick());
-        Assertions.assertTrue(this.now.isEmpty() && this.next.isEmpty(), "Nothing runs while there is nothing to do");
+        Assertions.assertFalse(this.ticks.isPlanned(), "Nothing runs while there is nothing to do");
         begin('c', 1);
         Assertions.assertEquals("c", tick());
     }
@@ -58,5 +56,93 @@ class SmallStepsTest {
         begin('b', 3);
         Assertions.assertThrows(IllegalStateException.class, this::tick);
         Assertions.assertEquals("bbb", tick());
+    }
+
+    @Test
+    void whatAStepBeginsSharesTheSameTime() {
+        this.steps.begin(() -> {
+            this.ticks.take(STEP);
+            this.done.append('a');
+            begin('b', 30);
+            return false;
+        });
+        Assertions.assertEquals("a" + "b".repeat(9), tick());
+        Assertions.assertEquals("b".repeat(10), tick());
+        begin('c', 1);
+        Assertions.assertEquals(10, tick().length(), "So does what begins while another work waits for the next tick");
+    }
+
+    @Test
+    void whatCannotWaitGoesFirstAndLeavesHalfToTheOthers() {
+        begin('a', 100);
+        begin('b', 100);
+        tick();
+        this.steps.beginFirst(work('x', 12));
+        Assertions.assertEquals("xxxxxbbbbb", tick());
+        Assertions.assertEquals("xxxxxaaaaa", tick());
+        Assertions.assertEquals("xxbbbbbbbb", tick());
+    }
+
+    @Test
+    void whatCannotWaitMayUseAllThatNobodyElseNeeds() {
+        this.steps.beginFirst(work('x', 12));
+        Assertions.assertEquals("x".repeat(10), tick());
+        begin('a', 1);
+        Assertions.assertEquals("xxa", tick());
+    }
+
+    @Test
+    void severalThatCannotWaitTakeTurnsAndTheOthersAlwaysGetAStep() {
+        this.steps.beginFirst(work('x', 100));
+        this.steps.beginFirst(() -> {
+            this.ticks.take(2 * SmallSteps.WORK);
+            this.done.append('y');
+            return true;
+        });
+        begin('a', 2);
+        Assertions.assertEquals("xxxxxaa", tick());
+        begin('a', 2);
+        Assertions.assertEquals("ya", tick());
+        Assertions.assertEquals("xxxxxa", tick());
+    }
+
+    @Test
+    void stepsOfOneTickKnowThatTheyAre() {
+        List<Integer> goes = new ArrayList<>();
+        this.steps.begin(() -> {
+            this.ticks.take(SmallSteps.WORK / 2);
+            goes.add(this.steps.goes());
+            return goes.size() < 4;
+        });
+        tick();
+        tick();
+        Assertions.assertEquals(goes.get(0), goes.get(1));
+        Assertions.assertNotEquals(goes.get(1), goes.get(2));
+        Assertions.assertEquals(goes.get(2), goes.get(3));
+    }
+
+    /** Each work holds on to its module with all that it has, so none may stay. */
+    @Test
+    void nothingIsLeftAfterTheEnd() {
+        begin('a', 100);
+        this.steps.beginFirst(work('x', 100));
+        tick();
+        this.steps.stop();
+        begin('b', 1);
+        this.steps.beginFirst(work('y', 1));
+        Assertions.assertEquals("", tick());
+        Assertions.assertFalse(this.ticks.isPlanned());
+    }
+
+    @Test
+    void aWorkThatEndsEverythingIsNotKeptEither() {
+        this.steps.begin(() -> {
+            this.done.append('a');
+            this.steps.stop();
+            return true;
+        });
+        begin('b', 1);
+        Assertions.assertEquals("a", tick());
+        Assertions.assertEquals("", tick());
     }
 }
