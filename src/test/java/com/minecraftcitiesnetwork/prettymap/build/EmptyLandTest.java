@@ -11,7 +11,9 @@ import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -41,11 +43,12 @@ class EmptyLandTest {
     @TempDir
     private Path folder;
     /** In the north-western corner of its region, so nothing at all lies west and north of it. */
-    private final RandomWorld world = new RandomWorld(new Random(3), new ChunkPlace(0, 0), new ChunkPlace(7, 7));
+    private RandomWorld world = new RandomWorld(new Random(3), new ChunkPlace(0, 0), new ChunkPlace(7, 7));
     private final PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
     private final ReadThreads threads = new ReadThreads();
     private HeadSkins skins;
     private int drawn;
+    private long clock = LATER;
 
     /** The server has all of the world in memory. */
     private class InMemory implements LiveChunks {
@@ -97,7 +100,11 @@ class EmptyLandTest {
     }
 
     private void saveWorld() throws IOException {
-        TestWorld.write(this.folder.resolve("region"), 100, this.world.all(), chunk -> this.world.at(chunk.x(), chunk.z()));
+        save(100, this.world.all());
+    }
+
+    private void save(int time, @NotNull Collection<ChunkPlace> chunks) throws IOException {
+        TestWorld.write(this.folder.resolve("region"), time, chunks, chunk -> this.world.at(chunk.x(), chunk.z()));
     }
 
     private @NotNull WorldDrawing draw(@NotNull String name, @NotNull LiveChunks live, @NotNull Props props) throws IOException {
@@ -105,6 +112,11 @@ class EmptyLandTest {
                 this.skins, new BannerFiles(this.folder), new MapPictures(this.folder, null, LOG), this.threads, () -> false, LOG);
         map.showLooks(new RandomWorld.KnownLooks());
         map.showProps(props);
+        drawNow(map);
+        return map;
+    }
+
+    private void drawNow(@NotNull WorldDrawing map) throws IOException {
         map.look(0);
         map.notice(0);
         this.drawn = 0;
@@ -114,8 +126,8 @@ class EmptyLandTest {
                 this.drawn++;
             }
         }
-        map.show(LATER, change -> { });
-        return map;
+        // What lies far away is written only some time after the last time
+        map.show(this.clock += 100_000, change -> { });
     }
 
     /** All files of a map, with what they hold. */
@@ -160,6 +172,24 @@ class EmptyLandTest {
     void landThatTheServerLostGoesFromTheMap() throws IOException {
         Assertions.assertFalse(files(draw("map", new InMemory(), Props.NONE)).isEmpty());
         Assertions.assertEquals(List.of(), files(draw("map", LiveChunks.NONE, Props.NONE)));
+    }
+
+    /** All in that file counts as lost, also the patches that nobody has ever drawn. Meanwhile somebody builds, and comes to one of those. */
+    @Test
+    void landBesideEmptyPatchesComesBackAfterItsFileFromAfarBroke() throws IOException {
+        this.world = new RandomWorld(new Random(3), new ChunkPlace(0, 0), new ChunkPlace(51, 7));
+        save(100, this.world.all().stream().filter(chunk -> chunk.x() < 8 || chunk.x() >= 32).toList());
+        WorldDrawing map = draw("map", LiveChunks.NONE, Props.NONE);
+        map.save(0);
+        map.relax();
+        Files.write(this.folder.resolve("map/3/0_0.gz"), new byte[] {1, 2, 3});
+        this.world.fill(20, 100, 20, 30, 130, 30, 7);
+        // All land between the two comes. That in the east does not notice, and has to come back as well
+        save(101, this.world.all().stream().filter(chunk -> chunk.x() < 32).toList());
+        Path region = this.folder.resolve("region/r.0.0.mca");
+        Files.setLastModifiedTime(region, FileTime.fromMillis(Files.getLastModifiedTime(region).toMillis() + 5_000));
+        drawNow(map);
+        compare(map, Props.NONE);
     }
 
     @Test
