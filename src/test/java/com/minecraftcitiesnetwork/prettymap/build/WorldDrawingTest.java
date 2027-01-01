@@ -265,12 +265,4 @@ class WorldDrawingTest {
         Assertions.assertNotNull(built, "what changed in the last region is found");
         Assertions.assertTrue(draw(map, built));
     }
-
-    @Test
-    void aSaveThatTookLongPutsTheNextOffButNotForGood() {
-        Assertions.assertEquals(60_000, WorldDrawing.pauseAfter(0));
-        Assertions.assertEquals(60_000, WorldDrawing.pauseAfter(900));
-        Assertions.assertEquals(150_000, WorldDrawing.pauseAfter(3_000), "a large world writes for 2 percent of the time at most");
-        Assertions.assertEquals(600_000, WorldDrawing.pauseAfter(60_000), "the disk hung");
-    }
 }

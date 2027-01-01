@@ -1380,13 +1380,13 @@ final class WorldDrawing {
         }
     }
 
-    /** How long it does not save again after that took so long, both in milliseconds. */
-    static long pauseAfter(long saveTook) {
-        return Math.clamp(saveTook * SAVE_PAUSE, SAVE_LAND_EVERY, LONGEST_PAUSE);
+    boolean isSaveDue(long now) {
+        return isSaveDue(now, this.saveTook);
     }
 
-    boolean isSaveDue(long now) {
-        if (!this.isUnsaved || now - this.lastSave <= pauseAfter(this.saveTook)) {
+    /** @param tookBefore how many milliseconds it took the last time */
+    boolean isSaveDue(long now, long tookBefore) {
+        if (!this.isUnsaved || now - this.lastSave <= Math.clamp(tookBefore * SAVE_PAUSE, SAVE_LAND_EVERY, LONGEST_PAUSE)) {
             return false;
         }
         return this.left > 0 || now - this.lastSave > Math.max(SAVE_EVERY, this.ledger.bytes() / SAVED_AT_MOST);

@@ -620,6 +620,11 @@ class MapUpdateTest {
         map.next(LATER);
         Assertions.assertFalse(map.isSaveDue(now + 50_000));
         Assertions.assertTrue(map.isSaveDue(now + 70_000));
+        // It should not write all the time in a large world, but a disk that hung for a minute must not put it off for an hour
+        Assertions.assertFalse(map.isSaveDue(now + 140_000, 3_000));
+        Assertions.assertTrue(map.isSaveDue(now + 160_000, 3_000));
+        Assertions.assertFalse(map.isSaveDue(now + 590_000, 60_000));
+        Assertions.assertTrue(map.isSaveDue(now + 610_000, 60_000));
         drawNow(map);
         map.save(now);
         this.world.fill(0, 100, 0, 9, 200, 9, 7);
