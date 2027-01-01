@@ -161,7 +161,6 @@ final class WarpMap implements AutoCloseable {
         this.layer = map.layer(plugin, "playerwarps.warps", settings.name());
         this.shown = new KeptMarkers<>(this.layer);
         this.icons = icons;
-        this.api = PlayerWarpsAPI.getInstance();
         use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
@@ -215,17 +214,17 @@ final class WarpMap implements AutoCloseable {
 
     /** Nothing is told when another server of the network changes a warp, or when a sponsored time ends. */
     private void look() {
-        PlayerWarpsAPI now = PlayerWarpsAPI.getInstance();
-        if (now != this.api) {
-            // It may have other warps and tells of none of them
-            this.api = now;
-            this.toRead.changeAnything();
-        }
-        ToRead.Look<Long> next = this.toRead.next(this.reading == null, this.settings.secondsBetweenAll());
-        if (next == null) {
-            return;
-        }
         try {
+            PlayerWarpsAPI now = PlayerWarpsAPI.getInstance();
+            if (this.api != null && now != this.api) {
+                // It may have other warps and tells of none of them
+                this.toRead.changeAnything();
+            }
+            this.api = now;
+            ToRead.Look<Long> next = this.toRead.next(this.reading == null, this.settings.secondsBetweenAll());
+            if (next == null) {
+                return;
+            }
             if (now == null) {
                 this.toRead.readAll();
                 return;
