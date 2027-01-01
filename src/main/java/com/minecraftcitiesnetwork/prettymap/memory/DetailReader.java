@@ -83,11 +83,15 @@ final class DetailReader implements Listener {
 
     /** @param maps null when nobody can tell what maps show */
     DetailReader(@NotNull Plugin plugin, @NotNull World world, @NotNull BlockDefaults defaults, @Nullable ServerMaps maps) {
-        this.plugin = plugin;
-        this.world = world;
-        this.entities = new EntityReader(plugin, world, defaults, maps);
+        this(plugin, world, new EntityReader(plugin, world, defaults, maps));
         // Whoever asks for the first state has the server list all kinds of blocks, which takes 7 ms. Here nobody plays yet
         Material.OAK_SIGN.createBlockData().createBlockState();
+    }
+
+    DetailReader(@NotNull Plugin plugin, @NotNull World world, @NotNull EntityReader entities) {
+        this.plugin = plugin;
+        this.world = world;
+        this.entities = entities;
     }
 
     /** The same for what is no block. */
@@ -138,22 +142,26 @@ final class DetailReader implements Listener {
         // Whoever asks from here on starts another round
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
-        goOn(end);
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
-            ChunkPlace chunk = next.next();
-            // First, as it may change once more and be asked for again
-            next.remove();
-            if (this.world.isChunkLoaded(chunk.x(), chunk.z())) {
-                this.work = new Work(chunk, this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(block -> isSought(block.getType()), false).iterator());
-                goOn(end);
+        try {
+            goOn(end);
+            for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
+                ChunkPlace chunk = next.next();
+                // First, as it may change once more and be asked for again
+                next.remove();
+                if (this.world.isChunkLoaded(chunk.x(), chunk.z())) {
+                    this.work = new Work(chunk, this.world.getChunkAt(chunk.x(), chunk.z()).getTileEntities(block -> isSought(block.getType()), false).iterator());
+                    goOn(end);
+                }
+                if (System.nanoTime() >= end) {
+                    break;
+                }
             }
-            if (System.nanoTime() >= end) {
-                break;
+        } finally {
+            // Also when one chunk fails, as nobody asks for the others again
+            if (!(this.work == null && this.asked.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
+                // Without a delay the server would go on with this in the same tick
+                schedule(1);
             }
-        }
-        if (!(this.work == null && this.asked.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
-            // Without a delay the server would go on with this in the same tick
-            schedule(1);
         }
     }
 
@@ -167,9 +175,14 @@ final class DetailReader implements Listener {
         boolean isThere = this.world.isChunkLoaded(now.chunk.x(), now.chunk.z());
         while (isThere && now.left.hasNext()) {
             BlockState block = now.left.next();
-            Supplier<@Nullable String> look = look(block);
-            if (look != null) {
-                now.found.add(new Seen(block.getX(), block.getY(), block.getZ(), look));
+            try {
+                Supplier<@Nullable String> look = look(block);
+                if (look != null) {
+                    now.found.add(new Seen(block.getX(), block.getY(), block.getZ(), look));
+                }
+            } catch (RuntimeException | Error ex) {
+                this.plugin.getLogger().log(Level.WARNING, "Could not look at the block at " + block.getX() + ", " + block.getY() + ", " + block.getZ()
+                        + " in " + this.world.getName() + ". The map leaves it out.", ex);
             }
             if (System.nanoTime() >= end && now.left.hasNext()) {
                 return;

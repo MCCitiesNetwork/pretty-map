@@ -104,15 +104,24 @@ final class EntityReader implements Listener {
 
     /** Main thread only. @param maps null when nobody can tell what maps show */
     EntityReader(@NotNull Plugin plugin, @NotNull World world, @NotNull BlockDefaults defaults, @Nullable ServerMaps maps) {
+        this(plugin, world, known(defaults), maps);
+    }
+
+    /** @param paintings what paintings look like, and blocks with the usual properties, by their names */
+    EntityReader(@NotNull Plugin plugin, @NotNull World world, @NotNull Map<String, String> paintings, @Nullable ServerMaps maps) {
         this.plugin = plugin;
         this.world = world;
         this.maps = maps;
         this.displays = new DisplayReader(plugin, this::ask);
+        this.paintings = paintings;
+    }
+
+    private static @NotNull Map<String, String> known(@NotNull BlockDefaults defaults) {
         Map<String, String> known = new HashMap<>(RegistryAccess.registryAccess().getRegistry(RegistryKey.PAINTING_VARIANT).stream()
                 .collect(Collectors.toUnmodifiableMap(EntityReader::nameOf, art -> HangingLooks.modelOf(art.assetId().asString(), art.getBlockWidth(), art.getBlockHeight()))));
         // Files leave out the properties of a block that has the usual ones
         known.putAll(defaults.states());
-        this.paintings = known;
+        return known;
     }
 
     private static @NotNull String nameOf(@NotNull Art art) {
@@ -207,27 +216,31 @@ final class EntityReader implements Listener {
         // Whoever asks from here on starts another round
         this.isScheduled.set(false);
         long end = System.nanoTime() + NANOS_PER_TICK;
-        copyMaps(end);
-        goOn(end);
-        for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
-            ChunkPlace place = next.next();
-            // First, as it may change once more and be asked for again
-            next.remove();
-            if (this.world.isChunkLoaded(place.x(), place.z())) {
-                Chunk chunk = this.world.getChunkAt(place.x(), place.z());
-                // They come a little after their blocks, and until then the file knows best
-                if (chunk.isEntitiesLoaded()) {
-                    this.work = new Work(chunk);
-                    goOn(end);
+        try {
+            copyMaps(end);
+            goOn(end);
+            for (Iterator<ChunkPlace> next = this.asked.iterator(); this.work == null && next.hasNext();) {
+                ChunkPlace place = next.next();
+                // First, as it may change once more and be asked for again
+                next.remove();
+                if (this.world.isChunkLoaded(place.x(), place.z())) {
+                    Chunk chunk = this.world.getChunkAt(place.x(), place.z());
+                    // They come a little after their blocks, and until then the file knows best
+                    if (chunk.isEntitiesLoaded()) {
+                        this.work = new Work(chunk);
+                        goOn(end);
+                    }
+                }
+                if (System.nanoTime() >= end) {
+                    break;
                 }
             }
-            if (System.nanoTime() >= end) {
-                break;
+        } finally {
+            // Also when one chunk fails, as nobody asks for the others again
+            if (!(this.work == null && this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
+                // Without a delay the server would go on with this in the same tick
+                schedule(1);
             }
-        }
-        if (!(this.work == null && this.asked.isEmpty() && this.mapsWanted.isEmpty()) && this.isScheduled.compareAndSet(false, true)) {
-            // Without a delay the server would go on with this in the same tick
-            schedule(1);
         }
     }
 
@@ -254,12 +267,19 @@ final class EntityReader implements Listener {
                 return;
             }
             Entity entity = now.entities[now.next];
-            // It may have gone since the first of these ticks
-            if (isSought(entity) && entity.isValid() && entity.isPersistent() && entity.isVisibleByDefault() && !entity.getPersistentDataContainer().has(FURNITURE)) {
-                Supplier<List<BlockDetail>> looks = looks(entity);
-                if (looks != null) {
-                    now.found.add(new Seen(entity.getUniqueId(), looks));
+            try {
+                // It may have gone since the first of these ticks
+                if (isSought(entity) && entity.isValid() && entity.isPersistent() && entity.isVisibleByDefault()
+                        && !entity.getPersistentDataContainer().has(FURNITURE)) {
+                    Supplier<List<BlockDetail>> looks = looks(entity);
+                    if (looks != null) {
+                        now.found.add(new Seen(entity.getUniqueId(), looks));
+                    }
                 }
+            } catch (RuntimeException | Error ex) {
+                // It would fail again each time, and nobody would ever come to the next
+                this.plugin.getLogger().log(Level.WARNING, "Could not look at the entity " + entity.getUniqueId() + " in " + this.world.getName()
+                        + ". The map leaves it out.", ex);
             }
         }
         if (now != null && now.chunk.isLoaded()) {
