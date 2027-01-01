@@ -79,17 +79,15 @@ final class OnTheWay {
 
         private final Deque<Turn> waiting = new ArrayDeque<>(0);
         private final long[] sizes = new long[Need.values().length];
+        /** When they last took something, or got something to take. */
         private long tookAt;
-        /** Whether something was cut off as they took nothing. Then others get the room, and what waits is refused soon. */
-        private boolean isStill;
 
         private boolean isIdle() {
-            for (long size : this.sizes) {
-                if (size > 0) {
-                    return false;
-                }
-            }
-            return true;
+            return this.sizes[Need.WAITING.ordinal()] == 0 && hasNothingToTake();
+        }
+
+        private boolean hasNothingToTake() {
+            return this.sizes[Need.MAP.ordinal()] == 0 && this.sizes[Need.PAGE.ordinal()] == 0;
         }
     }
 
@@ -116,6 +114,9 @@ final class OnTheWay {
 
         /** There is room now. Called with a lock, so it must not do the work itself. */
         abstract void goOn();
+
+        /** Its visitor takes nothing, so there will be no turn. Called with a lock as well. */
+        abstract void tooLate();
     }
 
     enum Room {
@@ -216,7 +217,7 @@ final class OnTheWay {
         return isRoom;
     }
 
-    /** The visitor has taken all or some of it. Without that it is {@link #isInVain} at some time to wait for them. */
+    /** The visitor has taken all or some of it. Without that nobody waits for them after a while. */
     synchronized void goesOn(@NotNull Turn turn) {
         if (turn.visitor != null) {
             turn.visitor.tookAt = this.nanos.getAsLong();
@@ -227,7 +228,10 @@ final class OnTheWay {
     synchronized void leave(@NotNull Turn turn) {
         Visitor visitor = turn.visitor;
         if (visitor != null && !giveUp(turn)) {
-            visitor.isStill = isStill(visitor);
+            // Others get the room. Nobody may ever say that a connection with waiting requests has ended, so they cannot stay until then
+            if (!this.isClosed && isStill(visitor) && this.waiting.remove(visitor)) {
+                refuse(visitor);
+            }
             end(turn, visitor);
             forgetIfIdle(turn.number, visitor);
             wake();
@@ -244,8 +248,7 @@ final class OnTheWay {
         if (visitor.waiting.isEmpty()) {
             this.waiting.remove(visitor);
         }
-        turn.isWaiting = false;
-        count(turn, visitor, Need.WAITING, -EACH);
+        waitsNoMore(turn, visitor);
         turn.visitor = null;
         forgetIfIdle(turn.number, visitor);
         wake();
@@ -257,8 +260,19 @@ final class OnTheWay {
         return turn.isWaiting && turn.visitor != null && isStill(turn.visitor);
     }
 
-    private boolean takesNothing(@NotNull Visitor visitor, @NotNull Need need) {
-        return visitor.isStill || visitor.sizes[need.ordinal()] > 0 && isStill(visitor);
+    private void waitsNoMore(@NotNull Turn turn, @NotNull Visitor visitor) {
+        turn.isWaiting = false;
+        count(turn, visitor, Need.WAITING, -EACH);
+    }
+
+    /** All that waits for this visitor. */
+    private void refuse(@NotNull Visitor visitor) {
+        while (!visitor.waiting.isEmpty()) {
+            Turn turn = visitor.waiting.removeFirst();
+            waitsNoMore(turn, visitor);
+            turn.visitor = null;
+            turn.tooLate();
+        }
     }
 
     private boolean isStill(@NotNull Visitor visitor) {
@@ -291,6 +305,9 @@ final class OnTheWay {
     }
 
     private void add(@NotNull Visitor visitor, @NotNull Need need, long more) {
+        if (need != Need.WAITING && visitor.hasNothingToTake()) {
+            visitor.tookAt = this.nanos.getAsLong();
+        }
         visitor.sizes[need.ordinal()] += more;
         this.sizes[need.ordinal()] += more;
         this.size += more;
@@ -321,12 +338,15 @@ final class OnTheWay {
             isAny = false;
             for (int left = this.waiting.size(); left > 0; left--) {
                 Visitor visitor = this.waiting.remove();
+                if (isStill(visitor) && !visitor.hasNothingToTake()) {
+                    refuse(visitor);
+                    continue;
+                }
                 Turn turn = visitor.waiting.getFirst();
                 long more = EACH + turn.expected;
-                if (!takesNothing(visitor, turn.need) && fits(visitor, turn.need, more)) {
+                if (fits(visitor, turn.need, more)) {
                     visitor.waiting.removeFirst();
-                    turn.isWaiting = false;
-                    count(turn, visitor, Need.WAITING, -EACH);
+                    waitsNoMore(turn, visitor);
                     count(turn, visitor, turn.need, more);
                     turn.goOn();
                     isAny = true;

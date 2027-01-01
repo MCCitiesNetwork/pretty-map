@@ -301,6 +301,11 @@ public final class MapServer implements AutoCloseable {
             MapServer.this.threads.execute(() -> tryTo(this, () -> ofMap(this)));
         }
 
+        @Override
+        void tooLate() {
+            MapServer.this.threads.execute(() -> refuse(this));
+        }
+
         void set(@NotNull HttpHeader name, @NotNull String value) {
             this.response.getHeaders().put(name, value);
         }

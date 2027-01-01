@@ -13,6 +13,7 @@ class OnTheWayTest {
     private long now;
     private final OnTheWay onTheWay = new OnTheWay(100 * SIZE, () -> this.now);
     private final List<Turn> woken = new ArrayList<>();
+    private final List<Turn> refused = new ArrayList<>();
 
     private final class Turn extends OnTheWay.Turn {
 
@@ -23,6 +24,11 @@ class OnTheWayTest {
         @Override
         void goOn() {
             OnTheWayTest.this.woken.add(this);
+        }
+
+        @Override
+        void tooLate() {
+            OnTheWayTest.this.refused.add(this);
         }
 
         private OnTheWay.@NotNull Room enter() {
@@ -153,17 +159,56 @@ class OnTheWayTest {
         Assertions.assertFalse(first.take(new byte[4 * SIZE]));
         Assertions.assertEquals(OnTheWay.Room.LATER, first.enter());
         Assertions.assertEquals(OnTheWay.Room.LATER, same.enter());
-        this.now += OnTheWay.PATIENCE + 1;
-        // The one behind it would have room
-        this.onTheWay.giveUp(first);
-        Assertions.assertEquals(List.of(), this.woken);
         with(3, new byte[30 * SIZE]);
         Turn other = turn(2);
         Assertions.assertFalse(other.take(new byte[5 * SIZE]));
         Assertions.assertEquals(OnTheWay.Room.LATER, other.enter());
+        this.now += OnTheWay.PATIENCE + 1;
         large.leave();
         Assertions.assertEquals(List.of(other), this.woken);
-        Assertions.assertTrue(this.onTheWay.isInVain(same));
+        // At once, as nobody may ever say that their connection has ended
+        Assertions.assertEquals(List.of(first, same), this.refused);
+        Assertions.assertEquals(0, this.onTheWay.waiting());
+        Assertions.assertFalse(this.onTheWay.giveUp(same), "somebody answers it already");
+        with(1, new byte[SIZE]);
+    }
+
+    @Test
+    void whoeverTakesNothingDoesNotWaitLongerThanThat() {
+        Turn large = with(1, new byte[4 * SIZE]);
+        Turn first = turn(1);
+        Turn same = turn(1);
+        Assertions.assertFalse(first.take(new byte[4 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, first.enter());
+        Assertions.assertEquals(OnTheWay.Room.LATER, same.enter());
+        this.now += OnTheWay.PATIENCE + 1;
+        // Anything that happens shows it. The one behind would have room
+        this.onTheWay.giveUp(first);
+        Assertions.assertEquals(List.of(), this.woken);
+        Assertions.assertEquals(List.of(same), this.refused);
+        large.leave();
+        Assertions.assertEquals(0, this.onTheWay.size());
+    }
+
+    @Test
+    void whoeverWaitsForOthersLosesNoPatience() {
+        Turn large = with(2, new byte[60 * SIZE]);
+        List<Turn> turns = List.of(turn(1), turn(1));
+        for (Turn turn : turns) {
+            Assertions.assertEquals(OnTheWay.Room.LATER, turn.enter());
+        }
+        this.now += OnTheWay.PATIENCE + 1;
+        this.onTheWay.goesOn(large);
+        large.leave();
+        Assertions.assertEquals(turns, this.woken);
+        // One comes too late for a visitor who only now got something
+        Turn third = turn(1);
+        Assertions.assertTrue(turns.getFirst().take(new byte[4 * SIZE]));
+        Assertions.assertFalse(third.take(new byte[4 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, third.enter());
+        turns.getFirst().leave();
+        Assertions.assertEquals(List.of(), this.refused);
+        Assertions.assertEquals(3, this.woken.size());
     }
 
     @Test
