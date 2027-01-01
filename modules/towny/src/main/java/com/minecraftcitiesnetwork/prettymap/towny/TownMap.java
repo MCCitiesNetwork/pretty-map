@@ -45,6 +45,8 @@ final class TownMap implements AutoCloseable {
 
     /** Towny tells of some changes before it makes them. When the first look comes too early, the second sees them. */
     private static final int LOOKS_AFTER_CHANGE = 2;
+    /** One takes less than a microsecond, and asking the clock after each would be a good part of that. */
+    private static final int TOWNS_AT_ONCE = 8;
     private static final List<String> OWN_ICONS = List.of(TownSettings.TOWN, TownSettings.CAPITAL, TownSettings.RUINED, TownSettings.OUTPOST);
 
     private final PrettyMapPlugin plugin;
@@ -93,9 +95,7 @@ final class TownMap implements AutoCloseable {
                 if (this.reader.readPeople()) {
                     return true;
                 }
-                Town town = this.townsLeft.next();
-                if (town != null) {
-                    this.towns.put(town, this.reader.town(town));
+                if (readTowns()) {
                     return true;
                 }
                 Nation nation = this.nationsLeft.next();
@@ -111,6 +111,19 @@ final class TownMap implements AutoCloseable {
                 tell("Could not read the towns of Towny. The map keeps those it has.", ex);
             }
             TownMap.this.reading = null;
+            return false;
+        }
+
+        /** Returns whether there were any. */
+        private boolean readTowns() {
+            Town town = this.townsLeft.next();
+            for (int i = 1; town != null; i++) {
+                this.towns.put(town, this.reader.town(town));
+                if (i == TOWNS_AT_ONCE) {
+                    return true;
+                }
+                town = this.townsLeft.next();
+            }
             return false;
         }
 

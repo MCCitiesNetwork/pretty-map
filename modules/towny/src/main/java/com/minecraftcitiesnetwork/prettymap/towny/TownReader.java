@@ -142,8 +142,13 @@ final class TownReader {
     private static @Nullable Integer colour(@NotNull Government of) {
         String code = of.getMapColorHexCode();
         int first = code != null && code.startsWith("#") ? 1 : 0;
-        if (code == null || code.length() - first != DIGITS || !code.chars().skip(first).allMatch(HexFormat::isHexDigit)) {
+        if (code == null || code.length() - first != DIGITS) {
             return null;
+        }
+        for (int i = first; i < code.length(); i++) {
+            if (!HexFormat.isHexDigit(code.charAt(i))) {
+                return null;
+            }
         }
         return HexFormat.fromHexDigits(code, first, code.length());
     }
