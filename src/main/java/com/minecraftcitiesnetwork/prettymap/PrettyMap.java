@@ -173,7 +173,7 @@ public final class PrettyMap implements AutoCloseable {
         this.visitorRules = settings.get().web().rules();
         this.shapes = new ShapeFiles(folder);
         this.props = new PropFiles(folder);
-        this.heads = new HeadSkins(folder, () -> settings.get().server().skinWebsites(),
+        this.heads = new HeadSkins(folder, () -> settings.get().server().placedHeadsFrom(),
                 numbers -> this.worlds.values().forEach(shown -> shown.feed.send(SKINS, numbers.toString(), () -> ANY_SKIN)), logger);
         this.banners = new BannerFiles(folder);
         this.mapPictures = new MapPictures(folder, around.maps(), logger);

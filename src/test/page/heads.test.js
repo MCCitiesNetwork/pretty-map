@@ -50,6 +50,17 @@ test('what no picture needs makes room, and the nearest come first', async () =>
 	assert.equal(slots.version, version, 'nothing goes that the picture needs');
 });
 
+test('the one that no picture needed for the longest time goes first', async () => {
+	const { slots, show } = sheet(3);
+	await show(1, [1, 2, 3]);
+	await show(2, [1, 3]);
+	await show(3, [3]);
+	await show(4, [3, 4]);
+	assert.deepEqual([1, 2, 3, 4].map(name => slots.at(name) !== undefined), [true, false, true, true]);
+	await show(5, [3, 5]);
+	assert.deepEqual([1, 3, 4, 5].map(name => slots.at(name) !== undefined), [false, true, true, true]);
+});
+
 test('a skin that does not come holds up no other', async () => {
 	const { slots, asked, missing, show } = sheet(10, new Set([2])), now = Date.now(), later = now + 1e6;
 	const { warn } = console;

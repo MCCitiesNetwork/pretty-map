@@ -192,9 +192,9 @@ final class WebServer implements AutoCloseable {
             https.setKeyStorePassword(CertificateReader.PASSWORD);
             HttpConnectionFactory older = new HttpConnectionFactory(http);
             HTTP2ServerConnectionFactory newer = new HTTP2ServerConnectionFactory(http);
-            // The first one that the browser knows is taken
-            ALPNServerConnectionFactory choice =
-                    new ALPNServerConnectionFactory(newer.getProtocol(), older.getProtocol());
+            // The first one that the browser knows is taken, letter by letter. Jetty itself writes HTTP/1.1 in capitals,
+            // and who offered nothing else got no connection
+            ALPNServerConnectionFactory choice = new ALPNServerConnectionFactory(newer.getProtocol(), "http/1.1");
             choice.setDefaultProtocol(older.getProtocol());
             // Plain http on this port gets as far as being sent to https
             connector = new ServerConnector(this.server, 1, 2,

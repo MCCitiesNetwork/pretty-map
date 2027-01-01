@@ -1,11 +1,11 @@
 // Keeps the camera on a player, until somebody moves the map or the player is gone.
 import { lead } from '../lead.js';
-import { touch } from '../redraw.js';
+import { touch, wake } from '../redraw.js';
 import { Flight, travel } from '../travel.js';
 import { roster } from './roster.js';
 
 /** Farther away than FAR a player is only a face on a pin, so the camera comes as close as NEAR. */
-const FAR = 180, NEAR = 100;
+const FAR = 260, NEAR = 170;
 /** The camera is twice as many milliseconds behind, which rounds off the corners players make. */
 const PACE = 125;
 
@@ -64,5 +64,7 @@ function comeNear(camera, dt) {
 
 // Who is gone is let go at once, not with the next frame: a hidden page has none
 roster.listeners.push(() => {
-	if (follow.id !== null && !roster.find(follow.id)) follow.stop();
+	if (follow.id === null) return;
+	if (roster.find(follow.id)) wake();
+	else follow.stop();
 });

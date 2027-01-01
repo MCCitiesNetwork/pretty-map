@@ -346,9 +346,14 @@ public final class LightFiles {
         this.isListOld = true;
     }
 
-    private boolean isThere(@NotNull Place place, byte @Nullable [] packed) {
+    /** Asks the file itself: after a kill it may be newer than the list. */
+    private boolean isThere(@NotNull Place place, byte @Nullable [] packed) throws IOException {
         Integer before = this.versions.get(place);
-        return packed == null ? before == null : before != null && before == versionOf(packed) && Files.exists(file(place));
+        if (packed == null || before == null || before != versionOf(packed)) {
+            return packed == null && before == null && !Files.exists(file(place));
+        }
+        byte[] there = bytes(file(place));
+        return there != null && there.length > END && versionOf(there) == before;
     }
 
     /** Of 16 cells the bright ones count for more, as they do for the eye, and the brightest says how high all of it lies. */
