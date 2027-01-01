@@ -104,6 +104,21 @@ class PieceStoreTest {
     }
 
     @Test
+    void theFirstFilesOfALevelAreThoseOfNow() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        for (int i = 1; i <= 5; i++) {
+            store.put(patch(i, 2 - i, i));
+            store.put(patch(1, 1, i));
+            for (int most = 1; most < 9; most += 3) {
+                Assertions.assertEquals(store.filesOf(0).stream().limit(most).toList(), store.firstOf(0, most));
+                Assertions.assertSame(store.firstOf(0, most), store.firstOf(0, most), "not looked for twice");
+            }
+        }
+        store.remove(store.filesOf(0).getFirst().key(), 15);
+        Assertions.assertEquals(store.filesOf(0).stream().limit(4).toList(), store.firstOf(0, 4));
+    }
+
+    @Test
     void neighboursInTheSameFileStay() throws IOException {
         PieceStore store = new PieceStore(this.folder);
         store.put(patch(0, 0, 1));

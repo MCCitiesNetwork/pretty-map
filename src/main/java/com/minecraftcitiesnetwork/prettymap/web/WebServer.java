@@ -12,8 +12,12 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
+import org.eclipse.jetty.http2.server.AbstractHTTP2ServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.http2.server.internal.HTTP2ServerConnection;
+import org.eclipse.jetty.io.ArrayByteBufferPool;
+import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.server.DetectorConnectionFactory;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -38,9 +42,15 @@ final class WebServer implements AutoCloseable {
 
     private static final int MOST_THREADS = 16;
     private static final int LEAST_THREADS = 4;
+    /** So many requests are answered at once. What waits for its turn or for the visitor does not count. */
+    static final int MOST_LIGHT_THREADS = 1000;
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
+    /** So many bytes in buffers are kept for the next requests, on the heap and outside. Jetty itself would keep up to an eighth of all memory for good. */
+    private static final long MOST_BUFFERS = 2 << 20;
+    /** So many visitors over https are remembered, with about 1 kB each. Java itself would take 20,480 and keep them for a day. */
+    private static final int MOST_SESSIONS = 1000;
     /** Also ends requests that never get finished. Open pages hear something more often than that. */
     private static final Duration SILENCE = Duration.ofSeconds(30);
     private static final int DEFAULT_HTTPS_PORT = 443;
@@ -72,6 +82,7 @@ final class WebServer implements AutoCloseable {
     private final Server server;
     private final Logger logger;
     private final Duration renewal;
+    private volatile Duration silence = SILENCE;
     /** Null while the map cannot be opened. Guarded by this. */
     private Door door;
 
@@ -88,13 +99,18 @@ final class WebServer implements AutoCloseable {
         threads.setName("PrettyMap web");
         threads.setDaemon(true);
         threads.setReservedThreads(0);
-        threads.setVirtualThreadsExecutor(VirtualThreads.getDefaultVirtualThreadsExecutor());
-        Server made = new Server(threads);
+        threads.setVirtualThreadsExecutor(new LightThreads(VirtualThreads.getDefaultVirtualThreadsExecutor(), MOST_LIGHT_THREADS));
+        Server made = new Server(threads, null, new ArrayByteBufferPool(-1, -1, -1, Integer.MAX_VALUE, MOST_BUFFERS, MOST_BUFFERS));
         made.setStopTimeout(0);
         made.setHandler(new ToHttps(handler));
         made.addBean(new NetworkConnectionLimit(MOST_CONNECTIONS, made));
         run(made::start);
         return made;
+    }
+
+    /** Whoever takes nothing for so long is cut off, from the next address on. For tests, as nobody wants to wait for that. */
+    void cutOffAfter(@NotNull Duration silence) {
+        this.silence = silence;
     }
 
     /** The port that is open, or -1. */
@@ -175,12 +191,14 @@ final class WebServer implements AutoCloseable {
     private @NotNull Door build(@NotNull WebAddress address) throws IOException {
         HttpConfiguration http = new HttpConfiguration();
         http.setSendServerVersion(false);
+        // It would take 98 kB for each connection over HTTP/1.1, to save about a microsecond with each request
+        http.setHeaderCacheSize(0);
         SslContextFactory.Server https = null;
         ServerConnector connector;
         if (address.certificate() == null) {
             connector = new ServerConnector(this.server, 1, 2, new HttpConnectionFactory(http),
                     // Browsers never use it like this, but a web server in front may
-                    new HTTP2CServerConnectionFactory(http));
+                    patient(new HTTP2CServerConnectionFactory(http)));
         } else {
             http.setSecurePort(address.port() == 0 ? DEFAULT_HTTPS_PORT : address.port());
             SecureRequestCustomizer secure = new SecureRequestCustomizer();
@@ -190,8 +208,9 @@ final class WebServer implements AutoCloseable {
             https = new SslContextFactory.Server();
             https.setKeyStore(CertificateReader.read(address.certificate()));
             https.setKeyStorePassword(CertificateReader.PASSWORD);
+            https.setSslSessionCacheSize(MOST_SESSIONS);
             HttpConnectionFactory older = new HttpConnectionFactory(http);
-            HTTP2ServerConnectionFactory newer = new HTTP2ServerConnectionFactory(http);
+            HTTP2ServerConnectionFactory newer = patient(new HTTP2ServerConnectionFactory(http));
             // The first one that the browser knows is taken, letter by letter. Jetty itself writes HTTP/1.1 in capitals,
             // and who offered nothing else got no connection
             ALPNServerConnectionFactory choice = new ALPNServerConnectionFactory(newer.getProtocol(), "http/1.1");
@@ -204,8 +223,28 @@ final class WebServer implements AutoCloseable {
         connector.setHost(address.host());
         connector.setPort(address.port());
         connector.setAcceptQueueSize(WAITING_CONNECTIONS);
-        connector.setIdleTimeout(SILENCE.toMillis());
+        connector.setIdleTimeout(this.silence.toMillis());
         return new Door(address, connector, https);
+    }
+
+    private static <F extends AbstractHTTP2ServerConnectionFactory> @NotNull F patient(@NotNull F factory) {
+        factory.setRateControlFactory(Trouble.FOR_EACH);
+        factory.addEventListener(new Forgetful());
+        return factory;
+    }
+
+    /**
+     * Jetty would keep what it needs for a request for the next one on the same connection, as many as there ever were at once. After a first
+     * visit that is up to 90 kB for as long as the page is open.
+     */
+    private static final class Forgetful implements Connection.Listener {
+
+        @Override
+        public void onOpened(@NotNull Connection connection) {
+            if (connection instanceof HTTP2ServerConnection visitor) {
+                visitor.setRecycleHttpChannels(false);
+            }
+        }
     }
 
     /** Certificates last weeks, and the tools that renew them write over the old files. */

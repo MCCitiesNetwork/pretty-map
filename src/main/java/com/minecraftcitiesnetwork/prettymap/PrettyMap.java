@@ -583,7 +583,7 @@ public final class PrettyMap implements AutoCloseable {
             return start;
         }
         // Counted first, as a large world has a few hundred thousand
-        List<PieceStore.Key> drawn = files.store.countOf(LITTLE) > MOST_LITTLE ? List.of() : files.store.filesOf(LITTLE).stream().map(PieceStore.State::key).toList();
+        List<PieceStore.Key> drawn = files.store.countOf(LITTLE) > MOST_LITTLE ? List.of() : files.store.firstOf(LITTLE, MOST_LITTLE).stream().map(PieceStore.State::key).toList();
         if (drawn.isEmpty()) {
             return start;
         }
@@ -605,7 +605,7 @@ public final class PrettyMap implements AutoCloseable {
                 continue;
             }
             JsonArray numbers = new JsonArray();
-            files.store.filesOf(COARSEST).stream().limit(MOST_COARSE).forEach(file ->
+            files.store.firstOf(COARSEST, MOST_COARSE).forEach(file ->
                     IntStream.of(file.key().x(), file.key().z(), file.version()).forEach(numbers::add));
             rough.add(shown.path, numbers);
         }

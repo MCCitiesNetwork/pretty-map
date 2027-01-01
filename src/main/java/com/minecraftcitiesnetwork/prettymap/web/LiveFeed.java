@@ -1,6 +1,8 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
 import com.google.gson.JsonElement;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -15,10 +17,15 @@ import org.jetbrains.annotations.Nullable;
 /** Passes news on to every open page. A page that does not keep up is cut off, and comes back by itself. */
 public final class LiveFeed {
 
-    static final String END = "";
     private static final int WAITING = 64;
 
-    private final Set<BlockingQueue<String>> pages = ConcurrentHashMap.newKeySet();
+    private final Set<BlockingQueue<News>> pages = ConcurrentHashMap.newKeySet();
+    /** The last messages, oldest first, as long as somebody may build on them. Guarded by this. */
+    private final Deque<News> recent = new ArrayDeque<>();
+    private int recentBytes;
+    private final NewsPacker packer = new NewsPacker();
+    /** What pages hear when there is no news for long. */
+    private final News beat = News.own(":\n\n");
     /**
      * What a new page hears first of each part that a module added, by the names of those. Guarded by this, so a new page
      * misses nothing after it.
@@ -84,7 +91,7 @@ public final class LiveFeed {
     }
 
     /** Pages with other scripts than these load anew. */
-    public void sendPage(@NotNull String version) {
+    public synchronized void sendPage(@NotNull String version) {
         send("page", version);
     }
 
@@ -126,8 +133,17 @@ public final class LiveFeed {
     }
 
     private void send(@NotNull String kind, @NotNull String json) {
-        String message = message(kind, json);
-        for (BlockingQueue<String> page : this.pages) {
+        if (!isWatched()) {
+            return;
+        }
+        News message = News.toAll(message(kind, json), this.recent.peekLast());
+        this.recent.add(message);
+        this.recentBytes += message.text().length;
+        while (this.recentBytes - this.recent.getFirst().text().length >= NewsPacker.MEMORY) {
+            this.recentBytes -= this.recent.removeFirst().text().length;
+            this.recent.getFirst().forgetBefore();
+        }
+        for (BlockingQueue<News> page : this.pages) {
             if (!page.offer(message)) {
                 close(page);
             }
@@ -146,35 +162,63 @@ public final class LiveFeed {
         return this.pages.size();
     }
 
-    @Nullable BlockingQueue<String> open() {
-        return open(WebRules.USUAL.livePages());
+    @NotNull NewsPacker packer() {
+        return this.packer;
     }
 
-    /** Null when there are so many pages already, or none may come any more. */
-    synchronized @Nullable BlockingQueue<String> open(int most) {
+    @NotNull News beat() {
+        return this.beat;
+    }
+
+    @Nullable BlockingQueue<News> open() {
+        return open(WebRules.USUAL.livePages(), () -> "");
+    }
+
+    /**
+     * Whoever opens a page has to call {@link #leave} once it is gone.
+     *
+     * @param first writes what the page hears before all else. Asked for last, and while no other news can go out, so that the page misses none
+     * @return the news for the page, or null when there are so many pages already, or none may come any more
+     */
+    synchronized @Nullable BlockingQueue<News> open(int most, @NotNull Supplier<String> first) {
         if (this.isClosed || this.pages.size() >= most) {
             return null;
         }
-        BlockingQueue<String> page = new ArrayBlockingQueue<>(WAITING);
-        this.greetings.replaceAll((part, greeting) -> {
-            String now = greeting.get();
-            page.add(message("part", about(part, now)));
+        if (!isWatched()) {
+            // Nobody knows them any more
+            this.recent.clear();
+            this.recentBytes = 0;
+        }
+        StringBuilder greeting = new StringBuilder();
+        this.greetings.replaceAll((part, writer) -> {
+            String now = writer.get();
+            greeting.append(message("part", about(part, now)));
             // Written once, however many pages come at the same time
             return () -> now;
         });
         // The page may have loaded the list of files just before the last change
-        page.add(message("version", String.valueOf(this.version)));
+        greeting.append(message("version", String.valueOf(this.version)));
         if (this.markers != null) {
-            page.add(message("markers", this.markers));
+            greeting.append(message("markers", this.markers));
         }
+        BlockingQueue<News> page = new ArrayBlockingQueue<>(WAITING);
+        page.add(News.own(first.get() + greeting));
         this.pages.add(page);
         return page;
     }
 
-    void close(@NotNull BlockingQueue<String> page) {
+    private void close(@NotNull BlockingQueue<News> page) {
         this.pages.remove(page);
         page.clear();
-        page.add(END);
+        page.add(News.END);
+    }
+
+    /** Nobody listens to this page any more. */
+    void leave(@NotNull BlockingQueue<News> page) {
+        close(page);
+        if (!isWatched()) {
+            this.packer.letGo();
+        }
     }
 
     /**
@@ -184,6 +228,7 @@ public final class LiveFeed {
     public synchronized void closeAll() {
         this.isClosed = true;
         this.pages.forEach(this::close);
+        this.recent.clear();
         this.greetings.clear();
         this.answers.clear();
     }

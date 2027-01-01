@@ -26,7 +26,7 @@ final class VisitorLimit {
 
     private static final Visitor OTHERS = new Visitor(-1, false);
 
-    /** @param address its bytes. Of IPv6 only the first half, as everybody has the whole second half to choose from */
+    /** @param address see {@link #numberOf} */
     private record Visitor(long address, boolean isWebServer) {
     }
 
@@ -60,7 +60,7 @@ final class VisitorLimit {
             InetAddress visitor = rules.proxies().visitor(from, named);
             // One visitor who asks too often must not use up what the web server has for all
             isAllowed = (Objects.equals(visitor, from) || take(new Visitor(numberOf(visitor), false), rules.questions()))
-                    && take(new Visitor(from == null ? 0 : numberOf(from), true), rules.questions() * THROUGH_ONE);
+                    && take(new Visitor(numberOf(from), true), rules.questions() * THROUGH_ONE);
         } else {
             isAllowed = take(new Visitor(numberOf(from), false), rules.questions());
         }
@@ -77,7 +77,11 @@ final class VisitorLimit {
         return true;
     }
 
-    private static long numberOf(@NotNull InetAddress address) {
+    /** Of IPv6 only the first half, as everybody has the whole second half to choose from. */
+    static long numberOf(@Nullable InetAddress address) {
+        if (address == null) {
+            return 0;
+        }
         ByteBuffer bytes = ByteBuffer.wrap(address.getAddress());
         return address instanceof Inet4Address ? bytes.getInt() & 0xffffffffL : bytes.getLong();
     }

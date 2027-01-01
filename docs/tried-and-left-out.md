@@ -465,6 +465,24 @@ Measured on an M4, with stand-ins for a server and for what other plugins have. 
 | Reading only those towns that an event of Towny names, as with claims and warps | 1.6 to 2.5 ms a second with 2,000 towns of which one changes each second, and 4 to 9 with 20,000 (on a Ryzen 5 5600). Ticks would not get shorter | Many changes touch two towns or a whole nation, and the event names one. What it does not name would show up to a minute later. |
 | Asking PlayerWarps for its warps bit by bit | 3 ms of one tick with 30,000 warps | It only gives a copy of all of them. |
 
+## Many visitors at once (January 2027)
+
+Measured with 512 MB of heap on an M4, on the files of a city of 6 km across, with up to 500 open pages and 50 first visits at the same moment, over HTTP/1.1 and HTTP/2,
+with and without https. What went in: news are packed once for all pages, Jetty keeps less for each connection and after a crowd, markers are packed while they are written
+down, and answers that nobody takes may not fill the memory.
+
+| Idea | What it would save | Why it was left out |
+| --- | --- | --- |
+| Keeping the last pictures of signs, texts and banners | 9 ms and 2 MB of garbage for each further visitor who comes close to the same 32 signs | What somebody wiped off a sign has to be gone at once. Finding that out takes the same reading of the world that it would save. |
+| Sending files in small parts instead of reading them whole | 40 % of the garbage of a first visit, 2 of 5 MB. Nothing one could measure in time | Most files are smaller than such a part. The others would have to stay open, up to 128 for each connection, or somebody has to notice that a file was exchanged meanwhile. What slow visitors hold is small without it, as a file is only read once there is room for it. |
+| Keeping files that many ask for in memory | By samples about a tenth of the 70 millionths of a second that a file takes | The system keeps them already. The rest of that time is Jetty and https. |
+| Packing markers in parts, so that a change packs only its own part anew | Up to 95 ms for the next visitor after a change, with 50,000 markers that are all shown at first | It takes 12 ms with 5,000. Pages that are open get only what changed, and hidden layers are not in that file. |
+| Refusing only what waits on the connection that was cut off, and letting each connection have all that its address may have | Nothing: with three connections of a school that take nothing, 20 others waited 29 s for the first picture, with a limit for each connection 1.5 s | Whoever takes nothing comes back and fills the same room again. |
+| One thread that writes the news to all pages, instead of one light thread for each | Not measured: less than the 8 to 12 kB that an open page takes in all | One page that takes nothing would hold up all others, unless every writing goes on by itself later. |
+| Noticing sooner that a page has gone | Up to 40 seconds of 12 kB each | It takes more messages to all of them. |
+| Working out what `index.html` brings along only after a change | About 0.1 ms and 40 kB for each visitor, 1 % of a first visit | It depends on the settings, all worlds, their lists and what modules say. Forgetting one of them would show an old map. |
+| Drawing several previews of links at once | 4 wait at most now, and others hear that the server is busy | A chat asks once, and the pictures are for the time when the server has nothing better to do. |
+
 ## Smaller savings on the page (January 2027)
 
 Measured on an M4 in Chrome, in a city with 3,000 claims.

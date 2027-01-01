@@ -1,8 +1,13 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +17,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
@@ -152,6 +161,115 @@ class WebServerTest {
         // The client asks for it with its first request, and goes on with it if the server agrees
         HttpResponse<Void> answer = get("http://127.0.0.1:" + this.server.port() + "/", null);
         Assertions.assertEquals(HttpClient.Version.HTTP_2, answer.version());
+    }
+
+    /**
+     * Some browsers and web servers in front say for each file that they take more of it, often when all of it is on the way already. Jetty itself
+     * cuts the connection after 128 of those within a second, and a first visit has more files.
+     */
+    @Test
+    void manySmallFilesInASecondAreNoAttack() throws IOException {
+        this.server.moveTo(new WebAddress(HERE, 0, null));
+        try (Socket socket = new Socket(HERE, this.server.port())) {
+            // Or Linux waits 40 ms with each small message
+            socket.setTcpNoDelay(true);
+            OutputStream out = socket.getOutputStream();
+            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(Streams.frame(4, 0, 0));
+            for (int stream = 1; stream < 800; stream += 2) {
+                // GET http://a/
+                out.write(Streams.frame(1, 5, stream, (byte) 0x82, (byte) 0x86, (byte) 0x84, (byte) 0x41, (byte) 1, (byte) 'a'));
+                boolean isAnswered = false;
+                while (!isAnswered) {
+                    int length = in.readUnsignedShort() << 8 | in.readUnsignedByte();
+                    int type = in.readUnsignedByte();
+                    boolean isLast = (in.readUnsignedByte() & 1) == 1;
+                    int about = in.readInt();
+                    in.skipNBytes(length);
+                    Assertions.assertNotEquals(7, type, "the server ends the connection after " + stream / 2 + " files");
+                    isAnswered = type < 2 && isLast && about == stream;
+                }
+                out.write(Streams.frame(8, 0, stream, (byte) 0, (byte) 1, (byte) 0, (byte) 0));
+            }
+        }
+    }
+
+    /** Counts the threads on which requests are answered, and keeps them there. */
+    private static final class Slow extends Handler.Abstract {
+
+        private final CountDownLatch end = new CountDownLatch(1);
+        private final CountDownLatch besides = new CountDownLatch(1);
+        private final AtomicInteger light = new AtomicInteger();
+        private final AtomicInteger mostLight = new AtomicInteger();
+
+        @Override
+        public boolean handle(@NotNull Request request, @NotNull Response response, @NotNull Callback done) throws InterruptedException {
+            // Whoever brings one too many has to do it at once. That may be a light thread as well
+            boolean isLight = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
+                    .noneMatch(frame -> frame.getDeclaringClass() == LightThreads.class && frame.getMethodName().equals("execute")));
+            if (isLight) {
+                this.mostLight.accumulateAndGet(this.light.incrementAndGet(), Math::max);
+            } else {
+                this.besides.countDown();
+            }
+            this.end.await();
+            if (isLight) {
+                this.light.decrementAndGet();
+            }
+            done.succeeded();
+            return true;
+        }
+    }
+
+    /** Or thousands of connections fill the memory before anything can count what they ask for. */
+    @Test
+    void onlySoManyAreAnsweredAtOnce() throws IOException, InterruptedException {
+        Slow slow = new Slow();
+        List<Streams> visitors = new ArrayList<>();
+        try (WebServer busy = new WebServer(slow, Duration.ofHours(1), Logger.getLogger("test"))) {
+            busy.moveTo(new WebAddress(HERE, 0, null));
+            try {
+                for (int i = 0; i < WebServer.MOST_LIGHT_THREADS / 100 + 1; i++) {
+                    Streams visitor = new Streams(busy.port(), 1 << 16);
+                    visitors.add(visitor);
+                    for (int stream = 1; stream < 200; stream += 2) {
+                        visitor.ask(stream, "/");
+                    }
+                }
+                slow.besides.await();
+                Assertions.assertTrue(slow.mostLight.get() <= WebServer.MOST_LIGHT_THREADS, () -> slow.mostLight + " at once");
+            } finally {
+                slow.end.countDown();
+                for (Streams visitor : visitors) {
+                    visitor.close();
+                }
+            }
+        }
+    }
+
+    /** Each costs as much as a request that somebody waits for. */
+    @Test
+    void whoeverTakesBackAllRequestsIsCutOff() throws IOException {
+        this.server.moveTo(new WebAddress(HERE, 0, null));
+        try (Socket socket = new Socket(HERE, this.server.port())) {
+            OutputStream out = new BufferedOutputStream(socket.getOutputStream());
+            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(Streams.frame(4, 0, 0));
+            // Some may come in the next second
+            for (int i = 0; i < 2 * Trouble.MOST_OTHERS + 2; i++) {
+                out.write(Streams.frame(1, 5, 2 * i + 1, (byte) 0x82, (byte) 0x86, (byte) 0x84, (byte) 0x41, (byte) 1, (byte) 'a'));
+                out.write(Streams.frame(3, 0, 2 * i + 1, (byte) 0, (byte) 0, (byte) 0, (byte) 8));
+            }
+            out.flush();
+            int type;
+            do {
+                int length = in.readUnsignedShort() << 8 | in.readUnsignedByte();
+                type = in.readUnsignedByte();
+                in.skipNBytes(5L + length);
+            } while (type != 7);
+        }
     }
 
     @Test

@@ -19,15 +19,15 @@ class LiveFeedTest {
     private final LiveFeed feed = new LiveFeed();
 
     /** Every message that a page has got, each as "kind data". */
-    private static @NotNull List<String> heard(@NotNull BlockingQueue<String> page) {
-        List<String> messages = new ArrayList<>();
-        page.drainTo(messages);
-        return messages.stream().map(text -> text.replace("event: ", "").replace("\ndata: ", " ").strip()).toList();
+    private static @NotNull List<String> heard(@NotNull BlockingQueue<News> page) {
+        List<News> heard = new ArrayList<>();
+        page.drainTo(heard);
+        return heard.stream().flatMap(news -> news.messages().stream()).map(text -> text.replace("event: ", "").replace("\ndata: ", " ").strip()).toList();
     }
 
     @Test
     void modulesDoNotWaitWhileAChangeIsWritten() throws InterruptedException {
-        BlockingQueue<String> page = this.feed.open();
+        BlockingQueue<News> page = this.feed.open();
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch written = new CountDownLatch(1);
         Thread map = Thread.ofPlatform().start(() -> this.feed.sendChange(() -> {
@@ -50,10 +50,28 @@ class LiveFeedTest {
         Assertions.assertEquals(List.of("version 0", "part [\"a\",1]", "change new"), heard(page));
     }
 
+    /** All pages hear the same in the same order, as what is packed for one builds on what came before. So nobody may send beside others. */
+    @Test
+    void allWhoSendWaitForEachOther() throws InterruptedException {
+        this.feed.open();
+        for (Runnable sender : List.<Runnable>of(() -> this.feed.send("a", "1", () -> "2"), () -> this.feed.sendPage("1"),
+                () -> this.feed.sendMarkers("1", "2"), () -> this.feed.sendChange(() -> "1", 1))) {
+            Thread other;
+            synchronized (this.feed) {
+                other = Thread.ofPlatform().start(sender);
+                while (other.isAlive() && other.getState() != Thread.State.BLOCKED) {
+                    Thread.onSpinWait();
+                }
+                Assertions.assertTrue(other.isAlive());
+            }
+            other.join();
+        }
+    }
+
     @Test
     void aPageThatComesWhileAChangeIsWrittenHearsOfIt() {
-        BlockingQueue<String> first = this.feed.open();
-        List<BlockingQueue<String>> late = new ArrayList<>();
+        BlockingQueue<News> first = this.feed.open();
+        List<BlockingQueue<News>> late = new ArrayList<>();
         this.feed.sendChange(() -> {
             late.add(this.feed.open());
             return "a";

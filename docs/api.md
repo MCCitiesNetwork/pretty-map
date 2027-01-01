@@ -117,14 +117,14 @@ The server looks for players only while somebody asks, once a second or as often
 
 - One visitor can ask 100 times in 10 seconds, or as `api-questions` in `web.yml` says. After that the answer is 429, and `Retry-After` says how many seconds to wait. Whoever has IPv6 counts by the first half of their address.
 - Whoever asks the same within a second gets the same answer.
-- Every error says what is wrong: `{"error":"points has to be a whole number from 2 to 512."}`
+- Every error says what is wrong, except for one 503 below: `{"error":"points has to be a whole number from 2 to 512."}`
 
 | Status | What it means |
 | --- | --- |
 | 400 | Something in the address is missing, wrong or too large |
 | 404 | There is no such address, world or layer, or it is switched off |
 | 429 | You ask too often |
-| 503 | The server is too busy to look for players |
+| 503 | The server is too busy, for example to look for players. `Retry-After` may say how many seconds to wait. Whoever has not taken their earlier answers yet gets a 503 without any JSON |
 
 **Behind a web server** such as Caddy or nginx, the map finds the visitor in `X-Forwarded-For`. It only believes that from the same computer, a private network, or the `trusted-proxies` in `web.yml`. It reads the addresses from the last one back, and the first that is none of these is the visitor. All that comes through one web server can ask 30 times as often as one visitor, so usually 3000 times in 10 seconds. Caddy sends the header by itself. nginx needs the line in [https.md](https.md#nginx), or all visitors only have those 3000 together.
 

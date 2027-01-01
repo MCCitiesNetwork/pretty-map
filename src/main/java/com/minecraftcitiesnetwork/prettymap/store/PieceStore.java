@@ -159,6 +159,11 @@ public final class PieceStore {
     private byte[] roughList;
     private final int mostAtOnce;
     private final int mostLoose;
+    /** What {@link #firstOf} has found since the last change. */
+    private final Map<First, List<State>> first = new HashMap<>();
+
+    private record First(int level, int most) {
+    }
 
     public PieceStore(@NotNull Path folder) throws IOException {
         this(folder, MOST_AT_ONCE, MOST_LOOSE);
@@ -707,6 +712,26 @@ public final class PieceStore {
         }
     }
 
+    /** So many of them at most. It remembers them, as every visitor needs some and a large world has many files to go through. */
+    public @NotNull List<State> firstOf(int level, int most) {
+        First wanted = new First(level, most);
+        int from;
+        synchronized (this.listLock) {
+            List<State> known = this.first.get(wanted);
+            if (known != null) {
+                return known;
+            }
+            from = this.listChanges;
+        }
+        List<State> now = filesOf(level).stream().limit(most).toList();
+        synchronized (this.listLock) {
+            if (from == this.listChanges) {
+                this.first.put(wanted, now);
+            }
+        }
+        return now;
+    }
+
     public @NotNull State stateOf(@NotNull Key key) {
         FileBook.Entry entry = this.entries.get(key);
         return entry == null ? new State(key, 0, 0) : new State(key, entry.pieces(), entry.version());
@@ -835,6 +860,7 @@ public final class PieceStore {
             this.listChanges++;
             this.list = null;
             this.roughList = null;
+            this.first.clear();
         }
     }
 

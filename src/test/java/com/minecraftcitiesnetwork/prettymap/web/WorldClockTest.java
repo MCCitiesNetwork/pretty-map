@@ -15,7 +15,7 @@ class WorldClockTest {
 
     private final LiveFeed feed = new LiveFeed();
     private final WorldClock clock = new WorldClock();
-    private BlockingQueue<String> page;
+    private BlockingQueue<News> page;
     private long now = 5 * SECOND;
 
     @BeforeEach
@@ -24,10 +24,10 @@ class WorldClockTest {
         heard(this.page);
     }
 
-    private static List<String> heard(BlockingQueue<String> page) {
-        List<String> heard = new ArrayList<>();
+    private static List<String> heard(BlockingQueue<News> page) {
+        List<News> heard = new ArrayList<>();
         page.drainTo(heard);
-        return heard.stream().filter(message -> message.contains(":time")).map(message -> message.replaceAll("(?s).*(\\{.*}).*", "$1")).toList();
+        return heard.stream().flatMap(news -> news.messages().stream()).filter(message -> message.contains(":time")).map(message -> message.replaceAll("(?s).*(\\{.*}).*", "$1")).toList();
     }
 
     private void hear(long time) {

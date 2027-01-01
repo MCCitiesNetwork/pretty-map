@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -38,6 +39,8 @@ public final class GroundMap {
     private static final int AT_ONCE = 32;
     /** So many files of the first level are drawn in one go, unless those below one of the last level are more already. */
     private static final int IN_ONE_GO = 64;
+    /** So many answers with exact heights are kept. Most have a few kB. */
+    private static final int MOST_TOPS = 8;
 
     private final PieceStore store;
     private final int spotX;
@@ -60,6 +63,8 @@ public final class GroundMap {
     private volatile int topsVersion;
     private volatile Packed packedRough;
     private final Object roughLock = new Object();
+    /** Heights that somebody asked for just now, as all who come see the same places first. */
+    private final Map<Tops, byte[]> packedTops = new ConcurrentHashMap<>();
 
     /** Where 64 x 64 heights lie: blocks divided by 512. */
     public record Place(int x, int z) {
@@ -74,6 +79,9 @@ public final class GroundMap {
     }
 
     private record Packed(int version, byte @NotNull [] content) {
+    }
+
+    private record Tops(int version, @NotNull List<Place> places) {
     }
 
     /**
@@ -541,6 +549,29 @@ public final class GroundMap {
 
     /** One of the files in tops/: the heights of these places one after the other. Any thread may ask. */
     public byte @NotNull [] topsAt(@NotNull List<Place> places) throws IOException {
+        Tops wanted = new Tops(this.topsVersion, places);
+        byte[] known = this.packedTops.get(wanted);
+        if (known != null) {
+            return known;
+        }
+        if (this.packedTops.size() >= MOST_TOPS || this.packedTops.keySet().stream().anyMatch(tops -> tops.version != wanted.version)) {
+            this.packedTops.clear();
+        }
+        try {
+            // When many ask at once, one of them packs it for all
+            return this.packedTops.computeIfAbsent(wanted, tops -> {
+                try {
+                    return pack(places);
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            });
+        } catch (UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private byte @NotNull [] pack(@NotNull List<Place> places) throws IOException {
         byte[] all = new byte[places.size() * GroundTops.BYTES];
         for (int i = 0; i < places.size(); i++) {
             this.tops.read(places.get(i).x() - this.spotX / GroundTops.WIDE, places.get(i).z() - this.spotZ / GroundTops.WIDE, all, i * GroundTops.BYTES);
