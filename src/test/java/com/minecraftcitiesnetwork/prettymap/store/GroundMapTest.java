@@ -950,6 +950,26 @@ class GroundMapTest {
                 new GroundMap.Place(5, 0), land(), new GroundMap.Place(4, 1), land()), this.folder);
     }
 
+    /** The patch is drawn again and is empty by now. So the heights of before must not stay. */
+    @Test
+    void lostLandThatIsNotThereAnyMoreHasNoHeights() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        ground.put(0, 0, land());
+        ground.put(4, 0, land());
+        ground.draw();
+        ground.relax();
+        Files.write(this.folder.resolve("3/0_0.gz"), new byte[] {1, 2, 3});
+        ground.put(4, 1, land());
+        ground.draw();
+        Assertions.assertTrue(ground.isLost(0, 0));
+        ground.forgetLost();
+        int spots = Patch.Ground.SPOTS * Patch.Ground.SPOTS;
+        ground.put(0, 0, new Patch.Ground(0, 0, Patch.Ground.SPOTS, new short[spots], new int[spots], new long[spots]));
+        ground.draw();
+        compareWithFresh(Map.of(new GroundMap.Place(4, 0), land(), new GroundMap.Place(4, 1), land()), this.folder, ground);
+    }
+
     /** All that it held is in memory, so nobody needs the file. */
     @Test
     void aFileThatBreaksWhileItsLandIsInMemoryIsWrittenAnew() throws IOException {
