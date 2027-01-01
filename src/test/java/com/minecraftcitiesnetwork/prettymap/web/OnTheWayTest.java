@@ -1,62 +1,208 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class OnTheWayTest {
 
-    private static final int ONE = 1;
-    private static final int OTHER = 2;
     private static final int SIZE = 100_000;
 
-    private final OnTheWay onTheWay = new OnTheWay(10 * SIZE);
+    private long now;
+    private final OnTheWay onTheWay = new OnTheWay(100 * SIZE, () -> this.now);
+    private final List<Turn> woken = new ArrayList<>();
+
+    private final class Turn extends OnTheWay.Turn {
+
+        private Turn(long visitor, boolean isForPage) {
+            super(visitor, isForPage);
+        }
+
+        @Override
+        void goOn() {
+            OnTheWayTest.this.woken.add(this);
+        }
+
+        private OnTheWay.@NotNull Room enter() {
+            return OnTheWayTest.this.onTheWay.enter(this, true);
+        }
+
+        private boolean take(byte @NotNull [] content) {
+            return OnTheWayTest.this.onTheWay.take(this, content);
+        }
+
+        private void leave() {
+            OnTheWayTest.this.onTheWay.leave(this);
+        }
+    }
+
+    private @NotNull Turn turn(long visitor) {
+        return new Turn(visitor, false);
+    }
+
+    /** One that has its content. */
+    private @NotNull Turn with(long visitor, byte @NotNull [] content) {
+        Turn turn = turn(visitor);
+        Assertions.assertEquals(OnTheWay.Room.NOW, turn.enter());
+        Assertions.assertTrue(turn.take(content));
+        return turn;
+    }
 
     @Test
     void whatManyGetCountsOnce() {
         byte[] markers = new byte[4 * SIZE];
+        List<Turn> turns = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            this.onTheWay.add(i, markers);
-            this.onTheWay.add(i, markers);
+            turns.add(with(i, markers));
         }
-        Assertions.assertEquals(4 * SIZE + 20 * OnTheWay.EACH, this.onTheWay.size());
-        Assertions.assertFalse(this.onTheWay.isTooMuchFor(ONE));
-        // Looks the same, but needs memory of its own
-        this.onTheWay.add(ONE, new byte[4 * SIZE]);
-        Assertions.assertEquals(8 * SIZE + 21 * OnTheWay.EACH, this.onTheWay.size());
+        Assertions.assertEquals(4 * SIZE + 10 * OnTheWay.EACH, this.onTheWay.size());
+        turns.removeFirst().leave();
+        Assertions.assertEquals(4 * SIZE + 9 * OnTheWay.EACH, this.onTheWay.size(), "others still need it");
+        turns.forEach(Turn::leave);
+        Assertions.assertEquals(0, this.onTheWay.size());
+        // Leaving twice changes nothing
+        turns.getFirst().leave();
+        Assertions.assertEquals(0, this.onTheWay.size());
     }
 
     @Test
-    void nobodyGetsMoreThanIsLeftForOthers() {
-        this.onTheWay.add(ONE, new byte[4 * SIZE]);
-        Assertions.assertFalse(this.onTheWay.isTooMuchFor(ONE));
-        this.onTheWay.add(ONE, new byte[SIZE]);
-        Assertions.assertTrue(this.onTheWay.isTooMuchFor(ONE));
-        Assertions.assertFalse(this.onTheWay.isTooMuchFor(OTHER));
-        this.onTheWay.add(OTHER, new byte[5 * SIZE]);
-        Assertions.assertTrue(this.onTheWay.isTooMuchFor(OTHER));
-        Assertions.assertTrue(this.onTheWay.isTooMuchFor(3), "nothing is left");
+    void whoeverWantsMoreThanTheirShareWaits() {
+        Turn first = with(1, new byte[4 * SIZE]);
+        Turn second = turn(1);
+        Assertions.assertEquals(OnTheWay.Room.NOW, second.enter(), "nobody knows how large it is");
+        Assertions.assertFalse(second.take(new byte[3 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, second.enter());
+        Turn third = turn(1);
+        Assertions.assertEquals(OnTheWay.Room.LATER, third.enter(), "not before the one that waits already");
+        Turn other = with(2, new byte[5 * SIZE]);
+        Assertions.assertEquals(List.of(), this.woken);
+        first.leave();
+        Assertions.assertEquals(List.of(second, third), this.woken);
+        Assertions.assertTrue(second.take(new byte[3 * SIZE]));
+        Assertions.assertTrue(third.take(new byte[SIZE / 2]));
+        List.of(second, third, other).forEach(Turn::leave);
+        Assertions.assertEquals(0, this.onTheWay.size());
+        Assertions.assertEquals(0, this.onTheWay.waiting());
     }
 
     @Test
-    void manyEmptyAnswersAreTooMuchAsWell() {
-        byte[] nothing = {};
-        for (int i = 0; i < 10 * SIZE / OnTheWay.EACH; i++) {
-            this.onTheWay.add(ONE, nothing);
+    void visitorsGetTheirTurnsOneAfterTheOther() {
+        Turn large = with(9, new byte[60 * SIZE]);
+        List<Turn> turns = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Turn turn = turn(i / 3);
+            Assertions.assertEquals(OnTheWay.Room.LATER, turn.enter());
+            turns.add(turn);
         }
-        Assertions.assertTrue(this.onTheWay.isTooMuchFor(ONE));
+        large.leave();
+        Assertions.assertEquals(List.of(turns.get(0), turns.get(3), turns.get(1), turns.get(4), turns.get(2), turns.get(5)), this.woken);
+    }
+
+    /** Whatever the sizes of their files, as small ones would fill what large ones leave. */
+    @Test
+    void someWhoTakeNothingLeaveRoomForOthers() {
+        this.onTheWay.allow(1000 * SIZE);
+        for (int visitor = 0; visitor < 30; visitor++) {
+            for (int size : new int[] {20 * SIZE, 2 * SIZE, SIZE / 10, SIZE / 100}) {
+                Turn turn = turn(visitor);
+                while (turn.enter() == OnTheWay.Room.NOW && turn.take(new byte[size])) {
+                    turn = turn(visitor);
+                }
+                this.onTheWay.giveUp(turn);
+            }
+        }
+        with(100, new byte[SIZE / 10]);
+        Assertions.assertTrue(new Turn(100, true).take(new byte[SIZE]));
     }
 
     @Test
-    void countsUntilTheLastOneHasIt() {
-        byte[] piece = new byte[10 * SIZE];
-        this.onTheWay.add(ONE, piece);
-        this.onTheWay.add(OTHER, piece);
-        this.onTheWay.add(ONE, piece);
-        this.onTheWay.remove(ONE, piece);
-        this.onTheWay.remove(OTHER, piece);
-        Assertions.assertTrue(this.onTheWay.isTooMuchFor(ONE));
-        this.onTheWay.remove(ONE, piece);
-        Assertions.assertFalse(this.onTheWay.isTooMuchFor(ONE));
+    void manyWhoWaitAreTooMuchAsWell() {
+        with(1, new byte[60 * SIZE]);
+        int waiting = 0;
+        while (turn(2).enter() == OnTheWay.Room.LATER) {
+            waiting++;
+        }
+        Assertions.assertEquals(37.5 * SIZE / 3 / OnTheWay.EACH, waiting, 2);
+        Assertions.assertEquals(OnTheWay.Room.NEVER, turn(2).enter());
+        Assertions.assertEquals(OnTheWay.Room.LATER, turn(3).enter());
+        // The page is there all the same
+        Assertions.assertTrue(new Turn(2, true).take(new byte[SIZE]));
+    }
+
+    @Test
+    void somethingLargerThanAllGetsItsTurn() {
+        Turn small = with(1, new byte[6 * SIZE]);
+        Turn large = turn(2);
+        Assertions.assertFalse(large.take(new byte[200 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, large.enter());
+        small.leave();
+        Assertions.assertEquals(List.of(large), this.woken);
+        Assertions.assertTrue(large.take(new byte[200 * SIZE]));
+        large.leave();
+        Assertions.assertEquals(0, this.onTheWay.size());
+    }
+
+    /** Or whoever asks for thousands of files would hold some of them for hours, each until it is cut off. */
+    @Test
+    void whatIsCutOffMakesRoomForOthersOnly() {
+        Turn large = with(1, new byte[4 * SIZE]);
+        Turn first = turn(1);
+        Turn same = turn(1);
+        Assertions.assertFalse(first.take(new byte[4 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, first.enter());
+        Assertions.assertEquals(OnTheWay.Room.LATER, same.enter());
+        this.now += OnTheWay.PATIENCE + 1;
+        // The one behind it would have room
+        this.onTheWay.giveUp(first);
+        Assertions.assertEquals(List.of(), this.woken);
+        with(3, new byte[30 * SIZE]);
+        Turn other = turn(2);
+        Assertions.assertFalse(other.take(new byte[5 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, other.enter());
+        large.leave();
+        Assertions.assertEquals(List.of(other), this.woken);
+        Assertions.assertTrue(this.onTheWay.isInVain(same));
+    }
+
+    @Test
+    void nobodyLosesTheirTurnToOthers() {
+        Turn large = with(1, new byte[60 * SIZE]);
+        Turn turn = turn(2);
+        Assertions.assertFalse(turn.take(new byte[40 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, turn.enter());
+        large.leave();
+        Assertions.assertEquals(List.of(turn), this.woken);
+        for (int visitor = 3; visitor < 8; visitor++) {
+            with(visitor, new byte[SIZE / 2]);
+        }
+        Assertions.assertTrue(turn.take(new byte[40 * SIZE]));
+    }
+
+    @Test
+    void whoeverTakesSomethingMayWaitForLong() {
+        Turn first = with(1, new byte[4 * SIZE]);
+        Turn second = with(1, new byte[SIZE]);
+        Turn waits = turn(1);
+        Assertions.assertFalse(waits.take(new byte[5 * SIZE]));
+        Assertions.assertEquals(OnTheWay.Room.LATER, waits.enter());
+        this.now += OnTheWay.PATIENCE;
+        this.onTheWay.goesOn(second);
+        // That it was cut off says nothing
+        second.leave();
+        this.now += OnTheWay.PATIENCE;
+        Assertions.assertFalse(this.onTheWay.isInVain(waits));
+        this.onTheWay.goesOn(first);
+        this.now += OnTheWay.PATIENCE;
+        Assertions.assertFalse(this.onTheWay.isInVain(waits));
+        this.now++;
+        Assertions.assertTrue(this.onTheWay.isInVain(waits));
+        Assertions.assertTrue(this.onTheWay.giveUp(waits));
+        Assertions.assertFalse(this.onTheWay.giveUp(waits));
+        Assertions.assertFalse(this.onTheWay.giveUp(first), "it has its turn");
+        first.leave();
+        Assertions.assertEquals(List.of(), this.woken);
         Assertions.assertEquals(0, this.onTheWay.size());
     }
 }

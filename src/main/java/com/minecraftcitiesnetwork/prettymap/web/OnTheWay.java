@@ -1,44 +1,134 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Knows how much memory answers need that visitors have not taken yet. Otherwise somebody who asks for thousands of files and reads
  * none of them would fill the memory that the game needs.
  *
- * <p>Each visitor may have as much waiting as is still free. So whoever takes nothing never gets more than half of it, and all others go on.
+ * <p>Each visitor may have some of the map on the way, and after that only a small part of what is still free. So it takes very many who take nothing
+ * until others have to wait for them. Whoever wants more waits for a turn, which takes little memory, as the content is only read then. Slow
+ * visitors get all files that way, a few at a time.
  */
 final class OnTheWay {
 
-    /** What the web server needs for each answer that waits, however short that is: 2 to 3 kB. */
-    static final int EACH = 1 << 12;
+    /** What the web server itself needs for each request that waits, or whose answer does: 2 to 3 kB. */
+    static final int EACH = 3 << 10;
+    /** As long as nobody knows how large a content is. Most are smaller. */
+    static final int UNKNOWN = 1 << 16;
+    /** Whoever has taken nothing for so long does not get a turn any more. */
+    static final long PATIENCE = TimeUnit.SECONDS.toNanos(25);
 
-    private long most;
-    private final Load all = new Load();
-    /** Only those who wait for something. */
-    private final Map<Long, Load> visitors = new HashMap<>();
+    /** What memory is needed for. Each has a part of its own, so that many who wait take nothing from others. */
+    private enum Need {
+        MAP(4, 3, 8),
+        /** Whoever shares one address with many, such as in a school, needs a lot of these. */
+        WAITING(3, 3, 2),
+        /** The page itself, which may have whatever is free, and a little more than that. Without it nobody could ask again. */
+        PAGE(10, 10, 8);
 
-    /** Answers that wait. A content that is in memory only once counts once, such as markers that many get. */
-    private static final class Load {
+        /** So many eighths of all may be taken. */
+        private final int limit;
+        /** The same for a visitor who has none of it yet. */
+        private final int limitOfFirst;
+        /** A visitor who has some already gets no more than one of so many parts of what stays free. */
+        private final int parts;
 
-        private final Map<byte[], Integer> contents = new IdentityHashMap<>(4);
-        private long size;
-
-        private void add(byte @NotNull [] content) {
-            this.size += EACH + (this.contents.merge(content, 1, Integer::sum) == 1 ? content.length : 0);
-        }
-
-        private void remove(byte @NotNull [] content) {
-            this.size -= EACH + (this.contents.computeIfPresent(content, (same, count) -> count == 1 ? null : count - 1) == null ? content.length : 0);
+        Need(int limit, int limitOfFirst, int parts) {
+            this.limit = limit;
+            this.limitOfFirst = limitOfFirst;
+            this.parts = parts;
         }
     }
 
-    /** @param most how many bytes may wait */
-    OnTheWay(long most) {
+    private final LongSupplier nanos;
+    private long most;
+    /** All that is on the way, and what is kept free for contents that are being read. */
+    private long size;
+    private final long[] sizes = new long[Need.values().length];
+    /** What many get at once, such as markers, is in memory only once. */
+    private final Map<byte[], Held> contents = new IdentityHashMap<>();
+    private final Map<Long, Visitor> visitors = new HashMap<>();
+    /** Visitors with requests that wait. Whoever got a turn goes to the end. */
+    private final Queue<Visitor> waiting = new ArrayDeque<>();
+    private boolean isClosed;
+
+    /** A content that visitors have not taken yet. */
+    private static final class Held {
+
+        private final Need need;
+        /** How many answers need it. */
+        private int count;
+
+        private Held(@NotNull Need need) {
+            this.need = need;
+        }
+    }
+
+    /** What one visitor has on the way. */
+    private static final class Visitor {
+
+        private final Deque<Turn> waiting = new ArrayDeque<>(0);
+        private final long[] sizes = new long[Need.values().length];
+        private long tookAt;
+        /** Whether something was cut off as they took nothing. Then others get the room, and what waits is refused soon. */
+        private boolean isStill;
+
+        private boolean isIdle() {
+            for (long size : this.sizes) {
+                if (size > 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** One request, until its visitor has the answer. */
+    abstract static class Turn {
+
+        private final long number;
+        private final Need need;
+        private long expected = UNKNOWN;
+        /** Null while it neither runs nor waits. */
+        private @Nullable Visitor visitor;
+        private boolean isWaiting;
+        /** What it needs apart from its content. */
+        private long room;
+        private byte @Nullable [] content;
+        /** Whether this was the first with its content, so that it counts for this visitor. */
+        private boolean isFirst;
+
+        /** @param visitor see {@link VisitorLimit#numberOf} */
+        Turn(long visitor, boolean isForPage) {
+            this.number = visitor;
+            this.need = isForPage ? Need.PAGE : Need.MAP;
+        }
+
+        /** There is room now. Called with a lock, so it must not do the work itself. */
+        abstract void goOn();
+    }
+
+    enum Room {
+        NOW,
+        /** {@link Turn#goOn} follows. */
+        LATER,
+        NEVER
+    }
+
+    /** @param most how many bytes may be on the way */
+    OnTheWay(long most, @NotNull LongSupplier nanos) {
         this.most = most;
+        this.nanos = nanos;
     }
 
     /** Another limit, for tests. */
@@ -46,29 +136,205 @@ final class OnTheWay {
         this.most = bytes;
     }
 
-    /** @param visitor see {@link VisitorLimit#numberOf} */
-    synchronized boolean isTooMuchFor(long visitor) {
-        Load own = this.visitors.get(visitor);
-        return (own == null ? 0 : own.size) >= this.most - this.all.size;
-    }
-
-    /** How many bytes wait now. */
+    /** How many bytes are on the way now. */
     synchronized long size() {
-        return this.all.size;
+        return this.size;
     }
 
-    synchronized void add(long visitor, byte @NotNull [] content) {
-        this.all.add(content);
-        this.visitors.computeIfAbsent(visitor, number -> new Load()).add(content);
+    /** How many requests wait for a turn. */
+    synchronized int waiting() {
+        return this.waiting.stream().mapToInt(visitor -> visitor.waiting.size()).sum();
     }
 
-    /** Has to follow once for each {@link #add}. */
-    synchronized void remove(long visitor, byte @NotNull [] content) {
-        this.all.remove(content);
-        Load own = this.visitors.get(visitor);
-        own.remove(content);
-        if (own.contents.isEmpty()) {
-            this.visitors.remove(visitor);
+    private boolean fits(@NotNull Visitor visitor, @NotNull Need need, long more) {
+        long all = this.sizes[need.ordinal()];
+        long mine = visitor.sizes[need.ordinal()];
+        long after = (need == Need.PAGE ? this.size : all) + more;
+        return mine + more <= (this.most * need.limit / 8 - after) / need.parts
+                || mine == 0 && after <= this.most * need.limitOfFirst / 8
+                // Something very large gets its turn as well, once there is nothing else
+                || all == 0;
+    }
+
+    /**
+     * Asks for room before the content is there.
+     *
+     * @param mayWait whether it can come later. Whoever waits has to call {@link #giveUp} when nobody needs the answer any more
+     */
+    synchronized @NotNull Room enter(@NotNull Turn turn, boolean mayWait) {
+        Visitor visitor = visitor(turn);
+        boolean isAgain = turn.expected != UNKNOWN;
+        if ((visitor.waiting.isEmpty() || isAgain) && fits(visitor, turn.need, EACH + turn.expected)) {
+            count(turn, visitor, turn.need, EACH + turn.expected);
+            return Room.NOW;
+        }
+        if (!mayWait || this.isClosed || !fits(visitor, Need.WAITING, EACH)) {
+            forgetIfIdle(turn.number, visitor);
+            return Room.NEVER;
+        }
+        turn.isWaiting = true;
+        count(turn, visitor, Need.WAITING, EACH);
+        if (visitor.waiting.isEmpty()) {
+            this.waiting.add(visitor);
+        }
+        if (isAgain) {
+            visitor.waiting.addFirst(turn);
+        } else {
+            visitor.waiting.addLast(turn);
+        }
+        return Room.LATER;
+    }
+
+    /**
+     * Now the content is there. {@link #leave} has to follow.
+     *
+     * @return whether there is room for it. If not, it has to {@link #enter} again, which knows the size then
+     */
+    synchronized boolean take(@NotNull Turn turn, byte @NotNull [] content) {
+        Visitor visitor = visitor(turn);
+        long kept = turn.room;
+        if (turn.visitor != null) {
+            end(turn, visitor);
+        }
+        boolean isFirst = !this.contents.containsKey(content);
+        long more = EACH + (isFirst ? content.length : 0);
+        // What was kept free for it counts, also when others came meanwhile. Or several could take it from each other for ever, and read their files again each time
+        boolean isRoom = more <= kept || fits(visitor, turn.need, more);
+        if (isRoom) {
+            count(turn, visitor, turn.need, EACH);
+            turn.content = content;
+            turn.isFirst = isFirst;
+            this.contents.computeIfAbsent(content, same -> new Held(turn.need)).count++;
+            if (isFirst) {
+                add(visitor, turn.need, content.length);
+            }
+        } else {
+            turn.expected = content.length;
+            forgetIfIdle(turn.number, visitor);
+        }
+        wake();
+        return isRoom;
+    }
+
+    /** The visitor has taken all or some of it. Without that it is {@link #isInVain} at some time to wait for them. */
+    synchronized void goesOn(@NotNull Turn turn) {
+        if (turn.visitor != null) {
+            turn.visitor.tookAt = this.nanos.getAsLong();
+        }
+    }
+
+    /** The visitor has it, or never will. */
+    synchronized void leave(@NotNull Turn turn) {
+        Visitor visitor = turn.visitor;
+        if (visitor != null && !giveUp(turn)) {
+            visitor.isStill = isStill(visitor);
+            end(turn, visitor);
+            forgetIfIdle(turn.number, visitor);
+            wake();
+        }
+    }
+
+    /** @return whether it was still waiting, so that nobody else answers it */
+    synchronized boolean giveUp(@NotNull Turn turn) {
+        Visitor visitor = turn.visitor;
+        if (visitor == null || !turn.isWaiting) {
+            return false;
+        }
+        visitor.waiting.remove(turn);
+        if (visitor.waiting.isEmpty()) {
+            this.waiting.remove(visitor);
+        }
+        turn.isWaiting = false;
+        count(turn, visitor, Need.WAITING, -EACH);
+        turn.visitor = null;
+        forgetIfIdle(turn.number, visitor);
+        wake();
+        return true;
+    }
+
+    /** Whether it waits for somebody who takes nothing. */
+    synchronized boolean isInVain(@NotNull Turn turn) {
+        return turn.isWaiting && turn.visitor != null && isStill(turn.visitor);
+    }
+
+    private boolean takesNothing(@NotNull Visitor visitor, @NotNull Need need) {
+        return visitor.isStill || visitor.sizes[need.ordinal()] > 0 && isStill(visitor);
+    }
+
+    private boolean isStill(@NotNull Visitor visitor) {
+        return this.nanos.getAsLong() - visitor.tookAt > PATIENCE;
+    }
+
+    /** Nobody gets a turn any more. */
+    synchronized void close() {
+        this.isClosed = true;
+    }
+
+    private @NotNull Visitor visitor(@NotNull Turn turn) {
+        return this.visitors.computeIfAbsent(turn.number, number -> {
+            Visitor visitor = new Visitor();
+            visitor.tookAt = this.nanos.getAsLong();
+            return visitor;
+        });
+    }
+
+    private void forgetIfIdle(long number, @NotNull Visitor visitor) {
+        if (visitor.isIdle()) {
+            this.visitors.remove(number);
+        }
+    }
+
+    private void count(@NotNull Turn turn, @NotNull Visitor visitor, @NotNull Need need, long more) {
+        turn.visitor = visitor;
+        turn.room += more;
+        add(visitor, need, more);
+    }
+
+    private void add(@NotNull Visitor visitor, @NotNull Need need, long more) {
+        visitor.sizes[need.ordinal()] += more;
+        this.sizes[need.ordinal()] += more;
+        this.size += more;
+    }
+
+    private void end(@NotNull Turn turn, @NotNull Visitor visitor) {
+        count(turn, visitor, turn.need, -turn.room);
+        byte[] content = turn.content;
+        if (content != null) {
+            if (turn.isFirst) {
+                visitor.sizes[turn.need.ordinal()] -= content.length;
+            }
+            Held held = this.contents.get(content);
+            if (--held.count == 0) {
+                this.contents.remove(content);
+                this.sizes[held.need.ordinal()] -= content.length;
+                this.size -= content.length;
+            }
+        }
+        turn.content = null;
+        turn.visitor = null;
+    }
+
+    /** Gives turns to those who wait, to each visitor one after the other. */
+    private void wake() {
+        boolean isAny = !this.isClosed;
+        while (isAny) {
+            isAny = false;
+            for (int left = this.waiting.size(); left > 0; left--) {
+                Visitor visitor = this.waiting.remove();
+                Turn turn = visitor.waiting.getFirst();
+                long more = EACH + turn.expected;
+                if (!takesNothing(visitor, turn.need) && fits(visitor, turn.need, more)) {
+                    visitor.waiting.removeFirst();
+                    turn.isWaiting = false;
+                    count(turn, visitor, Need.WAITING, -EACH);
+                    count(turn, visitor, turn.need, more);
+                    turn.goOn();
+                    isAny = true;
+                }
+                if (!visitor.waiting.isEmpty()) {
+                    this.waiting.add(visitor);
+                }
+            }
         }
     }
 }

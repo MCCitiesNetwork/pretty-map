@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +31,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.CRC32C;
 import org.eclipse.jetty.http.HttpField;
+import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -38,6 +40,7 @@ import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.IteratingNestedCallback;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -80,11 +83,15 @@ public final class MapServer implements AutoCloseable {
     /** For what websites ask, so that a web server in front can answer many of them. */
     private static final String SECOND = "public, max-age=1";
     private static final String APP_ICON = "/app.png";
+    private static final String EXPOSE = "Access-Control-Expose-Headers";
+    /** What comes from the map, besides folders. */
+    private static final Set<String> OF_MAP = Set.of("/map.json", "/preview", "/markers.json", "/app.webmanifest", APP_ICON, "/" + ICON_OF_SERVER, "/" + PREVIEW);
     private static final int BEAT_SECONDS = 20;
     /** So many bytes may wait for visitors to take them. A whole first visit has about 2 MB. */
     private static final long MOST_ON_THE_WAY = Math.min(Runtime.getRuntime().maxMemory() / 8, 256L << 20);
+    private static final int PART = 1 << 16;
     /** Whoever takes nothing is cut off after about as many seconds. */
-    private static final int WHEN_FULL = 30;
+    private static final String WHEN_FULL = "30";
 
     private static final Duration RENEWAL = Duration.ofHours(1);
 
@@ -104,7 +111,7 @@ public final class MapServer implements AutoCloseable {
     private final Supplier<String> link;
     private final WebApi api;
     private final Supplier<WebRules> rules;
-    private final OnTheWay onTheWay = new OnTheWay(MOST_ON_THE_WAY);
+    private final OnTheWay onTheWay = new OnTheWay(MOST_ON_THE_WAY, System::nanoTime);
     private final PageFiles pageFiles = new PageFiles();
     private final Visits visits = new Visits();
     /** The icon of the map as an app, for owners without one of their own. */
@@ -259,12 +266,40 @@ public final class MapServer implements AutoCloseable {
         return original == null ? null : OwnFiles.copy(settings, name, original, version);
     }
 
-    /**
-     * One request and what goes back.
-     *
-     * @param visitor see {@link VisitorLimit#numberOf}
-     */
-    private record Exchange(@NotNull Request request, @NotNull Response response, @NotNull Callback done, long visitor) {
+    /** One request and what goes back. */
+    private final class Exchange extends OnTheWay.Turn {
+
+        private final Request request;
+        private final Response response;
+        private final Callback done;
+        private final String path;
+        /** Whether it may wait for its turn and is answered from the beginning then. */
+        private boolean mayWait;
+        private boolean hasWaited;
+
+        private Exchange(@NotNull Request request, @NotNull Response response, @NotNull Callback done, @NotNull String path) {
+            super(VisitorLimit.numberOf(MapServer.this.rules.get().proxies().visitor(from(request), forwarded(request))), !isOfMap(path) && !path.startsWith(WebApi.PATH));
+            this.request = request;
+            this.response = response;
+            this.done = new Callback.Nested(done) {
+                @Override
+                public void succeeded() {
+                    MapServer.this.onTheWay.goesOn(Exchange.this);
+                    super.succeeded();
+                }
+
+                @Override
+                public void completed() {
+                    MapServer.this.onTheWay.leave(Exchange.this);
+                }
+            };
+            this.path = path;
+        }
+
+        @Override
+        void goOn() {
+            MapServer.this.threads.execute(() -> tryTo(this, () -> ofMap(this)));
+        }
 
         void set(@NotNull HttpHeader name, @NotNull String value) {
             this.response.getHeaders().put(name, value);
@@ -304,20 +339,28 @@ public final class MapServer implements AutoCloseable {
 
         @Override
         public boolean handle(@NotNull Request request, @NotNull Response response, @NotNull Callback done) {
-            InetAddress visitor = MapServer.this.rules.get().proxies().visitor(Exchange.from(request), Exchange.forwarded(request));
-            Exchange exchange = new Exchange(request, response, done, VisitorLimit.numberOf(visitor));
-            try {
-                answer(exchange);
-            } catch (IOException | RuntimeException ex) {
-                MapServer.this.logger.log(Level.WARNING, "The map could not answer a request.", ex);
-                empty(exchange, HttpStatus.INTERNAL_SERVER_ERROR_500);
-            }
+            Exchange exchange = new Exchange(request, response, done, Objects.requireNonNullElse(request.getHttpURI().getDecodedPath(), ""));
+            tryTo(exchange, () -> answer(exchange));
             return true;
         }
     }
 
+    @FunctionalInterface
+    private interface Work {
+        void run() throws IOException;
+    }
+
+    private void tryTo(@NotNull Exchange exchange, @NotNull Work work) {
+        try {
+            work.run();
+        } catch (IOException | RuntimeException ex) {
+            this.logger.log(Level.WARNING, "The map could not answer a request.", ex);
+            empty(exchange, HttpStatus.INTERNAL_SERVER_ERROR_500);
+        }
+    }
+
     private void answer(@NotNull Exchange exchange) throws IOException {
-        String path = exchange.request.getHttpURI().getDecodedPath();
+        String path = exchange.path;
         String method = exchange.request.getMethod();
         exchange.response.getHeaders().put("X-Content-Type-Options", "nosniff");
         if (!this.rules.get().isFindable()) {
@@ -330,11 +373,63 @@ public final class MapServer implements AutoCloseable {
             live(exchange);
         } else if (path.startsWith(WebApi.PATH) && this.api.isOn(path.substring(WebApi.PATH.length()))) {
             api(exchange, path.substring(WebApi.PATH.length()));
-        } else if (this.onTheWay.isTooMuchFor(exchange.visitor)) {
-            // Pages ask again
-            exchange.set(HttpHeader.RETRY_AFTER, String.valueOf(WHEN_FULL));
-            empty(exchange, HttpStatus.SERVICE_UNAVAILABLE_503);
-        } else if (path.equals("/map.json")) {
+        } else if (isOfMap(path)) {
+            exchange.mayWait = true;
+            if (hasRoom(exchange)) {
+                ofMap(exchange);
+            }
+        } else {
+            page(exchange, path.equals("/") ? PageFiles.START : path);
+        }
+    }
+
+    /** Whether it is not one of the files of the page itself, which are in memory for good. */
+    private static boolean isOfMap(@NotNull String path) {
+        return path.startsWith("/data/") || path.startsWith("/icons/") || OF_MAP.contains(path);
+    }
+
+    /** If not, somebody else answers it, now or later. */
+    private boolean hasRoom(@NotNull Exchange exchange) {
+        switch (this.onTheWay.enter(exchange, exchange.mayWait)) {
+            case NOW -> {
+                return true;
+            }
+            case LATER -> {
+                if (!exchange.hasWaited) {
+                    exchange.hasWaited = true;
+                    exchange.request.addFailureListener(reason -> {
+                        if (this.onTheWay.giveUp(exchange)) {
+                            exchange.done.failed(reason);
+                        }
+                    });
+                    exchange.request.addIdleTimeoutListener(reason -> {
+                        if (this.onTheWay.isInVain(exchange) && this.onTheWay.giveUp(exchange)) {
+                            refuse(exchange);
+                        }
+                        return false;
+                    });
+                }
+            }
+            case NEVER -> refuse(exchange);
+        }
+        return false;
+    }
+
+    /** Without any content, as whoever does not take that would only have more waiting. Pages ask again. */
+    private static void refuse(@NotNull Exchange exchange) {
+        HttpFields.Mutable headers = exchange.response.getHeaders();
+        headers.remove(HttpHeader.ETAG);
+        headers.remove(HttpHeader.CONTENT_ENCODING);
+        exchange.set(HttpHeader.RETRY_AFTER, WHEN_FULL);
+        if (exchange.path.startsWith(WebApi.PATH)) {
+            headers.put(EXPOSE, "Retry-After");
+        }
+        empty(exchange, HttpStatus.SERVICE_UNAVAILABLE_503);
+    }
+
+    private void ofMap(@NotNull Exchange exchange) throws IOException {
+        String path = exchange.path;
+        if (path.equals("/map.json")) {
             sendUnlessKnown(exchange, this.about.get().getBytes(StandardCharsets.UTF_8), "json");
         } else if (path.equals("/preview")) {
             preview(exchange);
@@ -357,7 +452,7 @@ public final class MapServer implements AutoCloseable {
         } else if (path.startsWith("/data/parts/")) {
             picture(exchange, PICTURE.matcher(path));
         } else {
-            page(exchange, path.equals("/") ? PageFiles.START : path);
+            empty(exchange, 404);
         }
     }
 
@@ -443,8 +538,7 @@ public final class MapServer implements AutoCloseable {
     private void api(@NotNull Exchange exchange, @NotNull String path) throws IOException {
         // Every website may read the answers, also those that say what is wrong
         exchange.response.getHeaders().put(HttpHeader.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-        if (this.onTheWay.isTooMuchFor(exchange.visitor)) {
-            send(exchange, WebApi.busy(WHEN_FULL));
+        if (!hasRoom(exchange)) {
             return;
         }
         // The answer may come from the thread of the game, which has better things to do than to send it
@@ -466,7 +560,7 @@ public final class MapServer implements AutoCloseable {
         exchange.response.setStatus(reply.status());
         if (reply.retryAfter() > 0) {
             exchange.set(HttpHeader.RETRY_AFTER, String.valueOf(reply.retryAfter()));
-            exchange.response.getHeaders().put("Access-Control-Expose-Headers", "Retry-After");
+            exchange.response.getHeaders().put(EXPOSE, "Retry-After");
         }
         byte[] content = reply.content();
         if (reply.isPacked()) {
@@ -617,11 +711,51 @@ public final class MapServer implements AutoCloseable {
 
     private void send(@NotNull Exchange exchange, byte @NotNull [] content, @NotNull String ending,
                       @NotNull String keep) {
+        if (!this.onTheWay.take(exchange, content)) {
+            if (!exchange.mayWait) {
+                refuse(exchange);
+            } else if (hasRoom(exchange)) {
+                // Some came free just now
+                exchange.goOn();
+            }
+            return;
+        }
         exchange.set(HttpHeader.CONTENT_TYPE, TYPES.get(ending));
         exchange.set(HttpHeader.CACHE_CONTROL, keep);
         exchange.response.getHeaders().put(HttpHeader.CONTENT_LENGTH, content.length);
-        this.onTheWay.add(exchange.visitor, content);
-        exchange.response.write(true, ByteBuffer.wrap(content), Callback.from(exchange.done, () -> this.onTheWay.remove(exchange.visitor, content)));
+        if (content.length <= PART) {
+            exchange.response.write(true, ByteBuffer.wrap(content), exchange.done);
+        } else {
+            new InParts(exchange, content).iterate();
+        }
+    }
+
+    /** Sends a large content bit by bit, as only that shows that somebody with a slow line takes it. */
+    private final class InParts extends IteratingNestedCallback {
+
+        private final Exchange exchange;
+        private final byte[] content;
+        private int sent;
+
+        private InParts(@NotNull Exchange exchange, byte @NotNull [] content) {
+            super(exchange.done);
+            this.exchange = exchange;
+            this.content = content;
+        }
+
+        @Override
+        protected @NotNull Action process() {
+            int from = this.sent;
+            if (from == this.content.length) {
+                return Action.SUCCEEDED;
+            }
+            if (from > 0) {
+                MapServer.this.onTheWay.goesOn(this.exchange);
+            }
+            this.sent = Math.min(from + PART, this.content.length);
+            this.exchange.response.write(this.sent == this.content.length, ByteBuffer.wrap(this.content, from, this.sent - from), this);
+            return Action.SCHEDULED;
+        }
     }
 
     private static void empty(@NotNull Exchange exchange, int status) {
@@ -631,6 +765,7 @@ public final class MapServer implements AutoCloseable {
 
     @Override
     public void close() {
+        this.onTheWay.close();
         this.threads.shutdownNow();
         this.server.close();
     }

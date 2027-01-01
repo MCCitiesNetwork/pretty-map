@@ -19,9 +19,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,6 +47,7 @@ class MapServerTest {
     private MapServer server;
     private MapServer.Card card = new MapServer.Card("Map", "", false, false, "", null);
     private String title = "Map";
+    private boolean isApiOn;
     private byte[] list = {1, 2, 3};
     private String link = "";
     private WebRules rules = WebRules.USUAL;
@@ -65,7 +68,7 @@ class MapServerTest {
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},
                         LinkPreviews.Colours.USUAL,
                         (level, x, z) -> null), () -> true, () -> false), () -> this.link,
-                new WebApi(() -> false, () -> this.rules, List::of, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
+                new WebApi(() -> this.isApiOn, () -> this.rules, List::of, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));
     }
 
@@ -149,31 +152,83 @@ class MapServerTest {
         }
     }
 
-    @Test
-    @Timeout(20)
-    void whoeverTakesNothingGetsNoMoreAndAllOthersDo() throws IOException, InterruptedException {
-        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
-        this.server.onTheWay().allow(12 << 20);
-        try (Socket visitor = new Socket("127.0.0.1", this.server.port())) {
-            visitor.getOutputStream().write("GET /data/0/7_7.gz?v=5 HTTP/1.1\r\nHost: a\r\nX-Forwarded-For: 192.0.2.1\r\n\r\n".getBytes(StandardCharsets.UTF_8));
-            Assertions.assertEquals('H', visitor.getInputStream().read(), "the answer has begun");
-            HttpResponse<String> refused = get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.1");
-            Assertions.assertEquals(503, refused.statusCode());
-            Assertions.assertEquals("30", refused.headers().firstValue("Retry-After").orElseThrow());
-            Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.2").body());
-        }
-        while (this.server.onTheWay().size() > 0) {
-            Thread.sleep(5);
-        }
-        Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.1").body());
-    }
-
     /** Asks for a file and takes only the first letter of the answer. */
     private @NotNull Socket hold(@NotNull String path, @NotNull String visitor) throws IOException {
         Socket socket = new Socket("127.0.0.1", this.server.port());
         socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: a\r\nX-Forwarded-For: " + visitor + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         Assertions.assertEquals('H', socket.getInputStream().read(), "the answer has begun");
         return socket;
+    }
+
+    @Test
+    @Timeout(20)
+    void whoeverTakesNothingWaitsAndAllOthersDoNot() throws Exception {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(20 << 20);
+        CompletableFuture<HttpResponse<String>> next;
+        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+            next = this.client.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.server.port() + "/data/0/-1_2.gz?v=5"))
+                    .header("X-Forwarded-For", "192.0.2.1").build(), HttpResponse.BodyHandlers.ofString());
+            while (this.server.onTheWay().waiting() == 0) {
+                Thread.sleep(5);
+            }
+            Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.2").body());
+            Assertions.assertFalse(next.isDone());
+        }
+        Assertions.assertEquals("piece", next.get().body());
+        while (this.server.onTheWay().size() > 0) {
+            Thread.sleep(5);
+        }
+    }
+
+    @Test
+    @Timeout(20)
+    void someWhoTakeNothingLeaveRoomForOthers() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[2 << 20]);
+        this.server.onTheWay().allow(16 << 20);
+        List<Socket> sockets = new ArrayList<>();
+        try {
+            for (int i = 0; i < 48; i++) {
+                Socket socket = new Socket("127.0.0.1", this.server.port());
+                sockets.add(socket);
+                socket.getOutputStream().write(("GET /data/0/7_7.gz?v=5 HTTP/1.1\r\nHost: a\r\nX-Forwarded-For: 192.0.2." + i % 12 + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            }
+            Thread.sleep(300);
+            Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "198.51.100.1").body());
+        } finally {
+            for (Socket socket : sockets) {
+                socket.close();
+            }
+        }
+    }
+
+    /** Or whoever takes none of them fills the memory with refusals. */
+    @Test
+    @Timeout(20)
+    void refusalsHaveNoContent() throws IOException, InterruptedException {
+        this.isApiOn = true;
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(8 << 20);
+        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+            HttpResponse<String> refused = get("/api/v1/worlds", "X-Forwarded-For", "192.0.2.1");
+            Assertions.assertEquals(503, refused.statusCode());
+            Assertions.assertEquals("", refused.body());
+            Assertions.assertEquals("*", refused.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
+            Assertions.assertEquals("Retry-After", refused.headers().firstValue("Access-Control-Expose-Headers").orElse(""));
+            Assertions.assertEquals("30", refused.headers().firstValue("Retry-After").orElse(""));
+        }
+    }
+
+    /** A page that did not come cannot ask again, and browsers never ask twice for a script. */
+    @Test
+    @Timeout(20)
+    void thePageItselfComesAlsoWhenTheMapHasToWait() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(12 << 20);
+        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+            Assertions.assertEquals(200, get("/", "X-Forwarded-For", "192.0.2.2").statusCode());
+            Assertions.assertEquals(200, get("/view.js", "X-Forwarded-For", "192.0.2.2").statusCode());
+        }
     }
 
     @Test
