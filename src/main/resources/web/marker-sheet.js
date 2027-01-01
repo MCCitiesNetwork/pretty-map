@@ -164,11 +164,14 @@ export class Sheet {
 		const key = `${size} ${text}`;
 		let found = this.#sizes.get(key);
 		if (!found) {
+			const start = performance.now();
 			this.#brush.font = FONT.replace('%', TEXT * size);
 			const width = Math.ceil(this.#brush.measureText(text).width) + HALO * 2, { density } = this;
 			// Whole pixels, or the text would be blurred
 			const whole = points => Math.ceil(points * density) / density;
 			found = { width: whole(Math.min(width, WIDE / density - 4)), height: whole(TEXT * size * 1.25 + HALO) };
+			// With its first text a browser looks for the font. On a slow phone that takes long enough for one picture
+			if (!this.#sizes.size) this.spent += performance.now() - start;
 			this.#sizes.set(key, found);
 		}
 		return found;
