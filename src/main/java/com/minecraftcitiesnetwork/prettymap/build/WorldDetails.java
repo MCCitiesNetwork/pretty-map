@@ -611,6 +611,10 @@ final class WorldDetails {
             int place = work.chunks.poll();
             ChunkPlace chunk = chunkOf(work.region, place);
             if (work.savedAt[place] < this.toldAt.getOrDefault(chunk, 0)) {
+                // Nobody has seen what is in the file, and after a kill that counts again
+                if (this.ahead.add(chunk)) {
+                    this.unsaved.add(work.region);
+                }
                 continue;
             }
             try {
