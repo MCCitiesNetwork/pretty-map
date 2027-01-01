@@ -79,6 +79,17 @@ class KeptMarkersTest {
         Assertions.assertEquals(2, labels(this.layer).size());
     }
 
+    /** Only what was asked for has the new look by then. */
+    @Test
+    void aRoundForSomeDoesNotMakeANewLookKnown() {
+        List<Found<String>> all = List.of(found("1", CITY, "bakery"), found("2", FARMS, "barn"));
+        this.kept.show(BOTH, null, all, this.look);
+        KeptMarkers.Look<String> other = (worlds, name) -> Marker.point(0, 0, 0).label("new " + name).build();
+        this.kept.show(BOTH, Set.of("1"), List.of(found("1", CITY, "pub")), other);
+        this.kept.show(BOTH, null, List.of(found("1", CITY, "pub"), found("2", FARMS, "barn")), other);
+        Assertions.assertEquals(Map.of("city 1", "new pub", "farms 2", "new barn"), labels(this.layer));
+    }
+
     /** Things have parts, are changed, moved and removed, and only some of them are read each time. */
     @Test
     void readingOnlyWhatChangedShowsTheSameAsReadingAll() {

@@ -80,6 +80,17 @@ class ToReadTest {
         Assertions.assertEquals(List.of("286 all"), looksIn(10, true), "After one that worked it begins anew");
     }
 
+    /** Each of them is followed by a look at everything, and another failure must not put that off without an end. */
+    @Test
+    void whatGoesOnFailingAndChangingIsReadAsAWholeAllTheSame() {
+        List<String> looks = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            this.toRead.change("a");
+            looks.addAll(looksIn(1, false));
+        }
+        Assertions.assertEquals(List.of("6 all", "8 all", "12 all", "20 all", "36 all"), looks.stream().filter(look -> look.endsWith("all")).toList());
+    }
+
     /** Another thread shows what was read, so it may say so late. */
     @Test
     void aLookThatWorkedSaysNothingOfOneThatBeganAfterIt() {
