@@ -139,3 +139,25 @@ test('the same when one of the usual workers has to read them', async context =>
 	assert.deepEqual(asked.map(({ shapes }) => shapes).filter(Boolean), [broken, next]);
 	assert.equal(pieces.coming, 0);
 });
+
+test('whoever wants to know what stands somewhere waits until the page knows which files there are', async context => {
+	const asked = [], { postMessage } = worker;
+	context.after(() => {
+		worker.postMessage = postMessage;
+	});
+	worker.postMessage = message => asked.push(message);
+	let come, isKnown = false;
+	const coming = new Promise(done => {
+		come = () => done(isKnown = true);
+	});
+	// As in a very large world, whose list comes in parts
+	const pieces = new Pieces(gl, { ...city, knows: () => isKnown, know: () => coming, hasFile: () => isKnown }, () => { }), RUNS = [1, 2, 3, 4];
+	const read = pieces.read(3, 4);
+	await new Promise(setImmediate);
+	assert.equal(asked.length, 0);
+	come();
+	await new Promise(setImmediate);
+	assert.equal(asked.length, 1, 'there is a file after all');
+	worker.onmessage({ data: { runs: asked[0].runs, pieces: RUNS } });
+	assert.equal(await read, RUNS);
+});

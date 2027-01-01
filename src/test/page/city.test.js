@@ -1,6 +1,6 @@
 // How the page gets the list of files of a large world, which comes in parts. Without a browser: node --test src/test/page/
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
 const WORLD = { id: 'world', folder: '', size: 1024, west: -4096, north: -4096, middle: [0, 0], start: [0, 0, 100, 0, 0] };
@@ -22,11 +22,19 @@ Object.assign(globalThis, { known: { about: { worlds: [WORLD] }, rough: { '': []
 		const packed = gzipSync(JSON.stringify(files[name]));
 		return new Response(broken.has(name) ? packed.subarray(0, 25) : packed);
 	} });
-// The page waits two seconds before it asks again
-const later = setTimeout;
-globalThis.setTimeout = (run, wait) => later(run, wait / 100);
+/** Whoever waits two seconds before asking again. The tests say when those are over, and never wait for a clock. */
+const waiting = [];
+globalThis.setTimeout = run => waiting.push(run);
 const { City } = await import('../../main/resources/web/city.js');
-const ROUGH = 3, until = () => new Promise(done => later(done, 20));
+const ROUGH = 3;
+/** Lets all answers that are on their way arrive, until somebody waits to ask again. */
+async function untilSomebodyWaits() {
+	for (const from = performance.now(); !waiting.length;) {
+		assert.ok(performance.now() - from < 20_000, 'nobody waits to ask again');
+		await new Promise(setImmediate);
+	}
+}
+const twoSecondsLater = () => waiting.splice(0).forEach(run => run());
 
 test('files that only matter near by come with their part of the list, once', async () => {
 	const city = await City.load();
@@ -42,7 +50,7 @@ test('files that only matter near by come with their part of the list, once', as
 	assert.match(city.address(0, 3, 4), /v=21$/);
 	assert.equal(city.knows(ROUGH, -1, 0), false, 'beside it lies another');
 	assert.equal(asked.filter(name => name === 'list/0_0.gz').length, 1);
-	await until();
+	await city.know(ROUGH, -1, 0);
 	assert.ok(city.knows(ROUGH, -1, 0), 'also where there is nothing');
 });
 
@@ -51,6 +59,12 @@ test('after a while away the page hears of all that is new, in the parts that it
 	await city.know(ROUGH, 0, 0);
 	files['list/0_0.gz'] = { version: 30, files: { 0: [[3], [4], [1], [30]], 2: [[0], [0], [15], [8]] } };
 	assert.deepEqual((await city.missed()).files, [[0, 3, 4, 1, 30]]);
+});
+
+afterEach(() => {
+	broken.clear();
+	unknown.clear();
+	waiting.length = 0;
 });
 
 /** All files that a city would ask for, with their versions. */
@@ -96,15 +110,16 @@ for (const [what, why] of [['breaks off', broken], ['the server does not know', 
 		const city = await open(), name = 'list/0_0.gz', count = () => asked.filter(one => one === name).length, before = count();
 		why.add(name);
 		assert.equal(city.knows(ROUGH, 0, 0), false);
-		while (count() < before + 3) await until();
-		assert.equal(city.knows(ROUGH, 0, 0), false);
-		why.delete(name);
+		for (let times = 1; times <= 3; times++) {
+			await untilSomebodyWaits();
+			assert.equal(count(), before + times);
+			assert.equal(city.knows(ROUGH, 0, 0), false);
+			if (times === 3) why.delete(name);
+			twoSecondsLater();
+		}
 		await city.know(ROUGH, 0, 0);
 		assert.ok(city.hasFile(2, 0, 0));
-		const then = count();
-		await until();
-		await until();
-		assert.equal(count(), then, 'once it is here nobody asks again');
+		assert.equal(waiting.length, 0, 'once it is here nobody asks again');
 	});
 }
 
@@ -113,14 +128,13 @@ test('nobody goes on asking for a part of a world that is no longer open', async
 	const city = await open(), name = 'list/0_0.gz', count = () => asked.filter(one => one === name).length;
 	unknown.add(name);
 	city.knows(ROUGH, 0, 0);
-	await until();
-	city.show(await city.fetch(WORLD));
-	await until();
-	await until();
 	const before = count();
-	for (let i = 0; i < 5; i++) await until();
+	await untilSomebodyWaits();
+	city.show(await city.fetch(WORLD));
+	twoSecondsLater();
+	// Whoever goes on asks at once
+	await new Promise(setImmediate);
 	assert.equal(count(), before);
-	unknown.delete(name);
 });
 
 test('a world that grows so large that its list comes in parts has no old files', async () => {
