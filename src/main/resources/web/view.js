@@ -367,7 +367,7 @@ function lookAhead() {
 	pieces.startAhead();
 	const around = chooser.lookAhead(detailNow());
 	pieces.ask();
-	pieces.wearAhead(around.filter(({ piece }) => camera.isBeside(piece)));
+	pieces.wearAhead(around.filter(({ piece }) => camera.isBeside(piece)), camera);
 	hasLookedAhead = true;
 }
 

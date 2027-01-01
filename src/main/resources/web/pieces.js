@@ -285,8 +285,8 @@ export class Pieces {
 		return this.#pictures.isFine(camera);
 	}
 
-	wearAhead(chosen) {
-		this.#pictures.wearAhead(chosen, this.frame);
+	wearAhead(chosen, camera) {
+		this.#pictures.wearAhead(chosen, this.frame, camera);
 	}
 
 	#take(mesh) {
