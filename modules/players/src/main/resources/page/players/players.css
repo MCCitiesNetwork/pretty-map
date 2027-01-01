@@ -1,12 +1,152 @@
-/* The names and faces on the map, and the faces in the list and in the search. Loaded after map.css of PrettyMap */
-#panel li img,
+/* The names and faces on the map, and the faces in the panel. Loaded after map.css of PrettyMap */
+#players img,
+#following img,
+#panel li img[src*='/players/'],
 #card strong img {
-	/* A face has 8 by 8 pixels, so 16 shows all of them equally large */
+	border-radius: 3px;
+	image-rendering: pixelated;
+}
+
+/* A face has 8 by 8 pixels, so 24 shows all of them equally large */
+#following img,
+#card strong img {
+	flex: none;
+	width: 24px;
+	height: 24px;
+}
+
+#card strong img {
+	margin-right: 10px;
+	vertical-align: top;
+}
+
+#players {
+	padding: 4px 12px 8px;
+}
+
+#players h2 {
+	display: flex;
+	justify-content: space-between;
+	margin: 0 4px 4px;
+	color: var(--quiet);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 20px;
+}
+
+#players h2 button {
+	min-height: 0;
+	padding: 0;
+	color: var(--action);
+	font: inherit;
+	font-weight: 500;
+}
+
+#players ul {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+}
+
+#players li {
+	min-width: 0;
+}
+
+#players li button {
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 2px 6px;
+	border-radius: 4px;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+#players li button[aria-pressed=true] {
+	background: color-mix(in srgb, var(--action) 13%, var(--box));
+}
+
+#players li img {
+	width: 32px;
+	height: 32px;
+}
+
+#players li span {
+	flex: none;
+	max-width: 100%;
+}
+
+#players li b {
+	height: 32px;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 32px;
+}
+
+#following {
+	position: fixed;
+	inset: max(12px, env(safe-area-inset-top)) 12px auto;
+	box-sizing: border-box;
+	width: fit-content;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: calc(100% - 24px);
+	margin: 0 auto;
+	padding: 4px 4px 4px 12px;
+	border-radius: 6px;
+	background: var(--box);
+	box-shadow: 0 0 0 1px var(--edge), 0 2px 8px var(--shade);
+	color: var(--text);
+	font-weight: 400;
+	white-space: nowrap;
+}
+
+/* How to steer stands there */
+.flying #following {
+	display: none;
+}
+
+#following b {
+	font-weight: 600;
+}
+
+#following span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#following button {
+	color: var(--action);
+}
+
+#following .stop {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--row);
+	padding: 0;
+	color: var(--quiet);
+}
+
+#following .stop::before {
+	content: '';
 	width: 16px;
 	height: 16px;
-	margin: 2px 10px 2px 0;
-	vertical-align: top;
-	image-rendering: pixelated;
+	background: currentColor;
+	-webkit-mask: var(--cross);
+	mask: var(--cross);
+}
+
+@media (max-width: 1280px) {
+	#website ~ #following {
+		top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+	}
+}
+
+@media (min-width: 601px) and (max-width: 1280px) {
+	#following {
+		left: calc(max(12px, env(safe-area-inset-left)) + 352px);
+		max-width: calc(100% - 376px);
+	}
 }
 
 #names {

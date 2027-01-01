@@ -149,6 +149,32 @@ class PatchUpdateTest {
         }
     }
 
+    /** The water has the colour of its own biome only while it is seen, and daylight comes from the chunk beside it. */
+    @Test
+    void aShaftShowsTheWaterOfTheChunkBesideIt() {
+        RandomWorld world = new RandomWorld(new Random(1), new ChunkPlace(X * CHUNKS - MARGIN, Z * CHUNKS - MARGIN),
+                new ChunkPlace((X + 1) * CHUNKS + MARGIN - 1, (Z + 1) * CHUNKS + MARGIN - 1));
+        int stone = RandomWorld.KINDS.indexOf("minecraft:stone");
+        int x = X * Patch.SIZE + 96;
+        int z = Z * Patch.SIZE + 96;
+        world.fill(x - 64, 0, z - 64, x + 95, 70, z + 79, stone);
+        world.fill(x - 64, 71, z - 64, x + 95, 120, z + 79, 0);
+        world.biome(x - 64, 0, z - 64, x + 95, 383, z + 79, "minecraft:plains");
+        world.biome(x + 16, 0, z, x + 31, 63, z + 15, "test:cold");
+        world.fill(x + 6, 59, z + 4, x + 28, 62, z + 7, 0);
+        world.fill(x + 16, 59, z + 4, x + 28, 59, z + 7, RandomWorld.KINDS.indexOf("minecraft:water"));
+        world.built();
+        PatchBuilder builder = new PatchBuilder(new RandomWorld.KnownLooks());
+        PatchView view = new PatchView(X, Z, WorldKind.LAND);
+        Map<String, String> drawn = new TreeMap<>();
+        note(drawn, builder.build(view, world));
+        for (int kind : new int[] {0, stone}) {
+            world.fill(x + 6, 63, z + 4, x + 6, 70, z + 4, kind);
+            note(drawn, builder.update(view, world.built(), world));
+            check(drawn, builder.build(new PatchView(X, Z, WorldKind.LAND), world), () -> "with a shaft of " + kind);
+        }
+    }
+
     /** Changes at random hardly ever hit those few columns alone. */
     @Test
     void whatStandsBesideThePatchShadesItsEdge() {

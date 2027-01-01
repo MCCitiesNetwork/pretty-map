@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -17,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * @param chunks   by the names of worlds: a number for each chunk as in {@code Blocks.at}, in any order
  */
 record LandFacts(@NotNull Facts facts, @NotNull Kind kind, boolean isListed, @Nullable String nation, @Nullable Spot spawn,
-                 @NotNull String category, @NotNull String title, @Nullable Icon icon,
+                 @NotNull String category, @NotNull String title, @Nullable ItemIcon icon,
                  @Nullable Double upkeep, @NotNull Map<String, long[]> chunks) {
 
     boolean isPublic() {

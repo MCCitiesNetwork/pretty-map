@@ -3,7 +3,7 @@ import { isShown, listLayers } from './layers.js';
 import { touch } from './redraw.js';
 
 /** Off at first: some servers have so many that they hide the city. No layer of markers can have this id. */
-const TEXTS = { id: ':texts', name: say('text-displays', 'Text displays'), order: Infinity, shown: false };
+const TEXTS = { id: ':texts', name: say('text-displays', 'Text displays'), order: Infinity, shown: false, over: true };
 /** The world whose list has it. */
 let listed = null;
 
