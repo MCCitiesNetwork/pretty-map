@@ -40,7 +40,7 @@ class DrawingCostTest {
     /** What the finished map takes on disk, in bytes. */
     private static final long SPACE = 492_500;
     /** What drawing asks Java for from beginning to end, in bytes, also what it lets go of at once. */
-    private static final long MEMORY = 147_800_000;
+    private static final long MEMORY = 128_900_000;
     /** What a builder keeps to draw patch after patch, in bytes. */
     private static final long KEPT = 39_900_000;
 
@@ -115,7 +115,7 @@ class DrawingCostTest {
     private long draw(@NotNull String name, @NotNull PatchBuilder builder, @NotNull ReadThreads threads) throws IOException {
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), new MapArea(0, 0, BLOCKS, 63),
                 WorldKind.LAND), this.folder.resolve(name), LiveChunks.NONE, () -> false, new PropFiles(this.folder),
-                new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test")), new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")), threads, () -> false, Logger.getLogger("test"));
+                new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test")), new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")), threads, () -> false, Logger.getLogger("test"));
         map.showLooks(new RandomWorld.KnownLooks());
         long before = asked();
         draw(map, builder);

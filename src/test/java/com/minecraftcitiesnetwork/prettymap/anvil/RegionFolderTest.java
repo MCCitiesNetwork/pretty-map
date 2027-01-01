@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -44,6 +46,20 @@ class RegionFolderTest {
         }
     }
 
+    /** Somebody may give a region file the name of another one. The server puts what it knows of blocks where the chunk is then, so nothing else would match. */
+    @Test
+    void blocksOfACopiedFileStandInTheCopy() throws IOException {
+        ChunkPlace chunk = new ChunkPlace(5, 7);
+        TestWorld.writeWithDetails(this.folder, place -> 7, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:stone"}, null))),
+                Map.of(chunk, List.of(new BlockDetail(83, 70, 127, "player:Steve"))));
+        Files.copy(this.folder.resolve("r.0.0.mca"), this.folder.resolve("r.-1.1.mca"));
+        RegionFolder regions = new RegionFolder(this.folder);
+        Assertions.assertEquals(List.of(new BlockDetail(83, 70, 127, "player:Steve")), regions.details(5, 7, Set.of(BlockDetail.Kind.HEAD)));
+        List<BlockDetail> copy = List.of(new BlockDetail(83 - 512, 70, 127 + 512, "player:Steve"));
+        Assertions.assertEquals(copy, regions.details(5 - 32, 7 + 32, Set.of(BlockDetail.Kind.HEAD)));
+        Assertions.assertEquals(copy, regions.detailedChunk(5 - 32, 7 + 32, Set.of(BlockDetail.Kind.HEAD), null).details());
+    }
+
     @Test
     void landThatWasNeverSavedIsNull() throws IOException {
         TestWorld.write(this.folder, 7, "a", "b");
@@ -58,6 +74,15 @@ class RegionFolderTest {
         int[] times = new RegionFolder(this.folder).savedAt(0, 0);
         Assertions.assertNotNull(times);
         Assertions.assertEquals(7, times[1023]);
+    }
+
+    @Test
+    void aChunkSavedWithoutATimeIsThere() throws IOException {
+        TestWorld.write(this.folder, 0, List.of(new ChunkPlace(3, 4)), chunk -> List.of());
+        int[] times = new RegionFolder(this.folder).savedAt(0, 0);
+        Assertions.assertNotNull(times);
+        Assertions.assertNotEquals(0, times[4 * 32 + 3]);
+        Assertions.assertEquals(0, times[0], "never saved");
     }
 
     @Test

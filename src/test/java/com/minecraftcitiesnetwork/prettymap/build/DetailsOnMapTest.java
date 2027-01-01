@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.build;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
+import com.minecraftcitiesnetwork.prettymap.anvil.DetailSource;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
@@ -46,6 +47,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.jetbrains.annotations.NotNull;
@@ -184,7 +187,7 @@ class DetailsOnMapTest {
 
     private void openSkins() throws IOException {
         String address = "http://127.0.0.1:" + this.website.getAddress().getPort();
-        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites(address + "/who/" + SkinWebsites.PLAYER, address + "/skins/" + SkinWebsites.SKIN), Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> new SkinWebsites(address + "/who/" + SkinWebsites.PLAYER, address + "/skins/" + SkinWebsites.SKIN), numbers -> { }, Logger.getLogger("test"));
     }
 
     @AfterEach
@@ -245,14 +248,7 @@ class DetailsOnMapTest {
     /** What the thread of the map does until nothing happens any more. */
     private void settle(@NotNull WorldDrawing map) throws InterruptedException {
         for (int quiet = 0; quiet < 10; quiet++) {
-            this.clock += 100_000;
-            map.look(this.clock);
-            map.notice(this.clock);
-            for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
-                Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
-                quiet = 0;
-            }
-            while (map.lookForDetails(this.clock)) {
+            if (step(map)) {
                 quiet = 0;
             }
             // However long that takes, as other computers are slower
@@ -261,6 +257,22 @@ class DetailsOnMapTest {
             }
             TimeUnit.MILLISECONDS.sleep(20);
         }
+    }
+
+    /** Returns whether there was anything to do. */
+    private boolean step(@NotNull WorldDrawing map) {
+        boolean isBusy = false;
+        this.clock += 100_000;
+        map.look(this.clock);
+        map.notice(this.clock);
+        for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
+            Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
+            isBusy = true;
+        }
+        while (map.lookForDetails(this.clock)) {
+            isBusy = true;
+        }
+        return isBusy;
     }
 
     /** All heads on the map, by the numbers of their skins: where each is, and where its own north goes. */
@@ -304,30 +316,20 @@ class DetailsOnMapTest {
     }
 
     @Test
-    void headsOfTheSamePatchWaitForEachOther() throws IOException, InterruptedException {
+    void aSkinThatComesLaterDrawsNothingAgain() throws IOException, InterruptedException {
         this.gate = new CountDownLatch(1);
-        ChunkPlace beside = new ChunkPlace(CHUNK.x() + 1, CHUNK.z());
-        ChunkPlace elsewhere = new ChunkPlace(CHUNK.x() + 16, CHUNK.z());
-        List<ChunkLedger.Place> patches = List.of(new ChunkLedger.Place(0, 0), new ChunkLedger.Place(1, 0));
-        WorldDetails details = new WorldDetails(this.folder, new RegionFolder(this.folder), DetailNotes.ofBlocks(this.folder), patches, this.skins,
-                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
-        Set<BlockDetail.Kind> heads = Set.of(BlockDetail.Kind.HEAD);
-        details.seek(heads);
-        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, KNOWN)), beside, List.of(new BlockDetail(X + 16, Y, Z, OTHER)),
-                elsewhere, List.of(new BlockDetail(X + 256, Y, Z, KNOWN))), LATER);
-        Assertions.assertEquals(Set.of(), Set.copyOf(details.changed(LATER, heads)));
-        while (this.skins.isComing(KNOWN)) {
-            TimeUnit.MILLISECONDS.sleep(5);
+        save(100, head(0), new BlockDetail(X, Y, Z, OTHER));
+        WorldDrawing map = map(LiveChunks.NONE);
+        for (int i = 0; i < 5; i++) {
+            step(map);
         }
-        Assertions.assertEquals(Set.of(elsewhere), Set.copyOf(details.changed(LATER + 100_000, heads)));
-        // Something else that is new there does not wait for a website
-        details.hear(Map.of(CHUNK, List.of(new BlockDetail(X, Y, Z, PATTERNS))), LATER);
-        Assertions.assertEquals(Set.of(CHUNK), Set.copyOf(details.changed(LATER + 100_000, heads)));
+        Assertions.assertTrue(this.skins.isComing(OTHER));
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(OTHER)), shown(map).keySet(), "pages know where it stands before they can see it");
+        int drawn = map.store().version();
         this.gate.countDown();
-        while (this.skins.isComing(OTHER)) {
-            TimeUnit.MILLISECONDS.sleep(5);
-        }
-        Assertions.assertEquals(Set.of(beside), Set.copyOf(details.changed(LATER + 200_000, heads)));
+        settle(map);
+        Assertions.assertFalse(this.skins.isComing(OTHER));
+        Assertions.assertEquals(drawn, map.store().version());
     }
 
     @Test
@@ -352,6 +354,152 @@ class DetailsOnMapTest {
         map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertEquals(Map.of(), shown(map));
+    }
+
+    @Test
+    void whatTheServerLostWhenItWasKilledGoes() throws IOException, InterruptedException {
+        String block = "minecraft:white_banner[rotation=4]";
+        save(100, block, new BlockDetail(X, Y, Z, PATTERNS));
+        WorldDrawing map = map(this.memory);
+        settle(map);
+        Map<Integer, List<Double>> before = shown(map);
+        this.memory.standing.put(CHUNK, List.of(new BlockDetail(X, Y, Z, BlockDetail.BANNER + "red=cross")));
+        this.memory.askForDetails(CHUNK);
+        settle(map);
+        Map<Integer, List<Double>> now = shown(map);
+        Assertions.assertNotEquals(before, now);
+        map.close(this.clock);
+        // The server goes on, and only the plugin is loaded anew
+        map = map(this.memory);
+        settle(map);
+        Assertions.assertEquals(now, shown(map));
+        map.close(this.clock);
+        map = map(LiveChunks.NONE);
+        settle(map);
+        Assertions.assertEquals(before, shown(map));
+        map.close(this.clock);
+        map = map(LiveChunks.NONE);
+        Assertions.assertNull(map.next(LATER * 2), "that was all");
+    }
+
+    /** Writes down which chunks somebody asked for. */
+    private record Reads(@NotNull RegionFolder world, @NotNull Set<ChunkPlace> chunks) implements DetailSource {
+
+        @Override
+        public @NotNull Path file(int regionX, int regionZ) {
+            return this.world.file(regionX, regionZ);
+        }
+
+        @Override
+        public int @Nullable [] savedAt(int regionX, int regionZ) throws IOException {
+            return this.world.savedAt(regionX, regionZ);
+        }
+
+        @Override
+        public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
+            this.chunks.add(new ChunkPlace(chunkX, chunkZ));
+            return this.world.details(chunkX, chunkZ, sought);
+        }
+
+        @Override
+        public void relax() {
+            this.world.relax();
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.world.close();
+        }
+    }
+
+    /** What a start reads, and what is known after it. */
+    private Set<ChunkPlace> start(@NotNull Map<ChunkPlace, List<BlockDetail>> told, @NotNull Set<ChunkPlace> known) throws IOException {
+        List<ChunkLedger.Place> patches = List.of(new ChunkLedger.Place(0, 0), new ChunkLedger.Place(2, 0));
+        Reads reads = new Reads(new RegionFolder(this.folder.resolve("region")), new HashSet<>());
+        WorldDetails details = new WorldDetails(this.folder.resolve("region"), reads, DetailNotes.ofBlocks(this.folder), patches, this.skins,
+                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
+        details.seek(Set.of(BlockDetail.Kind.BANNER));
+        long now = 1_000_000;
+        boolean isLooking = true;
+        while (isLooking) {
+            isLooking = details.goOn(now);
+        }
+        details.hear(told, now);
+        details.close(now);
+        Assertions.assertEquals(known, Set.copyOf(details.chunks()));
+        return reads.chunks;
+    }
+
+    private static @NotNull Map<ChunkPlace, List<BlockDetail>> banners(@NotNull String patterns, ChunkPlace... chunks) {
+        return Stream.of(chunks).collect(Collectors.toMap(chunk -> chunk, chunk -> List.of(new BlockDetail(chunk.x() * 16, Y, chunk.z() * 16, BlockDetail.BANNER + patterns))));
+    }
+
+    @Test
+    void aStartReadsAgainOnlyWhatTheServerMayHaveLost() throws IOException {
+        ChunkPlace saved = new ChunkPlace(1, 1);
+        ChunkPlace lost = new ChunkPlace(2, 1);
+        ChunkPlace removed = new ChunkPlace(3, 1);
+        ChunkPlace newest = new ChunkPlace(4, 1);
+        // In a region that has a file, and in one that has none
+        ChunkPlace never = new ChunkPlace(5, 1);
+        ChunkPlace nowhere = new ChunkPlace(33, 1);
+        for (ChunkPlace chunk : List.of(saved, lost, removed, newest)) {
+            this.chunks.put(chunk, chunk("minecraft:white_banner[rotation=4]"));
+        }
+        Map<ChunkPlace, List<BlockDetail>> before = banners("red=creeper", saved, lost, removed);
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(newest) ? 100 : 50, this.chunks, before);
+        Map<ChunkPlace, List<BlockDetail>> told = new HashMap<>(banners("red=cross", saved, lost, never, nowhere));
+        told.put(removed, List.of());
+        Assertions.assertEquals(Set.of(saved, lost, removed, newest), start(told, Set.of(saved, lost, never, nowhere)));
+        // Only one of them was saved after that, as when the server is killed
+        Map<ChunkPlace, List<BlockDetail>> after = new HashMap<>(before);
+        after.putAll(banners("red=cross", saved));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(saved) ? 1005 : chunk.equals(newest) ? 100 : 50, this.chunks, after);
+        Assertions.assertEquals(Set.of(saved, lost, removed, newest), start(Map.of(), Set.of(saved, lost, removed)));
+        Assertions.assertEquals(Set.of(saved), start(told, Set.of(saved, lost, never, nowhere)), "each start reads what was saved last");
+        // This time the server has stopped as it should, a few seconds later
+        this.chunks.put(never, chunk("minecraft:white_banner[rotation=4]"));
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> chunk.equals(newest) ? 100 : 1006, this.chunks, banners("red=cross", saved, lost, never));
+        Assertions.assertEquals(Set.of(saved, lost, removed, never), start(Map.of(), Set.of(saved, lost, never)));
+    }
+
+    private WorldDetails manyRegions(int count) throws IOException {
+        List<ChunkLedger.Place> patches = IntStream.range(0, count).mapToObj(i -> new ChunkLedger.Place(i * 2, 0)).toList();
+        WorldDetails details = new WorldDetails(this.folder.resolve("region"), new RegionFolder(this.folder.resolve("region")), DetailNotes.ofBlocks(this.folder), patches, this.skins,
+                new MapPictures(this.folder, null, Logger.getLogger("test")), Logger.getLogger("test"));
+        details.seek(Set.of(BlockDetail.Kind.BANNER, BlockDetail.Kind.HEAD));
+        return details;
+    }
+
+    @Test
+    void whatIsKnownOfManyRegionsIsUnpackedWhenItIsNeeded() throws IOException {
+        int count = 50;
+        Set<BlockDetail.Kind> shown = Set.of(BlockDetail.Kind.BANNER);
+        ChunkPlace[] chunks = IntStream.range(0, count).mapToObj(i -> new ChunkPlace(i * 32 + 3, 2)).toArray(ChunkPlace[]::new);
+        Map<ChunkPlace, List<BlockDetail>> known = new HashMap<>(banners("red=creeper", chunks));
+        WorldDetails details = manyRegions(count);
+        details.hear(known, 0);
+        for (int round = 1; round < 4; round++) {
+            known.forEach((chunk, all) -> Assertions.assertEquals(all, details.in(chunk, shown)));
+            // Some change before they are noted, and some after that
+            Map<ChunkPlace, List<BlockDetail>> news = new HashMap<>(banners("blue=cross", chunks[round], chunks[count - round]));
+            news.put(chunks[20 + round], List.of());
+            details.hear(news, round);
+            known.putAll(news);
+            details.save(round);
+            details.relax();
+        }
+        Assertions.assertEquals(List.of(), details.in(new ChunkPlace(-1, 0), shown), "outside the map");
+        details.close(9);
+        WorldDetails again = manyRegions(count);
+        known.values().removeIf(List::isEmpty);
+        Assertions.assertEquals(count - 3, known.size());
+        Assertions.assertEquals(known.keySet(), Set.copyOf(again.chunks()));
+        known.forEach((chunk, all) -> Assertions.assertEquals(all, again.in(chunk, shown)));
+        // Nobody wants them any more
+        again.seek(Set.of(BlockDetail.Kind.HEAD));
+        again.close(10);
+        Assertions.assertEquals(List.of(), List.copyOf(manyRegions(count).chunks()));
     }
 
     @Test
@@ -416,12 +564,15 @@ class DetailsOnMapTest {
     }
 
     @Test
-    void withoutItsSkinAHeadStaysAsItWas() throws IOException, InterruptedException {
+    void aSkinThatNobodyHasIsEmptyForPages() throws IOException, InterruptedException {
         save(100, head(0), new BlockDetail(X, Y, Z, UNKNOWN));
         WorldDrawing map = map(LiveChunks.NONE);
         settle(map);
         Assertions.assertTrue(this.asked.contains("/skins/dead"));
-        Assertions.assertEquals(Map.of(), shown(map));
+        Assertions.assertEquals(Set.of(HeadBook.numberOf(UNKNOWN)), shown(map).keySet());
+        MapFile skin = this.skins.read(List.of(HeadBook.numberOf(UNKNOWN)));
+        Assertions.assertFalse(skin.isFixed());
+        Assertions.assertArrayEquals(new byte[HeadSkin.BYTES], Pack.unzip(skin.packed()));
     }
 
     @Test

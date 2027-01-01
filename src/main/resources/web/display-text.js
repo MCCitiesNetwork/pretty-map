@@ -199,12 +199,12 @@ class DisplayTexts {
 		this.#looks = [];
 		const slots = this.#slots = new Slots(MOST, async names => {
 			const { found, all } = await bring(names, version);
-			return () => {
+			return { show: () => {
 				// Meanwhile letters may look different
 				if (slots === this.#slots) for (const name of names) this.#show(slots.at(name), found.get(name));
 				all.forEach(free);
 				touch();
-			};
+			} };
 		});
 	}
 

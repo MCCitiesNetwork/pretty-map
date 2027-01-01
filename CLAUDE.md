@@ -14,6 +14,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
+- What only drawing needs is large, so `MapWorker` gives it back (`relax`) once nothing was drawn for a minute: the builders and models read from packs at once, and buffers for reading, packing and differences
+  once nothing was packed for some seconds either. Whoever keeps more than some kB for that needs a `relax` that `WorldDrawing.relax` calls, and makes it anew when it is needed. `PackFiles` keeps the lists of the packs, which are small.
 - Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
   packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
   pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
@@ -43,6 +45,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
   Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
+  Which number a new kind gets is chance, as several threads meet kinds at once. So two maps of the same land may differ in the files of level 0, never in those from afar: compare level 0 by the names of its kinds, or
+  write the same `blocks.txt` into both before, as `severalThreadsDrawTheSameMap` does.
 - `WebServer` owns the connections (Jetty, https, HTTP/2, `moveTo` for another address while it runs), `MapServer` the answers.
   Make every part of Jetty inside `withOwnClasses`. Unit tests do not notice when that is missing: try HTTP/2 on a real
   Paper server after changes there or to the relocation.
@@ -69,6 +73,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   stays until these are written. A file that breaks while the map runs is lost land (`hasLost`), never empty land. One that only cannot be opened right now makes `put` and `draw` fail before anything has changed.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
+  has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
@@ -164,7 +170,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   depth. Whoever binds another framebuffer binds the one from before again.
 - Asking the graphics chip anything about a program makes the page wait until it is made. `makePrograms` asks after all are
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
-- `file.js` fetches files, and only the differences when the browser has an older version.
+- `file.js` fetches files, and only the differences when the browser has an older version. `PieceStore` works those out only from versions that somebody has asked for, or that were there at its start.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
@@ -216,7 +222,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only when their own would be wrong. `night-painter.js` darkens the finished city and leaves it lighter where lamps shine, `lamps.js` brings
   where that is, `rooms.js` the same under roofs and behind windows up close, and `city-depth.js` tells both painters which place of the world a pixel shows. The depth is copied once for both,
   and up close once more without glass: where the two differ there is a window.
-- `LightDrawing` finds the lamps, in chunks as the server saved them and only while there is nothing to draw, a few at a time. `LampLight` picks
+- `LightDrawing` finds the lamps, in chunks as the server saved them. Those of new land come from whoever reads it to draw it (`Sought`), as unpacking a chunk takes most of the time, and are written once all of a region is drawn. All others
+  it reads itself, only while there is nothing to draw, a few at a time. `LampLight` picks
   the light above the highest ground, and in boxes what lies under cover and can be seen from outside, and `LightFiles` writes both. It has nothing to do with pieces: light alone never draws the map anew.
   Its notes are in one file (`NoteFile`), which only grows until a third of it counts no more: as files of their own each would take a block of the disk.
   `LightFiles.put` writes the roughest level first, and notes of what was read follow only after `saveList`: so whatever fails or is damaged is found again. Raise `LightDrawing.STYLE`
@@ -265,8 +272,14 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
 - Placed heads of players are props with the highest bit set in their number (`Prop.head`), which `web/heads.js` draws over the Steve that the block itself shows, a hair larger.
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
-  that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. `HeadSkins` gets each skin once, for all worlds.
+  that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. In which chunk it stands says the region file, never the block: files that somebody has copied still name the old place, and the server does the same. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
+- New land is drawn with its heads, banners, signs and entities at once: whoever reads its chunks reads those as well (`WorldDetails.find`, `findIn`), or each patch would be drawn twice.
+- A piece names each head at once, whether its skin is here or not, as its number comes from the name of the skin alone. So a skin that comes never draws anything again. The answer to a page leaves the place of a skin that is not here empty, and must not
+  be kept. `:skins` in `LiveFeed` says which have come, and `web/slots.js` asks for those again. `HeadSkins` fetches first what pages have asked for.
+- `WorldDetails` keeps the notes packed, and unpacks a region only when somebody asks (`detailsOf`): a city of 18 km has a million details. So go through them region by region, never ask for all of them often, and keep what is needed of all, such as which
+  chunks have maps in frames, in a small list of its own. A region that is not noted yet stays unpacked.
+- What the server told of a chunk may be lost when it is killed. The notes say which chunks have not been read since then from what it saved (`Note.ahead`), and the next start reads those again. Notes that cannot be written must never keep the ledger from being saved.
 - Banners with patterns work the same way, with the second highest bit (`Prop.banner`) and `web/banners.js`. `BannerFiles` gives each design a number in the order they come, in `banners.log` (`BannerBook`),
   and paints a cloth (`BannerPictures`) only when a page asks. `web/own-looks.js` draws heads and banners, `web/slots.js` says where on the sheet each lies. A block with a look of its own is a `BlockDetail`:
   all kinds are read in one go for each chunk. `WorldDetails.seek` says which kinds the owner wants: others are not even read, and leave the disk once they are switched off. With a new kind every world is

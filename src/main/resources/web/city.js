@@ -50,7 +50,7 @@ async function loadTops({ folder }, names) {
 /** Rough heights of the whole world, and exact ones of the places with these names. */
 async function loadHeights(world, names) {
 	const [rough, tops] = await Promise.all([unzip(`data/${world.folder}rough.gz`).then(file => file && bytesOf(file)), loadTops(world, names)]);
-	const heights = new Heights(world, rough || new Uint8Array((world.size >> 3) ** 2 * 2), names => loadTops(world, names), touch);
+	const heights = new Heights(world, rough, names => loadTops(world, names), touch);
 	heights.put(names, tops);
 	return heights;
 }

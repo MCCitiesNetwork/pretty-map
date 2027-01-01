@@ -1,12 +1,19 @@
 // The heads of players in their own skins, for own-looks.js. props.js loads this once it is needed.
 import { bringNumbered, cornersOfSide, makeOwnLooks } from './own-looks.js';
+import { parts } from './parts.js';
 
 /** The part of a skin that a head wears, in dots, and how many lie beside and above each other on the sheet. */
 const WIDE = 64, HIGH = 16, ACROSS = 16, DOWN = 64;
 
-export function makeHeads(gl) {
-	return makeOwnLooks(gl, { corners: cornersOfHead(), wide: WIDE, high: HIGH, across: ACROSS, down: DOWN,
-		bring: bringNumbered('heads', WIDE * HIGH * 4) });
+export async function makeHeads(gl) {
+	const bring = bringNumbered('heads', WIDE * HIGH * 4), looks = await makeOwnLooks(gl, { corners: cornersOfHead(), wide: WIDE, high: HIGH,
+		across: ACROSS, down: DOWN, async bring(names) {
+			const { pictures, all } = await bring(names);
+			// The server has not got the skin of one without any dot, and says when it has
+			return { pictures: pictures.map(picture => picture.some(part => part) ? picture : null), all };
+		} });
+	parts.on(':skins', { hear: numbers => looks.hear(numbers), forget() {} });
+	return looks;
 }
 
 /**

@@ -68,7 +68,8 @@ class BlockDetailTest {
     private static List<BlockDetail> readAs(int version, Set<BlockDetail.Kind> sought, Object... blocks) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         write(new DataOutputStream(bytes), "", Map.of("Status", "full", "block_entities", List.of(blocks), "sections", List.of(), "DataVersion", version));
-        return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()), sought);
+        Map<?, ?> last = blocks.length == 0 ? Map.of("x", 0, "z", 0) : (Map<?, ?>) blocks[blocks.length - 1];
+        return new ChunkNbt().details(ByteBuffer.wrap(bytes.toByteArray()), new ChunkPlace((int) last.get("x") >> 4, (int) last.get("z") >> 4), sought);
     }
 
     @Test

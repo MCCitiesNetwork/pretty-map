@@ -276,8 +276,8 @@ public final class TestWorld {
                 if (lit.light() != null) {
                     out.writeByte(7);
                     out.writeUTF("BlockLight");
-                    out.writeInt(lit.light().length);
-                    out.write(lit.light());
+                    out.writeInt(lit.light().remaining());
+                    out.write(lit.light().array());
                 }
                 out.writeByte(1);
                 out.writeUTF("Y");
