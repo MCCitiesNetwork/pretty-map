@@ -73,6 +73,23 @@ class LightFilesTest {
     }
 
     @Test
+    void aFileThatIsNewerThanTheListDoesNotCountAsTheOldOne() throws IOException {
+        char[] before = new char[CELLS];
+        before[9] = 70 << 4 | 15;
+        LightFiles files = new LightFiles(this.map);
+        files.put(-3, 7, before);
+        files.saveList();
+        char[] after = new char[CELLS];
+        after[9] = 70 << 4 | 3;
+        files.put(-3, 7, after);
+        // Killed before the list was saved
+        LightFiles again = new LightFiles(this.map);
+        again.put(-3, 7, before);
+        again.saveList();
+        Assertions.assertArrayEquals(before, new LightFiles(this.map).cells(-3, 7));
+    }
+
+    @Test
     void fromFartherAwayTheSamePlaceShines() throws IOException {
         char[] cells = new char[CELLS];
         cells[4 * 256 + 9] = 70 << 4 | 15;

@@ -349,8 +349,26 @@ final class LightDrawing {
             work.cells = new char[LightFiles.WIDE * LightFiles.WIDE];
             work.bricks = new byte[LightFiles.CHUNKS][][];
             findChunks(work);
+            keepWhatShines(work);
         }
         return work;
+    }
+
+    /** Lamps stay on show until somebody looks at their chunk again, which can take a while. Where nobody will, none may stay. */
+    private void keepWhatShines(@NotNull Work work) {
+        ChunkPlace region = work.region;
+        try {
+            char[] cells = this.files.cells(region.x(), region.z());
+            byte[][][] bricks = this.files.bricks(region.x(), region.z());
+            for (int chunk : work.chunks) {
+                if (isWhole(new ChunkPlace(region.x() * REGION + chunk % REGION, region.z() * REGION + chunk / REGION))) {
+                    work.bricks[chunk] = bricks[chunk];
+                    copy(cells, cornerOf(chunk), LightFiles.WIDE, work.cells, chunk);
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            this.logger.log(Level.FINE, "Lamps in region " + region + " stay dark until they are found again, as a file is damaged", ex);
+        }
     }
 
     /** Another number for each other part of a region. */
@@ -441,11 +459,19 @@ final class LightDrawing {
     private static void put(@NotNull Work work, int chunk, LampLight.@Nullable Lit lit) {
         work.bricks[chunk] = lit == null ? null : lit.bricks();
         char[] cells = lit == null ? new char[LampLight.CELLS * LampLight.CELLS] : lit.cells();
-        int corner = (chunk / REGION * LightFiles.WIDE + chunk % REGION) * LampLight.CELLS;
-        for (int row = 0; row < LampLight.CELLS; row++) {
-            System.arraycopy(cells, row * LampLight.CELLS, work.cells, corner + row * LightFiles.WIDE, LampLight.CELLS);
-        }
+        copy(cells, 0, LampLight.CELLS, work.cells, chunk);
         work.note[chunk + 1] = work.savedAt[chunk];
+    }
+
+    private static int cornerOf(int chunk) {
+        return (chunk / REGION * LightFiles.WIDE + chunk % REGION) * LampLight.CELLS;
+    }
+
+    /** @param wide how many cells lie in each row of {@code from} */
+    private static void copy(char @NotNull [] from, int corner, int wide, char @NotNull [] to, int chunk) {
+        for (int row = 0; row < LampLight.CELLS; row++) {
+            System.arraycopy(from, corner + row * wide, to, cornerOf(chunk) + row * LightFiles.WIDE, LampLight.CELLS);
+        }
     }
 
     /** Gives back the memory that only reading needs. */
