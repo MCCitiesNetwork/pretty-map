@@ -81,6 +81,7 @@ export class Pieces {
 			this.#begin();
 			if (data.tables) {
 				for (const other of workers) if (other !== worker) other.postMessage({ tables: data.tables });
+				giveBack(...Object.values(data.tables));
 				this.#onTable(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);

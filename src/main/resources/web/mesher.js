@@ -35,6 +35,7 @@ onmessage = async ({ data: message }) => {
 	if (message.expectShapes) return expectShapes();
 	if (message.shapes) {
 		const about = JSON.parse(new TextDecoder().decode(message.shapes));
+		free(message.shapes);
 		const tables = new ShapeTables(about), table = tableOf(about.quads);
 		postMessage({ tables: { ...tables }, table, tints: about.tints, isOther: !!read && !goesOn(read, tables) }, [table.buffer]);
 		read = tables;
