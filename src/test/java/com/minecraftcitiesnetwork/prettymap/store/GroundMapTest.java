@@ -611,8 +611,9 @@ class GroundMapTest {
     }
 
     /** As they are after version 0.1.4 made a map larger. */
-    @Test
-    void whenAllIsDrawnAnewFilesThatWereBehindAreRight() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void whenAllIsDrawnAnewFilesThatWereBehindAreRight(boolean isAtOnce) throws IOException {
         Random random = random(9);
         Path other = this.folder.resolve("map");
         PieceStore stores = new PieceStore(other);
@@ -641,8 +642,14 @@ class GroundMapTest {
         for (Map.Entry<GroundMap.Place, Patch.Ground> one : all) {
             map.put(one.getKey().x(), one.getKey().z(), one.getValue());
             map.touch(one.getKey().x(), one.getKey().z());
-            map.draw();
+            Assertions.assertFalse(map.isChanged(), "the land is the same");
+            if (isAtOnce) {
+                map.draw();
+            } else {
+                Assertions.assertEquals(List.of(), map.drawChanged().files());
+            }
         }
+        map.draw();
         compareWithFresh(land, other, map);
     }
 

@@ -317,7 +317,7 @@ public final class GroundMap {
 
     /**
      * Draws the files again that show something new. When it throws, the next time goes on with the rest. It also ends when it finds land that is
-     * lost ({@link #hasLost}), before anything is on the disk that says there is none: once somebody has seen to it, they draw the rest.
+     * lost ({@link #hasLost}), before anything is on the disk that says there is none. Once somebody has seen to it, the next drawing does the rest.
      */
     public @NotNull Drawn draw() throws IOException {
         this.changed.addAll(this.touched);
