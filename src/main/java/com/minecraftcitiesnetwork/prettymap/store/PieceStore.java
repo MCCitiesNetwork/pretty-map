@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -440,7 +441,19 @@ public final class PieceStore {
 
     /** Returns whether anything is different now. */
     public boolean put(@NotNull Key key, @Nullable ByteBuffer @NotNull [] parts) throws IOException {
-        return put(key, load(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new), null);
+        return put(key, loadIfWhole(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new), null);
+    }
+
+    /** As {@link #load}, for whoever can do without what was there. A broken file counts as none, or nobody could ever write it again. */
+    private boolean loadIfWhole(@NotNull Key key) throws IOException {
+        try {
+            return load(key);
+        } catch (FileSystemException ex) {
+            // It may be a whole one that only cannot be opened right now
+            throw ex;
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     /**

@@ -221,7 +221,7 @@ public final class GroundMap {
         return !this.lost.isEmpty();
     }
 
-    /** Has to be called once somebody has seen to it that what was lost is drawn again. */
+    /** Has to be called once somebody has seen to it that what was lost is drawn again, also after a kill. Nothing is drawn before. */
     public void forgetLost() {
         this.lost.clear();
     }
@@ -299,17 +299,20 @@ public final class GroundMap {
         return !this.changed.isEmpty();
     }
 
-    /** Draws the files again that show something new. When it throws, the next time goes on with the rest. */
+    /**
+     * Draws the files again that show something new. When it throws, the next time goes on with the rest. It also ends when it finds land that is
+     * lost ({@link #hasLost}), before anything is on the disk that says there is none: once somebody has seen to it, they draw the rest.
+     */
     public @NotNull Drawn draw() throws IOException {
         try {
-            while (!this.changed.isEmpty()) {
-                List<Box> places = inOrder();
-                int done = countForOneGo(places);
-                // Those that follow stay for the next go
-                this.changed.clear();
-                this.changed.addAll(places);
-                draw(places.subList(0, done));
-                this.changed.subList(0, done).clear();
+            TreeMap<Integer, Set<Box>> waiting = inOrder();
+            this.changed.clear();
+            waiting.values().forEach(this.changed::addAll);
+            while (!waiting.isEmpty() && !hasLost()) {
+                List<Box> places = takeForOneGo(waiting);
+                if (draw(places, waiting.keySet())) {
+                    this.changed.subList(0, places.size()).clear();
+                }
                 forgetSome();
             }
         } catch (UncheckedIOException ex) {
@@ -320,39 +323,48 @@ public final class GroundMap {
         return drawn;
     }
 
-    /** All that changed, with places together that show in the same file of the last level. */
-    private @NotNull List<Box> inOrder() {
-        int wide = GroundLevel.WIDE << this.levels.length - 1;
-        Map<Integer, Set<Box>> files = new TreeMap<>();
+    /** All that changed, by the files of the last level in which it shows. */
+    private @NotNull TreeMap<Integer, Set<Box>> inOrder() {
+        TreeMap<Integer, Set<Box>> files = new TreeMap<>();
         for (Box place : this.changed) {
-            Box around = place.onMultiplesOf(wide).dividedBy(wide);
-            for (int i = 0; i < around.columns(); i++) {
-                int x = around.x() + i % around.wide();
-                int z = around.z() + i / around.wide();
-                files.computeIfAbsent(z * this.size + x, file -> new LinkedHashSet<>()).add(place.in(new Box(x * wide, z * wide, wide, wide)));
+            for (int file : lastFilesIn(0, place)) {
+                Box area = this.levels[this.levels.length - 1].areaOf(file);
+                int spots = 1 << this.levels.length - 1;
+                files.computeIfAbsent(file, number -> new LinkedHashSet<>())
+                        .add(place.in(new Box(area.x() * spots, area.z() * spots, area.wide() * spots, area.deep() * spots)));
             }
         }
-        return files.values().stream().flatMap(Set::stream).toList();
+        return files;
     }
 
-    /** So many of the first of these places are drawn in one go, or too much would be in memory at once. */
-    private int countForOneGo(@NotNull List<Box> places) {
-        int wide = GroundLevel.WIDE << this.levels.length - 1;
+    /** The numbers of the files of the last level that show a place of another one. */
+    private @NotNull List<Integer> lastFilesIn(int level, @NotNull Box place) {
+        int spots = 1 << this.levels.length - 1 - level;
+        return this.levels[this.levels.length - 1].filesIn(place.onMultiplesOf(spots).dividedBy(spots));
+    }
+
+    /** Takes as many of them as are drawn in one go, or too much would be in memory at once. */
+    private @NotNull List<Box> takeForOneGo(@NotNull TreeMap<Integer, Set<Box>> waiting) {
         Set<Integer> files = new HashSet<>();
-        int count = 0;
-        for (int i = 0; i < places.size(); i++) {
-            files.addAll(this.levels[0].filesIn(places.get(i).grow(2 * NEAR)));
-            if (count > 0 && files.size() > IN_ONE_GO) {
-                return count;
+        List<Box> places = new ArrayList<>();
+        while (!waiting.isEmpty()) {
+            Set<Box> next = waiting.firstEntry().getValue();
+            next.forEach(place -> files.addAll(this.levels[0].filesIn(place.grow(2 * NEAR))));
+            if (!places.isEmpty() && files.size() > IN_ONE_GO) {
+                return places;
             }
-            if (i == places.size() - 1 || !places.get(i).onMultiplesOf(wide).meets(places.get(i + 1))) {
-                count = i + 1;
-            }
+            places.addAll(next);
+            waiting.pollFirstEntry();
         }
-        return count;
+        return places;
     }
 
-    private void draw(@NotNull List<Box> changed) throws IOException {
+    /**
+     * Returns whether it did, and did not find land that is lost.
+     *
+     * @param later the files of the last level that are drawn after this
+     */
+    private boolean draw(@NotNull List<Box> changed, @NotNull Set<Integer> later) throws IOException {
         List<Box> places = changed;
         // First of all, as nothing of this may fail halfway because a file cannot be read
         for (int i = 0; i < this.levels.length; i++) {
@@ -363,6 +375,9 @@ public final class GroundMap {
                 }
             }
             places = halved(places);
+        }
+        if (hasLost()) {
+            return false;
         }
         for (Box place : changed) {
             findTops(place, this.untold.tops);
@@ -375,9 +390,11 @@ public final class GroundMap {
                 }
             }
             places.forEach(this.levels[i]::spread);
-            this.levels[i].write(places, this.untold.files);
+            int level = i;
+            this.levels[i].write(file -> lastFilesIn(level, file.grow(1)).stream().anyMatch(later::contains), this.untold.files);
             places = halved(places);
         }
+        return true;
     }
 
     private static @NotNull List<Box> halved(@NotNull List<Box> places) {

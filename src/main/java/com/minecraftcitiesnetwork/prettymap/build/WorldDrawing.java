@@ -1143,12 +1143,15 @@ final class WorldDrawing {
     }
 
     private void drawFromAfar() throws IOException {
-        GroundMap.Drawn drawn = this.ground.draw();
-        if (this.ground.hasLost()) {
-            drawLostLand();
-        }
-        this.unsent.addAll(drawn.files());
-        this.unsentTops.addAll(drawn.tops());
+        do {
+            if (this.ground.hasLost()) {
+                // Before its files are written without that land, or a kill in between would leave it empty for good
+                drawLostLand();
+            }
+            GroundMap.Drawn drawn = this.ground.draw();
+            this.unsent.addAll(drawn.files());
+            this.unsentTops.addAll(drawn.tops());
+        } while (this.ground.hasLost());
         this.unsent.addAll(this.pictures.draw(this.store));
     }
 
