@@ -410,6 +410,6 @@ Measured on an M4, with stand-ins for a server and for what other plugins have. 
 
 | Idea | What it would save | Why it was left out |
 | --- | --- | --- |
-| Loading the classes of modules ahead, on another thread | About 5 ms of the one tick of 20 to 60 ms in which they start | Nobody can play in that tick yet, and the gain was smaller than the difference between two starts. |
+| Loading what modules need in the tick of the start ahead, on another thread. What they need later, such as when the first page opens, is loaded ahead (`ClassesAhead`) | About 5 ms of the one tick of 20 to 60 ms in which they start | Nobody can play in that tick yet, and the gain was smaller than the difference between two starts. |
 | Reading only those towns that an event of Towny names, as with claims and warps | 1.6 to 2.5 ms a second with 2,000 towns of which one changes each second, and 17 with 20,000. Ticks would not get shorter | Many changes touch two towns or a whole nation, and the event names one. What it does not name would show up to a minute later. |
 | Asking PlayerWarps for its warps bit by bit | 3 ms of one tick with 30,000 warps | It only gives a copy of all of them. |
