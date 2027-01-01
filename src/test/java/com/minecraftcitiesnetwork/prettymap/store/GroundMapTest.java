@@ -212,6 +212,7 @@ class GroundMapTest {
         Assertions.assertTrue(again.isLost(0, 0));
         Assertions.assertFalse(again.isLost(5, 0));
         Assertions.assertNotNull(again.heightsAt(5 * 256, 0));
+        again.forgetLost();
         again.put(0, 0, land());
         again.draw();
         Assertions.assertArrayEquals(tops(ground), tops(again));
@@ -471,6 +472,7 @@ class GroundMapTest {
                     map.put(place.x(), place.z(), land.get(place));
                 }
             }
+            map.forgetLost();
             map.draw();
             compareWithFresh(land, killed, map);
         }
@@ -528,6 +530,7 @@ class GroundMapTest {
                     map.put(place.x(), place.z(), land.get(place));
                 }
             }
+            map.forgetLost();
             map.draw();
             compareWithPlain(land, killed);
         }
@@ -742,6 +745,32 @@ class GroundMapTest {
         ground.draw();
         Assertions.assertNotNull(open(2).heightsAt(0, 0));
         Assertions.assertNotNull(open(2).heightsAt(256, 0));
+    }
+
+    /** Once it is written as empty land, no start finds out any more that something was there. */
+    @Test
+    void lostLandIsNotWrittenBeforeSomebodyKnowsOfIt() throws IOException {
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        ground.put(0, 0, land());
+        ground.put(4, 0, land());
+        ground.draw();
+        this.store.save();
+        ground.relax();
+        Files.write(this.folder.resolve("3/0_0.gz"), new byte[] {1, 2, 3});
+        ground.put(5, 0, land());
+        Assertions.assertFalse(ground.hasLost());
+        // So close to the broken file that it is needed, too
+        ground.put(4, 1, land());
+        List<PieceStore.Key> written = ground.draw().files();
+        Assertions.assertTrue(ground.isLost(0, 0));
+        Assertions.assertEquals(List.of(), written);
+        Assertions.assertTrue(open(2).isLost(0, 0), "after a kill");
+        ground.forgetLost();
+        ground.put(0, 0, land());
+        Assertions.assertFalse(ground.draw().files().isEmpty());
+        compareWithPlain(Map.of(new GroundMap.Place(0, 0), land(), new GroundMap.Place(4, 0), land(),
+                new GroundMap.Place(5, 0), land(), new GroundMap.Place(4, 1), land()), this.folder);
     }
 
     private static Random random(int number) {

@@ -221,7 +221,7 @@ public final class GroundMap {
         return !this.lost.isEmpty();
     }
 
-    /** Has to be called once somebody has seen to it that what was lost is drawn again. */
+    /** Has to be called once somebody has seen to it that what was lost is drawn again, also after a kill. Nothing is drawn before. */
     public void forgetLost() {
         this.lost.clear();
     }
@@ -299,16 +299,20 @@ public final class GroundMap {
         return !this.changed.isEmpty();
     }
 
-    /** Draws the files again that show something new. When it throws, the next time goes on with the rest. */
+    /**
+     * Draws the files again that show something new. When it throws, the next time goes on with the rest. It also ends when it finds land that is
+     * lost ({@link #hasLost}), before anything is on the disk that says there is none. Once somebody has seen to it, the next drawing does the rest.
+     */
     public @NotNull Drawn draw() throws IOException {
         try {
             TreeMap<Integer, Set<Box>> waiting = inOrder();
             this.changed.clear();
             waiting.values().forEach(this.changed::addAll);
-            while (!waiting.isEmpty()) {
+            while (!waiting.isEmpty() && !hasLost()) {
                 List<Box> places = takeForOneGo(waiting);
-                draw(places, waiting.keySet());
-                this.changed.subList(0, places.size()).clear();
+                if (draw(places, waiting.keySet())) {
+                    this.changed.subList(0, places.size()).clear();
+                }
                 forgetSome();
             }
         } catch (UncheckedIOException ex) {
@@ -355,8 +359,12 @@ public final class GroundMap {
         return places;
     }
 
-    /** @param later the files of the last level that are drawn after this */
-    private void draw(@NotNull List<Box> changed, @NotNull Set<Integer> later) throws IOException {
+    /**
+     * Returns whether it did, and did not find land that is lost.
+     *
+     * @param later the files of the last level that are drawn after this
+     */
+    private boolean draw(@NotNull List<Box> changed, @NotNull Set<Integer> later) throws IOException {
         List<Box> places = changed;
         // First of all, as nothing of this may fail halfway because a file cannot be read
         for (int i = 0; i < this.levels.length; i++) {
@@ -367,6 +375,9 @@ public final class GroundMap {
                 }
             }
             places = halved(places);
+        }
+        if (hasLost()) {
+            return false;
         }
         for (Box place : changed) {
             findTops(place, this.untold.tops);
@@ -383,6 +394,7 @@ public final class GroundMap {
             this.levels[i].write(file -> lastFilesIn(level, file.grow(1)).stream().anyMatch(later::contains), this.untold.files);
             places = halved(places);
         }
+        return true;
     }
 
     private static @NotNull List<Box> halved(@NotNull List<Box> places) {

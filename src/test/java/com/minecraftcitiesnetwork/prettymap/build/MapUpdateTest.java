@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -37,6 +38,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
@@ -466,6 +468,43 @@ class MapUpdateTest {
         Files.delete(this.folder.resolve("map").resolve(far.getLast()));
         map = open("map", new Memory());
         drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        compareFiles(map, 0);
+    }
+
+    /** A file breaks while the map runs, and the server stops at the worst moment: nothing may say by then that there never was any land. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "3", "4", "5", "killed"})
+    void landFromAfarThatBreaksJustBeforeAStopIsDrawnAgain(String closed) throws IOException {
+        saveWorld();
+        WorldDrawing map = open("map", new Memory());
+        drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        map.relax();
+        Files.write(this.folder.resolve("map/3/0_0.gz"), new byte[] {1, 2, 3});
+        // Beside the land in that file, but not at its edge
+        this.world.fill(-62, 100, -62, -52, 150, -52, 7);
+        drawNow(map);
+        if (closed.equals("killed")) {
+            // The first of what show does
+            map.ground().draw();
+        } else {
+            // Nothing can be written into this folder any more
+            Path folder = this.folder.resolve("map").resolve(closed);
+            Assumptions.assumeTrue(Files.getFileStore(folder).supportsFileAttributeView("posix"));
+            if (!closed.isEmpty()) {
+                Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("r-xr-xr-x"));
+                Assumptions.assumeFalse(Files.isWritable(folder), "somebody who may write everywhere");
+            }
+            map.show(this.clock += 100_000, change -> { });
+            map.close(0);
+            Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+        // All that was built since the last save comes again
+        saveWorld();
+        map = open("map", new Memory());
+        drawNow(map);
         map.show(this.clock += 100_000, change -> { });
         compareFiles(map, 0);
     }
