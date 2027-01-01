@@ -579,6 +579,36 @@ class GroundMapTest {
         }
     }
 
+    /** A power cut can leave a file with its full length and zeros at its end. */
+    @ParameterizedTest
+    @ValueSource(ints = {3, 4, 5, 6})
+    void aFileThatEndsInZerosCountsAsBroken(int level) throws IOException {
+        Random random = random(level);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        for (int i = 0; i < 2; i++) {
+            land.put(new GroundMap.Place(i, 0), hills(random));
+        }
+        GroundMap map = open(2);
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+        }
+        map.draw();
+        this.store.save();
+        Path file = this.folder.resolve(level + "/0_0.gz");
+        byte[] content = Files.readAllBytes(file);
+        Arrays.fill(content, Math.max(content.length / 2, content.length - 4096), content.length, (byte) 0);
+        Files.write(file, content);
+        map = open(2);
+        for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
+            Assertions.assertEquals(level == 3, map.isLost(one.getKey().x(), one.getKey().z()));
+            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+            map.touch(one.getKey().x(), one.getKey().z());
+        }
+        map.forgetLost();
+        map.draw();
+        compareWithPlain(land, this.folder);
+    }
+
     /** What it is made of or what lies beside it cannot be read just then. It must not pass for empty land after that. */
     @ParameterizedTest
     @ValueSource(strings = {"3/1_1.gz", "4/1_0.gz"})

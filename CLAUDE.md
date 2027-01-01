@@ -64,6 +64,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
   after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
   What is only `touch`ed waits for the next save (`drawChanged` leaves it out), as each file is then read once for many patches. `save` has to draw it, or nobody would know of it after that.
+- After a power cut a file may have its full length and end in zeros. Whatever reads files has to count that as broken, with an `IOException`: `Packer.unzip` looks whether the packed part ends where the file says, as
+  zeros also say that there is nothing in it.
 - Pieces hold a row of what lies beside them. `GroundLevel.set` leaves that row behind, and `spread` brings it up to date before anything is written. A piece that is new knows nothing of its neighbours yet (`fresh`).
   A large drawing goes in steps, and a file that a later step still changes waits for that one (`isLater`), or it would go out of memory and nobody would know any more which of its pieces are new.
 - How high all is stays in memory for good, as `PrettyMapApi.heights` promises never to read or wait. `PackedTops` packs it to about 0.7 bytes for each 8 x 8 blocks, and finds each height within some nanoseconds. What is packed is never
