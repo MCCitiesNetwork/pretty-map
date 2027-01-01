@@ -59,6 +59,7 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -650,7 +651,7 @@ public final class PrettyMap implements AutoCloseable {
         json.addProperty("version", change.version());
         // Without either of these the page loads all heights again
         if (change.tops().areFew()) {
-            json.add("tops", new Gson().toJsonTree(change.tops().heights().stream().flatMapToInt(IntStream::of).toArray()));
+            json.add("tops", new Gson().toJsonTree(change.tops().heights().stream().flatMapToLong(LongStream::of).toArray()));
         } else if (!change.tops().places().isEmpty()) {
             json.add("places", new Gson().toJsonTree(change.tops().places().stream().map(place -> place.x() + "_" + place.z()).toList()));
         }
