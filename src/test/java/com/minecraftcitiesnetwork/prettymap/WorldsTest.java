@@ -1,11 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap;
 
-import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
+import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import java.lang.reflect.Proxy;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -45,19 +46,37 @@ class WorldsTest {
         }
     }
 
-    private static @NotNull WorldSettings settings(int radius, int radiusZ) {
-        return new WorldSettings("my_world", "My world", 0, 0, radius, radiusZ, null, null);
+    private static @Nullable String tooLarge(int radius, int radiusZ, long memory) {
+        return Worlds.tooLarge("My world", new MapArea(0, 0, radius, radiusZ, 63), memory);
     }
 
     @Test
     void onlyAnAreaThatNeedsMoreMemoryThanThereIsStaysAway() {
         long memory = 4L << 30;
-        Assertions.assertNull(Worlds.tooLarge(settings(3000, 0), memory));
-        Assertions.assertNull(Worlds.tooLarge(settings(98_304, 49_152), memory), "all of an Earth with a degree of 546 blocks");
-        String said = Worlds.tooLarge(settings(29_999_984, 0), memory);
-        for (String part : new String[] {"My world", "29,999,984", "4.3 GB", "worlds.yml"}) {
+        Assertions.assertNull(tooLarge(3000, 0, memory));
+        Assertions.assertNull(tooLarge(98_304, 49_152, memory), "all of an Earth with a degree of 546 blocks");
+        Assertions.assertNull(tooLarge(98_304, 49_152, 1L << 30), "also on a small server");
+        String said = tooLarge(300_000, 0, memory);
+        for (String part : new String[] {"My world", "300,000", "4.3 GB", "worlds.yml"}) {
             Assertions.assertTrue(said.contains(part), part + " in: " + said);
         }
-        Assertions.assertNotNull(Worlds.tooLarge(settings(Integer.MAX_VALUE, Integer.MAX_VALUE), memory));
+    }
+
+    /** Heights are kept for a square on the longer side. */
+    @Test
+    void aLongAndNarrowAreaNeedsMoreThanItsLand() {
+        Assertions.assertNull(tooLarge(200_000, 5_000, 1L << 30));
+        Assertions.assertNotNull(tooLarge(1_000_000, 2_000, 1L << 30));
+        Assertions.assertNotNull(tooLarge(2_000, 1_000_000, 1L << 30));
+    }
+
+    /** One array holds the rough heights, and none can be larger than two billion bytes. */
+    @Test
+    void noMemoryIsEnoughForTheWholeWorldOfTheGame() {
+        for (int radius : new int[] {3_000_000, 29_999_984, Integer.MAX_VALUE}) {
+            String said = tooLarge(radius, 600, 1L << 40);
+            Assertions.assertTrue(said.contains("about a million"), said);
+        }
+        Assertions.assertNull(tooLarge(1_000_000, 600, 1L << 40));
     }
 }

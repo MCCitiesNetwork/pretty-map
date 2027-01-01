@@ -71,7 +71,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
-- No size that an owner sets is cut down. `Worlds.tooLarge` only refuses what the server has no memory for, and `FARTHEST_BORDER` only limits what a new map begins with. So think of a world of 196,608 x 98,304 blocks:
+- No size that an owner sets is cut down. `Worlds.tooLarge` only refuses what the server has no memory for (then the map stays as it was drawn), and `FARTHEST_BORDER` only limits what a new map begins with. So think of a world of 196,608 x 98,304 blocks:
   it has 1.7 million files, 74,000 region files and heights whose number does not fit into 31 bits. Whatever goes through all files, patches or regions may do so once at the start, and otherwise only a part at a time, as
   `WorldDrawing.look` does. `FileBook` holds what is known of each file in about 10 bytes: never keep an object for each.
 - `WorldDrawing.passEmpty` counts patches as drawn at once when neither the world nor the map has anything there, as most of an area is that reaches farther than anybody has been. What makes a patch look different has to
@@ -84,7 +84,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
-  Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
+  Land outside a new area goes only after a second `/prettymap reload`, and never because of a start: `PrettyMap.withoutLoss` keeps the area from before. The same goes for a map that older
+  versions ended at 40,000 or 30,000 blocks and that the settings want larger (`DrawnArea.wasCut`): its owner has never seen that, and it can take a lot of the disk. Whoever gives `PrettyMap.add` another area asks `lostBy` first.
 - `MapWorker.remove` and `add` are followed in their order, so both together exchange a world while the server runs. Pages get the files of the one before until the new one is open.
 - `docs/map-format.md` describes every file of the map. Change it together with `PieceWriter`, `Dense`, `Guesser`, `web/piece.js` and
   `web/runs.js`.

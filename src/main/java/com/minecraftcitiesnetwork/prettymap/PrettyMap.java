@@ -68,6 +68,8 @@ public final class PrettyMap implements AutoCloseable {
 
     /** It takes a fraction of a second. This is for a disk that does not answer. */
     private static final long STOP_WITHIN = 20_000;
+    /** About the bytes on the disk for each patch full of land. */
+    private static final double DISK_OF_PATCH = 135_000;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
     private static final Pattern PART_OF_LIST = Pattern.compile("list/(-?\\d{1,5})_(-?\\d{1,5})\\.gz");
     private static final Pattern TEXTS = Pattern.compile("texts/(-?\\d+)_(-?\\d+),([\\d,]+)\\.gz");
@@ -346,20 +348,36 @@ public final class PrettyMap implements AutoCloseable {
     }
 
     /**
-     * The world with the area it was drawn for, if the new one would leave out land that is drawn. Reads files.
+     * The world with the area it was drawn for, if the new one would leave out land that is drawn, or is larger only because older versions cut it down. Reads files.
      *
      * @param place where it stands in the settings
      */
     public @NotNull MapWorld withoutLoss(@NotNull MapWorld world, int place) throws IOException {
-        Path folder = this.folder.resolve(this.folders.of(world.id(), place == 0));
-        MapArea before = DrawnArea.of(folder, world.area().seaLevel());
-        int lost = before == null || before.equals(world.area()) ? 0 : DrawnArea.outside(folder, world.area());
-        if (lost == 0) {
+        MapArea before = areaBefore(world, place);
+        if (before == null || before.equals(world.area())) {
             return world;
         }
-        this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. The one in worlds.yml leaves out "
-                + inWords(lost) + " of it, which would be deleted. If you want that, use /prettymap reload.");
+        int lost = DrawnArea.outside(this.folder.resolve(this.folders.of(world.id(), place == 0)), world.area());
+        if (lost > 0) {
+            this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. The one in worlds.yml leaves out "
+                    + inWords(lost) + " of it, which would be deleted. If you want that, use /prettymap reload.");
+        } else if (DrawnArea.wasCut(before, world.area())) {
+            this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. " + aboutGrowth(before, world.area()) + " If you want that, use /prettymap reload.");
+        } else {
+            return world;
+        }
         return new MapWorld(world.id(), world.regions(), before, world.sight());
+    }
+
+    /** The area that a world was drawn for, or null when nothing was drawn yet. Reads a short file. */
+    public @Nullable MapArea areaBefore(@NotNull MapWorld world, int place) throws IOException {
+        return DrawnArea.before(this.folder.resolve(this.folders.of(world.id(), place == 0)), world.area());
+    }
+
+    /** What an owner should know before a map reaches as far as the settings have long said, when older versions did not let it. */
+    public static @NotNull String aboutGrowth(@NotNull MapArea before, @NotNull MapArea next) {
+        return String.format(Locale.ROOT, "Older versions ended it %,d blocks from the middle, and worlds.yml says %,d. That would take up to about %,.0f GB more on the disk, once players have been everywhere there, and long to draw.",
+                before.reach(), next.reach(), Math.ceil((next.patches() - before.patches()) * DISK_OF_PATCH / 1e9));
     }
 
     /** So much land, for people. */

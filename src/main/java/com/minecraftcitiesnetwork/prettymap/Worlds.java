@@ -2,10 +2,10 @@ package com.minecraftcitiesnetwork.prettymap;
 
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
-import com.minecraftcitiesnetwork.prettymap.city.Patch;
 import com.minecraftcitiesnetwork.prettymap.city.Sight;
 import com.minecraftcitiesnetwork.prettymap.city.WorldKind;
 import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
+import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import java.util.Locale;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -26,6 +26,11 @@ final class Worlds {
 
     /** Roughly the bytes that the map needs for each patch of its area once there is land everywhere. With a third of it land it is about half of that. */
     private static final int BYTES_OF_PATCH = 1000;
+    /** The heights lie in places so many blocks wide, and rough.gz has two bytes for each square of the second width. Pages have all of that, too. */
+    private static final int PLACE = 512;
+    private static final int ROUGH = 64;
+    /** What each place takes, also where there is nothing. */
+    private static final int BYTES_OF_PLACE = 4;
 
     private Worlds() {
     }
@@ -38,12 +43,16 @@ final class Worlds {
     }
 
     /** What to tell the owner when the area is so large that the server would run out of memory, as with the 30 million blocks of a border that nobody set, or null. */
-    static @Nullable String tooLarge(@NotNull WorldSettings settings, long memory) {
-        double wide = 2.0 * settings.radius();
-        double blocks = settings.radiusZ() == 0 ? Math.PI / 4 * wide * wide : wide * 2 * settings.radiusZ();
-        double needed = blocks / (Patch.SIZE * Patch.SIZE) * BYTES_OF_PATCH;
-        return needed < memory / 2.0 ? null : String.format(Locale.ROOT, "The map cannot reach %,d blocks from the middle of %s. It would need about %,.0f GB of memory for that, and the server has %,.1f GB."
-                + " Choose a smaller radius in worlds.yml, or give the server more memory.", settings.radius(), settings.title(), Math.ceil(needed / 1e9), memory / 1e9);
+    static @Nullable String tooLarge(@NotNull String title, @NotNull MapArea area, long memory) {
+        // Heights are kept for a square, also of an area that is long and narrow. Worked out without whole numbers, which would not hold the largest
+        double side = 2 * ((double) area.reach() + GroundMap.STEP);
+        double rough = 2 * Math.pow(side / ROUGH, 2);
+        if (rough > Integer.MAX_VALUE) {
+            return String.format(Locale.ROOT, "The map cannot reach %,d blocks from the middle of %s. At most about a million are possible. Choose a smaller radius in worlds.yml.", area.reach(), title);
+        }
+        double needed = area.patches() * BYTES_OF_PATCH + Math.pow(side / PLACE, 2) * BYTES_OF_PLACE + rough;
+        return needed < memory / 2.0 ? null : String.format(Locale.ROOT, "The map cannot reach %,d blocks from the middle of %s. It would need about %,.1f GB of memory for that, and the server has %,.1f GB."
+                + " Choose a smaller radius in worlds.yml, or give the server more memory.", area.reach(), title, needed / 1e9, memory / 1e9);
     }
 
     static @NotNull MapWorld describe(@NotNull World world, @NotNull WorldSettings settings) {
@@ -62,7 +71,7 @@ final class Worlds {
         /** What the owner should know when the map could not tell how much they want, or null. */
         @Nullable String describe(@NotNull String world) {
             return this.border == 0 ? null : String.format(Locale.ROOT, "The border of %s is %,d blocks from its middle, so the map did not take all of that. It begins with %,d blocks around the spawn"
-                    + " at %d, %d. For more or less, change radius in worlds.yml and use /prettymap reload. It may be as large as you like.", world, this.border, this.radius, this.middleX, this.middleZ);
+                    + " at %d, %d. For more or less, change radius in worlds.yml and use /prettymap reload. It can reach up to a million blocks.", world, this.border, this.radius, this.middleX, this.middleZ);
         }
     }
 
