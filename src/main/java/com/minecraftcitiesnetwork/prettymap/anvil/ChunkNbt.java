@@ -27,6 +27,7 @@ final class ChunkNbt {
     private static final int COMPOUND = 10;
     private static final int INT_ARRAY = 11;
     private static final int LONG_ARRAY = 12;
+    private static final int WIDE = 16;
     private static final List<String> PLACE = List.of("x", "y", "z");
     private static final Set<String> SIGN = Set.of("front_text", "back_text", "Text1", "Text2", "Text3", "Text4", "Color", "GlowingText");
     /** Since this version of the data, which came with Minecraft 1.21.5, lines of signs are no JSON any more. */
@@ -75,8 +76,13 @@ final class ChunkNbt {
     private record Written(int x, int y, int z, @NotNull Map<String, Object> facts) {
     }
 
-    /** What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time. @param sought only blocks of these kinds */
-    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt, @NotNull Set<BlockDetail.Kind> sought) {
+    /**
+     * What the chunk knows of its blocks besides their kinds: all in one go, as unpacking a chunk takes most of the time.
+     *
+     * @param chunk  where it lies, which counts more than what its blocks say: somebody may have copied its file to another place
+     * @param sought only blocks of these kinds
+     */
+    @NotNull List<BlockDetail> details(@NotNull ByteBuffer nbt, @NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> sought) {
         this.in = nbt;
         this.in.get();
         string();
@@ -92,7 +98,7 @@ final class ChunkNbt {
                 for (int left = this.in.getInt(); left > 0; left--) {
                     BlockDetail detail = null;
                     if (kind == COMPOUND) {
-                        detail = detail(sought, signs);
+                        detail = detail(chunk, sought, signs);
                     } else {
                         skip(kind);
                     }
@@ -115,7 +121,7 @@ final class ChunkNbt {
     }
 
     /** Null when nothing about the block can be seen that its kind does not say already, or when it is a sign, which goes to the others. */
-    private @Nullable BlockDetail detail(@NotNull Set<BlockDetail.Kind> sought, @NotNull List<Written> signs) {
+    private @Nullable BlockDetail detail(@NotNull ChunkPlace chunk, @NotNull Set<BlockDetail.Kind> sought, @NotNull List<Written> signs) {
         int[] place = new int[3];
         String look = null;
         Map<String, Object> written = null;
@@ -134,11 +140,13 @@ final class ChunkNbt {
                 skip(type);
             }
         }
+        int x = chunk.x() * WIDE + (place[0] & WIDE - 1);
+        int z = chunk.z() * WIDE + (place[2] & WIDE - 1);
         // Others have a colour as well
         if (written != null && (written.containsKey("front_text") || written.containsKey("Text1"))) {
-            signs.add(new Written(place[0], place[1], place[2], written));
+            signs.add(new Written(x, place[1], z, written));
         }
-        return look == null ? null : new BlockDetail(place[0], place[1], place[2], look);
+        return look == null ? null : new BlockDetail(x, place[1], z, look);
     }
 
     /** Before Minecraft 1.20.5 most names began with a capital letter, and chunks stay as they are until somebody comes near. */

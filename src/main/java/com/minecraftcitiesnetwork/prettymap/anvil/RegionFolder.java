@@ -101,7 +101,7 @@ public final class RegionFolder implements DetailSource {
             List<ChunkSection> sections = lit == null ? reader().sections(nbt.duplicate()) : lit.stream().map(LitSection::blocks).toList();
             List<BlockDetail> details = null;
             try {
-                details = sought.isEmpty() ? null : reader().details(nbt, sought);
+                details = sought.isEmpty() ? null : reader().details(nbt, new ChunkPlace(chunkX, chunkZ), sought);
             } catch (RuntimeException ex) {
                 // The map does well without them. Whoever looks for them alone will say what is wrong
             }
@@ -123,7 +123,7 @@ public final class RegionFolder implements DetailSource {
     /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
     @Override
     public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
-        return read(chunkX, chunkZ, nbt -> reader().details(nbt, sought));
+        return read(chunkX, chunkZ, nbt -> reader().details(nbt, new ChunkPlace(chunkX, chunkZ), sought));
     }
 
     /** The entities of a chunk in a folder of those, or null when there are none. */
