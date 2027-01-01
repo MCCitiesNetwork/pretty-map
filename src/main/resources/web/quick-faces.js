@@ -103,7 +103,7 @@ function look(shapes, start, block, side, next) {
 	const { firstFace, facePlaces, faceQuads } = shapes, end = Math.min(start + 32, firstFace[block + 1]);
 	let hidden = 0;
 	for (let i = start; i < end; i++) {
-		if (facePlaces[i] & FLUSH && (facePlaces[i] & SIDE) === side && shapes.hides(faceQuads[i], side, next)) hidden |= 1 << i - start;
+		if (facePlaces[i] & FLUSH && (facePlaces[i] & SIDE) === side && shapes.isBehind(faceQuads[i], side, next)) hidden |= 1 << i - start;
 	}
 	return hidden;
 }

@@ -1,6 +1,7 @@
 // What the map wears on top from afar: pictures with a colour for every 2 x 2 blocks, and coarser ones for coarser pieces.
 // Pieces of level 2 and 3 share the finest of them. From above, level 2 wears what is in the files of level 1 where that
 // can be seen: the colour of every single block.
+import { giveBack } from './aside.js';
 import { discard, uploadSkin } from './graphics.js';
 import { LAST_CELLS, nameOf, PICTURES, SIZE_OF_PIECE, widthOf } from './levels.js';
 import { touch } from './redraw.js';
@@ -112,6 +113,7 @@ export class Pictures {
 		if (skin) {
 			discard(this.#gl, picture.texture);
 			picture.texture = uploadSkin(this.#gl, skin);
+			giveBack(skin);
 		}
 		picture.state = picture.texture ? 'here' : 'none';
 		if (!skin) setTimeout(() => this.#tryAgain(picture), TRY_AGAIN);
@@ -139,6 +141,11 @@ export class Pictures {
 		for (const picture of this.#all.values()) {
 			if (picture.state === 'here' && picture.used < frame - FORGET_AFTER && !isHeld.has(picture)) this.#drop(picture);
 		}
+	}
+
+	/** Lets go of all others that are here. */
+	keepOnly(held) {
+		for (const picture of this.#all.values()) if (picture.state === 'here' && !held.has(picture)) this.#drop(picture);
 	}
 
 	#drop(picture) {

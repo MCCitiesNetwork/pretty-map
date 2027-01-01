@@ -1,7 +1,8 @@
 // Fetches the pieces of the city that the picture needs, and keeps them on the graphics chip.
+import { freest, giveBack, take } from './aside.js';
 import { free } from './free.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
-import { BLOCKS, COARSEST, LAST_CELLS, nameOf, namesAbove, PICTURES, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
+import { BLOCKS, ByPlace, COARSEST, LAST_CELLS, nameOf, PICTURES, placesAbove, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
 import { Pictures } from './pictures.js';
 import { touch, wake } from './redraw.js';
 import { mostOf, watersOf } from './sea.js';
@@ -30,16 +31,14 @@ const kindOf = level => level === BLOCKS ? 'near' : level <= LAST_CELLS ? 'cells
 
 const sizeOf = ({ solid, clear, skin }) => ((solid?.count ?? 0) + (clear?.count ?? 0)) * BYTES_PER_FACE + (skin ? BYTES_PER_SKIN : 0);
 
-const freest = () => workers.reduce((a, b) => a.files <= b.files ? a : b);
-
 export class Pieces {
 	#gl;
 	#city;
-	#pieces = new Map();
+	#pieces = new ByPlace();
 	#wanted = new Map();
 	#finished = [];
-	#tops = new Map();
-	#grounds = new Map();
+	#tops = new ByPlace();
+	#grounds = new ByPlace();
 	#missing = 0;
 	#onTable;
 	#begin;
@@ -56,6 +55,15 @@ export class Pieces {
 	/** Who waits for the runs of a file, by numbers. */
 	#readers = new Map();
 	#reads = 0;
+	/** The worker that reads the first shapes. Without it one of the others does. */
+	#reader;
+	#canRead = true;
+	#isReading = false;
+	#learned;
+	/** Kept once the workers know the first shapes of blocks, or nobody could read them. */
+	#haveLearned = new Promise(resolve => {
+		this.#learned = resolve;
+	});
 	/** The number of the frame that is being drawn. */
 	frame = 0;
 
@@ -81,9 +89,8 @@ export class Pieces {
 		worker.files = 0;
 		worker.onmessage = ({ data }) => {
 			this.#begin();
-			if (data.tables) {
-				for (const other of workers) if (other !== worker) other.postMessage({ tables: data.tables });
-				this.#onTable(data);
+			if (data.tables || data.areUnread) {
+				this.#learn(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);
 			} else if (data.runs) {
@@ -92,6 +99,9 @@ export class Pieces {
 				if (data.pieces) resolve(data.pieces);
 				else reject();
 				this.#readers.delete(data.runs);
+			} else if (data.file) {
+				worker.files--;
+				take(data);
 			} else {
 				if (data.picture) {
 					worker.files--;
@@ -142,29 +152,35 @@ export class Pieces {
 
 	/** Returns a piece that somebody asked for before. */
 	find(level, x, z) {
-		return this.#pieces.get(nameOf(level, x, z));
+		return this.#pieces.get(level, x, z);
 	}
 
 	/** How high a place reaches, in blocks. Until its pieces were here this is a guess that misses high masts. */
 	topOf(level, x, z) {
 		if (level > LAST_CELLS) return TALLEST;
-		const name = nameOf(level, x, z), width = widthOf(level);
-		if (!this.#tops.has(name)) this.#tops.set(name, this.#city.heights.highestIn(x * width, z * width, width) + ABOVE_ROOFS);
-		return this.#tops.get(name);
+		let top = this.#tops.get(level, x, z);
+		if (top === undefined) {
+			const width = widthOf(level);
+			this.#tops.set(level, x, z, top = this.#city.heights.highestIn(x * width, z * width, width) + ABOVE_ROOFS);
+		}
+		return top;
 	}
 
 	/** How low the ground of a place lies: a guess that misses pits. */
 	groundOf(level, x, z) {
-		const name = nameOf(level, x, z), width = widthOf(level);
-		if (!this.#grounds.has(name)) this.#grounds.set(name, this.#city.heights.lowestIn(x * width, z * width, width) - BELOW_GROUND);
-		return this.#grounds.get(name);
+		let ground = this.#grounds.get(level, x, z);
+		if (ground === undefined) {
+			const width = widthOf(level);
+			this.#grounds.set(level, x, z, ground = this.#city.heights.lowestIn(x * width, z * width, width) - BELOW_GROUND);
+		}
+		return ground;
 	}
 
 	#noteTop(level, x, z, top) {
 		if (level > LAST_CELLS) return;
-		const name = nameOf(level, x, z);
-		for (const above of [name, ...namesAbove(level, x, z)]) {
-			if (this.#tops.has(above)) this.#tops.set(above, Math.max(this.#tops.get(above), top));
+		for (const place of [[level, x, z], ...placesAbove(level, x, z)]) {
+			const known = this.#tops.get(...place);
+			if (known < top) this.#tops.set(...place, top);
 		}
 	}
 
@@ -191,7 +207,7 @@ export class Pieces {
 		if (!piece) {
 			if (!this.has(level, x, z)) return null;
 			piece = { id: nameOf(level, x, z), level, x, z, state: 'wanted' };
-			this.#pieces.set(piece.id, piece);
+			this.#pieces.set(level, x, z, piece);
 		}
 		piece.used = this.frame;
 		if (piece.state === 'wanted') {
@@ -272,11 +288,17 @@ export class Pieces {
 		}
 	}
 
+	/** The world that a mesh is for, and the piece with that name now. */
+	#pieceOf({ id }) {
+		const [world, ...place] = id.split(/[ /_]/).map(Number);
+		return [world, this.#pieces.get(...place)];
+	}
+
 	/** Puts a mesh aside when the picture it wears is not here yet. Rougher ones stand in until then. */
 	#isUndressed(mesh) {
 		if (!mesh.isWorn) return false;
-		const [world, name] = mesh.id.split(' '), piece = this.#pieces.get(name);
-		if (!piece || +world !== this.#world) return false;
+		const [world, piece] = this.#pieceOf(mesh);
+		if (!piece || world !== this.#world) return false;
 		piece.picture = this.#pictures.of(piece, this.frame);
 		if (!piece.picture || piece.picture.texture) return false;
 		piece.picture.waiting.push(mesh);
@@ -298,9 +320,11 @@ export class Pieces {
 	}
 
 	#take(mesh) {
+		const [world, piece] = this.#pieceOf(mesh);
+		// Nobody counts what is for an earlier world any more, see `clear`
+		if (world !== this.#world) return;
 		this.#coming--;
-		const [world, name] = mesh.id.split(' '), piece = this.#pieces.get(name);
-		if (!piece || +world !== this.#world) return;
+		if (!piece) return;
 		if (mesh.error) {
 			if (piece.state === 'here') setTimeout(() => this.#spoil(piece), TRY_AGAIN);
 			else piece.state = 'none';
@@ -316,7 +340,7 @@ export class Pieces {
 		piece.clear = upload(this.#gl, mesh.clear);
 		piece.skin = uploadSkin(this.#gl, mesh.skin);
 		piece.biomes = uploadBiomes(this.#gl, mesh.biomes);
-		free(...[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean));
+		giveBack(mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture);
 		this.#bytes += sizeOf(piece);
 		piece.first = mesh.first ?? 0;
 		piece.parts = mesh.parts;
@@ -329,7 +353,7 @@ export class Pieces {
 
 	#noteWater(piece, faces) {
 		piece.waters = watersOf(piece, faces, this.#city.about);
-		this.#city.about.water = mostOf([...this.#pieces.values()].map(({ waters }) => waters).filter(Boolean));
+		this.#city.about.water = mostOf(this.#pieces.all.map(({ waters }) => waters).filter(Boolean));
 	}
 
 	#drop(piece) {
@@ -342,48 +366,111 @@ export class Pieces {
 		piece.solid = piece.clear = piece.skin = piece.biomes = null;
 	}
 
+	#remove(piece) {
+		this.#drop(piece);
+		this.#pieces.delete(piece.level, piece.x, piece.z);
+	}
+
 	/** Lets go of what was not seen for a while. */
 	tidy() {
-		this.#pictures.tidy(this.frame, () => [...this.#pieces.values()].filter(({ level }) => level === LAST_CELLS).map(piece => piece.picture));
+		this.#pictures.tidy(this.frame, () => this.#pieces.all.filter(({ level }) => level === LAST_CELLS).map(piece => piece.picture));
 		if (this.#bytes <= KEPT || this.frame % FORGET_EVERY) return;
-		const old = [...this.#pieces.values()].filter(piece => piece.state === 'here' && piece.used < this.frame - FORGET_AFTER);
+		const old = this.#pieces.all.filter(piece => piece.state === 'here' && piece.used < this.frame - FORGET_AFTER);
 		for (const piece of old.sort((a, b) => a.used - b.used)) {
 			if (this.#bytes <= KEPT) break;
-			this.#drop(piece);
-			this.#pieces.delete(piece.id);
+			this.#remove(piece);
 		}
+	}
+
+	/**
+	 * Lets go of all but these, while nobody looks at the page. What lies around them comes out of the browser's store again later on. Until then the
+	 * rough city stands in, so that stays on all sides: whoever comes back may move on or turn around at once.
+	 */
+	keepOnly(shown) {
+		const left = new Set([...shown, ...this.#pieces.all.filter(({ level }) => level >= ROUGH)]);
+		for (const piece of this.#pieces.all) if (piece.state === 'here' && !left.has(piece)) this.#remove(piece);
+		this.#pictures.keepOnly(new Set([...left].flatMap(({ picture, fine }) => [picture, fine])));
+		// Without another picture nothing else would send this off to the graphics chip
+		this.#gl.flush();
 	}
 
 	/** Lets go of everything, for another world. */
 	clear() {
-		for (const piece of this.#pieces.values()) this.#drop(piece);
+		for (const piece of this.#pieces.all) this.#drop(piece);
 		this.#pieces.clear();
 		this.#pictures.clear();
 		this.#tops.clear();
 		this.#grounds.clear();
 		this.#wanted.clear();
-		this.#missing = 0;
+		// Some of them wait for a picture that is gone now, and would never get here
+		this.#coming = this.#missing = 0;
 		this.#world++;
 	}
 
 	/** Lets go of all real blocks. The next picture asks for them again, and rough ones stand in until they are here. */
 	forgetBlocks() {
 		const isBlocks = id => id.startsWith(`${BLOCKS}/`), [old, others] = [[], []];
-		for (const mesh of this.#finished) (isBlocks(mesh.id.split(' ')[1]) ? old : others).push(mesh);
-		for (const mesh of old) free(...[mesh.solid, mesh.clear].filter(Boolean));
+		// Pictures have no id, and what is for an earlier world goes anyway
+		for (const mesh of this.#finished) (mesh.id?.startsWith(`${this.#world} ${BLOCKS}/`) ? old : others).push(mesh);
+		for (const mesh of old) giveBack(mesh.solid, mesh.clear);
 		this.#coming -= old.length;
 		this.#finished = others;
-		for (const piece of [...this.#pieces.values()].filter(({ id }) => isBlocks(id))) {
-			this.#drop(piece);
-			this.#pieces.delete(piece.id);
+		for (const piece of this.#pieces.all.filter(({ id }) => isBlocks(id))) {
+			this.#remove(piece);
 			this.#wanted.delete(piece);
 		}
+	}
+
+	/**
+	 * Starts the worker that will read the shapes. That takes as long as reading them, so it begins before they are here. Reading leaves 30 MB behind, and
+	 * a worker of its own takes those with it.
+	 */
+	awaitShapes() {
+		if (this.#reader) return;
+		this.#reader = new Worker(new URL('mesher.js', import.meta.url), { type: 'module' });
+		this.#reader.onerror = () => {
+			this.#canRead = false;
+		};
 	}
 
 	/** Hands the shapes to one worker, who reads them for all. Until then, those who have to mesh real blocks wait. */
 	showShapes(shapes) {
 		for (const worker of workers) worker.postMessage({ expectShapes: true });
-		workers[0].postMessage({ shapes }, [shapes.buffer]);
+		const read = () => workers[0].postMessage({ shapes }, [shapes.buffer]);
+		// Only who knows the earlier ones can say whether these are others
+		if (this.#isReading) {
+			this.#haveLearned.then(read);
+			return;
+		}
+		this.#isReading = true;
+		this.awaitShapes();
+		if (!this.#canRead) {
+			read();
+			return;
+		}
+		const reader = this.#reader;
+		reader.onmessage = ({ data }) => {
+			reader.terminate();
+			free(shapes);
+			this.#learn(data);
+		};
+		reader.onerror = () => {
+			reader.terminate();
+			read();
+		};
+		reader.postMessage({ shapes });
+	}
+
+	#learn(data) {
+		// Real blocks go on waiting then, until other shapes come
+		if (data.areUnread) {
+			this.#learned();
+			return;
+		}
+		for (const worker of workers) worker.postMessage({ tables: data.tables });
+		giveBack(...Object.values(data.tables));
+		this.#learned();
+		this.#onTable(data);
 	}
 
 	#wantAgain(piece) {
@@ -409,8 +496,7 @@ export class Pieces {
 			this.#noteRoofs(level, fileX, fileZ);
 			for (const piece of this.#inFile(level, fileX, fileZ)) {
 				if (piece && !this.has(level, piece.x, piece.z)) {
-					this.#drop(piece);
-					this.#pieces.delete(piece.id);
+					this.#remove(piece);
 				} else if (piece && piece.state !== 'wanted') {
 					// One that was empty may have something now
 					if (piece.state === 'none') piece.state = 'wanted';

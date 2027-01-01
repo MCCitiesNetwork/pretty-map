@@ -2,7 +2,7 @@
 import { load, loadChange } from './file.js';
 import { BYTES, Heights, namesFor } from './heights.js';
 import { forNow } from './keep.js';
-import { LAST_PICTURES, widthOf } from './levels.js';
+import { LAST_PICTURES, placeOf, widthOf } from './levels.js';
 import { touch } from './redraw.js';
 import { settings } from './settings.js';
 import { readAddress } from './worlds.js';
@@ -114,9 +114,7 @@ function become(object, other) {
 	Object.assign(object, other);
 }
 
-/** Small whole numbers are what a Map finds fastest. Files that share one would lie four million blocks apart. */
-const placeOf = (x, z) => (x & 0x7fff) << 15 | z & 0x7fff;
-/** And back: shifted up and down again, so that places below zero are below zero. */
+/** What placeOf gives, back into a place: shifted up and down again, so that places below zero are below zero. */
 const atPlace = place => ({ x: place << 2 >> 17, z: place << 17 >> 17 });
 const partName = (east, south) => `list/${east}_${south}`;
 

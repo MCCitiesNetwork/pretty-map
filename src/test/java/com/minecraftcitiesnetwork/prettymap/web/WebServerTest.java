@@ -7,12 +7,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.logging.Logger;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
@@ -120,6 +123,26 @@ class WebServerTest {
             Assertions.assertEquals(302, plain.statusCode());
             Assertions.assertEquals("https://127.0.0.1:" + port + "/a?b=1",
                     plain.headers().firstValue("Location").orElse(""));
+        }
+    }
+
+    /** Many scripts and some web servers in front offer nothing but this, such as Node and Python's requests. */
+    @Test
+    void httpsAlsoComesForThoseWhoOfferOnlyHttp1()
+            throws IOException, InterruptedException, GeneralSecurityException {
+        TestCertificate certificate = TestCertificate.make(this.folder, "EC");
+        this.server.moveTo(new WebAddress(HERE, freePort(), certificate.write(this.folder)));
+        try (SSLSocket socket = (SSLSocket) certificate.trusted().getSocketFactory()
+                .createSocket(HERE, this.server.port())) {
+            SSLParameters offered = socket.getSSLParameters();
+            offered.setApplicationProtocols(new String[] {"http/1.1"});
+            socket.setSSLParameters(offered);
+            socket.startHandshake();
+            Assertions.assertEquals("http/1.1", socket.getApplicationProtocol());
+            socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: map\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+            Assertions.assertTrue(answer.startsWith("HTTP/1.1 200 "), answer);
         }
     }
 

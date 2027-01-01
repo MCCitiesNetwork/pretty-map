@@ -515,7 +515,7 @@ public final class PieceStore {
         }
         ByteBuffer content = join(parts, this.fresh);
         this.fresh = content;
-        if (was != null && isThere && this.old.equals(content)) {
+        if (was != null && isThere && was.isWritten() && this.old.equals(content)) {
             return false;
         }
         FileBook.Entry now = new FileBook.Entry(pieces, this.version + 1, true, false);

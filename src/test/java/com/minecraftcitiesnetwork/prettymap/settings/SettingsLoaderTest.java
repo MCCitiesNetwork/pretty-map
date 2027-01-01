@@ -2,6 +2,7 @@ package com.minecraftcitiesnetwork.prettymap.settings;
 
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.DrawingRules;
+import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.minecraftcitiesnetwork.prettymap.web.WebRules;
 import java.io.File;
@@ -27,6 +28,11 @@ class SettingsLoaderTest {
 
     @TempDir
     private Path folder;
+
+    @Test
+    void itemsShowSkinsAlsoWithoutPlacedHeads() throws IOException {
+        Assertions.assertNotEquals(SkinWebsites.NONE, TestSettings.with(List.of(), Map.of("player-heads", false)).server().skinWebsites());
+    }
 
     @Test
     void theFileThatComesWithThePluginIsValidAndDownloadsNothing() throws IOException {

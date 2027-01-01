@@ -35,6 +35,9 @@ const FIRST_MS = 16;
 /** Over so many milliseconds open pages load anew when there are other worlds. */
 const SPREAD = 10_000;
 
+/** Somebody who is gone for so many milliseconds did not only look at another page for a moment. */
+const AWAY = 5000;
+
 let hasDrawn = false;
 const rememberPlace = () => {
 	if (hasDrawn) forNow.set('back', JSON.stringify(placeNow()));
@@ -326,7 +329,7 @@ function drawMoving(dt, now) {
 	const depth = film.beginAgain();
 	if (!depth) return draw(dt, now, true);
 	redraw.isStirred = false;
-	sharpness.pause();
+	sharpness.stir(now);
 	window.view.moving?.draw(camera, now, depth);
 	film.end();
 }
@@ -341,7 +344,10 @@ function draw(dt, now, isKept) {
 	pieces.refresh(items);
 	pieces.ask();
 	pieces.wear(chosen, dt, camera);
-	if (mayLoadShapes && chooser.isNearBlocks && !city.shapes) loadShapes();
+	if (chooser.isNearBlocks && !city.shapes) {
+		pieces.awaitShapes();
+		if (mayLoadShapes) loadShapes();
+	}
 	hasLookedAhead = false;
 	if (pieces.frame % LOOK_AHEAD_EVERY === 0) lookAhead();
 	film.begin(sharpness.detail.points);
@@ -466,4 +472,11 @@ run(frame, () => {
 	last = null;
 });
 // Browsers draw nothing for a page that nobody sees, so it would not even fall asleep, and keep all of the film
-document.addEventListener('visibilitychange', () => document.hidden && film.free());
+document.addEventListener('visibilitychange', () => {
+	if (!document.hidden) return;
+	film.free();
+	// Whoever comes back finds the same picture. Phones close pages that hold much while nobody looks
+	setTimeout(() => {
+		if (document.hidden) pieces.keepOnly(fader.pieces);
+	}, AWAY);
+});

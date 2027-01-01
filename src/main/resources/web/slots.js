@@ -85,12 +85,12 @@ export class Slots {
 
 	#takeSlot(frame) {
 		if (this.#here.size < this.#most) return this.#free.pop() ?? this.#here.size;
-		let oldest;
-		for (const [name, one] of this.#here) {
-			if (one.isHere && one.used < frame && !(oldest?.used <= one.used)) oldest = { name, ...one };
-		}
+		let oldest, last;
+		this.#here.forEach((one, name) => {
+			if (one.isHere && one.used < frame && !(oldest?.used <= one.used)) [last, oldest] = [name, one];
+		});
 		if (!oldest) return undefined;
-		this.#here.delete(oldest.name);
+		this.#here.delete(last);
 		this.version++;
 		return oldest.slot;
 	}
