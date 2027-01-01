@@ -69,6 +69,7 @@ public final class PrettyMap implements AutoCloseable {
     /** It takes a fraction of a second. This is for a disk that does not answer. */
     private static final long STOP_WITHIN = 20_000;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
+    private static final Pattern PART_OF_LIST = Pattern.compile("list/(-?\\d{1,5})_(-?\\d{1,5})\\.gz");
     private static final Pattern TEXTS = Pattern.compile("texts/(-?\\d+)_(-?\\d+),([\\d,]+)\\.gz");
     private static final Pattern SIGNS = Pattern.compile("signs/(-?\\d+)_(-?\\d+),(\\d+)\\.gz");
     private static final Pattern TOPS = Pattern.compile("(-?\\d{1,7})_(-?\\d{1,7})");
@@ -421,6 +422,10 @@ public final class PrettyMap implements AutoCloseable {
         if (name.startsWith("light/")) {
             return LightFiles.read(this.folder.resolve(folder), name.substring("light/".length()), wanted);
         }
+        Matcher part = PART_OF_LIST.matcher(name);
+        if (part.matches()) {
+            return new MapFile(files.store.partOfList(Integer.parseInt(part.group(1)), Integer.parseInt(part.group(2))), false);
+        }
         Matcher signs = SIGNS.matcher(name);
         if (signs.matches()) {
             return this.signs.read(files.store, Integer.parseInt(signs.group(1)), Integer.parseInt(signs.group(2)), Integer.parseInt(signs.group(3)), wanted);
@@ -435,7 +440,7 @@ public final class PrettyMap implements AutoCloseable {
                     Integer.parseInt(piece.group(2)), Integer.parseInt(piece.group(3))), wanted, has);
         }
         return switch (name) {
-            case "list.gz" -> new MapFile(files.store.list(), false);
+            case "list.gz" -> new MapFile(files.store.listForPages(), false);
             case "rough.gz" -> new MapFile(files.ground.rough(), false);
             default -> null;
         };
@@ -554,8 +559,9 @@ public final class PrettyMap implements AutoCloseable {
         if (!wanted.start().equals(StartSettings.WHOLE_WORLD) || files == null) {
             return start;
         }
-        List<PieceStore.Key> drawn = files.store.filesOf(LITTLE).stream().limit(MOST_LITTLE + 1).map(PieceStore.State::key).toList();
-        if (drawn.isEmpty() || drawn.size() > MOST_LITTLE) {
+        // Counted first, as a large world has a few hundred thousand
+        List<PieceStore.Key> drawn = files.store.countOf(LITTLE) > MOST_LITTLE ? List.of() : files.store.filesOf(LITTLE).stream().map(PieceStore.State::key).toList();
+        if (drawn.isEmpty()) {
             return start;
         }
         IntSummaryStatistics x = drawn.stream().mapToInt(PieceStore.Key::x).summaryStatistics();

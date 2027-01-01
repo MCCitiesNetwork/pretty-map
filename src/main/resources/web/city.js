@@ -2,7 +2,7 @@
 import { load, loadChange } from './file.js';
 import { BYTES, Heights, namesFor } from './heights.js';
 import { forNow } from './keep.js';
-import { LAST_PICTURES } from './levels.js';
+import { LAST_PICTURES, widthOf } from './levels.js';
 import { touch } from './redraw.js';
 import { settings } from './settings.js';
 import { readAddress } from './worlds.js';
@@ -30,7 +30,7 @@ async function unzip(url) {
 }
 
 // A world has no files yet when it has only just come onto the map
-const loadList = async ({ folder }) => (await unzip(`data/${folder}list.gz`) || new Response('{}')).json();
+const loadList = async ({ folder }, name = 'list') => (await unzip(`data/${folder}${name}.gz`) || new Response('{}')).json();
 const bytesOf = async answer => new Uint8Array(await answer.arrayBuffer());
 /** So many places at once fit into one address. */
 const PLACES = 32;
@@ -126,6 +126,10 @@ export class City {
 	shapes;
 	/** Of each level, by place: sixteen times the version of the file, and which of its four pieces there are. */
 	#files;
+	/** The list of a large world leaves out what is only needed near by. That comes in squares so many blocks wide, or 0 when all is here. */
+	#part = 0;
+	/** What has come or is coming of those, by place. `isHere` says which. */
+	#parts = new Map();
 	/** The address of each file when it was loaded first, by the same without a version. */
 	#first = new Map();
 	/** The highest version of any file that this page has heard of. */
@@ -161,7 +165,37 @@ export class City {
 		this.heights = heights;
 		this.#files = Array.from({ length: LAST_PICTURES + 1 }, () => new Map());
 		this.version = list.version ?? 0;
+		this.#part = list.parts ?? 0;
+		this.#parts = new Map();
 		readList(list, (...file) => this.note(file));
+	}
+
+	/** Gets the part of the list with the files near a place, unless it is here. */
+	#partAt(x, z) {
+		const east = Math.floor(x / this.#part), south = Math.floor(z / this.#part), name = placeOf(east, south);
+		let part = this.#parts.get(name);
+		if (!part) {
+			this.#parts.set(name, part = { name: `list/${east}_${south}`, isHere: false });
+			const files = this.#files;
+			part.coming = loadList(this.about, part.name).then(list => {
+				// Another world may be open by now. News that came meanwhile know more than this
+				if (files === this.#files) readList(list, (...file) => file[4] > (this.#versionOf(...file) || 0) && this.note(file));
+				part.isHere = true;
+				touch();
+			}, () => this.#parts.delete(name));
+		}
+		return part;
+	}
+
+	/** Whether the page knows all files of finer pieces at the place of this one. When not, it sends for them. */
+	knows(level, x, z) {
+		const width = widthOf(level);
+		return !this.#part || this.#partAt(x * width, z * width).isHere;
+	}
+
+	/** Waits until it does. */
+	async know(level, x, z) {
+		if (!this.knows(level, x, z)) await this.#partAt(x * widthOf(level), z * widthOf(level)).coming;
 	}
 
 	/** Takes over what the owner of the server has changed. Returns false when that needs a new page. */
@@ -256,11 +290,13 @@ export class City {
 
 	/** What changed on the server since this page last heard of it. */
 	async missed() {
-		const [about, list] = await Promise.all([json('map.json'), loadList(this.about)]);
+		const [about, list, ...parts] = await Promise.all([json('map.json'), loadList(this.about), ...[...this.#parts.values()].map(({ name }) => loadList(this.about, name))]);
 		const files = [];
-		readList(list, (level, x, z, pieces, version) => {
-			if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
-		});
+		for (const one of [list, ...parts]) {
+			readList(one, (level, x, z, pieces, version) => {
+				if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
+			});
+		}
 		return { shapes: about.shapes, props: about.props, banners: about.banners, signs: about.signs, displayTexts: about.displayTexts, files, version: list.version };
 	}
 }

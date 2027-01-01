@@ -11,7 +11,7 @@ const { Pieces } = await import('../../main/resources/web/pieces.js');
 
 /** A graphics chip that takes everything. */
 const gl = new Proxy({}, { get: (_, name) => name === 'getParameter' ? () => 4096 : () => ({}) });
-const city = { about: {}, heights: { highestIn: () => 0, lowestIn: () => 0 }, has: () => true, hasFile: () => false,
+const city = { about: {}, heights: { highestIn: () => 0, lowestIn: () => 0 }, has: () => true, knows: () => true, hasFile: () => false,
 	address: (level, x, z) => `${level}/${x}_${z}?v=1`, firstAddress: () => undefined };
 
 /** Puts so many pieces on the chip, of 8 MB each, the first of them seen first. */

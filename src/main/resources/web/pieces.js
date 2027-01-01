@@ -133,6 +133,13 @@ export class Pieces {
 		return this.#city.has(fileLevel(level), x, z);
 	}
 
+	/** Whether anybody can say which finer pieces there are at the place of this one. When not, that is on its way. */
+	knows(level, x, z, isAhead) {
+		const isKnown = this.#city.knows(level, x, z);
+		if (!isKnown && !isAhead) this.#missing++;
+		return isKnown;
+	}
+
 	/** Returns a piece that somebody asked for before. */
 	find(level, x, z) {
 		return this.#pieces.get(nameOf(level, x, z));
@@ -246,6 +253,7 @@ export class Pieces {
 
 	/** Promises the runs of the four pieces of a file of real blocks, for blocks.js. Null when there is no such file. */
 	async read(fileX, fileZ) {
+		await this.#city.know(BLOCKS, fileX * 2, fileZ * 2);
 		if (!this.#city.hasFile(0, fileX, fileZ)) return null;
 		const { url, base, worker } = this.#prepare(BLOCKS, fileX, fileZ), runs = ++this.#reads;
 		worker.postMessage({ runs, url, base });

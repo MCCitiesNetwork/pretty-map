@@ -218,6 +218,29 @@ class PieceStoreTest {
         }
     }
 
+    private static @NotNull String text(byte @NotNull [] list) throws IOException {
+        return new String(Pack.unzip(list), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void pagesGetTheListOfALargeWorldInParts() throws IOException {
+        PieceStore store = new PieceStore(this.folder, 6, 20);
+        store.put(patch(0, 0, 1));
+        store.put(patch(-1, 31, 1));
+        store.put(List.of(new Piece(3, 0, 0, ByteBuffer.wrap(new byte[] {1}))));
+        Assertions.assertArrayEquals(store.list(), store.listForPages(), "all of a small one");
+        store.put(patch(-32, -1, 1));
+        int version = store.version();
+        Assertions.assertEquals("{\"version\":" + version + ",\"parts\":8192,\"files\":{\"3\":[[0],[0],[1],[" + (version - 2) + "]]}}", text(store.listForPages()));
+        // A square has 64 files of level 0 along each side, and 16 of level 2
+        Assertions.assertEquals("{\"version\":" + version + ",\"files\":{\"0\":[[0],[0],[1],[" + (version - 6) + "]],\"2\":[[0],[0],[1],[" + (version - 5) + "]]}}", text(store.partOfList(0, 0)));
+        Assertions.assertEquals("{\"version\":" + version + ",\"files\":{\"0\":[[-2],[62],[1],[" + (version - 4) + "]],\"2\":[[-1],[15],[8],[" + (version - 3) + "]]}}", text(store.partOfList(-1, 0)));
+        Assertions.assertEquals("{\"version\":" + version + ",\"files\":{\"0\":[[-64],[-2],[1],[" + (version - 1) + "]],\"2\":[[-16],[-1],[4],[" + version + "]]}}", text(store.partOfList(-1, -1)));
+        Assertions.assertEquals("{\"version\":" + version + ",\"files\":{}}", text(store.partOfList(5, 5)));
+        store.save();
+        Assertions.assertEquals(3, new PieceStore(this.folder).countOf(0), "the one on the disk has all");
+    }
+
     @Test
     void aListFromBeforeItHadColumnsIsStillRead() throws IOException {
         Files.write(this.folder.resolve("list.gz"),
@@ -314,6 +337,34 @@ class PieceStoreTest {
         Assertions.assertTrue(again.put(large(1)).isEmpty());
         Assertions.assertFalse(store.put(large(2)).isEmpty());
         Assertions.assertFalse(isSqueezed(file));
+    }
+
+    /** In a large world more files wait to be packed than there is memory for. */
+    @Test
+    void thoseThatAreNotInMemoryArePackedToo() throws IOException {
+        PieceStore store = new PieceStore(this.folder, 100, 3);
+        for (int x = 0; x < 8; x++) {
+            store.put(List.of(new Piece(3, x * 2, 0, large(x).getFirst().content())));
+        }
+        // One of those that wait changes again, and one goes
+        store.put(List.of(new Piece(3, 10, 0, large(20).getFirst().content())));
+        store.remove(new PieceStore.Key(3, 6, 0), 1);
+        store.save();
+        for (int i = 0; i < 20; i++) {
+            store.tidy(Long.MAX_VALUE);
+        }
+        store.save();
+        Assertions.assertTrue(Files.size(this.folder.resolve("loose.txt")) > 0);
+        PieceStore again = new PieceStore(this.folder, 100, 2);
+        tidyAll(again);
+        for (int x = 0; x < 8; x++) {
+            Path file = this.folder.resolve("3/" + x + "_0.gz");
+            Assertions.assertEquals(x != 6, Files.exists(file));
+            Assertions.assertTrue(x == 6 || isSqueezed(file), file + " was forgotten");
+        }
+        Assertions.assertEquals(large(20).getFirst().content(), again.parts(new PieceStore.Key(3, 5, 0)).getFirst());
+        again.save();
+        Assertions.assertFalse(new PieceStore(this.folder).tidy(System.currentTimeMillis()), "nothing is left");
     }
 
     @Test

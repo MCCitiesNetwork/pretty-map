@@ -65,7 +65,7 @@ export class Chooser {
 		const distance = this.#distanceTo(level, x, z);
 		if (distance === null) return true;
 		if (level === 1) this.isNearBlocks = true;
-		const isSplit = level !== BLOCKS && this.#isClose(level, x, z, distance), before = chosen.length;
+		const isSplit = level !== BLOCKS && this.#isClose(level, x, z, distance) && (level !== ROUGH || this.#pieces.knows(level, x, z, this.#isAhead)), before = chosen.length;
 		// The rough city has to be here before it is needed: without it one missing piece would tear a large hole
 		const isWanted = !isSplit || level === ROUGH || level === COARSEST;
 		const turn = this.#isAhead || this.#showsSurface(level, x, z) ? distance : distance + LAST;
