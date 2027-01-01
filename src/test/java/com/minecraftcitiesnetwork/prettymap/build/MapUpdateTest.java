@@ -472,6 +472,30 @@ class MapUpdateTest {
         compareFiles(map, 0);
     }
 
+    /** Nothing else says that the file is behind, so whoever draws that land anew has to look at it, at the latest when all is saved. */
+    @Test
+    void aFileFromAfarThatIsBehindIsRightOnceItsLandIsDrawnAnew() throws IOException {
+        saveWorld();
+        WorldDrawing map = open("map", new Memory());
+        drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        Path file = this.folder.resolve("map/4/0_0.gz");
+        byte[] old = Files.readAllBytes(file);
+        this.world.fill(100, 100, 100, 130, 200, 130, 7);
+        drawNow(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        Assertions.assertFalse(Arrays.equals(old, Files.readAllBytes(file)));
+        Files.write(file, old);
+        saveWorld();
+        map = open("map", new Memory());
+        map.redraw();
+        drawNow(map);
+        map.save(0);
+        compareFiles(map, 0);
+    }
+
     /** Somebody builds again before that land has come back. It was up to date in memory, but the file no longer held the rest of it. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

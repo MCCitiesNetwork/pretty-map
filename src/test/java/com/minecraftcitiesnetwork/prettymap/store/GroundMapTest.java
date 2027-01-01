@@ -718,6 +718,60 @@ class GroundMapTest {
         compareWithFresh(land, other, map);
     }
 
+    /** Something else that waits to be drawn must not hide that this file is to be looked at. */
+    @Test
+    void aFileThatIsBehindIsDrawnWhileOtherLandIsNew() throws IOException {
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        GroundMap map = open(2);
+        GroundMap.Place place = new GroundMap.Place(0, 0);
+        GroundMap.Place elsewhere = new GroundMap.Place(20, 20);
+        byte[] old = null;
+        for (int i = 0; i < 2; i++) {
+            old = i == 0 ? null : Files.readAllBytes(this.folder.resolve("4/0_0.gz"));
+            land.put(place, hills(random(i)));
+            map.put(place.x(), place.z(), land.get(place));
+            map.draw();
+        }
+        this.store.save();
+        Files.write(this.folder.resolve("4/0_0.gz"), old);
+        map = open(2);
+        Assertions.assertFalse(map.isChanged());
+        land.put(elsewhere, hills(random(2)));
+        for (GroundMap.Place one : List.of(elsewhere, place)) {
+            map.put(one.x(), one.z(), land.get(one));
+            map.touch(one.x(), one.z());
+        }
+        map.draw();
+        compareWithPlain(land, this.folder);
+    }
+
+    /** The file beside it shows one row of it, and nothing says that this file is behind. */
+    @Test
+    void afterAKillTheFilesBesideANewOneAreDrawnToo() throws IOException {
+        Path before = this.folder.resolve("before");
+        PieceStore stores = new PieceStore(before);
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        for (int x = 3; x < 5; x++) {
+            land.put(new GroundMap.Place(x, 0), hills(random(x)));
+            map.put(x, 0, land.get(new GroundMap.Place(x, 0)));
+        }
+        map.draw();
+        stores.save();
+        Path after = this.folder.resolve("after");
+        copy(before, after);
+        map = new GroundMap(new PieceStore(after), -GroundMap.STEP, -GroundMap.STEP, 2);
+        land.put(new GroundMap.Place(3, 0), hills(random(5)));
+        map.put(3, 0, land.get(new GroundMap.Place(3, 0)));
+        List<PieceStore.Key> written = map.draw().files();
+        Assertions.assertEquals(List.of(new PieceStore.Key(3, 0, 0), new PieceStore.Key(3, 1, 0)), written.subList(0, 2));
+        // Only the first one came to the disk
+        Path killed = killedAfter(1, before, after, new Journal(after.resolve("list.log"), 5).read().subList(0, 1));
+        map = new GroundMap(new PieceStore(killed), -GroundMap.STEP, -GroundMap.STEP, 2);
+        map.draw();
+        compareWithPlain(land, killed);
+    }
+
     @Test
     void whenAFileCannotBeOpenedPagesHearOfAllLater() throws IOException {
         this.store = new PieceStore(this.folder);
