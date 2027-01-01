@@ -45,6 +45,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
   Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
+  Which number a new kind gets is chance, as several threads meet kinds at once. So two maps of the same land may differ in the files of level 0, never in those from afar: compare level 0 by the names of its kinds, or
+  write the same `blocks.txt` into both before, as `severalThreadsDrawTheSameMap` does.
 - `WebServer` owns the connections (Jetty, https, HTTP/2, `moveTo` for another address while it runs), `MapServer` the answers.
   Make every part of Jetty inside `withOwnClasses`. Unit tests do not notice when that is missing: try HTTP/2 on a real
   Paper server after changes there or to the relocation.
