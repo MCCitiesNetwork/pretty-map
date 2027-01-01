@@ -39,12 +39,21 @@ public record CardText(@NotNull String title, @NotNull List<String> details) {
         }
         while (place >= 0) {
             int end = line.indexOf('}', place) + 1;
-            if (!this.title.contains(line.substring(place, end))) {
+            if (!hasInTitle(line, place, end)) {
                 return false;
             }
             place = nextPlace(line, end);
         }
         return true;
+    }
+
+    private boolean hasInTitle(@NotNull String line, int from, int to) {
+        for (int at = this.title.length() - to + from; at >= 0; at--) {
+            if (this.title.regionMatches(at, line, from, to - from)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Where the next word in braces begins, or -1. Looked for by hand, as thousands of cards are written at once. */
