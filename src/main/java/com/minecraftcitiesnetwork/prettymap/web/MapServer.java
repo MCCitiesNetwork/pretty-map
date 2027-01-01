@@ -387,7 +387,7 @@ public final class MapServer implements AutoCloseable {
             work.run();
             isDone = true;
         } catch (IOException | RuntimeException | Error ex) {
-            this.logger.log(isOver(exchange) ? Level.FINEST : Level.WARNING, "The map could not answer a request.", ex);
+            this.logger.log(isOver(exchange, ex) ? Level.FINEST : Level.WARNING, "The map could not answer a request.", ex);
         } finally {
             // Also when even the log fails, such as without memory: whatever is not ended keeps its room for good
             if (!isDone) {
@@ -397,9 +397,11 @@ public final class MapServer implements AutoCloseable {
     }
 
     /** Whether the web server has ended it itself, as it does when a visitor leaves before anybody began to answer. That is no fault. */
-    private static boolean isOver(@NotNull Exchange exchange) {
+    private static boolean isOver(@NotNull Exchange exchange, @NotNull Throwable problem) {
         try {
-            exchange.request.addFailureListener(reason -> { });
+            if (problem instanceof IllegalStateException) {
+                exchange.request.addFailureListener(reason -> { });
+            }
             return false;
         } catch (IllegalStateException ex) {
             return true;
@@ -757,7 +759,7 @@ public final class MapServer implements AutoCloseable {
             exchange.done.failed(ex);
         } catch (RuntimeException | Error ex) {
             try {
-                this.logger.log(isOver(exchange) ? Level.FINEST : Level.WARNING, "The map could not go on telling a page its news.", ex);
+                this.logger.log(isOver(exchange, ex) ? Level.FINEST : Level.WARNING, "The map could not go on telling a page its news.", ex);
             } finally {
                 // The page comes back by itself
                 exchange.done.failed(ex);
