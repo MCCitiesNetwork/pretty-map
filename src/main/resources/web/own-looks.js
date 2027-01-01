@@ -118,8 +118,8 @@ class OwnLooks {
 
 	/**
 	 * @param kind `corners`: those of all sides, `wide` and `high`: one picture, in dots, `across` and `down`: how many lie beside and
-	 *             above each other on the sheet, `bring`: promises the `pictures` with some names and a version, and `all` that has to be
-	 *             given back afterwards. `shaders`: its own ones, `isLaidOver`: whether they are half clear, as letters are. `isSmooth`:
+	 *             above each other on the sheet, `bring`: promises the `pictures` with some names and a version, null for one that is not
+	 *             there until {@link hear} is told, and `all` that has to be given back afterwards. `shaders`: its own ones, `isLaidOver`: whether they are half clear, as letters are. `isSmooth`:
 	 *             whether dots mix where they are smaller than pixels, `halvings`: how often the sheet can be halved, `mostDown`: `down` grows
 	 *             up to this when there are more in the picture, `lookOf`: the two numbers for its shader, instead of the way its east goes
 	 */
@@ -234,9 +234,14 @@ class OwnLooks {
 		gl.bufferData(gl.ARRAY_BUFFER, all.subarray(0, to), gl.DYNAMIC_DRAW);
 	}
 
+	/** Pictures that were not there have come. @param names of those, or null when any may have */
+	hear(names) {
+		if (this.#slots?.hear(names)) touch();
+	}
+
 	async #fetch(names, slots, version) {
 		const { pictures, all } = await this.#kind.bring(names, version);
-		return () => {
+		return { absent: names.filter((_, i) => !pictures[i]), show: () => {
 			// Meanwhile they may look different
 			if (slots !== this.#slots) return;
 			const gl = this.#gl, { wide, high, across } = this.#kind;
@@ -252,7 +257,7 @@ class OwnLooks {
 			this.#isSheetOld = true;
 			giveBack(...all);
 			touch();
-		};
+		} };
 	}
 
 	/** Doubles the sheet, as long as that is allowed, and keeps what is on it. */

@@ -4,6 +4,8 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
+import com.minecraftcitiesnetwork.prettymap.city.LampLight;
+import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -28,6 +30,10 @@ final class ChunkReader {
     private final SharedChunks shared;
     private final LiveChunks live;
     private final ChunkLedger ledger;
+    private final Sought sought;
+    private final Map<ChunkPlace, WorldDetails.Found> found = new HashMap<>();
+    private final Map<ChunkPlace, LightDrawing.Found> lamps = new HashMap<>();
+    private @Nullable LampLight light;
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
     private final Set<ChunkPlace> changed = new HashSet<>();
@@ -37,14 +43,16 @@ final class ChunkReader {
     /**
      * @param ahead  has some chunks already. Null: there is nothing like that
      * @param shared keeps chunks for the next drawing. Null: there is no use in that
+     * @param sought what {@link #found} and {@link #lamps} have to give
      */
     ChunkReader(@NotNull RegionFolder regions, @Nullable ReadAhead ahead, @Nullable SharedChunks shared,
-                @NotNull LiveChunks live, @NotNull ChunkLedger ledger) {
+                @NotNull LiveChunks live, @NotNull ChunkLedger ledger, @NotNull Sought sought) {
         this.regions = regions;
         this.ahead = ahead;
         this.shared = shared;
         this.live = live;
         this.ledger = ledger;
+        this.sought = sought;
     }
 
     /** Empty when there is no such chunk, or when it cannot be read. */
@@ -60,8 +68,28 @@ final class ChunkReader {
                 saved = this.ahead == null ? null : this.ahead.take(chunk);
                 savedAt = saved == null ? savedAt(x, z) : saved.savedAt();
                 known = this.shared == null ? null : this.shared.at(chunk, savedAt);
-                sections = saved != null ? saved.sections() : known != null ? known.sections()
-                        : savedAt == 0 ? null : this.regions.chunk(x, z);
+                WorldDetails.Found details = null;
+                LightDrawing.Found lit = null;
+                if (saved != null) {
+                    sections = saved.sections();
+                    details = saved.found();
+                    lit = saved.lamps();
+                } else if (known != null) {
+                    sections = known.sections();
+                } else if (savedAt != 0) {
+                    Looks looks = this.sought.lamps().looksFor(chunk, savedAt);
+                    this.light = looks != null && this.light == null ? new LampLight(looks) : this.light;
+                    RegionFolder.Detailed<LightDrawing.Found> all = this.regions.detailedChunk(x, z, this.sought.kinds(), LightDrawing.Found.with(looks == null ? null : this.light, savedAt));
+                    sections = all == null ? null : all.sections();
+                    details = WorldDetails.Found.in(all, savedAt, now, this.sought.withoutText());
+                    lit = all == null ? null : all.light();
+                }
+                if (details != null) {
+                    this.found.put(chunk, details);
+                }
+                if (lit != null) {
+                    this.lamps.put(chunk, lit);
+                }
             }
             int fingerprint = saved != null ? saved.fingerprint() : known != null ? known.fingerprint() : fingerprint(sections);
             if (this.shared != null && known == null && savedAt > 0 && sections != null) {
@@ -97,6 +125,16 @@ final class ChunkReader {
             }
         }
         return sum;
+    }
+
+    /** What the saved chunks know of their blocks besides their kinds. Chunks that nobody had to read for this are not in it. */
+    @NotNull Map<ChunkPlace, WorldDetails.Found> found() {
+        return this.found;
+    }
+
+    /** Where lamps shine in them, where nobody knows that yet. */
+    @NotNull Map<ChunkPlace, LightDrawing.Found> lamps() {
+        return this.lamps;
     }
 
     /** The chunks that are others than the ledger said. */

@@ -12,8 +12,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-/** Turns warps into markers. */
+/** Turns warps into markers. For one thread only. */
 final class WarpMarkers {
 
     /** Warps are at the feet of whoever comes, and icons would be half in the ground there. */
@@ -27,6 +28,12 @@ final class WarpMarkers {
     private final Messages messages;
     private final Map<String, String> ownIcons;
     private final ZoneId zone;
+    /** What the last look at each world showed. Most warps stay as they are for long. */
+    private final Map<String, Map<String, Shown>> last = new HashMap<>();
+
+    /** @param marker null when it must not be shown */
+    private record Shown(@NotNull Place warp, @Nullable Marker marker) {
+    }
 
     /** @param ownIcons what the icons that come with the module are called on the map */
     WarpMarkers(@NotNull WarpSettings settings, @NotNull Map<String, String> ownIcons, @NotNull ZoneId zone,
@@ -39,12 +46,21 @@ final class WarpMarkers {
 
     /** @param worlds all names of the world that the warps are in, the usual one first */
     @NotNull Map<String, Marker> of(@NotNull List<String> worlds, @NotNull List<Place> warps) {
+        Map<String, Shown> before = this.last.getOrDefault(worlds.getFirst(), Map.of());
+        Map<String, Shown> now = new HashMap<>();
         Map<String, Marker> markers = new HashMap<>();
         for (Place warp : warps) {
-            if (isAllowed(warp) && isShown(worlds, warp)) {
-                markers.put(String.valueOf(warp.id()), marker(worlds.getFirst(), warp));
+            String id = String.valueOf(warp.id());
+            Shown shown = before.get(id);
+            if (shown == null || !shown.warp.equals(warp)) {
+                shown = new Shown(warp, isAllowed(warp) && isShown(worlds, warp) ? marker(worlds.getFirst(), warp) : null);
+            }
+            now.put(id, shown);
+            if (shown.marker != null) {
+                markers.put(id, shown.marker);
             }
         }
+        this.last.put(worlds.getFirst(), now);
         return markers;
     }
 

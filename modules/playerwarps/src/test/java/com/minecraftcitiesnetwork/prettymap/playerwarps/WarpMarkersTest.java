@@ -122,6 +122,18 @@ class WarpMarkersTest {
     }
 
     @Test
+    void onlyWarpsThatChangedAreMadeAnew() throws ConfigurateException {
+        WarpMarkers markers = new WarpMarkers(settings(new ArrayList<>()), Map.of(), ZoneOffset.UTC, Messages.english());
+        Marker bakery = markers.of(List.of("world"), List.of(BAKERY, SPAWN)).get("1");
+        Place read = new Place(1, BAKERY.name(), BAKERY.command(), STEVE, "Steve", BAKERY.categories(), BAKERY.description(), 10, 64, -20,
+                1234, 4.46, 12, BAKERY.stars(), 3, 1250, 86_400_000L, null, false, false, true);
+        Assertions.assertSame(bakery, markers.of(List.of("world"), List.of(read)).get("1"));
+        Place renamed = new Place(1, "New", BAKERY.command(), STEVE, "Steve", List.of(), "", 10, 64, -20, 1234, 0, 0, "", 3, 0, 0, null, false, false, true);
+        Assertions.assertEquals("New", markers.of(List.of("world"), List.of(renamed)).get("1").label());
+        Assertions.assertEquals(Set.of(), markers.of(List.of("other"), List.of()).keySet());
+    }
+
+    @Test
     void anOldFileMeansTheSameAsTheOneOfThisVersion() throws ConfigurateException {
         List<String> problems = new ArrayList<>();
         ConfigurationNode old = YamlConfigurationLoader.builder().url(WarpMarkersTest.class.getResource("/config-0.1.4.yml")).build().load();

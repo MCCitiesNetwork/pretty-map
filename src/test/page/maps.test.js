@@ -30,7 +30,7 @@ test('each dot has the colour that the file says', () => {
 });
 
 test('there is more room once something in the picture has none', async () => {
-	const slots = new Slots(2, async () => () => 0), want = names => {
+	const slots = new Slots(2, async () => ({ show: () => 0 })), want = names => {
 		names.forEach(name => slots.want(name, frame));
 		slots.send(frame++);
 		return new Promise(done => setTimeout(done));

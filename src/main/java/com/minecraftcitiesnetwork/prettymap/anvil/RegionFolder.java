@@ -40,9 +40,10 @@ public final class RegionFolder implements DetailSource {
     private static final int MOST_KEPT = 1 << 22;
 
     private final Path folder;
-    private final ChunkNbt reader = new ChunkNbt();
-    private byte[] packed = new byte[PACKED];
-    private byte[] unpacked = new byte[UNPACKED];
+    // Large, so they are here only from the first chunk until relax
+    private @Nullable ChunkNbt reader;
+    private byte[] packed;
+    private byte[] unpacked;
     private final ByteBuffer entry = ByteBuffer.allocateDirect(4);
     private Inflater inflater;
     private Path openPath;
@@ -88,23 +89,60 @@ public final class RegionFolder implements DetailSource {
 
     /** The blocks of a chunk, or null when it has not been saved yet. */
     public @Nullable List<ChunkSection> chunk(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::sections);
+        return read(chunkX, chunkZ, nbt -> reader().sections(nbt));
     }
 
-    /** The same with the light of lamps. */
-    public @Nullable List<LitSection> litChunk(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::litSections);
+    /**
+     * The blocks of a chunk, and what it knows of them besides their kinds.
+     *
+     * @param details null when nothing was sought, or it cannot be read
+     * @param light   what was found in their light, or null when nobody asked for it
+     */
+    public record Detailed<L>(@NotNull List<ChunkSection> sections, @Nullable List<BlockDetail> details, @Nullable L light) {
+    }
+
+    /** {@link #chunk}, {@link #details} and {@link #litChunk} in one go, as unpacking a chunk takes most of the time. */
+    public <L> @Nullable Detailed<L> detailedChunk(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought, @Nullable Function<List<LitSection>, L> light) throws IOException {
+        return read(chunkX, chunkZ, nbt -> {
+            List<LitSection> lit = light == null ? null : reader().litSections(nbt.duplicate());
+            List<ChunkSection> sections = lit == null ? reader().sections(nbt.duplicate()) : lit.stream().map(LitSection::blocks).toList();
+            List<BlockDetail> details = null;
+            try {
+                details = sought.isEmpty() ? null : reader().details(nbt, new ChunkPlace(chunkX, chunkZ), sought);
+            } catch (RuntimeException ex) {
+                // The map does well without them. Whoever looks for them alone will say what is wrong
+            }
+            L found = null;
+            try {
+                found = lit == null ? null : light.apply(lit);
+            } catch (RuntimeException ex) {
+                // The same
+            }
+            return new Detailed<>(sections, details, found);
+        });
+    }
+
+    /** What somebody finds in the blocks of a chunk and the light of lamps, or null when it has not been saved yet. */
+    public <L> @Nullable L litChunk(int chunkX, int chunkZ, @NotNull Function<List<LitSection>, L> light) throws IOException {
+        return read(chunkX, chunkZ, nbt -> light.apply(reader().litSections(nbt)));
     }
 
     /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
     @Override
     public @Nullable List<BlockDetail> details(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
-        return read(chunkX, chunkZ, nbt -> this.reader.details(nbt, sought));
+        return read(chunkX, chunkZ, nbt -> reader().details(nbt, new ChunkPlace(chunkX, chunkZ), sought));
     }
 
     /** The entities of a chunk in a folder of those, or null when there are none. */
     @Nullable List<SavedEntity> entities(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, this.reader::entities);
+        return read(chunkX, chunkZ, nbt -> reader().entities(nbt));
+    }
+
+    private @NotNull ChunkNbt reader() {
+        if (this.reader == null) {
+            this.reader = new ChunkNbt();
+        }
+        return this.reader;
     }
 
     /**
@@ -133,17 +171,25 @@ public final class RegionFolder implements DetailSource {
             this.inflater.end();
             this.inflater = null;
         }
-        if (this.packed.length > MOST_KEPT) {
-            this.packed = new byte[PACKED];
+        if (this.packed != null && this.packed.length > MOST_KEPT) {
+            this.packed = null;
         }
-        if (this.unpacked.length > MOST_KEPT) {
-            this.unpacked = new byte[UNPACKED];
+        if (this.unpacked != null && this.unpacked.length > MOST_KEPT) {
+            this.unpacked = null;
         }
         FileChannel last = this.open;
         this.open = null;
         if (last != null) {
             last.close();
         }
+    }
+
+    /** Gives back the room for reading chunks. The next one brings it again. */
+    @Override
+    public void relax() {
+        this.reader = null;
+        this.packed = null;
+        this.unpacked = null;
     }
 
     private <T> @Nullable T read(@NotNull FileChannel file, int chunkX, int chunkZ,
@@ -178,9 +224,10 @@ public final class RegionFolder implements DetailSource {
     /** @param room how many bytes the file sets aside for the chunk */
     private @Nullable ByteBuffer content(@NotNull FileChannel file, long from, int room, int chunkX, int chunkZ)
             throws IOException {
-        if (room > this.packed.length) {
-            this.packed = new byte[room * 2];
+        if (this.packed == null || room > this.packed.length) {
+            this.packed = new byte[Math.max(PACKED, room * 2)];
         }
+        this.unpacked = this.unpacked == null ? new byte[UNPACKED] : this.unpacked;
         // All in one go. The last chunk of a file may end before its room does
         ByteBuffer all = ByteBuffer.wrap(this.packed, 0, room);
         read(file, from, all);

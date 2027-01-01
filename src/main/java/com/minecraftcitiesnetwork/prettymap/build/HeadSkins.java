@@ -10,88 +10,133 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Gets what the heads of players in all worlds wear, once each, and keeps it for good. */
+/** Gets what the heads of players in all worlds wear, once each, and keeps it for good. What visitors look at comes first. */
 public final class HeadSkins implements AutoCloseable {
 
     private static final int AT_ONCE = 2;
     /** Each takes less than a kilobyte, on the disk and in memory. */
     private static final int MOST = 20_000;
     private static final Duration RETRY = Duration.ofMinutes(30);
+    /** Pages hear of the first skin at once, and of those that come soon after it together. */
+    private static final Duration PAUSE = Duration.ofSeconds(1);
+    private static final long LOOK_EVERY = 60_000;
 
     private final HeadBook book;
     private final SkinDownload download = new SkinDownload();
     private final Supplier<SkinWebsites> websites;
+    private final Consumer<Collection<Integer>> news;
     private final Logger logger;
     private final ExecutorService threads = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("PrettyMap skins").factory());
-    private final Semaphore free = new Semaphore(AT_ONCE, true);
-    /** Those on their way, and those that failed and may be tried again at a time. */
-    private final Map<String, Instant> notBefore = new ConcurrentHashMap<>();
-    private volatile int news;
+    /** All that are not here, by their numbers. */
+    private final Map<Integer, String> missing = new HashMap<>();
+    /** Those of them that are fetched next, in this order, and those that are just being fetched. */
+    private final LinkedHashSet<String> waiting = new LinkedHashSet<>();
+    private final Set<String> underWay = new HashSet<>();
+    /** Those that failed, and when they may be tried again. */
+    private final Map<String, Instant> notBefore = new HashMap<>();
+    private @Nullable SkinWebsites asked;
+    /** Those that have come and that pages have not heard of. */
+    private final List<Integer> arrived = new ArrayList<>();
+    private boolean isTelling;
+    private long lastLook;
     private volatile boolean hasWarned;
     private volatile boolean isFull;
 
     /**
      * @param folder   of the map
      * @param websites who is asked, and may be others each time
+     * @param news     hears the numbers of skins that have come, on any thread
      */
-    public HeadSkins(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Logger logger) throws IOException {
+    public HeadSkins(@NotNull Path folder, @NotNull Supplier<SkinWebsites> websites, @NotNull Consumer<Collection<Integer>> news, @NotNull Logger logger) throws IOException {
         this.book = new HeadBook(folder.resolve("heads.bin"), HeadSkin.BYTES);
         this.websites = websites;
+        this.news = news;
         this.logger = logger;
         this.isFull = this.book.count() >= MOST;
     }
 
-    /** Is another number once a skin has come, or did not. */
-    int news() {
-        return this.news;
+    /** Sends for a skin, unless it is here. @param skin as in {@link BlockDetail#skin} */
+    synchronized void want(@NotNull String skin) {
+        if (!this.book.holds(skin) && this.book.hasRoomFor(skin) && this.missing.putIfAbsent(HeadBook.numberOf(skin), skin) == null) {
+            lineUp(List.of(skin));
+        }
     }
 
-    /** The number of a skin, or null while it is not here. Then it is sent for. @param skin as in {@link BlockDetail#skin} */
-    @Nullable Integer number(@NotNull String skin) {
-        if (this.book.holds(skin)) {
-            return HeadBook.numberOf(skin);
+    /** Whether its number stands for this skin. Not when another one had the same number before, which is so rare that the second one simply never shows. */
+    synchronized boolean hasNumber(@NotNull String skin) {
+        String first = this.missing.get(HeadBook.numberOf(skin));
+        return first == null ? this.book.hasRoomFor(skin) : first.equals(skin);
+    }
+
+    /** Has to be called now and then, as other websites may be asked by now, or one may know what it did not. */
+    synchronized void lookAgain(long now) {
+        if (now - this.lastLook >= LOOK_EVERY) {
+            this.lastLook = now;
+            lineUp(this.missing.values());
         }
+    }
+
+    private void lineUp(@NotNull Collection<String> skins) {
         SkinWebsites sites = this.websites.get();
-        String wanted = wanted(skin, sites);
-        Instant until = this.notBefore.get(wanted);
-        boolean canCome = !this.isFull && sites.canTell(skin.startsWith(BlockDetail.PLAYER));
-        if (canCome && (until == null || Instant.now().isAfter(until))) {
-            this.notBefore.put(wanted, Instant.MAX);
-            this.threads.execute(() -> fetch(skin, wanted, sites));
+        if (!sites.equals(this.asked)) {
+            this.asked = sites;
+            this.notBefore.clear();
         }
-        return null;
+        Instant now = Instant.now();
+        for (String skin : skins) {
+            if (!this.isFull && sites.canTell(skin.startsWith(BlockDetail.PLAYER)) && !this.underWay.contains(skin) && !now.isBefore(this.notBefore.getOrDefault(skin, now))) {
+                this.waiting.add(skin);
+            }
+        }
+        for (int i = this.underWay.size(); i < Math.min(AT_ONCE, this.underWay.size() + this.waiting.size()); i++) {
+            this.threads.execute(this::fetchAll);
+        }
     }
 
-    boolean isComing(@NotNull String skin) {
-        return Instant.MAX.equals(this.notBefore.get(wanted(skin, this.websites.get())));
+    synchronized boolean isComing(@NotNull String skin) {
+        return this.waiting.contains(skin) || this.underWay.contains(skin);
     }
 
-    /** Another website may know what the one before did not. */
-    private static @NotNull String wanted(@NotNull String skin, @NotNull SkinWebsites sites) {
-        return skin + " " + sites.players() + " " + sites.skins();
+    private synchronized @Nullable String next() {
+        if (this.underWay.size() >= AT_ONCE || this.waiting.isEmpty() || this.threads.isShutdown()) {
+            return null;
+        }
+        String skin = this.waiting.removeFirst();
+        this.underWay.add(skin);
+        return skin;
     }
 
-    private void fetch(@NotNull String skin, @NotNull String wanted, @NotNull SkinWebsites sites) {
+    private void fetchAll() {
+        for (String skin = next(); skin != null; skin = next()) {
+            fetch(skin, this.websites.get());
+        }
+    }
+
+    private void fetch(@NotNull String skin, @NotNull SkinWebsites sites) {
+        boolean isPlayer = skin.startsWith(BlockDetail.PLAYER);
+        // The owner may have switched it off meanwhile
+        boolean canCome = sites.canTell(isPlayer);
         try {
-            this.free.acquire();
-            try {
-                String id = skin.startsWith(BlockDetail.PLAYER) ? this.download.skinOf(skin.substring(BlockDetail.PLAYER.length()), sites)
-                        : skin.substring(BlockDetail.SKIN.length());
+            if (canCome) {
+                String id = isPlayer ? this.download.skinOf(skin.substring(BlockDetail.PLAYER.length()), sites) : skin.substring(BlockDetail.SKIN.length());
                 keep(skin, HeadSkin.of(this.download.skin(id, sites)));
-            } finally {
-                this.free.release();
             }
         } catch (IOException | RuntimeException ex) {
             this.logger.log(this.hasWarned ? Level.FINE : Level.WARNING,
@@ -100,17 +145,42 @@ public final class HeadSkins implements AutoCloseable {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } finally {
-            if (this.book.holds(skin)) {
-                this.notBefore.remove(wanted);
-            } else {
-                this.notBefore.put(wanted, Instant.now().plus(RETRY));
-            }
-            tell();
+            end(skin, canCome);
         }
     }
 
-    private synchronized void tell() {
-        this.news++;
+    private synchronized void end(@NotNull String skin, boolean wasAsked) {
+        this.underWay.remove(skin);
+        if (!this.book.holds(skin)) {
+            if (wasAsked) {
+                this.notBefore.put(skin, Instant.now().plus(RETRY));
+            }
+            return;
+        }
+        this.missing.remove(HeadBook.numberOf(skin));
+        this.arrived.add(HeadBook.numberOf(skin));
+        if (!this.isTelling && !this.threads.isShutdown()) {
+            this.isTelling = true;
+            this.threads.execute(this::tell);
+        }
+    }
+
+    private void tell() {
+        try {
+            for (List<Integer> all = takeArrived(); !all.isEmpty(); all = takeArrived()) {
+                this.news.accept(all);
+                Thread.sleep(PAUSE);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized @NotNull List<Integer> takeArrived() {
+        List<Integer> all = List.copyOf(this.arrived);
+        this.arrived.clear();
+        this.isTelling = !all.isEmpty();
+        return all;
     }
 
     private void keep(@NotNull String skin, byte @NotNull [] dots) throws IOException {
@@ -123,8 +193,17 @@ public final class HeadSkins implements AutoCloseable {
         }
     }
 
-    /** What the heads with these numbers look like, for a page, or null when one of them is not here. */
-    public @Nullable MapFile read(@NotNull Collection<Integer> numbers) throws IOException {
+    /** What the heads with these numbers look like, for a page. Those that are not here are empty, and come next. */
+    public @NotNull MapFile read(@NotNull List<Integer> numbers) throws IOException {
+        synchronized (this) {
+            // The first one last, so that it is the first in the end
+            for (int number : numbers.reversed()) {
+                String skin = this.missing.get(number);
+                if (skin != null && this.waiting.contains(skin)) {
+                    this.waiting.addFirst(skin);
+                }
+            }
+        }
         return this.book.read(numbers);
     }
 

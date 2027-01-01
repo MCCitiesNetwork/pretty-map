@@ -115,7 +115,7 @@ class MapUpdateTest {
     private @NotNull WorldDrawing open(@NotNull String name, @NotNull LiveChunks live) throws IOException {
         if (this.models == null) {
             this.models = new PropFiles(this.folder);
-            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+            this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test"));
         }
         WorldDrawing map = new WorldDrawing(new MapWorld("test", this.folder.resolve("region"), this.area,
                 WorldKind.LAND), this.folder.resolve(name), live, () -> this.isWatched, this.models, this.skins, new BannerFiles(this.folder), new MapPictures(this.folder, null, Logger.getLogger("test")),
@@ -466,6 +466,44 @@ class MapUpdateTest {
         Files.delete(this.folder.resolve("map").resolve(far.getLast()));
         map = open("map", new Memory());
         drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        compareFiles(map, 0);
+    }
+
+    @Test
+    void afterAFailureAllFilesAreAsIfDrawnNow() throws IOException {
+        saveWorld();
+        WorldDrawing map = open("map", new Memory());
+        drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        int failures = 0;
+        // Each in a quarter of its own, or the next one would repair what is seen from afar
+        int corner = 0;
+        for (int level : new int[] {0, 1, 2, 8}) {
+            int x = corner % 2 * 300 - 200;
+            int z = corner / 2 * 300 - 200;
+            corner++;
+            this.world.fill(x, 100, z, x + 40, 150, z + 40, 7);
+            map.look(0);
+            map.notice(0);
+            List<Path> inTheWay = new ArrayList<>();
+            try (Stream<Path> files = Files.list(this.folder.resolve("map/" + level))) {
+                for (Path file : files.toList()) {
+                    inTheWay.add(Files.createDirectory(file.resolveSibling(file.getFileName() + ".new")));
+                }
+            }
+            // Patches around it may have nothing to write
+            boolean hasFailed = false;
+            for (WorldDrawing.Task task = map.next(LATER); task != null && !hasFailed; task = map.next(LATER)) {
+                hasFailed = !map.draw(task, this.builder, NO_NAMES, false);
+            }
+            failures += hasFailed ? 1 : 0;
+            for (Path each : inTheWay) {
+                Files.delete(each);
+            }
+            drawNow(map);
+        }
+        Assertions.assertEquals(4, failures);
         map.show(this.clock += 100_000, change -> { });
         compareFiles(map, 0);
     }

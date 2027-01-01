@@ -66,13 +66,18 @@ public record ChunkSection(int y, @NotNull String @NotNull [] kinds, long @Nulla
 
     /** The same kind can be in the list twice, once for each way it is without being seen. So the numbers say nothing here. */
     private int fingerprintOfBlocks() {
-        int[] blocks = new int[BLOCKS];
         int[] codes = Arrays.stream(this.kinds).mapToInt(String::hashCode).toArray();
-        unpack(blocks, codes);
+        // Goes through them as unpack does. Most sections of every chunk that is read come here, too many to lay their blocks out for this
+        int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(this.kinds.length - 1));
+        int perLong = 64 / bits;
+        int mask = (1 << bits) - 1;
         long sum = (this.y ^ this.biomes.fingerprint()) * MIX;
-        for (int block : blocks) {
-            sum = (sum ^ block) * MIX;
-            sum ^= sum >>> 32;
+        int at = 0;
+        for (long packed : this.data == null ? new long[Math.ceilDiv(BLOCKS, perLong)] : this.data) {
+            for (int i = 0; i < perLong && at < BLOCKS; i++, at++) {
+                sum = (sum ^ codes[(int) (packed >>> i * bits) & mask]) * MIX;
+                sum ^= sum >>> 32;
+            }
         }
         return (int) (sum * MIX >>> 32);
     }

@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
@@ -42,6 +44,20 @@ class RegionFolderTest {
             Assertions.assertEquals(1, kinds[0], "packing " + packing);
             Assertions.assertEquals("minecraft:stone[a=1,b=2]", sections.getFirst().kinds()[0]);
         }
+    }
+
+    /** Somebody may give a region file the name of another one. The server puts what it knows of blocks where the chunk is then, so nothing else would match. */
+    @Test
+    void blocksOfACopiedFileStandInTheCopy() throws IOException {
+        ChunkPlace chunk = new ChunkPlace(5, 7);
+        TestWorld.writeWithDetails(this.folder, place -> 7, Map.of(chunk, List.of(new ChunkSection(4, new String[] {"minecraft:stone"}, null))),
+                Map.of(chunk, List.of(new BlockDetail(83, 70, 127, "player:Steve"))));
+        Files.copy(this.folder.resolve("r.0.0.mca"), this.folder.resolve("r.-1.1.mca"));
+        RegionFolder regions = new RegionFolder(this.folder);
+        Assertions.assertEquals(List.of(new BlockDetail(83, 70, 127, "player:Steve")), regions.details(5, 7, Set.of(BlockDetail.Kind.HEAD)));
+        List<BlockDetail> copy = List.of(new BlockDetail(83 - 512, 70, 127 + 512, "player:Steve"));
+        Assertions.assertEquals(copy, regions.details(5 - 32, 7 + 32, Set.of(BlockDetail.Kind.HEAD)));
+        Assertions.assertEquals(copy, regions.detailedChunk(5 - 32, 7 + 32, Set.of(BlockDetail.Kind.HEAD), null).details());
     }
 
     @Test

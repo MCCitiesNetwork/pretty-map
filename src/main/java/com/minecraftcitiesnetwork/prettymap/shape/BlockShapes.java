@@ -41,7 +41,8 @@ public final class BlockShapes implements Looks {
     private final List<String> names = new ArrayList<>();
     /** A number is in here only once all facts about it are, so whoever finds one needs no lock. */
     private final Map<String, Integer> numbers = new ConcurrentHashMap<>();
-    private final List<Entry> entries = new ArrayList<>();
+    /** Those that are not in the text for pages yet. Nobody else needs all their faces, which take much memory. */
+    private final List<Entry> unwritten = new ArrayList<>();
     private final Map<Integer, Stand> stands = new ConcurrentHashMap<>();
     private final Map<Integer, Integer> signs = new ConcurrentHashMap<>();
     // Read from other threads without a lock, so they are swapped whole when they grow
@@ -49,10 +50,9 @@ public final class BlockShapes implements Looks {
             new float[0], new float[0]);
 
     private final NumberRows shadeRows = new NumberRows(Tints.SHADES.length);
-    private final NumberRows quadRows = new NumberRows(ShapeTable.NUMBERS);
+    private NumberRows quadRows = new NumberRows(ShapeTable.NUMBERS);
     private final NumberRows entryRows = new NumberRows(ENTRY_ROWS.size());
     private int writtenQuads;
-    private int writtenEntries;
     private int lastQuad;
     private int textLength;
 
@@ -165,7 +165,7 @@ public final class BlockShapes implements Looks {
         boolean isHidden = this.hidden.contains(name) && !STAYS.matcher(plain).matches();
         Entry entry = isHidden ? hidden(plain, properties(name, state)) : read(name, plain, properties(name, state));
         this.names.add(state);
-        this.entries.add(entry);
+        this.unwritten.add(entry);
         Stand stand = isHidden ? null : DrawnBlocks.stand(plain, properties(name, state));
         if (stand != null) {
             this.stands.put(number, stand);
@@ -489,6 +489,14 @@ public final class BlockShapes implements Looks {
         return out.append('}').toString();
     }
 
+    /** Gives back the text of the faces, which takes a moment to write again once there is a new kind of block. */
+    public synchronized void relax() {
+        if (this.writtenQuads > 0) {
+            this.quadRows = new NumberRows(ShapeTable.NUMBERS);
+            this.writtenQuads = 0;
+        }
+    }
+
     private void writeNew() {
         List<double[]> quads = this.table.quads();
         for (; this.writtenQuads < quads.size(); this.writtenQuads++) {
@@ -496,8 +504,7 @@ public final class BlockShapes implements Looks {
                 this.quadRows.add(i, quads.get(this.writtenQuads)[i]);
             }
         }
-        for (; this.writtenEntries < this.entries.size(); this.writtenEntries++) {
-            Entry entry = this.entries.get(this.writtenEntries);
+        for (Entry entry : this.unwritten) {
             int[] facts = {entry.faces.size(), entry.solid ? 1 : 0, entry.merges ? 1 : 0, entry.wet ? 1 : 0};
             for (int i = 0; i < facts.length; i++) {
                 this.entryRows.add(i, facts[i]);
@@ -510,5 +517,6 @@ public final class BlockShapes implements Looks {
                 this.lastQuad = face.quad();
             }
         }
+        this.unwritten.clear();
     }
 }

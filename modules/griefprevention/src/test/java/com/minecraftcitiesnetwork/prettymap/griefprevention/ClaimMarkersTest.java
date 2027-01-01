@@ -64,6 +64,15 @@ class ClaimMarkersTest {
     }
 
     @Test
+    void onlyClaimsThatChangedAreMadeAnew() throws ConfigurateException {
+        Names names = new Names(Map.of(STEVE, "Steve", ALEX, "Alex")::get);
+        ClaimMarkers markers = new ClaimMarkers(settings(new ArrayList<>(), "owners: true"), names, Messages.english());
+        Marker before = markers.of(List.of("world"), List.of(OF_STEVE)).get("7");
+        Assertions.assertSame(before, markers.of(List.of("world"), List.of(land("7", STEVE, false, false))).get("7"));
+        Assertions.assertTrue(markers.of(List.of("world"), List.of(land("7", ALEX, false, false))).get("7").label().contains("Alex"));
+    }
+
+    @Test
     void claimsHideFromAfarOnlyWhenTheOwnerSwitchesThatOn() throws ConfigurateException {
         double withoutLimit = Marker.point(0, 0, 0).build().farthest();
         Assertions.assertEquals(withoutLimit, show().get("7").farthest());

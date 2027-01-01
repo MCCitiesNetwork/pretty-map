@@ -51,22 +51,42 @@ class LightFilesTest {
 
     @Test
     void lightUnderCoverComesBackAsItWas() throws IOException {
-        byte[][] chunks = new byte[LightFiles.CHUNKS][];
-        chunks[5] = new byte[12 * 512];
-        chunks[1023] = new byte[12 * 512];
-        chunks[5][0] = 7;
-        chunks[5][12 * 512 - 1] = 15;
-        chunks[1023][700] = 1;
+        byte[][][] chunks = new byte[LightFiles.CHUNKS][][];
+        chunks[5] = new byte[12][];
+        chunks[1023] = new byte[12][];
+        chunks[5][0] = new byte[256];
+        chunks[5][0][0] = 7;
+        chunks[5][11] = new byte[256];
+        chunks[5][11][255] = (byte) (15 << 4);
+        chunks[1023][1] = new byte[256];
+        chunks[1023][1][94] = 1;
         LightFiles files = new LightFiles(this.map);
-        files.putBoxes(-3, 7, chunks);
+        files.putBricks(-3, 7, chunks);
         files.saveList();
         Assertions.assertEquals(Set.of("3/-3_7.gz"), list().keySet());
-        Assertions.assertArrayEquals(chunks, new LightFiles(this.map).boxes(-3, 7));
+        Assertions.assertArrayEquals(chunks, new LightFiles(this.map).bricks(-3, 7));
         // Dark again
-        files.putBoxes(-3, 7, new byte[LightFiles.CHUNKS][]);
+        files.putBricks(-3, 7, new byte[LightFiles.CHUNKS][][]);
         files.saveList();
         Assertions.assertEquals(Set.of(), list().keySet());
-        Assertions.assertArrayEquals(new byte[LightFiles.CHUNKS][], files.boxes(-3, 7));
+        Assertions.assertArrayEquals(new byte[LightFiles.CHUNKS][][], files.bricks(-3, 7));
+    }
+
+    @Test
+    void aFileThatIsNewerThanTheListDoesNotCountAsTheOldOne() throws IOException {
+        char[] before = new char[CELLS];
+        before[9] = 70 << 4 | 15;
+        LightFiles files = new LightFiles(this.map);
+        files.put(-3, 7, before);
+        files.saveList();
+        char[] after = new char[CELLS];
+        after[9] = 70 << 4 | 3;
+        files.put(-3, 7, after);
+        // Killed before the list was saved
+        LightFiles again = new LightFiles(this.map);
+        again.put(-3, 7, before);
+        again.saveList();
+        Assertions.assertArrayEquals(before, new LightFiles(this.map).cells(-3, 7));
     }
 
     @Test

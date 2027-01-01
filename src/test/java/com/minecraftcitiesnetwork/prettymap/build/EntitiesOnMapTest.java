@@ -122,7 +122,7 @@ class EntitiesOnMapTest {
         Packs packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
-        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test"));
         this.pictures = new MapPictures(this.folder, this.folder.resolve("maps"), Logger.getLogger("test"));
         build(1);
     }
@@ -232,7 +232,7 @@ class EntitiesOnMapTest {
     void whatHangsInTheFilesShows() throws IOException {
         save(100, painting(), frame("minecraft:diamond_sword"));
         WorldDrawing map = map("map");
-        Assertions.assertTrue(settle(map) > 0);
+        Assertions.assertEquals(1, settle(map), "with the blocks around it, and never again for that");
         List<String> all = List.of("#block:minecraft:item_frame[map=false] 37.5 65.5", "#painting:2:2:minecraft:match 38.0 66.0", "minecraft:diamond_sword 37.5 65.5");
         Assertions.assertEquals(all, shown(map));
         map.close(this.clock);
@@ -323,6 +323,19 @@ class EntitiesOnMapTest {
         for (int i = 0; i < 9; i++) {
             Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, i % 2 == 0 ? frame : HangingLooks.frame(PLACE, null, 3, 1, SWORD, null)))).size(), "somebody turns it each time");
         }
+    }
+
+    @Test
+    void whatWasNotSeenForLongIsForgotten() {
+        EntityDetails source = new EntityDetails(this.folder.resolve("region"), Map::of);
+        UUID id = new UUID(3, 4);
+        for (int i = 0; i < 5; i++) {
+            source.calm(List.of(new LiveChunks.Entity(id, moved(i))));
+        }
+        for (int i = 0; i < EntityDetails.MOST_KNOWN; i++) {
+            Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(new UUID(5, i), moved(0)))).size());
+        }
+        Assertions.assertEquals(1, source.calm(List.of(new LiveChunks.Entity(id, moved(5)))).size());
     }
 
     private static List<BlockDetail> moved(int by) {

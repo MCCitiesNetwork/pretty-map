@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.anvil;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +47,15 @@ class ChunkSectionTest {
 
     private static ChunkSection section(String first, String second, long[] data) {
         return new ChunkSection(4, new String[] {"minecraft:air", first, second}, data);
+    }
+
+    /** Another number for the same blocks would draw every map anew that somebody has. */
+    @Test
+    void theNumbersStayWhatTheyWere() {
+        String[] kinds = IntStream.range(0, 25).mapToObj(i -> "minecraft:cactus[age=" + i % 16 + "]" + i).toArray(String[]::new);
+        long[] data = new Random(3).longs(342).map(row -> row & 0x7bdef7bdef7bdefL).toArray();
+        Assertions.assertEquals(-689_766_888, new ChunkSection(-3, kinds, data).fingerprint());
+        Assertions.assertEquals(-601_737_114, new ChunkSection(5, new String[] {"minecraft:cactus[age=3]"}, null).fingerprint());
     }
 
     @Test

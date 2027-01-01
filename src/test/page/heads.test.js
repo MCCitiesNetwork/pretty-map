@@ -6,13 +6,14 @@ import { cornersOfHead } from '../../main/resources/web/heads.js';
 
 const until = () => new Promise(resolve => setTimeout(resolve, 5));
 
-/** A sheet with `most` places, and a server that lacks the skins in `missing`. */
-function sheet(most, missing = new Set()) {
+/** A sheet with `most` places, and a server that fails for the skins in `missing` and has not got those in `absent`. */
+function sheet(most, missing = new Set(), absent = new Set()) {
 	const asked = [], drawn = new Map();
 	const slots = new Slots(most, async names => {
 		asked.push(names);
 		if (names.some(name => missing.has(name))) throw new Error('made up by a test');
-		return () => names.forEach(name => drawn.set(slots.at(name), name));
+		const here = names.filter(name => !absent.has(name));
+		return { absent: names.filter(name => absent.has(name)), show: () => here.forEach(name => drawn.set(slots.at(name), name)) };
 	});
 	return { slots, asked, drawn, missing, async show(frame, names, now) {
 		for (const name of names) slots.want(name, frame);
@@ -75,6 +76,38 @@ test('a skin that does not come holds up no other', async () => {
 	assert.notEqual(slots.at(2), undefined);
 	assert.equal(new Set([1, 2, 3].map(name => slots.at(name))).size, 3);
 	console.warn = warn;
+});
+
+test('a skin that the server has not got is asked for again only once it has come', async () => {
+	const absent = new Set([2, 3]), { slots, asked, drawn, show } = sheet(3, new Set(), absent), now = Date.now();
+	await show(1, [1, 2, 3], now);
+	assert.deepEqual([1, 2, 3].map(name => slots.at(name) !== undefined), [true, false, false]);
+	await show(2, [1, 2, 3], now + 1e9);
+	assert.equal(asked.length, 1);
+	assert.equal(slots.hear([7, 8]), false, 'nobody wants those');
+	absent.delete(2);
+	assert.equal(slots.hear([2]), true);
+	await show(3, [1, 2, 3], now);
+	assert.deepEqual(asked[1], [2]);
+	assert.equal(drawn.get(slots.at(2)), 2);
+	absent.clear();
+	assert.equal(slots.hear(null), true, 'after a break any may have come');
+	await show(4, [1, 2, 3], now);
+	assert.deepEqual(asked[2], [3]);
+	assert.equal(new Set([1, 2, 3].map(name => slots.at(name))).size, 3);
+});
+
+test('a skin that comes while the page is told that it is not there is asked for again', async () => {
+	const absent = new Set([5]), { slots, asked, show } = sheet(3, new Set(), absent);
+	slots.want(5, 1);
+	slots.send(1);
+	slots.hear([5]);
+	await until();
+	assert.equal(slots.at(5), undefined);
+	absent.clear();
+	await show(2, [5]);
+	assert.equal(asked.length, 2);
+	assert.notEqual(slots.at(5), undefined);
 });
 
 test('all sides of a head look outwards, and the hat lies around it', () => {
