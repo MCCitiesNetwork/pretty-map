@@ -248,6 +248,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   for `[data-theme=dark]`, never for `prefers-color-scheme`. `style.css` of the owner stands in `#own` and has to stay the last of all styles.
 - How near, far and steep the camera may go depends on settings: ask `camera.reachable` and `camera.steepest`. A goal beyond them is never reached, and the page
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
+- `marker-sheet.js` paints names on a canvas that is no part of the page, as the first one takes a third of the time there. Safari 16 has such canvases, but its WebGL refuses them, and an error in the middle of a picture
+  leaves it unfinished for good. So never conclude from a class that WebGL takes what it makes: try it, and have another way.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
 - `panel.js` is the one panel of the page: the search and the switch between worlds always, below them what it starts with (`#start`: players, layers, the list of what is in view), and in place of that whatever is open, such as a card.

@@ -11,6 +11,17 @@ const css = colour => `#${(colour ?? 0).toString(16).padStart(6, '0')}`;
 
 const widthOf = (image, size) => Math.min(WIDEST_ICON * size, ICON * size * image.width / image.height);
 
+const brushOn = canvas => canvas.getContext('2d', { willReadFrequently: true });
+
+/** On a canvas that is no part of the page Chrome paints the first name in a third of the time. Null where browsers have none, or cannot write on it. */
+function brushAside() {
+	try {
+		return brushOn(new OffscreenCanvas(1, 1));
+	} catch {
+		return null;
+	}
+}
+
 export class Sheet {
 	#gl;
 	#texture;
@@ -19,8 +30,10 @@ export class Sheet {
 	#entries = new Map();
 	#icons = new Map();
 	#sizes = new Map();
-	/** On a canvas that is no part of the page Chrome paints the first name in a third of the time. Old browsers have none. */
-	#brush = (globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement('canvas')).getContext('2d', { willReadFrequently: true });
+	#aside = brushAside();
+	#brush = this.#aside ?? brushOn(document.createElement('canvas'));
+	/** Names of what could not be painted, and would fail again with each picture. */
+	#failed = new Set();
 	#onLoad;
 	/** Places by their size, which are used again and again: { left, top, name, usedIn }. */
 	#slots = new Map();
@@ -103,6 +116,7 @@ export class Sheet {
 
 	clear() {
 		this.#entries.clear();
+		this.#failed.clear();
 		this.#slots.clear();
 		this.#bottom = 0;
 		this.#clearedIn = this.#frame;
@@ -197,25 +211,49 @@ export class Sheet {
 	#entry(name, width, height, paint) {
 		const known = this.#entries.get(name);
 		if (known) return known;
+		if (this.#failed.has(name)) return null;
 		const w = Math.ceil(width * this.density), h = Math.ceil(height * this.density), slot = this.#findSlot(w + 1, h + 1);
 		if (!slot) return null;
 		const place = [slot.left, slot.top], start = performance.now();
+		const isPainted = this.#paint(place, w, h, paint);
+		this.spent += performance.now() - start;
+		if (!isPainted) {
+			slot.name = null;
+			this.#failed.add(name);
+			return null;
+		}
 		slot.name = name;
 		slot.usedIn = this.#frame;
-		const canvas = this.#brush.canvas;
-		canvas.width = w;
-		canvas.height = h;
-		paint(this.#brush, w, h);
-		const gl = this.#gl;
-		this.use();
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-		gl.texSubImage2D(gl.TEXTURE_2D, 0, ...place, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		const entry = { slot, width: w / this.density, height: h / this.density,
 			from: [...place, w, h] };
 		this.#entries.set(name, entry);
-		this.spent += performance.now() - start;
 		return entry;
+	}
+
+	/** Returns whether that worked. A single name must never cost the whole picture. */
+	#paint(place, w, h, paint) {
+		const gl = this.#gl;
+		try {
+			const { canvas } = this.#brush;
+			canvas.width = w;
+			canvas.height = h;
+			paint(this.#brush, w, h);
+			this.use();
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+			gl.texSubImage2D(gl.TEXTURE_2D, 0, ...place, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+			return true;
+		} catch (error) {
+			if (this.#brush !== this.#aside) {
+				console.warn(error);
+				return false;
+			}
+			// Safari 16 has canvases that are no part of the page, and can write on them, but its WebGL takes none
+			this.#brush = brushOn(document.createElement('canvas'));
+			return this.#paint(place, w, h, paint);
+		} finally {
+			// Left on, it would spoil whatever goes to the graphics chip next
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		}
 	}
 
 	/** A place that is free, or was not used for the longest time. Null when all are needed for this very picture. */
