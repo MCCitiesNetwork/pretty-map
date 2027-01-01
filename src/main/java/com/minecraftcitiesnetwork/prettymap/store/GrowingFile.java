@@ -23,6 +23,8 @@ public final class GrowingFile {
         if (old != null) {
             this.steps.add("", old.version, version, ByteBuffer.wrap(Pack.unzip(old.packed)),
                     ByteBuffer.wrap(content));
+            // It seldom grows
+            this.steps.relax();
         }
         this.now = new Content(version, Pack.zip(content));
     }

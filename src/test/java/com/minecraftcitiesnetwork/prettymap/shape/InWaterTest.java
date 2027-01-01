@@ -40,7 +40,10 @@ class InWaterTest {
             int kelp = shapes.numberOf("minecraft:kelp");
             int soaked = shapes.numberOf("minecraft:fence[waterlogged=true]");
             int dry = shapes.numberOf("minecraft:fence[waterlogged=false]");
-            JsonObject json = JsonParser.parseString(shapes.json()).getAsJsonObject();
+            String text = shapes.json();
+            shapes.relax();
+            Assertions.assertEquals(text, shapes.json());
+            JsonObject json = JsonParser.parseString(text).getAsJsonObject();
             JsonArray fluid = json.getAsJsonArray("fluid");
             JsonArray faces = json.getAsJsonArray("faces");
             Assertions.assertEquals(1, fluid.get(kelp).getAsInt());

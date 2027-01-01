@@ -3,7 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.shape;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNull;
@@ -12,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /** A pack may hold other files for some versions of the game. These lie in layers above the rest of it. */
 final class PackLayers {
 
+    static final String ASSETS = "assets";
     /** The number of a format that has no second part, when it is the last one that fits: all second parts do. */
     private static final int ANY = Integer.MAX_VALUE;
 
@@ -19,14 +19,14 @@ final class PackLayers {
     }
 
     /**
-     * The folders of a pack that count, the winning one first.
+     * The names of the folders in a pack that count, the winning one first.
      *
      * @param meta what the pack says about itself
      * @param game what the game says about itself, or null when nobody knows
      */
-    static @NotNull List<Path> of(@NotNull Path pack, @Nullable JsonObject meta, @Nullable JsonObject game) {
-        List<Path> layers = new ArrayList<>();
-        layers.add(pack.resolve("assets"));
+    static @NotNull List<String> of(@Nullable JsonObject meta, @Nullable JsonObject game) {
+        List<String> layers = new ArrayList<>();
+        layers.add(ASSETS);
         if (meta == null || game == null || !(meta.get("overlays") instanceof JsonObject overlays)
                 || !(game.get("pack_version") instanceof JsonObject version) || !version.has("resource_major")) {
             return layers;
@@ -35,7 +35,7 @@ final class PackLayers {
         for (JsonElement each : overlays.getAsJsonArray("entries")) {
             JsonObject layer = each.getAsJsonObject();
             if (first(layer) <= format && format <= last(layer)) {
-                layers.addFirst(pack.resolve(layer.get("directory").getAsString()).resolve("assets"));
+                layers.addFirst(layer.get("directory").getAsString() + "/" + ASSETS);
             }
         }
         return layers;

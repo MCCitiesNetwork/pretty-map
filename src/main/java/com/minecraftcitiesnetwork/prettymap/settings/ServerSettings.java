@@ -143,9 +143,14 @@ public record ServerSettings(
                 Math.round(this.waitWhileNobodyLooks * MILLIS), this.night, details);
     }
 
-    /** Who is asked for the skins of heads. */
+    /** Who is asked for the skins of heads, those of items as well. */
     public @NotNull SkinWebsites skinWebsites() {
         return new SkinWebsites(this.headsFrom, this.skinsFrom);
+    }
+
+    /** The same for heads that stand in the world. Nobody while those do not show. */
+    public @NotNull SkinWebsites placedHeadsFrom() {
+        return this.playerHeads ? skinWebsites() : SkinWebsites.NONE;
     }
 
     /** The same after the owner has agreed to the download. */

@@ -43,6 +43,11 @@ public final class EntityFolder {
             return this.regions.entities(chunkX, chunkZ);
         }
 
+        /** As {@link RegionFolder#relax}. */
+        public void relax() {
+            this.regions.relax();
+        }
+
         @Override
         public void close() throws IOException {
             this.regions.close();

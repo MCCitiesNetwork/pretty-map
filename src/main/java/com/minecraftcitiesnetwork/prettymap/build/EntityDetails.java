@@ -7,7 +7,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.SavedEntity;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +21,8 @@ final class EntityDetails implements DetailSource {
 
     /** What was another one so many times in a row moves on its own, and would have the map draw all day. */
     private static final int MOST_MOVES = 3;
+    /** Some plugins put up their displays anew all the time, each with another id. Those that nobody has seen for longest are forgotten. */
+    static final int MOST_KNOWN = 1 << 16;
 
     /** How often something was another one each time somebody looked. */
     private record Moves(int look, int times) {
@@ -28,7 +30,13 @@ final class EntityDetails implements DetailSource {
 
     private final EntityFolder.Chunks files;
     private final Supplier<Map<String, String>> paintings;
-    private final Map<UUID, Moves> moves = new HashMap<>();
+    private final Map<UUID, Moves> moves = new LinkedHashMap<>(16, .75f, true) {
+
+        @Override
+        protected boolean removeEldestEntry(@NotNull Map.Entry<UUID, Moves> eldest) {
+            return size() > MOST_KNOWN;
+        }
+    };
 
     /** @param regions where the blocks of the world lie. Its entities are next to them. @param paintings as {@link LiveChunks#paintings} */
     EntityDetails(@NotNull Path regions, @NotNull Supplier<Map<String, String>> paintings) {
@@ -82,6 +90,11 @@ final class EntityDetails implements DetailSource {
             }
         }
         return all;
+    }
+
+    @Override
+    public void relax() {
+        this.files.relax();
     }
 
     @Override
