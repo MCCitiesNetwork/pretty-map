@@ -20,6 +20,7 @@ playerwarps = "7.13.0"
 towny = "0.103.3.0"
 lands = "9.8.0"
 plotsquared = "7.7.0"
+quickshop = "6.3.0.6"
 guice = "7.0.0"
 treasury = "2026.12.203.1-g6b7e02aed524"
 plugin-infrastructure = "1.0.0-SNAPSHOT"
@@ -44,6 +45,8 @@ playerwarps = { module = "com.olziedev:playerwarps-api", version.ref = "playerwa
 towny = { module = "com.palmergames.bukkit.towny:towny", version.ref = "towny" }
 lands = { module = "com.incredibleplugins:lands-api", version.ref = "lands" }
 plotsquared = { module = "com.intellectualsites.plotsquared:plotsquared-core", version.ref = "plotsquared" }
+quickshop-api = { module = "com.ghostchu:quickshop-api", version.ref = "quickshop" }
+quickshop-common = { module = "com.ghostchu:quickshop-common", version.ref = "quickshop" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 nexo = { module = "com.nexomc:nexo", version.ref = "nexo" }
 treasury = { module = "io.paradaux:treasury-api", version.ref = "treasury" }

@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
+import com.minecraftcitiesnetwork.prettymap.marker.bukkit.ItemReader;
 import com.minecraftcitiesnetwork.prettymap.settings.PlainText;
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,7 +75,7 @@ final class LandReader {
         return new LandFacts(facts, kind, !isOfServer || this.newer.isListed(land),
                 nation == null ? null : this.newer.id(nation), spawn, category == null ? "" : PlainText.of(category.getName()),
                 this.wantsTitle ? PlainText.of(land.getTitleMessage(null)) : "",
-                this.wantsIcon ? Icon.of(this.newer.icon(land), this.showsOwners ? null : facts.owner()) : null, upkeep > 0 ? upkeep : null, chunks(land, worlds));
+                this.wantsIcon ? ItemReader.icon(this.newer.icon(land), this.showsOwners ? null : facts.owner()) : null, upkeep > 0 ? upkeep : null, chunks(land, worlds));
     }
 
     @NotNull NationFacts nation(@NotNull Nation nation) {
