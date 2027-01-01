@@ -77,6 +77,15 @@ class RegionFolderTest {
     }
 
     @Test
+    void aChunkSavedWithoutATimeIsThere() throws IOException {
+        TestWorld.write(this.folder, 0, List.of(new ChunkPlace(3, 4)), chunk -> List.of());
+        int[] times = new RegionFolder(this.folder).savedAt(0, 0);
+        Assertions.assertNotNull(times);
+        Assertions.assertNotEquals(0, times[4 * 32 + 3]);
+        Assertions.assertEquals(0, times[0], "never saved");
+    }
+
+    @Test
     void aDamagedChunkIsAnErrorAndNotAnEmptyPlace() throws IOException {
         TestWorld.write(this.folder, 7, "a", "b");
         Path file = this.folder.resolve("r.0.0.mca");

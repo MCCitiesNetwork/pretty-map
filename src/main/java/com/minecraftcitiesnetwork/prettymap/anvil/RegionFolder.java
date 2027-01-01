@@ -72,7 +72,14 @@ public final class RegionFolder implements DetailSource {
             }
             int[] times = new int[CHUNKS];
             for (int i = 0; i < CHUNKS; i++) {
-                times[i] = index.getInt(i * 4) == 0 && !isEmptyToo ? 0 : index.getInt(SECTOR + i * 4);
+                boolean isThere = index.getInt(i * 4) != 0;
+                int time = index.getInt(SECTOR + i * 4);
+                if (isThere) {
+                    // Some tools write chunks without a time. 0 would mean that there is no chunk
+                    times[i] = time == 0 ? 1 : time;
+                } else if (isEmptyToo) {
+                    times[i] = time;
+                }
             }
             return times;
         } catch (NoSuchFileException ex) {

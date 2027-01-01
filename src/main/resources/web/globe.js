@@ -11,6 +11,11 @@ const SIZE = 1.25;
 const FLAT_UNTIL = .2, ROUND_FROM = .72;
 /** The same for a whole planet, as shares of its radius. While it curves it is torn open at the poles, so that happens close by. */
 const PLANET_FLAT_UNTIL = .15, PLANET_ROUND_FROM = .7;
+/**
+ * Until it is a ball, its east and west do not meet, and there is a hole at each pole. Close to a pole one sees that, so there it
+ * is a ball from this share on. Between these two parts of the way from the equator to a pole that begins to count, and does in full.
+ */
+const POLE_ROUND_FROM = .35, POLE_COUNTS_FROM = .35, POLE_COUNTS = .75;
 /** Flatter than this nobody sees it. */
 const LEAST = 2e-6;
 /** Mountains of so many blocks stand out by this share of the radius at most, or the edge of a small ball looks torn. */
@@ -47,8 +52,13 @@ export const freedomAt = ({ d, farthest }, about) => isBall(about) ? 1 - smooth(
 export function roundness(camera, about) {
 	if (!mayCurve || !isBall(about)) return 0;
 	const isWhole = about.globe === 'whole', share = camera.d / (isWhole ? radiusOf(about) : camera.farthest);
-	const [flat, round] = isWhole ? [PLANET_FLAT_UNTIL, PLANET_ROUND_FROM] : [FLAT_UNTIL, ROUND_FROM];
+	const [flat, round] = isWhole ? [PLANET_FLAT_UNTIL, planetRoundFrom(camera, about)] : [FLAT_UNTIL, ROUND_FROM];
 	return smooth(0, 1, Math.log(share / flat) / Math.log(round / flat));
+}
+
+function planetRoundFrom({ z }, { middle, half, radius }) {
+	const away = Math.abs(z - middle[1]) / (half?.[1] ?? radius);
+	return PLANET_ROUND_FROM + (POLE_ROUND_FROM - PLANET_ROUND_FROM) * smooth(POLE_COUNTS_FROM, POLE_COUNTS, away);
 }
 
 /** Up to this distance it is as flat as any other world. */
