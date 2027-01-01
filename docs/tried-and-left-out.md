@@ -406,3 +406,45 @@ Measured on an M4.
 | Showing the land from afar less often while new land is drawn | About 1 of 112 ms of processor time for each patch, in a made-up city of 18 km at 400 % | Less than what other things on the computer changed from one turn to the next, and pages would see new land later. |
 | Drawing a patch again for its first head at once, and for the others after growing pauses | Nothing | The same skin stands in many patches, so nearly each skin was the first one somewhere: 472 drawings for 151 skins in 90 s, where there had been 269. Now each head is named from the start, and a skin that comes draws nothing. |
 | Reading claims in smaller steps | 3 to 8 ms on the main thread for 10,000 claims, at most once a second and only after a claim changed | There is little to gain. |
+
+## Smaller savings on the page (January 2027)
+
+Measured on an M4 in Chrome, in a city with 3,000 claims.
+
+| Idea | What it would save | Why it was left out |
+| --- | --- | --- |
+| Working out the heights below areas only where something was built | 1.6 ms for each change of the map with 5,000 areas, 0.1 ms with 3,000 claims alone | A change comes every few seconds at most, and no frame came late because of it. |
+| Reading the size of the canvas only when the window changes | Nothing | The page lays itself out once in each of these frames anyway, as the coordinates below the mouse change. |
+| Handing over many small textures as one, to save memory of the graphics chip | About 45 of 250 MB, going by what the system says | The faces of a piece would have to move whenever another one goes. |
+| Telling the coordinates below the mouse ten times a second instead of with each picture | 85 of 121 layouts in four seconds, 0.3 of 12 ms for each picture on a phone's screen with the processor six times slower | Phones show no coordinates any more, and on a large screen no time was gained. |
+| Not working out the coordinates on phones, which do not show them | 60 of 280 kB of garbage for each picture while flying low | No time: 4.7 ms of script with them and 5.0 without, on a phone's screen with the processor four times slower. |
+| Reading the numbers of `shapes.json.gz` by hand straight into arrays | 20 MB of garbage in one worker | It took 60 to 130 ms instead of 17 to 27, as nothing is as quick as `JSON.parse`. A worker that ends afterwards gives back the same memory. |
+| One copy of the tables of blocks for all workers | 8 MB | Browsers allow shared memory only to pages with two more headers, and those would shut out pictures and scripts from other websites that owners may have added. |
+| Giving the pictures of blocks back once they are on the graphics chip | 1.5 MB | When another resource pack comes while the first one is still being read, they would be missing. |
+
+### Seeing that the screen shows more frames again
+
+When a battery or a game allowed only 30 frames a second and then no longer does, the page has to notice, or it stays at 30 to 40 frames with more detail than the chip can draw. With people in the picture it may never rest, and only a rest shows for certain what the screen can do.
+Measured with made-up frames: 100 chips of different speed, which somebody uses for 40 seconds after the limit is gone, with people walking in the picture. Before, half of them stayed below 50 frames for more than 35 of these seconds. Now it is 12. In a real browser it needs somebody to look at the people for some four seconds: with pauses of 1.3 seconds it did not notice within half a minute.
+
+| Idea | Seconds below 50 frames | Why it was left out |
+| --- | --- | --- |
+| Taking the quickest six frames in a row as what the screen can show | 31 | Frames that come unevenly cost detail: with 30 frames a second and one pair of 20 uneven, only 22 of 40 visits ended with all detail. Before and now it is 40. |
+| Only the mean of each look, without whole pictures between those where only people move | 35 | Browsers mix both all the time, so a look was never long enough. Such a chip shows 35 to 40 frames a second, which is too few to tell from uneven ones. |
+| Counting how many frames come after a single one of the screen while the city is drawn | 35 | It helps only some chips, and screens that jump between 30 and 60 frames end with 1.8 instead of 3.0 blocks of detail. |
+| Believing a mean that is only a quarter higher, when most frames come after a single one of the screen | 7 | In a browser it noticed sooner, but screens that jump between 30 and 60 frames end with 2.7 instead of 2.8 blocks. |
+| Four looks in a row instead of six | 7 | The same screens end with one percent fewer blocks, seen only after 20,000 visits. |
+
+### What the graphics chip needs while something moves
+
+On a Mac the browser's process for the graphics chip takes about 1 GB while somebody roams a city, and only 250 MB of that are the pieces. Chips that draw in tiles, as in all newer Macs, iPhones and most phones, first
+write down every corner that is not cut away. That was 296 MB for 1.5 million faces and about 400 for 3.5 million, 35 to 70 in the view of a phone. It is gone 10 to 30 seconds after the last picture. Cards in other computers do not have it.
+
+- Handing less from the corners to the pixels. Even with nothing at all, so that everything is black, it was 240 instead of 296 MB. Only the cells: 11 MB. They could work their place out from how far away a pixel is, but every pixel would pay for that.
+- Other ways to hand over the faces: in one call, in two, or through a buffer. All three kept 94 MB of copies, which were gone after 6 seconds.
+- Giving the film back in another way, as with `finish` or some time later. Nothing changed.
+
+What went in: a page that nobody looks at keeps only what is in its picture, and the rough city on all sides. After 30 seconds the process has 105 instead of 309 MB of textures, and 61 instead of 122 in the view of a phone.
+
+- Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and moved the map at once saw sea, often in the whole picture, until the files were there: 300 milliseconds with a network that takes as long.
+- Keeping the rough city without the pictures it wears: 8 MB less, 3 on a phone, but its pieces are drawn with them.

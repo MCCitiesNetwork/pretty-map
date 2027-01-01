@@ -136,7 +136,8 @@ export class ShapeTables {
 
 /** What a worker knows about blocks: the tables, and what it finds out with them. */
 export class BlockShapes {
-	#known = new PairCache();
+	/** Only the slow way to find faces asks again and again for the same. */
+	#known;
 	#hiding = new Map();
 
 	constructor(tables) {
@@ -155,18 +156,20 @@ export class BlockShapes {
 		for (let i = this.firstFace[block]; i < this.firstFace[block + 1]; i++) {
 			const place = this.facePlaces[i];
 			if (place & FLUID) continue;
-			if (!(place & FLUSH) || !this.isOpaque[block] && !this.joinsItself[block] && !this.hides(this.faceQuads[i], place & SIDE, block)) return false;
+			if (!(place & FLUSH) || !this.isOpaque[block] && !this.joinsItself[block] && !this.isBehind(this.faceQuads[i], place & SIDE, block)) return false;
 		}
 		return true;
 	}
 
-	/** Whether a face that lies on the edge of its block is wholly behind a face of the next block. */
+	/** The same as `isBehind`, for whoever asks for every face. */
 	hides(quad, side, next) {
+		this.#known ??= new PairCache();
 		const known = this.#known.find(quad, next);
-		return known < 0 ? this.#known.note(this.#hides(quad, side, next)) : known === 1;
+		return known < 0 ? this.#known.note(this.isBehind(quad, side, next)) : known === 1;
 	}
 
-	#hides(quad, side, next) {
+	/** Whether a face that lies on the edge of its block is wholly behind a face of the next block. */
+	isBehind(quad, side, next) {
 		const all = this.rectangles, mine = quad * 4;
 		for (let i = this.firstFace[next]; i < this.firstFace[next + 1]; i++) {
 			const other = this.faceQuads[i], its = other * 4;
@@ -200,39 +203,38 @@ function facing(quad) {
 	return Math.abs(z) > least ? z > 0 ? 5 : 4 : SLANTED;
 }
 
-/** Remembers yes or no for pairs of numbers, without making an object for each: this is asked for every face. */
+/** Remembers yes or no for pairs of numbers below 65536, without making an object for each: this is asked for every face. */
 class PairCache {
 	static #SIZE = 1 << 18;
-	#first = new Int32Array(PairCache.#SIZE).fill(-1);
-	#second = new Int32Array(PairCache.#SIZE);
+	#pairs = new Uint32Array(PairCache.#SIZE);
+	/** 0 where nothing is yet, 1 for no and 2 for yes. */
 	#answers = new Uint8Array(PairCache.#SIZE);
 	#count = 0;
-	#pair = [0, 0, 0];
+	#pair = 0;
+	#at = 0;
 
 	/** Returns 0 or 1, or -1 when the pair is new. Then `note` takes its answer. */
 	find(first, second) {
+		const pair = (first << 16 | second) >>> 0;
 		let at = (Math.imul(first, 40503) ^ Math.imul(second, 30011)) & PairCache.#SIZE - 1;
-		while (this.#first[at] !== -1) {
-			if (this.#first[at] === first && this.#second[at] === second) return this.#answers[at];
+		while (this.#answers[at]) {
+			if (this.#pairs[at] === pair) return this.#answers[at] - 1;
 			at = at + 1 & PairCache.#SIZE - 1;
 		}
-		this.#pair[0] = first;
-		this.#pair[1] = second;
-		this.#pair[2] = at;
+		this.#pair = pair;
+		this.#at = at;
 		return -1;
 	}
 
 	/** Remembers the answer for the pair that was looked for last, and returns it. */
 	note(answer) {
 		if (this.#count > PairCache.#SIZE * .7) {
-			this.#first.fill(-1);
+			this.#answers.fill(0);
 			this.#count = 0;
 			return answer;
 		}
-		const [first, second, at] = this.#pair;
-		this.#first[at] = first;
-		this.#second[at] = second;
-		this.#answers[at] = answer ? 1 : 0;
+		this.#pairs[this.#at] = this.#pair;
+		this.#answers[this.#at] = answer ? 2 : 1;
 		this.#count++;
 		return answer;
 	}

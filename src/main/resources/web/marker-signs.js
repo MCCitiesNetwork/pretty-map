@@ -22,7 +22,6 @@ export class Signs {
 	#grid = new Uint8Array(0);
 	#columns = 0;
 	#rows = 0;
-	#stop = 0;
 	/** What marker-painter.js draws. */
 	sheet;
 	numbers = new Float32Array(SIGN * 256);
@@ -59,7 +58,6 @@ export class Signs {
 		const { clientWidth, clientHeight } = canvas;
 		this.#clearGrid(clientWidth, clientHeight);
 		this.sheet.next();
-		this.#stop = performance.now() + PAINTING;
 		this.count = 0;
 		this.#raised.length = 0;
 		const step = dt / FADE, seen = findOnScreen(this.#points, camera, clientWidth, clientHeight);
@@ -84,24 +82,30 @@ export class Signs {
 		else this.#grid = new Uint8Array(this.#columns * this.#rows);
 	}
 
-	/** Looks up the picture of a point, once. */
+	/** Finds out how large the picture of a point is, once. */
 	#prepare(point) {
 		const { sign } = point, { sheet } = this;
 		if (sign.text?.isGone) sign.text = null;
-		if (sign.version === sheet.version && !sign.entry?.isGone) return;
-		sign.entry = point.icon === 'none' ? null : sheet.picture(point);
-		sign.size = sign.text = null;
-		if (sign.entry || point.icon === 'none') sign.version = sheet.version;
+		if (sign.entry?.isGone) sign.entry = null;
+		if (sign.version === sheet.version) return;
+		sign.looks = point.icon === 'none' ? null : sheet.sizeOfPicture(point);
+		sign.entry = sign.size = sign.text = null;
+		sign.version = sheet.version;
 	}
 
 	#placeOne(point, middle, step, isWanted) {
 		this.#prepare(point);
-		const { sign } = point, { entry: picture, x } = sign;
+		const { sign } = point, { looks: picture, x } = sign;
 		// A dot lies on its place, and an icon stands on it
 		let bottom = sign.y;
 		if (picture?.isDot) bottom += picture.height / 2;
 		sign.box = picture && boxOver(x, bottom, picture);
 		let hasRoom = !picture || this.#isFree(sign.box, AROUND, sign.picture > 0);
+		// Only what has room is painted: a window can hold more different icons than the sheet does
+		if (picture && (hasRoom || sign.picture > 0) && !(sign.entry ??= this.sheet.picture(point))) {
+			hasRoom = false;
+			sign.picture = 0;
+		}
 		// Measuring text takes time, and of thousands of points only few have room
 		const needsLabel = point.label && (!picture || this.#isNameShown(point) || isWanted || sign.label > 0) && (hasRoom || sign.label > 0);
 		if (needsLabel) sign.size ??= this.sheet.sizeOf(point.label, point.size);
@@ -109,16 +113,16 @@ export class Signs {
 		let hasLabel = hasRoom && labelBox && (!picture || this.#isNameShown(point)) && this.#findLabel(sign, labelBox);
 		const isRaised = isWanted && hasRoom && labelBox && !hasLabel;
 		hasLabel ||= isRaised;
+		if (hasLabel && !(sign.text ??= this.sheet.label(point.label, point.size))) hasLabel = false;
 		if (!picture) hasRoom = false;
 		// Only now, as a label may touch its own picture
 		else if (hasRoom) this.#claim(sign.box);
 		fade(sign, 'picture', hasRoom, step);
 		fade(sign, 'label', hasLabel, step);
-		if (sign.picture && picture) this.#write(point, middle, picture, sign.box, sign.picture);
+		if (sign.picture && picture) this.#write(point, middle, sign.entry, sign.box, sign.picture);
 		if (sign.label) {
 			// What fades out goes along with its point
 			sign.labelBox = labelBox;
-			if (hasLabel) sign.text ??= this.sheet.label(point.label, point.size);
 			if (!sign.text) sign.label = 0;
 			else if (isRaised) this.#raised.push(point);
 			else this.#write(point, middle, sign.text, labelBox, sign.label);
@@ -141,7 +145,8 @@ export class Signs {
 	#findLabel(sign, box) {
 		if (!this.#isFree(box, BESIDE_LABEL, sign.label > 0)) return false;
 		this.#claim(box);
-		if (sign.text || performance.now() < this.#stop) return true;
+		// Asking a full sheet takes no such time, or the page would go on asking for ever
+		if (sign.text || this.sheet.spent < PAINTING) return true;
 		touch();
 		return sign.label > 0;
 	}
@@ -190,9 +195,9 @@ function fade(sign, name, isWanted, step) {
 
 /** The points in the picture that are near and far enough, in their order. Each notes where it is on the screen. */
 function findOnScreen(points, camera, width, height) {
-	const lens = camera.d / camera.reach, margin = 40;
+	const lens = camera.d / camera.reach, margin = 40, at = {};
 	return points.filter(({ point, sign, nearest = 0, farthest = Infinity }) => {
-		const { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height);
+		const { left, top, depth, seen, far } = camera.toScreen(point[0], point[1] + ZERO, point[2], width, height, at);
 		if (depth > .4 && seen > 0) {
 			sign.x = left;
 			sign.y = top;

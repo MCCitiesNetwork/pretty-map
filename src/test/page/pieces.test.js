@@ -60,3 +60,82 @@ test('what is in the picture stays, however much it is', () => {
 	}
 	assert.equal(pieces.count, 100);
 });
+
+test('pieces that wait for the picture they wear do not count as on their way for good after going to another world', () => {
+	const CELLS = 2, worn = { ...city, hasFile: () => true, address: (level, x, z) => `https://map/${level}/${x}_${z}?v=1` };
+	const pieces = new Pieces(gl, worn, () => { }), [first, second] = [0, 1].map(x => pieces.get(CELLS, x, 0, 0, false));
+	pieces.ask();
+	assert.equal(pieces.coming, 2);
+	// The faces of both come before their picture does
+	for (const { id } of [first, second]) {
+		worker.onmessage({ data: { id: `0 ${id}`, isWorn: true, solid: new Uint32Array(2), clear: new Uint32Array(0), lo: 0, h: 1, ms: 1, parts: [] } });
+	}
+	pieces.unpack();
+	pieces.clear();
+	worker.onmessage({ data: { picture: '0 8/0/0', skin: null } });
+	pieces.unpack();
+	assert.equal(pieces.coming, 0);
+});
+
+test('while nobody looks only what is in the picture stays, and the rest can be asked for again', () => {
+	const pieces = filled(10), shown = [3, 4].map(x => pieces.find(LEVEL, x, 0));
+	pieces.keepOnly(new Set(shown));
+	assert.equal(pieces.measured.onChip, 16e6);
+	assert.deepEqual([3, 4].map(x => pieces.find(LEVEL, x, 0)), shown);
+	assert.equal(pieces.get(LEVEL, 5, 0, 0, false).state, 'wanted');
+});
+
+test('a mast that is higher than the rough heights say counts for its place and all coarser ones', () => {
+	const pieces = new Pieces(gl, city, () => { }), places = [[LEVEL, 0, 0], [LEVEL + 1, 0, 0]], HIGH = 150;
+	for (const place of places) assert.ok(pieces.topOf(...place) < HIGH);
+	const piece = pieces.get(LEVEL, 0, 0, 0, false);
+	worker.onmessage({ data: { id: `0 ${piece.id}`, solid: new Uint32Array(2), clear: new Uint32Array(0), lo: 0, h: HIGH / 2, ms: 1, parts: [] } });
+	pieces.unpack();
+	for (const place of places) assert.equal(pieces.topOf(...place), HIGH);
+});
+
+test('shapes that nobody can read do not hold up the next ones', async context => {
+	const readers = [], asked = [], { postMessage } = worker;
+	context.after(() => {
+		worker.postMessage = postMessage;
+		delete globalThis.Worker;
+	});
+	worker.postMessage = message => asked.push(message);
+	globalThis.Worker = class {
+		constructor() { readers.push(this); }
+		postMessage() { }
+		terminate() { this.isGone = true; }
+	};
+	const pieces = new Pieces(gl, city, () => { }), [broken, next, last] = [1, 2, 3].map(i => Uint8Array.of(i));
+	pieces.showShapes(broken);
+	pieces.showShapes(next);
+	readers[0].onmessage({ data: { areUnread: true } });
+	assert.ok(readers[0].isGone);
+	pieces.showShapes(last);
+	await new Promise(setImmediate);
+	assert.deepEqual(asked.map(({ shapes }) => shapes).filter(Boolean), [next, last]);
+	assert.ok(!asked.some(({ tables }) => tables));
+});
+
+test('the same when one of the usual workers has to read them', async context => {
+	const asked = [], { postMessage } = worker;
+	context.after(() => {
+		worker.postMessage = postMessage;
+		delete globalThis.Worker;
+	});
+	worker.postMessage = message => asked.push(message);
+	let reader;
+	globalThis.Worker = class {
+		constructor() { reader = this; }
+		postMessage() { }
+		terminate() { }
+	};
+	const pieces = new Pieces(gl, city, () => { }), [broken, next] = [1, 2].map(i => Uint8Array.of(i));
+	pieces.showShapes(broken);
+	reader.onerror();
+	worker.onmessage({ data: { areUnread: true } });
+	pieces.showShapes(next);
+	await new Promise(setImmediate);
+	assert.deepEqual(asked.map(({ shapes }) => shapes).filter(Boolean), [broken, next]);
+	assert.equal(pieces.coming, 0);
+});
