@@ -54,6 +54,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `OnTheWay` counts what visitors have not taken yet, or somebody who asks for thousands of files and reads none would fill the memory of the game. All
   together get an eighth of the heap, and each visitor as much as is still free of that. Beyond it they hear 503, until Jetty cuts off what stands still after 30 seconds. So whatever
   sends an answer goes through `MapServer.send`.
+- `Trouble` cuts off connections with HTTP/2 that ask and take back at once. Jetty counts two kinds of messages alike that browsers send for small files and that attackers send.
 - `WebApi` answers other websites under `/api/v1/`, only while `web-api` is on. Its addresses and what they give are fixed: add to them, but
   change nothing (`docs/api.md`). It must not tell more than pages hear. A module answers there with `LiveFeed.answer`, which any thread may
   call, so it only promises the answer. `Proxies` says whose

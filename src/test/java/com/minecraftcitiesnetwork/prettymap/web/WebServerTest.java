@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -190,6 +191,30 @@ class WebServerTest {
                 }
                 out.write(frame(8, 0, stream, (byte) 0, (byte) 1, (byte) 0, (byte) 0));
             }
+        }
+    }
+
+    /** Each costs as much as a request that somebody waits for. */
+    @Test
+    void whoeverTakesBackAllRequestsIsCutOff() throws IOException {
+        this.server.moveTo(new WebAddress(HERE, 0, null));
+        try (Socket socket = new Socket(HERE, this.server.port())) {
+            OutputStream out = new BufferedOutputStream(socket.getOutputStream());
+            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0));
+            // Some may come in the next second
+            for (int i = 0; i < 2 * Trouble.MOST_OTHERS + 2; i++) {
+                out.write(frame(1, 5, 2 * i + 1, (byte) 0x82, (byte) 0x86, (byte) 0x84, (byte) 0x41, (byte) 1, (byte) 'a'));
+                out.write(frame(3, 0, 2 * i + 1, (byte) 0, (byte) 0, (byte) 0, (byte) 8));
+            }
+            out.flush();
+            int type;
+            do {
+                int length = in.readUnsignedShort() << 8 | in.readUnsignedByte();
+                type = in.readUnsignedByte();
+                in.skipNBytes(5L + length);
+            } while (type != 7);
         }
     }
 

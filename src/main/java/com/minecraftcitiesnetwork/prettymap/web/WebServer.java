@@ -19,7 +19,6 @@ import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
 import org.eclipse.jetty.http2.server.internal.HTTP2ServerConnection;
 import org.eclipse.jetty.io.ArrayByteBufferPool;
 import org.eclipse.jetty.io.Connection;
-import org.eclipse.jetty.io.WindowRateControl;
 import org.eclipse.jetty.server.DetectorConnectionFactory;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -49,8 +48,6 @@ final class WebServer implements AutoCloseable {
     private static final int WAITING_CONNECTIONS = 256;
     /** So many bytes in buffers are kept for the next requests, on the heap and outside. Jetty itself would keep up to an eighth of all memory for good. */
     private static final long MOST_BUFFERS = 2 << 20;
-    /** A connection with HTTP/2 that makes more trouble than this in a second is an attack. */
-    private static final int MOST_TROUBLE = 2000;
     /** So many visitors over https are remembered, with about 1 kB each. Java itself would take 20,480 and keep them for a day. */
     private static final int MOST_SESSIONS = 1000;
     /** Also ends requests that never get finished. Open pages hear something more often than that. */
@@ -223,12 +220,8 @@ final class WebServer implements AutoCloseable {
         return new Door(address, connector, https);
     }
 
-    /**
-     * Some browsers say for each file that they take more of it, and what comes after the end of a small file counts as trouble. Jetty itself allows
-     * 128 of those in a second, but a first visit has more files, and all visitors of a web server in front may share one connection.
-     */
     private static <F extends AbstractHTTP2ServerConnectionFactory> @NotNull F patient(@NotNull F factory) {
-        factory.setRateControlFactory(new WindowRateControl.Factory(MOST_TROUBLE));
+        factory.setRateControlFactory(Trouble.FOR_EACH);
         factory.addEventListener(new Forgetful());
         return factory;
     }
