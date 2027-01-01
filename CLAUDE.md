@@ -14,8 +14,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
   page is in `src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
-- What only drawing needs is large, so `MapWorker` gives it back (`relax`) once nothing was drawn for a minute and nothing packed for some seconds: buffers for reading, packing and differences, the
-  builder, models read from packs. Whoever keeps more than some kB for that needs a `relax` that `WorldDrawing.relax` calls, and makes it anew when it is needed. `PackFiles` keeps the lists of the packs, which are small.
+- What only drawing needs is large, so `MapWorker` gives it back (`relax`) once nothing was drawn for a minute: the builders and models read from packs at once, and buffers for reading, packing and differences
+  once nothing was packed for some seconds either. Whoever keeps more than some kB for that needs a `relax` that `WorldDrawing.relax` calls, and makes it anew when it is needed. `PackFiles` keeps the lists of the packs, which are small.
 - Above 100 percent, `BuildThreads` builds several patches of new land at once. Only building happens there, and `EarlyPacker`
   packs those files that no other patch has a part in. `takeOff` gets the chunks, which `ReadThreads` have read and worked out the fingerprints of, and `land` writes the
   pieces, both on the thread of `MapWorker`, which alone may touch the ledger and the store. Every patch goes through that thread, so give it as little to do as possible.
