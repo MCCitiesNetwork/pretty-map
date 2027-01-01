@@ -414,6 +414,10 @@ Measured on an M4 in Chrome, in a city with 3,000 claims.
 | Working out the heights below areas only where something was built | 1.6 ms for each change of the map with 5,000 areas, 0.1 ms with 3,000 claims alone | A change comes every few seconds at most, and no frame came late because of it. |
 | Reading the size of the canvas only when the window changes | Nothing | The page lays itself out once in each of these frames anyway, as the coordinates below the mouse change. |
 | Handing over many small textures as one, to save memory of the graphics chip | About 45 of 250 MB, going by what the system says | The faces of a piece would have to move whenever another one goes. |
+| Telling the coordinates below the mouse ten times a second instead of with each picture | 85 of 121 layouts in four seconds, 0.3 of 12 ms for each picture on a phone's screen with the processor six times slower | Phones show no coordinates any more, and on a large screen no time was gained. |
+| Reading the numbers of `shapes.json.gz` by hand straight into arrays | 20 MB of garbage in one worker | It took 60 to 130 ms instead of 17 to 27, as nothing is as quick as `JSON.parse`. A worker that ends afterwards gives back the same memory. |
+| One copy of the tables of blocks for all workers | 8 MB | Browsers allow shared memory only to pages with two more headers, and those would shut out pictures and scripts from other websites that owners may have added. |
+| Giving the pictures of blocks back once they are on the graphics chip | 1.5 MB | When another resource pack comes while the first one is still being read, they would be missing. |
 
 ### What the graphics chip needs while something moves
 
