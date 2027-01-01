@@ -464,8 +464,9 @@ class DetailsOnMapTest {
     }
 
     /** Somebody breaks a banner before its region was looked through, and the server loses that. */
-    @Test
-    void whatWasToldBeforeItsFileWasReadIsReadAfterAKill() throws IOException {
+    @ParameterizedTest
+    @ValueSource(longs = {50_999, 60_000})
+    void whatWasToldBeforeItsFileWasReadIsReadAfterAKill(long toldAt) throws IOException {
         this.chunks.put(CHUNK, chunk("minecraft:white_banner[rotation=4]"));
         // Each start reads what was saved last
         this.chunks.put(new ChunkPlace(4, 1), chunk(null));
@@ -473,7 +474,7 @@ class DetailsOnMapTest {
         for (boolean isTold : new boolean[] {true, false}) {
             WorldDetails details = manyRegions(1);
             if (isTold) {
-                details.hear(Map.of(CHUNK, List.of()), 60_000);
+                details.hear(Map.of(CHUNK, List.of()), toldAt);
             }
             boolean isLooking = true;
             while (isLooking) {
