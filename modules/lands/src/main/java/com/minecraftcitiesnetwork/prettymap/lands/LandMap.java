@@ -3,7 +3,9 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
-import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemHeads;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
 import com.minecraftcitiesnetwork.prettymap.steps.EachOnce;
 import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
@@ -24,7 +26,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -66,8 +67,8 @@ final class LandMap implements AutoCloseable {
     /** For the worker only. */
     private final Held held = new Held();
     /** For the worker only. */
-    private final LandIcons pictures;
-    private final Heads heads;
+    private final ItemIcons pictures;
+    private final ItemHeads heads;
     private final LandsNews news;
     private final BukkitTask ticks;
     private volatile LandSettings settings;
@@ -163,6 +164,20 @@ final class LandMap implements AutoCloseable {
         }
     }
 
+    /** Draws all new icons of one look together. */
+    private record Pictures(@NotNull ItemIcons icons) implements LandMarkers.Pictures {
+
+        @Override
+        public @Nullable String of(@NotNull ItemIcon icon, int colour, boolean hasCrown) {
+            return this.icons.of(icon, colour, hasCrown);
+        }
+
+        @Override
+        public void drawAsked() {
+            this.icons.draw();
+        }
+    }
+
     private LandMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull LandsIntegration lands, @NotNull NewerLands newer,
                     @NotNull LandSettings settings, @NotNull Map<String, String> icons, @NotNull Path folder) {
         this.plugin = plugin;
@@ -172,18 +187,8 @@ final class LandMap implements AutoCloseable {
         this.lands = lands;
         this.newer = newer;
         this.icons = icons;
-        this.heads = new Heads(folder, () -> this.settings.skinWebsites(), this.looks::change, this.logger);
-        this.pictures = new LandIcons(new LandIcons.Packs() {
-            @Override
-            public int edition() {
-                return plugin.looksOfItems();
-            }
-
-            @Override
-            public int draw(@NotNull Consumer<ItemPictures> use) throws IOException {
-                return plugin.drawItems(use);
-            }
-        }, this.heads::get, (name, png) -> map.addIcon(plugin, name, png), this.logger);
+        this.heads = new ItemHeads(folder, () -> this.settings.skinWebsites(), this.looks::change, this.logger);
+        this.pictures = new ItemIcons("lands-item-", plugin, this.heads::get, (name, png) -> map.addIcon(plugin, name, png), this.logger);
         // One thread, so that older lands never overwrite newer ones
         this.worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("PrettyMap lands").factory());
         settings.layers().forEach((layer, head) -> this.layers.put(layer, map.layer(plugin, "lands." + layer.setting(), head.name())));
@@ -224,7 +229,7 @@ final class LandMap implements AutoCloseable {
             this.layers.get(layer).setNamesShown(settings.areNamesShown());
         });
         this.reader = new LandReader(settings, this.newer, this.lands::getUnloadedArea);
-        this.markers = new LandMarkers(settings, this.icons, this.pictures, ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
+        this.markers = new LandMarkers(settings, this.icons, new Pictures(this.pictures), ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
                 new Names(id -> this.server.getOfflinePlayer(id).getName()));
         this.reading = null;
         this.looks.showAtOnce();

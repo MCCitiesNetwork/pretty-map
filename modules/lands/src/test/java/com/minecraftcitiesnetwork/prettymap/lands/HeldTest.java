@@ -54,7 +54,7 @@ class HeldTest {
 
     private void use(String... lines) throws ConfigurateException {
         this.settings = LandMarkersTest.settings(new ArrayList<>(), lines);
-        this.markers = new LandMarkers(this.settings, Map.of("land", "land", "capital", "land", "admin-land", "land", "camp", "land"), (icon, kind) -> null,
+        this.markers = new LandMarkers(this.settings, Map.of("land", "land", "capital", "land", "admin-land", "land", "camp", "land"), (icon, colour, hasCrown) -> null,
                 ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80, new Names(id -> null));
         this.looks.showAtOnce();
     }

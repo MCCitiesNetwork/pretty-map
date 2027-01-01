@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addressOf, lookOf, LOOKS, readAddress } from '../../main/resources/web/worlds.js';
+import { addressOf, lookOf, LOOKS, readAddress, readShown } from '../../main/resources/web/worlds.js';
 
 const ADDRESSES = JSON.parse(readFileSync(new URL('addresses.json', import.meta.url), 'utf8'));
 const WORLDS = [{ id: 'overworld' }, { id: 'the_end' }];
@@ -39,4 +39,12 @@ test('a world looks as its kind does, but for what its owner has set', () => {
 	assert.equal(lookOf({ kind: 'land' }), LOOKS.land);
 	assert.deepEqual(lookOf({ kind: 'floating', sky: '#ff0033' }), { sky: [1, 0, .2], light: LOOKS.floating.light });
 	assert.deepEqual(lookOf({ kind: 'land', brightness: 50 }), { sky: LOOKS.land.sky, light: [.5, .5, .5] });
+});
+
+test('a link names the place whose card it opens, and the address forgets that', () => {
+	const shown = search => readShown({ search });
+	assert.deepEqual(shown('?at=1,2,300&show=12,-30'), [12, -30]);
+	for (const search of ['', '?at=1,2,300', '?show=', '?show=12', '?show=12,x', '?show=1,2,3']) assert.equal(shown(search), null, search);
+	globalThis.location = { search: '?ref=forum&at=1,2,3&show=12,-30' };
+	assert.equal(addressOf(WORLDS, 'overworld', [1, 2, 3]), '?ref=forum&at=1,2,3');
 });

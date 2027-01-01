@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
 import com.minecraftcitiesnetwork.prettymap.build.Props;
 import com.minecraftcitiesnetwork.prettymap.command.MapOwner;
 import com.minecraftcitiesnetwork.prettymap.command.PrettyMapCommand;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
 import com.minecraftcitiesnetwork.prettymap.marker.bukkit.MarkerService;
 import com.minecraftcitiesnetwork.prettymap.memory.BlockDefaults;
 import com.minecraftcitiesnetwork.prettymap.memory.ServerBiomes;
@@ -60,7 +61,7 @@ import org.eclipse.jetty.util.Jetty;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOwner {
+public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOwner, ItemIcons.Packs {
 
     /** All its packages begin like this one, wherever the jar has put them. */
     private static final String JETTY = Jetty.class.getPackageName().replaceFirst("\\.util$", "");
@@ -479,10 +480,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     /**
      * Draws items as players see them in an inventory, for a module that shows them on the page. From any thread but the main
-     * one, as it reads files. {@code marker.ItemPin} makes icons of them.
+     * one, as it reads files. {@code marker.ItemIcons} makes icons of them.
      *
      * @return a number that is another one once the resource packs may be others, or -1 when nothing can be drawn yet
      */
+    @Override
     public int drawItems(@NotNull Consumer<ItemPictures> use) throws IOException {
         PrettyMap running = this.map;
         if (running == null) {
@@ -494,6 +496,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     /** What {@link #drawItems} would return now. */
+    @Override
     public int looksOfItems() {
         PrettyMap running = this.map;
         return running == null ? -1 : running.packs().edition();

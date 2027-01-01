@@ -192,6 +192,7 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 </script>
 <script type="module" data-cfasync="false" src="city.js"></script>
 <link rel="modulepreload" href="view.js">
+<link rel="modulepreload" href="around.js">
 <link rel="modulepreload" href="blocks.js">
 <link rel="modulepreload" href="camera.js">
 <link rel="modulepreload" href="card.js">
@@ -203,25 +204,30 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 <link rel="modulepreload" href="film.js">
 <link rel="modulepreload" href="found.js">
 <link rel="modulepreload" href="free.js">
-<link rel="modulepreload" href="graphics.js">
 <link rel="modulepreload" href="globe.js">
+<link rel="modulepreload" href="graphics.js">
 <link rel="modulepreload" href="heights.js">
 <link rel="modulepreload" href="keep.js">
 <link rel="modulepreload" href="land.js">
 <link rel="modulepreload" href="layers.js">
 <link rel="modulepreload" href="lead.js">
 <link rel="modulepreload" href="levels.js">
+<link rel="modulepreload" href="look.js">
 <link rel="modulepreload" href="marker-book.js">
 <link rel="modulepreload" href="mesh-parts.js">
 <link rel="modulepreload" href="news.js">
 <link rel="modulepreload" href="painter.js">
 <link rel="modulepreload" href="parts.js">
+<link rel="modulepreload" href="pictures-of.js">
 <link rel="modulepreload" href="pictures.js">
 <link rel="modulepreload" href="piece.js">
 <link rel="modulepreload" href="pieces.js">
+<link rel="modulepreload" href="place-card.js">
 <link rel="modulepreload" href="quad-table.js">
 <link rel="modulepreload" href="redraw.js">
 <link rel="modulepreload" href="relief.js">
+<link rel="modulepreload" href="ring.js">
+<link rel="modulepreload" href="row.js">
 <link rel="modulepreload" href="sea.js">
 <link rel="modulepreload" href="search.js">
 <link rel="modulepreload" href="settings.js">
@@ -231,6 +237,7 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 <link rel="modulepreload" href="time-of-day.js">
 <link rel="modulepreload" href="travel.js">
 <link rel="modulepreload" href="two-fingers.js">
+<link rel="modulepreload" href="uncover.js">
 <link rel="modulepreload" href="waters.js">
 <link rel="modulepreload" href="where.js">
 <link rel="modulepreload" href="worlds.js">
@@ -242,38 +249,69 @@ for (const worker of workers) worker.addEventListener('error', ({ message }) => 
 
 <canvas id="c"></canvas>
 <div id="chosen" hidden></div>
+<div id="ring" hidden></div>
 <button type="button" id="spot" class="copies" hidden><span></span></button>
-<div id="camera" role="group" aria-label="View" data-say="aria-label:view">
-	<div id="where" role="group" aria-label="Coordinates" data-say="aria-label:coordinates" hidden>
-		<label>X<input name="x" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
-		<span>Y<b></b></span>
-		<label>Z<input name="z" autocomplete="off" spellcheck="false" enterkeyhint="go"></label>
-	</div>
+<div id="readout">
+	<div id="where" role="group" aria-label="Coordinates" data-say="aria-label:coordinates" hidden><span></span><span></span><span></span></div>
 	<span id="clock" title="World time" data-say="title:world-time" hidden></span>
-	<button type="button" id="ruler" aria-label="Measure" title="Measure" data-say="aria-label:measure title:measure" hidden></button>
-	<button type="button" id="flat">2D</button>
-	<button type="button" id="solid">3D</button>
-	<button type="button" id="fly" title="Free flight" data-say="text:fly title:free-flight">Fly</button>
-	<button type="button" id="globe" aria-label="Globe" title="Globe" data-say="aria-label:globe title:globe" hidden></button>
-	<button type="button" data-zoom="2" aria-label="Zoom out" data-say="aria-label:zoom-out"></button>
-	<button type="button" data-zoom=".5" aria-label="Zoom in" data-say="aria-label:zoom-in"></button>
 </div>
-<!-- The field and each button open one of the parts below them. A new part needs a button here and an element there, or panel.add from a module -->
-<div id="panel" hidden>
-	<div id="bar">
-		<input type="search" role="combobox" aria-controls="search" aria-expanded="false" aria-autocomplete="list" aria-label="Search" placeholder="Search" data-say="aria-label:search placeholder:search" autocomplete="off" spellcheck="false" enterkeyhint="search">
-		<button type="button" aria-controls="worlds" aria-expanded="false" data-say="text:worlds" hidden>Worlds</button>
-		<button type="button" aria-controls="layers" aria-expanded="false" data-say="text:layers" hidden>Layers</button>
+<!-- How to steer in free flight, and the way out of it -->
+<div id="steer" role="status">
+	<span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+	<span class="keys" data-say="text:fly-around">move</span>
+	<span class="keys"><kbd data-say="text:key-space">Space</kbd><kbd data-say="text:key-shift">Shift</kbd></span>
+	<span class="keys" data-say="text:fly-up">up, down</span>
+	<span class="keys" data-say="text:drag-to-look">Drag to look</span>
+	<span class="fingers" data-say="text:fingers-to-look">One finger to look, two to move</span>
+	<button type="button" id="leave" data-say="text:leave-flight">Leave flight</button>
+</div>
+<div id="camera" role="group" aria-label="View" data-say="aria-label:view">
+	<div><button type="button" id="looks" aria-controls="look" aria-expanded="false" aria-label="Map look" title="Map look" data-say="aria-label:map-look title:map-look"></button></div>
+	<div>
+		<button type="button" id="compass" aria-label="Turn north" title="Turn north" data-say="aria-label:turn-north title:turn-north"><i></i></button>
+		<button type="button" id="flat">2D</button>
+		<button type="button" id="solid">3D</button>
 	</div>
+	<div>
+		<button type="button" data-zoom=".5" aria-label="Zoom in" title="Zoom in" data-say="aria-label:zoom-in title:zoom-in"></button>
+		<button type="button" data-zoom="2" aria-label="Zoom out" title="Zoom out" data-say="aria-label:zoom-out title:zoom-out"></button>
+	</div>
+	<div><button type="button" id="home" aria-label="Back to the start" title="Back to the start" data-say="aria-label:home title:home"></button></div>
+</div>
+<div id="look" role="group" aria-label="Map look" data-say="aria-label:map-look" hidden>
+	<div id="over" hidden></div>
+	<button type="button" id="globe" class="switch" data-say="text:globe" hidden>Globe</button>
+	<button type="button" id="ruler" data-say="text:measure" hidden>Measure</button>
+	<button type="button" id="fly" data-say="text:free-flight">Free flight</button>
+</div>
+<!-- Below the search stands #start, or one of the parts after it. A new part needs a button here and an element there, or panel.add from a module -->
+<div id="panel" hidden>
+	<button type="button" id="grip" aria-label="Panel" data-say="aria-label:panel" aria-expanded="false"></button>
+	<div id="bar">
+		<input type="search" role="combobox" aria-controls="search" aria-expanded="false" aria-autocomplete="list" aria-label="Search" placeholder="Search places, 120 -40" data-say="aria-label:search placeholder:search-hint" autocomplete="off" spellcheck="false" enterkeyhint="search">
+		<button type="button" aria-controls="worlds" aria-expanded="false" title="Worlds" data-say="title:worlds" hidden></button>
+	</div>
+	<div id="start">
+		<div id="layers" role="group" aria-label="Layers" data-say="aria-label:layers" hidden></div>
+		<div id="added" hidden></div>
+		<button type="button" id="see" aria-controls="around" aria-expanded="false" data-say="text:list-in-view" hidden>List what is in view</button>
+	</div>
+	<header id="head" hidden><button type="button" class="back" aria-label="Back" data-say="aria-label:back"></button><strong></strong></header>
 	<div id="search" hidden>
 		<ul></ul>
 		<p role="status" data-say="text:nothing-found" hidden>Nothing found</p>
 	</div>
 	<nav id="worlds" aria-label="Worlds" data-say="aria-label:worlds" hidden></nav>
-	<div id="layers" role="group" aria-label="Layers" data-say="aria-label:layers" hidden></div>
+	<div id="around" hidden></div>
 	<section id="card" tabindex="-1" hidden>
-		<header><strong></strong><button type="button" id="close" aria-label="Close" data-say="aria-label:close"></button></header>
-		<p></p>
+		<header><button type="button" id="close" class="back" aria-label="Back" data-say="aria-label:back"></button><strong></strong></header>
+		<p id="about"></p>
+		<div id="actions">
+			<button type="button" id="closer"><span data-say="text:look-closer">Look closer</span></button>
+			<button type="button" id="link"><span data-say="text:copy-link">Copy link</span></button>
+			<button type="button" id="from-here"><span data-say="text:measure">Measure</span></button>
+		</div>
+		<div id="details"></div>
 		<button type="button" id="place" class="copies"><span></span></button>
 	</section>
 </div>
@@ -284,12 +322,16 @@ const files = {};
 for (const [url, text] of Object.entries(files)) early[url] ??= new Response(Uint8Array.from(atob(text), letter => letter.charCodeAt()));
 </script>
 <script type="module" data-cfasync="false" src="panel.js"></script>
+<script type="module" data-cfasync="false" src="sheet.js"></script>
 <!-- These need the view. start.js starts them when it is there -->
 <template id="later">
 <script type="module" data-cfasync="false" src="where.js"></script>
+<script type="module" data-cfasync="false" src="place-card.js"></script>
+<script type="module" data-cfasync="false" src="around.js"></script>
 <!-- scripts of modules -->
 <script type="module" data-cfasync="false" src="search.js"></script>
 <script type="module" data-cfasync="false" src="relief.js"></script>
+<script type="module" data-cfasync="false" src="look.js"></script>
 <!-- extra.js of the owner -->
 </template>
 <script type="module" data-cfasync="false" src="start.js"></script>

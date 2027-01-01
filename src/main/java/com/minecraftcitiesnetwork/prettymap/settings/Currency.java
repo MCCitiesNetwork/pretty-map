@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.configurate.ConfigurationNode;
 
@@ -12,6 +14,9 @@ import org.spongepowered.configurate.ConfigurationNode;
 public record Currency(@NotNull String form) {
 
     private static final String AMOUNT = "{amount}";
+    /** Copied for each price, as threads cannot share one, and making one anew is slow. */
+    private static final Map<Locale, DecimalFormat> WHOLE = new ConcurrentHashMap<>();
+    private static final Map<Locale, DecimalFormat> CENTS = new ConcurrentHashMap<>();
 
     /** @param usual the form for a file without one, or with one that has no place for the number */
     public static @NotNull Currency read(@NotNull ConfigurationNode file, @NotNull SettingReader reader, @NotNull String usual) {
@@ -30,7 +35,8 @@ public record Currency(@NotNull String form) {
         }
         BigDecimal rounded = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_EVEN);
         boolean isWhole = rounded.stripTrailingZeros().scale() <= 0;
-        String amount = new DecimalFormat(isWhole ? "#,##0" : "#,##0.00", DecimalFormatSymbols.getInstance(language)).format(rounded);
-        return this.form.replace(AMOUNT, amount);
+        DecimalFormat format = (isWhole ? WHOLE : CENTS).computeIfAbsent(language,
+                key -> new DecimalFormat(isWhole ? "#,##0" : "#,##0.00", DecimalFormatSymbols.getInstance(key)));
+        return this.form.replace(AMOUNT, ((DecimalFormat) format.clone()).format(rounded));
     }
 }

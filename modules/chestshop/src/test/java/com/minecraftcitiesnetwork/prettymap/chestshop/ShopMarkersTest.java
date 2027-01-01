@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.chestshop;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import io.paradaux.treasury.api.market.ShopResult;
 import java.io.BufferedReader;
 import java.io.StringReader;
@@ -43,7 +44,7 @@ class ShopMarkersTest {
     }
 
     private void use(ShopSettings settings) {
-        this.markers = new ShopMarkers(settings, new DecimalFormat("$#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT))::format);
+        this.markers = new ShopMarkers(settings, Messages.english(), new DecimalFormat("$#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT))::format);
     }
 
     private Marker shop(@Nullable String buy, @Nullable String sell, int batch, @Nullable Integer stock,
@@ -72,6 +73,7 @@ class ShopMarkersTest {
     @Test
     void whatCannotBeHadComesLast() {
         Marker soldOut = shop("5", null, 16, 15, 100, "Ann");
+        Assertions.assertEquals("Diamond $0.31 (sold out)", soldOut.label());
         Assertions.assertTrue(soldOut.detail().contains("(sold out)"));
         Marker full = shop(null, "5", 16, 640, 3, "Ann");
         Assertions.assertTrue(full.detail().contains("(full)"));
