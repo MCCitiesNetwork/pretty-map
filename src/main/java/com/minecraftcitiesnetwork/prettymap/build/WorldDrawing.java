@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -62,6 +63,11 @@ final class WorldDrawing {
     private static final long SAVE_LAND_EVERY = 60_000;
     /** Changes are in the journals as well. */
     private static final long SAVE_EVERY = 300_000;
+    /** Of a large world these files have hundreds of megabytes. Then it waits so many times longer than it took to write them the last time. */
+    private static final int SAVE_PAUSE = 50;
+    /** So long it may ask the disk which regions were saved, and the same while it goes through them for the first time. Then it goes on the next time. */
+    private static final long LOOK_AT_ONCE = TimeUnit.MILLISECONDS.toNanos(20);
+    private static final long FIRST_LOOK_AT_ONCE = TimeUnit.MILLISECONDS.toNanos(200);
     /** How often to ask the server what is different in its memory. */
     static final long NOTICE_EVERY = 200;
     /** The same while no page is open. The server keeps no chunk that is gone for longer than three times this. */
@@ -145,6 +151,10 @@ final class WorldDrawing {
     private boolean areLooksUnsent;
     private int left;
     private long lastSave = System.currentTimeMillis();
+    private long saveTook;
+    /** The region to look at next, and how many nobody has looked at since the start. */
+    private int nextRegion;
+    private int unseenRegions;
     private long lastShown;
     private long lastNotice;
     private long lastGround;
@@ -175,6 +185,7 @@ final class WorldDrawing {
         this.patches = patches();
         this.regionsInOrder = this.patches.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5)).distinct()
                 .sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
+        this.unseenRegions = this.regionsInOrder.size();
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
@@ -700,13 +711,20 @@ final class WorldDrawing {
 
     /**
      * Finds the chunks that were saved again with other blocks: those that changed while the map was off, and whatever
-     * nobody noticed.
+     * nobody noticed. Of a large world it looks at a part each time.
+     *
+     * @return whether there are regions that nobody has looked at since the start, so that it should go on soon
      */
-    void look(long now) {
-        for (ChunkPlace region : this.regionsInOrder) {
+    boolean look(long now) {
+        long start = System.nanoTime();
+        long most = this.unseenRegions > 0 ? FIRST_LOOK_AT_ONCE : LOOK_AT_ONCE;
+        for (int left = this.regionsInOrder.size(); left > 0 && System.nanoTime() - start < most; left--) {
             if (this.isStopped.getAsBoolean()) {
-                return;
+                return false;
             }
+            ChunkPlace region = this.regionsInOrder.get(this.nextRegion);
+            this.nextRegion = (this.nextRegion + 1) % this.regionsInOrder.size();
+            this.unseenRegions = Math.max(0, this.unseenRegions - 1);
             try {
                 // 0 when there is no such file
                 long touched = this.regions.file(region.x(), region.z()).toFile().lastModified();
@@ -724,6 +742,7 @@ final class WorldDrawing {
                 letGoOfFiles();
             }
         }
+        return this.unseenRegions > 0;
     }
 
     private boolean look(@NotNull ChunkPlace region, int @NotNull [] savedAt, boolean isFirst, long now) throws IOException {
@@ -1249,7 +1268,7 @@ final class WorldDrawing {
     }
 
     boolean isSaveDue(long now) {
-        return this.isUnsaved && now - this.lastSave > (this.left > 0 ? SAVE_LAND_EVERY : SAVE_EVERY);
+        return this.isUnsaved && now - this.lastSave > Math.max(this.left > 0 ? SAVE_LAND_EVERY : SAVE_EVERY, this.saveTook * SAVE_PAUSE);
     }
 
     /** Writes down everything that is only in memory. */
@@ -1258,6 +1277,7 @@ final class WorldDrawing {
         if (!this.isUnsaved) {
             return;
         }
+        long start = System.nanoTime();
         try {
             // Nobody would know after a restart which of the files from afar are behind
             drawFromAfar(true);
@@ -1270,6 +1290,7 @@ final class WorldDrawing {
             this.ahead.clear();
             this.noted.clear();
             this.isUnsaved = false;
+            this.saveTook = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         } catch (IOException ex) {
             this.logger.log(Level.WARNING, "Could not save the map. Trying again later.", ex);
         }

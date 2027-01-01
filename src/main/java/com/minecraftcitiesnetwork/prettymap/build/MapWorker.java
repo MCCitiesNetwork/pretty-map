@@ -362,7 +362,11 @@ public final class MapWorker implements Runnable {
         }
         if (now - this.lastLook >= LOOK_EVERY) {
             this.lastLook = now;
-            each("look at the saved files of", world -> world.look(now));
+            each("look at the saved files of", world -> {
+                if (world.look(now)) {
+                    this.lastLook = 0;
+                }
+            });
         }
         boolean isBusy = this.isServerBusy.getAsBoolean();
         boolean isPaused = this.isPaused;
