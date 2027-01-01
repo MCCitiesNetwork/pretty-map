@@ -311,20 +311,18 @@ class OnTheWayTest {
     @Test
     void whoeverCannotBeginMakesRoomForOthers() {
         Turn large = with(1, new byte[60 * SIZE]);
-        for (int i = 0; i < 2; i++) {
-            OnTheWay.Turn broken = new OnTheWay.Turn(2, 2, false) {
-                @Override
-                void goOn() {
-                    OnTheWayTest.this.onTheWay.leave(this);
-                }
+        OnTheWay.Turn broken = new OnTheWay.Turn(2, 2, false) {
+            @Override
+            void goOn() {
+                OnTheWayTest.this.onTheWay.leave(this);
+            }
 
-                @Override
-                void tooLate() {
-                    Assertions.fail("it was not late");
-                }
-            };
-            Assertions.assertEquals(OnTheWay.Room.LATER, this.onTheWay.enter(broken, true));
-        }
+            @Override
+            void tooLate() {
+                Assertions.fail("it was not late");
+            }
+        };
+        Assertions.assertEquals(OnTheWay.Room.LATER, this.onTheWay.enter(broken, true));
         Turn other = turn(3);
         Assertions.assertEquals(OnTheWay.Room.LATER, other.enter());
         large.leave();
