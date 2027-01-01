@@ -35,6 +35,8 @@ final class Streams implements AutoCloseable {
         this.socket = new Socket("127.0.0.1", port);
         // Or Linux waits 40 ms with each small message
         this.socket.setTcpNoDelay(true);
+        // Nothing else ends a test that waits here in vain
+        this.socket.setSoTimeout(15_000);
         this.out = this.socket.getOutputStream();
         this.in = new DataInputStream(new BufferedInputStream(this.socket.getInputStream()));
         this.out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));

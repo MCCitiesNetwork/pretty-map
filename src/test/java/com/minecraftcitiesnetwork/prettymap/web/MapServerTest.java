@@ -295,7 +295,7 @@ class MapServerTest {
 
     /** Nobody can know whether there is room later, but whoever has waited for so long gets an answer. */
     @Test
-    void whoeverWaitsInVainHearsSo() throws IOException {
+    void whoeverWaitsInVainHearsSo() throws IOException, InterruptedException {
         AtomicLong now = new AtomicLong();
         OnTheWay onTheWay = this.server.onTheWay();
         onTheWay.follow(now::get);
@@ -318,7 +318,7 @@ class MapServerTest {
         try (Streams visitor = new Streams(this.server.port(), 1 << 16)) {
             visitor.ask(1, "/data/0/-1_2.gz?v=5");
             while (onTheWay.waiting() == 0) {
-                Thread.yield();
+                Thread.sleep(1);
             }
             now.addAndGet(OnTheWay.PATIENCE + 1);
             Assertions.assertNotEquals(OK, visitor.headersOf(1).content()[0]);
