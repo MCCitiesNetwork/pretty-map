@@ -639,6 +639,26 @@ class GroundMapTest {
         compareFiles(before, folder);
     }
 
+    /** Nobody looks at the finer one otherwise, so this drawing has to write both. */
+    @Test
+    void aBrokenFileThatIsMadeOfAnotherBrokenOneBringsBothBack() throws IOException {
+        Random random = random(7);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        GroundMap map = open(2);
+        for (int i = 0; i < 2; i++) {
+            GroundMap.Place place = new GroundMap.Place(i * 12, i * 12);
+            land.put(place, hills(random));
+            map.put(place.x(), place.z(), land.get(place));
+        }
+        map.draw();
+        map.relax();
+        Files.delete(this.folder.resolve("4/1_1.gz"));
+        Files.delete(this.folder.resolve("5/0_0.gz"));
+        map.touch(0, 0);
+        map.draw();
+        compareWithPlain(land, this.folder);
+    }
+
     /** What it is made of or what lies beside it cannot be read just then. It must not pass for empty land after that. */
     @ParameterizedTest
     @CsvSource({"3/1_1.gz, 4/0_0.gz", "4/1_0.gz, 4/0_0.gz", "3/2_1.gz, 4/[01]_[01].gz", "3/2_2.gz, 4/[01]_[01].gz"})
