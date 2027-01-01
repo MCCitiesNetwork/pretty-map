@@ -67,6 +67,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- No size that an owner sets is cut down. `Worlds.tooLarge` only refuses what the server has no memory for, and `FARTHEST_BORDER` only limits what a new map begins with. So think of a world of 196,608 x 98,304 blocks:
+  it has 1.7 million files, 74,000 region files and heights whose number does not fit into 31 bits. Whatever goes through all files, patches or regions may do so once at the start, and otherwise only a part at a time, as
+  `WorldDrawing.look` does. `FileBook` holds what is known of each file in about 10 bytes: never keep an object for each.
+- Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
+  Until it is here, `choose.js` keeps the rough city and `pieces.read` waits.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
   the ledger forgets those patches, then they come off the land from afar, and only then their files go.
 - `area.txt` in the folder of a world (`DrawnArea`) says which area it was drawn for, and with which `Sight`: kind, roof and depth of caves. Another sight draws that world anew.
