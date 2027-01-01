@@ -158,6 +158,7 @@ final class WorldDrawing {
     /** Whether pages have to hear that blocks or props look different, even if nothing else changed. */
     private boolean areLooksUnsent;
     private int left;
+    private boolean hasCounted;
     private boolean isPassing;
     private long lastSave = System.currentTimeMillis();
     private long saveTook;
@@ -532,6 +533,11 @@ final class WorldDrawing {
         return this.left;
     }
 
+    /** False until {@link #left} says something, such as while it is not known yet what stands in the world without being a block. */
+    boolean hasCounted() {
+        return this.hasCounted;
+    }
+
     /** What changed comes first, then what is nearest to the middle. Null when there is nothing to do yet. */
     @Nullable Task next(long now) {
         if (this.arePropsNew && this.props.isReady()) {
@@ -546,6 +552,7 @@ final class WorldDrawing {
             this.shared.clear();
         }
         this.left = this.open.size() + this.flights.size();
+        this.hasCounted = true;
         ChunkLedger.Place built = this.waiting.first();
         if (built != null && this.waiting.dueAt(built) + leisure() <= now) {
             // Below zero, so that it comes before new land, and what waits for longest comes first
