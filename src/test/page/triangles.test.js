@@ -93,7 +93,8 @@ for (const [name, rings] of Object.entries(SHAPES)) {
 }
 
 test('an outline that crosses itself does not hold up the page', () => {
+	// It takes a fifth of a second, on a busy computer 12 times as long, and without PATIENCE in triangles.js more than a minute
 	const start = performance.now();
 	triangles(Array.from({ length: 10_000 }, () => [random(1000), random(1000)]));
-	assert.ok(performance.now() - start < 2000);
+	assert.ok(performance.now() - start < 20_000);
 });

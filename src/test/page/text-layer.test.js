@@ -2,14 +2,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-/** As much of an element as the list and the panel ask for. */
+/** As much of an element as the list asks for. */
 const element = more => ({ children: [], dataset: {}, attributes: {}, textContent: '', listeners: {},
 	setAttribute(name, value) { this.attributes[name] = String(value); }, getAttribute(name) { return this.attributes[name]; },
-	addEventListener() { }, querySelector: () => element(), querySelectorAll: () => [], replaceChildren(...all) { this.children = all; }, ...more });
-const list = element({ id: 'layers' }), opener = element({ attributes: { 'aria-controls': 'layers' } });
-const panel = element({ querySelectorAll: () => [opener] });
+	addEventListener() { }, querySelector: () => element(), querySelectorAll: () => [], replaceChildren(...all) { this.children = all; this.textContent = all.filter(one => typeof one === 'string').join(''); }, ...more });
+const list = element();
 Object.assign(globalThis, { say: (name, english) => english, addEventListener() { }, requestAnimationFrame() { }, wear() { }, innerWidth: 1000, innerHeight: 700, visualViewport: element(),
-	document: { querySelector: name => ({ '#layers': list, '#panel': panel })[name] ?? element(), createElement: () => element(), addEventListener() { } } });
+	document: { querySelector: name => name === '#over' ? list : element(), createElement: () => element(), addEventListener() { } } });
 const { areTextsShown } = await import('../../main/resources/web/text-layer.js');
 const { settings } = await import('../../main/resources/web/settings.js');
 const { redraw } = await import('../../main/resources/web/redraw.js');

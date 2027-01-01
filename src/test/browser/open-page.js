@@ -92,6 +92,9 @@ export async function rest() {
 	while ((await look(true)).changed > 0) assert.ok(Date.now() < until, 'the picture never stands still');
 }
 
+/** Opens the box with what changes how all of the map looks. */
+export const openLook = () => page.getByRole('button', { name: 'Map look' }).click();
+
 export const camera = () => page.evaluate(() => ({ x: view.cam.x, z: view.cam.z, distance: view.cam.d, pitch: view.cam.p, turn: view.cam.r }));
 
 export async function isFine() {

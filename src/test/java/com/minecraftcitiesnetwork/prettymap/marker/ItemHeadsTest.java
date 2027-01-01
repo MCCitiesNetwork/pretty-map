@@ -1,4 +1,4 @@
-package com.minecraftcitiesnetwork.prettymap.lands;
+package com.minecraftcitiesnetwork.prettymap.marker;
 
 import com.minecraftcitiesnetwork.prettymap.skin.SkinWebsites;
 import com.sun.net.httpserver.HttpServer;
@@ -26,10 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Asks a website of its own, on this computer. */
-class HeadsTest {
+class ItemHeadsTest {
 
     private static final int PATIENCE = 20;
-    private static final String TEXTURES = Icon.TEXTURES + Base64.getEncoder().encodeToString(
+    private static final String TEXTURES = ItemIcon.TEXTURES + Base64.getEncoder().encodeToString(
             "{\"textures\": {\"SKIN\": {\"url\": \"http://textures.minecraft.net/texture/12ab\"}}}".getBytes(StandardCharsets.UTF_8));
 
     @TempDir
@@ -66,7 +66,7 @@ class HeadsTest {
         this.logger.addHandler(new Handler() {
             @Override
             public void publish(LogRecord line) {
-                HeadsTest.this.failed.release();
+                ItemHeadsTest.this.failed.release();
             }
 
             @Override
@@ -84,8 +84,8 @@ class HeadsTest {
         this.website.stop(0);
     }
 
-    private Heads heads() {
-        return new Heads(this.folder.resolve("heads"), () -> new SkinWebsites(this.players, this.address + "/skins/" + SkinWebsites.SKIN), this.come::release, this.logger);
+    private ItemHeads heads() {
+        return new ItemHeads(this.folder.resolve("heads"), () -> new SkinWebsites(this.players, this.address + "/skins/" + SkinWebsites.SKIN), this.come::release, this.logger);
     }
 
     private static void await(Semaphore what) throws InterruptedException {
@@ -94,13 +94,13 @@ class HeadsTest {
 
     @Test
     void aHeadWithItsOwnSkinNeedsNobodyWhoKnowsPlayers() throws InterruptedException {
-        try (Heads heads = heads()) {
+        try (ItemHeads heads = heads()) {
             Assertions.assertNull(heads.get(TEXTURES));
             await(this.come);
             Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(TEXTURES));
         }
         Assertions.assertEquals(List.of("/skins/12ab"), this.asked);
-        try (Heads heads = heads()) {
+        try (ItemHeads heads = heads()) {
             Assertions.assertNull(heads.get(TEXTURES));
             await(this.come);
             Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(TEXTURES));
@@ -111,21 +111,21 @@ class HeadsTest {
 
     @Test
     void aPlayerIsLookedUpWhereTheOwnerWants() throws InterruptedException {
-        try (Heads heads = heads()) {
-            Assertions.assertNull(heads.get(Icon.PLAYER + "Steve"));
+        try (ItemHeads heads = heads()) {
+            Assertions.assertNull(heads.get(ItemIcon.PLAYER + "Steve"));
             await(this.come);
-            Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(Icon.PLAYER + "Steve"));
-            Assertions.assertNull(heads.get(Icon.PLAYER + "Steve"), "each is given only once");
+            Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(ItemIcon.PLAYER + "Steve"));
+            Assertions.assertNull(heads.get(ItemIcon.PLAYER + "Steve"), "each is given only once");
             await(this.come);
-            Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(Icon.PLAYER + "Steve"));
+            Assertions.assertArrayEquals(new byte[] {1, 2, 3}, heads.get(ItemIcon.PLAYER + "Steve"));
         }
         Assertions.assertEquals(List.of("/who/Steve", "/skins/12ab"), this.asked);
     }
 
     @Test
     void whoIsNotKnownIsNotAskedForAgainAndAgain() throws InterruptedException {
-        try (Heads heads = heads()) {
-            String odd = Icon.PLAYER + "a/../b?c";
+        try (ItemHeads heads = heads()) {
+            String odd = ItemIcon.PLAYER + "a/../b?c";
             Assertions.assertNull(heads.get(odd));
             await(this.failed);
             Assertions.assertNull(heads.get(odd));
@@ -141,8 +141,8 @@ class HeadsTest {
     @Test
     void nobodyIsAskedWhenTheOwnerWantsNone() {
         this.players = "";
-        try (Heads heads = heads()) {
-            Assertions.assertNull(heads.get(Icon.PLAYER + "Steve"));
+        try (ItemHeads heads = heads()) {
+            Assertions.assertNull(heads.get(ItemIcon.PLAYER + "Steve"));
         }
         Assertions.assertEquals(List.of(), this.asked);
     }

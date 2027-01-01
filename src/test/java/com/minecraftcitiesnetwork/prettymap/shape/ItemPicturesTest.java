@@ -32,6 +32,8 @@ class ItemPicturesTest {
                   "north": {"texture": "#side"}, "south": {"texture": "#side"}, "west": {"texture": "#side"}, "east": {"texture": "#side"}}}]}""");
         write("test/items/flat.json", """
                 {"model": {"type": "model", "model": "test:flat", "tints": [{"type": "dye", "default": -1}]}}""");
+        write("test/items/bottle.json", """
+                {"model": {"type": "model", "model": "test:flat", "tints": [{"type": "minecraft:potion", "default": -13083194}]}}""");
         write("test/models/flat.json", """
                 {"parent": "minecraft:item/generated", "textures": {"layer0": "test:white", "layer1": "test:half"}}""");
         write("minecraft/items/player_head.json", """
@@ -98,6 +100,12 @@ class ItemPicturesTest {
         Assertions.assertTrue((top >> 16 & 255) > 240 && (top >> 8 & 255) == 0, "the top is red and bright");
         Assertions.assertEquals(0, left >> 16 & 255);
         Assertions.assertTrue((left >> 8 & 255) > (right >> 8 & 255) + 30, "the left side is lighter than the right one");
+    }
+
+    @Test
+    void aBottleHasTheColourOfWhatIsInIt() throws IOException {
+        Assertions.assertEquals(0xffff2020, at(draw("test:bottle", 0xff2020, null), 20, 20));
+        Assertions.assertEquals(0xff385dc6, at(draw("test:bottle", -1, null), 20, 20));
     }
 
     @Test

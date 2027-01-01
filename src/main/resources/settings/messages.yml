@@ -8,16 +8,41 @@ clock: 24
 # On the page
 page:
   search: Search
+  search-hint: Search places, 120 -40
+  search-hint-players: Search places, players, 120 -40
+  nothing-found: Nothing found
+  panel: Panel
+  back: Back
   worlds: Worlds
   layers: Layers
+  more: '{count} more'
+  fewer: Fewer
+  on-the-map: '{count} on the map'
+  no-players: Nobody is on the map
+  everybody: Show all
   players: Players
   player: Player
-  no-players: No players
-  nothing-found: Nothing found
-  close: Close
+  following: Following {name}
+  follow-again: Follow again
+  stop-following: Stop following
+  list-in-view: List what is in view
+  in-view: In view
+  show-all: All {count}
+  nothing-here: Nothing here. Move the map, or switch on more layers.
+  this-place: This place
+  height: Height {height}
+  look-closer: Look closer
+  copy-link: Copy link
+  coordinates: Coordinates
+  copy: Copy
+  copied: Copied
+  not-copied: Not copied
   view: View
+  map-look: Map look
+  turn-north: Turn north
   zoom-in: Zoom in
   zoom-out: Zoom out
+  home: Back to the start
   globe: Globe
   world-time: World time
   time-of-day: Time of day
@@ -28,15 +53,18 @@ page:
   sea-level: Sea level
   grid-of-maps: Grid of in-game maps
   text-displays: Text displays
-  fly: Fly
   free-flight: Free flight
-  coordinates: Coordinates
-  copy: Copy
-  copied: Copied
-  not-copied: Not copied
+  fly-around: move
+  fly-up: up, down
+  key-space: Space
+  key-shift: Shift
+  drag-to-look: Drag to look
+  fingers-to-look: One finger to look, two to move
+  leave-flight: Leave flight
   measure: Measure
   undo: Undo
   clear: Clear
+  close: Close
   length: Length
   area: Area
   height-difference: Height difference
@@ -73,7 +101,7 @@ game:
   why-sneaking: while you sneak
   why-underground: while you are underground
 
-# Words that the plugin puts into texts about claims, plots and warps
+# Words that the plugin puts into texts about claims, plots, warps and shops
 cards:
   size: '{width} x {height} blocks'
   up-to: up to {size}
@@ -95,6 +123,13 @@ cards:
   plots: '{count} plots'
   chunk: 1 chunk
   chunks: '{count} chunks'
+  deal: '{amount} for {price}'
+  in-stock: '{deal} ({count} in stock)'
+  sold-out: '{deal} (sold out)'
+  full: '{deal} (full)'
+  buys-for: (buys for {price})
+  server-shop: Server shop
+  frozen: Nobody can trade here right now
   day: 1 day
   days: '{count} days'
   hour: 1 hour

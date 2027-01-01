@@ -2,7 +2,7 @@
 // differently, and never waits for a fixed time, only until something is there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PATIENCE, errors, isFine, look, map, noteErrors, open, openEmpty, page, rest, settle } from './open-page.js';
+import { PATIENCE, errors, isFine, look, map, noteErrors, open, openEmpty, openLook, page, rest, settle } from './open-page.js';
 
 test('the whole town is drawn', async () => {
 	await open();
@@ -82,7 +82,7 @@ test('flat land is as light in rough cells as in real blocks', async () => {
 test('it gets dark at night', async () => {
 	await open('0,0,200,30,0');
 	const { light } = await look();
-	await page.getByRole('button', { name: 'Layers' }).click();
+	await openLook();
 	await page.getByRole('button', { name: 'Night' }).click();
 	await page.waitForFunction(() => view.relief);
 	await isFine();
@@ -94,7 +94,7 @@ test('the grid lies on the borders of the maps in the game', async () => {
 	// Near a corner of four of them, west and north of 0
 	await open('-50,-80,90,0,0');
 	await rest();
-	await page.getByRole('button', { name: 'Layers' }).click();
+	await openLook();
 	await page.getByRole('button', { name: 'Grid of in-game maps' }).click();
 	await page.waitForFunction(() => view.relief);
 	await isFine();
@@ -156,11 +156,9 @@ test('a claim is painted onto whatever stands there, however high it is', async 
 		view.touch();
 	}));
 	const bare = await roof(), wanted = bare.map((part, i) => part / 2 + (i ? 0 : 127.5));
-	await page.getByRole('button', { name: 'Layers' }).click();
 	await page.getByRole('button', { name: 'Claims' }).click();
 	const until = Date.now() + PATIENCE;
 	for (let now = bare; now.some((part, i) => Math.abs(part - wanted[i]) > 6); now = await roof()) assert.ok(Date.now() < until, `the roof is ${now} instead of ${wanted}`);
-	await page.keyboard.press('Escape');
 	await page.mouse.click(520, 330);
 	await page.locator('#card', { hasText: 'Old Mill' }).waitFor();
 	await isFine();

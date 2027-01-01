@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const kept = new Map();
 const element = { querySelectorAll: () => [], addEventListener() { }, children: [], dataset: {}, classList: { toggle() { } } };
 Object.assign(globalThis, { say: (name, english) => english, addEventListener() { }, requestAnimationFrame: () => 0, visualViewport: element, innerWidth: 1000, innerHeight: 700,
-	document: { querySelector: () => element, addEventListener() { } }, matchMedia: () => ({ matches: false }),
+	document: { querySelector: () => element, createElement: () => ({ ...element }), addEventListener() { } }, matchMedia: () => ({ matches: false }),
 	localStorage: { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) },
 	distanceFor: blocks => blocks, homeOf: () => [0, 0, 100, 0, 0] });
 const { AIR, Blocks, HIDDEN } = await import('../../main/resources/web/blocks.js');

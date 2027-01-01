@@ -25,5 +25,6 @@ export function showWebsite({ website, logo }) {
 		picture.src = `icons/${logo}.png`;
 	}
 	link.dataset.logo = logo ?? '';
-	document.querySelector('#camera').before(link);
+	// map.css moves the box for flying below it, and finds only what comes later
+	document.querySelector('#steer').before(link);
 }
