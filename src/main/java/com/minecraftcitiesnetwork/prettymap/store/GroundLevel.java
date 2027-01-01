@@ -5,13 +5,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -62,8 +60,6 @@ final class GroundLevel {
     private final Broken broken;
     /** Those in memory, and the one that nobody has asked for the longest comes first. */
     private final Map<Integer, File> files = new LinkedHashMap<>(16, 0.75F, true);
-    /** Those that were broken. They have to be written, whatever else changes. */
-    private final Set<Integer> mended = new HashSet<>();
     /** The one that was asked for last, as the next question is mostly about the same one. */
     private int lastPlace = -1;
     private File last = NOTHING;
@@ -96,6 +92,12 @@ final class GroundLevel {
     private @NotNull PieceStore.Key keyOf(int place) {
         int wide = this.size / WIDE;
         return new PieceStore.Key(this.level, this.west + place % wide, this.north + place / wide);
+    }
+
+    /** The same for one of the numbers of {@link #filesIn}. */
+    @NotNull Box areaOf(int file) {
+        int wide = this.size / WIDE;
+        return new Box(file % wide * WIDE, file / wide * WIDE, WIDE, WIDE);
     }
 
     private static int partOf(int x, int z) {
@@ -145,7 +147,6 @@ final class GroundLevel {
             File empty = new File();
             empty.isChanged = true;
             this.files.put(place, empty);
-            this.mended.add(place);
             this.broken.mend(areaOf(key));
             return empty;
         }
@@ -198,14 +199,15 @@ final class GroundLevel {
     /** The same for a place that is about to change, with all that {@link #spread} looks at then. */
     void bringToChange(@NotNull Box place) throws IOException {
         bring(place.grow(1));
-        Box pieces = place.in(this.all).onMultiplesOf(CELLS).dividedBy(CELLS);
+        Box pieces = place.grow(1).in(this.all).onMultiplesOf(CELLS).dividedBy(CELLS);
         for (int i = 0; i < pieces.columns(); i++) {
             int x = (pieces.x() + i % pieces.wide()) * CELLS;
             int z = (pieces.z() + i / pieces.wide()) * CELLS;
             File file = file(x, z);
-            if (file.pieces[partOf(x, z)] == null || (file.fresh >> partOf(x, z) & 1) == 1) {
+            Box piece = new Box(x, z, CELLS, CELLS);
+            if (file.pieces[partOf(x, z)] == null ? piece.meets(place) : (file.fresh >> partOf(x, z) & 1) == 1) {
                 // Nobody knows yet what lies around it
-                bring(new Box(x, z, CELLS, CELLS).grow(1));
+                bring(piece.grow(1));
             }
         }
     }
@@ -256,6 +258,7 @@ final class GroundLevel {
             int north = (pieces.z() + i / pieces.wide()) * CELLS;
             File file = file(west, north);
             int part = partOf(west, north);
+            file.isChanged |= file.isOther;
             if (file.pieces[part] == null) {
                 continue;
             }
@@ -277,18 +280,17 @@ final class GroundLevel {
     }
 
     /**
-     * Writes the files that show any of these places and are not on the disk like that. {@link #spread} has to come first.
+     * Writes the files that are not on the disk as they are now. {@link #spread} has to come first.
      *
+     * @param isLater says by what a file covers whether more of it is about to change. It then stays until that has happened: new pieces
+     *                there do not know yet what lies around them, and no file has to be written twice
      * @param written gets the files that are different now
      */
-    void write(@NotNull List<Box> places, @NotNull List<PieceStore.Key> written) throws IOException {
-        Set<Integer> numbers = new TreeSet<>(this.mended);
-        places.forEach(place -> numbers.addAll(filesIn(place.grow(1))));
+    void write(@NotNull Predicate<Box> isLater, @NotNull List<PieceStore.Key> written) throws IOException {
+        List<Integer> numbers = this.files.entrySet().stream().filter(file -> file.getValue().isChanged).map(Map.Entry::getKey)
+                .filter(number -> !isLater.test(areaOf(number))).sorted().toList();
         for (int number : numbers) {
-            File file = file(number % (this.size / WIDE) * WIDE, number / (this.size / WIDE) * WIDE);
-            if (!file.isChanged && !file.isOther) {
-                continue;
-            }
+            File file = this.files.get(number);
             ByteBuffer[] parts = new ByteBuffer[PIECES];
             for (int k = 0; k < PIECES; k++) {
                 parts[k] = file.pieces[k] == null ? null : file.pieces[k].content();
@@ -301,7 +303,6 @@ final class GroundLevel {
             }
             file.isChanged = false;
             file.isOther = false;
-            this.mended.remove(number);
         }
     }
 

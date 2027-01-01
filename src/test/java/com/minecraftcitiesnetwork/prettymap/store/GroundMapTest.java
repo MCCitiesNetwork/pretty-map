@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GroundMapTest {
 
     private static final int HIGH = 100;
+    private static final long SEED = Long.getLong("prettymap.seed", 0);
 
     @TempDir
     private Path folder;
@@ -253,6 +254,7 @@ class GroundMapTest {
     @Test
     void whoAsksWhileTheLandChangesGetsWhatThereWasOrWhatThereIs() throws Exception {
         GroundMap ground = open(2);
+        // Always the same: with nine holes around it, the height of a spot comes from many others, as at the edge
         Patch.Ground low = hills(new Random(5));
         Patch.Ground high = hills(new Random(6));
         List<byte[]> tops = new ArrayList<>();
@@ -306,7 +308,7 @@ class GroundMapTest {
     @ParameterizedTest
     @CsvSource({"1, 60", "3, 60", "1000, 40"})
     void withLittleInMemoryAllFilesAreTheSame(int atOnce, int rounds) throws IOException {
-        Random random = new Random(3);
+        Random random = random(3);
         Path other = this.folder.resolve("other");
         PieceStore stores = new PieceStore(other);
         GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
@@ -337,6 +339,58 @@ class GroundMapTest {
                 }
                 compareWithFresh(land, other, few);
             }
+        }
+    }
+
+    /** More than is drawn in one go. New pieces then lie beside those that another go draws. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 32})
+    void aDrawingOfManyFilesKnowsWhatLiesAroundEachPiece(int atOnce) throws IOException {
+        Random random = random(atOnce);
+        Path folder = this.folder.resolve("map");
+        PieceStore stores = new PieceStore(folder);
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        int twice = 0;
+        for (int round = 0; round < 4; round++) {
+            for (int i = 0; i < 220; i++) {
+                GroundMap.Place place = place(random, i);
+                if (round > 1 && random.nextInt(3) == 0) {
+                    land.remove(place);
+                    map.remove(place.x(), place.z());
+                } else {
+                    land.put(place, hills(random));
+                    map.put(place.x(), place.z(), land.get(place));
+                }
+            }
+            List<PieceStore.Key> written = map.draw().files();
+            Assertions.assertTrue(written.stream().filter(file -> file.level() == 3).count() > 64);
+            compareWithPlain(land, folder);
+            twice += written.size() - Set.copyOf(written).size();
+            Assertions.assertTrue(map.filesHere() <= atOnce, "what is written need not stay");
+        }
+        Assertions.assertEquals(0, twice, "each file is written once in a drawing");
+        stores.save();
+        GroundMap again = new GroundMap(new PieceStore(folder), -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
+        Assertions.assertFalse(again.isChanged());
+        Assertions.assertArrayEquals(tops(again), tops(map));
+    }
+
+    /** Somewhere in 2 x 2 files of the last level, and every other one right beside the lines where files of all levels meet. */
+    private static GroundMap.Place place(Random random, int i) {
+        int along = random.nextInt(64) - 32;
+        int beside = random.nextInt(i % 2 == 0 ? 2 : 64) - (i % 2 == 0 ? 1 : 32);
+        return i % 4 < 2 ? new GroundMap.Place(along, beside) : new GroundMap.Place(beside, along);
+    }
+
+    private static void compareWithPlain(Map<GroundMap.Place, Patch.Ground> land, Path folder) throws IOException {
+        Map<String, byte[]> expected = PlainGround.of(land, 2).files();
+        for (int level = 3; level <= 6; level++) {
+            String start = level + "/";
+            Assertions.assertEquals(expected.keySet().stream().filter(name -> name.startsWith(start)).toList(), names(folder, level));
+        }
+        for (Map.Entry<String, byte[]> file : expected.entrySet()) {
+            Assertions.assertArrayEquals(file.getValue(), Pack.unzip(Files.readAllBytes(folder.resolve(file.getKey()))), file.getKey());
         }
     }
 
@@ -378,7 +432,7 @@ class GroundMapTest {
      */
     @Test
     void aKillBetweenAnyTwoFilesLosesNothingAndDoublesNothing() throws IOException {
-        Random random = new Random(8);
+        Random random = random(8);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         for (int i = 0; i < 40; i++) {
             land.put(new GroundMap.Place(random.nextInt(14) - 7, random.nextInt(14) - 7), hills(random));
@@ -409,18 +463,7 @@ class GroundMapTest {
         long finest = written.stream().filter(file -> file.level() == 3).count();
         Assertions.assertTrue(finest > 3 && written.size() > finest + 6);
         for (int done = 0; done <= written.size(); done++) {
-            Path killed = this.folder.resolve("killed" + done);
-            copy(before, killed);
-            for (int i = 0; i < done; i++) {
-                String name = written.get(i).level() + "/" + written.get(i).x() + "_" + written.get(i).z() + ".gz";
-                Files.createDirectories(killed.resolve(name).getParent());
-                Files.copy(after.resolve(name), killed.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-            }
-            // Of every other one the note came to the disk, and the file did not
-            Journal journal = new Journal(killed.resolve("list.log"), 5);
-            for (int[] note : notes.subList(0, Math.min(notes.size(), done + done % 2))) {
-                journal.add(note);
-            }
+            Path killed = killedAfter(done, before, after, notes);
             map = new GroundMap(new PieceStore(killed), -GroundMap.STEP, -GroundMap.STEP, 2, 4);
             for (GroundMap.Place place : land.keySet()) {
                 // A new piece that was noted and is not in the file makes that file pass for a broken one
@@ -430,6 +473,63 @@ class GroundMapTest {
             }
             map.draw();
             compareWithFresh(land, killed, map);
+        }
+    }
+
+    /** The map as it is on the disk when so many files have come there. Of every other one only the note has. */
+    private Path killedAfter(int done, Path before, Path after, List<int[]> notes) throws IOException {
+        Path killed = this.folder.resolve("killed" + done);
+        copy(before, killed);
+        for (int[] note : notes.subList(0, done)) {
+            String name = note[0] + "/" + note[1] + "_" + note[2] + ".gz";
+            Files.createDirectories(killed.resolve(name).getParent());
+            Files.copy(after.resolve(name), killed.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+        }
+        Journal journal = new Journal(killed.resolve("list.log"), 5);
+        for (int[] note : notes.subList(0, Math.min(notes.size(), done + done % 2))) {
+            journal.add(note);
+        }
+        return killed;
+    }
+
+    /** Some files wait then until their own land is drawn, and those beside them are on the disk already. */
+    @Test
+    void aKillInTheMiddleOfALargeDrawingLosesNothing() throws IOException {
+        Random random = random(6);
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        Path before = this.folder.resolve("before");
+        PieceStore stores = new PieceStore(before);
+        GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        for (int i = 0; i < 200; i++) {
+            GroundMap.Place place = place(random, i);
+            land.put(place, hills(random));
+            map.put(place.x(), place.z(), land.get(place));
+        }
+        map.draw();
+        stores.save();
+        Path after = this.folder.resolve("after");
+        copy(before, after);
+        map = new GroundMap(new PieceStore(after), -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+        Map<GroundMap.Place, Patch.Ground> news = new HashMap<>();
+        for (int i = 0; i < 200; i++) {
+            GroundMap.Place place = place(random, i);
+            news.put(place, hills(random));
+            map.put(place.x(), place.z(), news.get(place));
+        }
+        land.putAll(news);
+        int count = map.draw().files().size();
+        List<int[]> notes = new Journal(after.resolve("list.log"), 5).read();
+        Assertions.assertEquals(count, notes.size());
+        for (int done = 1; done < count; done += count / 9) {
+            Path killed = killedAfter(done, before, after, notes);
+            map = new GroundMap(new PieceStore(killed), -GroundMap.STEP, -GroundMap.STEP, 2, 4);
+            for (GroundMap.Place place : land.keySet()) {
+                if (news.containsKey(place) || map.isLost(place.x(), place.z())) {
+                    map.put(place.x(), place.z(), land.get(place));
+                }
+            }
+            map.draw();
+            compareWithPlain(land, killed);
         }
     }
 
@@ -445,7 +545,7 @@ class GroundMapTest {
     @ParameterizedTest
     @ValueSource(ints = {4, 5, 6})
     void aCoarseFileThatIsBrokenOrGoneIsMadeAgain(int level) throws IOException {
-        Random random = new Random(level);
+        Random random = random(level);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         PieceStore stores = new PieceStore(this.folder.resolve("map"));
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 2);
@@ -479,7 +579,7 @@ class GroundMapTest {
     /** As they are after version 0.1.4 made a map larger. */
     @Test
     void whenAllIsDrawnAnewFilesThatWereBehindAreRight() throws IOException {
-        Random random = new Random(9);
+        Random random = random(9);
         Path other = this.folder.resolve("map");
         PieceStore stores = new PieceStore(other);
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
@@ -610,6 +710,10 @@ class GroundMapTest {
         ground.draw();
         Assertions.assertNotNull(open(2).heightsAt(0, 0));
         Assertions.assertNotNull(open(2).heightsAt(256, 0));
+    }
+
+    private static Random random(int number) {
+        return new Random(SEED + number);
     }
 
     private static Patch.Ground hills(Random random) {
