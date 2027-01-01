@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GroundMapTest {
 
     private static final int HIGH = 100;
+    private static final long SEED = Long.getLong("prettymap.seed", 0);
 
     @TempDir
     private Path folder;
@@ -254,8 +255,8 @@ class GroundMapTest {
     @Test
     void whoAsksWhileTheLandChangesGetsWhatThereWasOrWhatThereIs() throws Exception {
         GroundMap ground = open(2);
-        Patch.Ground low = hills(new Random(5));
-        Patch.Ground high = hills(new Random(6));
+        Patch.Ground low = hills(random(5));
+        Patch.Ground high = hills(random(6));
         List<byte[]> tops = new ArrayList<>();
         List<List<Heights>> heights = new ArrayList<>();
         List<byte[]> rough = new ArrayList<>();
@@ -307,7 +308,7 @@ class GroundMapTest {
     @ParameterizedTest
     @CsvSource({"1, 60", "3, 60", "1000, 40"})
     void withLittleInMemoryAllFilesAreTheSame(int atOnce, int rounds) throws IOException {
-        Random random = new Random(3);
+        Random random = random(3);
         Path other = this.folder.resolve("other");
         PieceStore stores = new PieceStore(other);
         GroundMap few = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
@@ -345,7 +346,7 @@ class GroundMapTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 32})
     void aDrawingOfManyFilesKnowsWhatLiesAroundEachPiece(int atOnce) throws IOException {
-        Random random = new Random(atOnce);
+        Random random = random(atOnce);
         Path folder = this.folder.resolve("map");
         PieceStore stores = new PieceStore(folder);
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
@@ -431,7 +432,7 @@ class GroundMapTest {
      */
     @Test
     void aKillBetweenAnyTwoFilesLosesNothingAndDoublesNothing() throws IOException {
-        Random random = new Random(8);
+        Random random = random(8);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         for (int i = 0; i < 40; i++) {
             land.put(new GroundMap.Place(random.nextInt(14) - 7, random.nextInt(14) - 7), hills(random));
@@ -495,7 +496,7 @@ class GroundMapTest {
     /** Some files wait then until their own land is drawn, and those beside them are on the disk already. */
     @Test
     void aKillInTheMiddleOfALargeDrawingLosesNothing() throws IOException {
-        Random random = new Random(6);
+        Random random = random(6);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         Path before = this.folder.resolve("before");
         PieceStore stores = new PieceStore(before);
@@ -546,7 +547,7 @@ class GroundMapTest {
     @ParameterizedTest
     @ValueSource(ints = {4, 5, 6})
     void aCoarseFileThatIsBrokenOrGoneIsMadeAgain(int level) throws IOException {
-        Random random = new Random(level);
+        Random random = random(level);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
         PieceStore stores = new PieceStore(this.folder.resolve("map"));
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 2);
@@ -581,7 +582,7 @@ class GroundMapTest {
     @ParameterizedTest
     @ValueSource(strings = {"3/1_1.gz", "4/1_0.gz"})
     void aBrokenCoarseFileWaitsForThoseThatCannotBeOpened(String closed) throws IOException {
-        Random random = new Random(4);
+        Random random = random(4);
         this.store = new PieceStore(this.folder);
         GroundMap map = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
@@ -612,7 +613,7 @@ class GroundMapTest {
     /** As they are after version 0.1.4 made a map larger. */
     @Test
     void whenAllIsDrawnAnewFilesThatWereBehindAreRight() throws IOException {
-        Random random = new Random(9);
+        Random random = random(9);
         Path other = this.folder.resolve("map");
         PieceStore stores = new PieceStore(other);
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
@@ -778,7 +779,7 @@ class GroundMapTest {
         this.store = new PieceStore(this.folder);
         GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
         for (int i = 0; i < 2; i++) {
-            land.put(new GroundMap.Place(i, 0), hills(new Random(i)));
+            land.put(new GroundMap.Place(i, 0), hills(random(i)));
             ground.put(i, 0, land.get(new GroundMap.Place(i, 0)));
             if (i == 0) {
                 ground.draw();
@@ -788,6 +789,10 @@ class GroundMapTest {
         ground.draw();
         Assertions.assertFalse(ground.hasLost());
         compareWithPlain(land, this.folder);
+    }
+
+    private static Random random(int number) {
+        return new Random(SEED + number);
     }
 
     private static Patch.Ground hills(Random random) {
