@@ -25,7 +25,7 @@ final class Worlds {
     private static final int FARTHEST_BORDER = 40_000;
 
     /** Roughly the bytes that the map needs for each patch of its area, whether anything is there or not. */
-    private static final int BYTES_OF_PATCH = 400;
+    private static final int BYTES_OF_PATCH = 600;
 
     private Worlds() {
     }

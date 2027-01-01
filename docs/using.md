@@ -14,7 +14,17 @@ For the pictures, set `link` in `web.yml` to the address of the map, which chats
 
 ## Large worlds
 
-Up to 40,000 blocks from the middle to each side. Such worlds need memory for how high the land is everywhere: about 25 MB for 66,000 x 33,000 blocks full of land, and far less where most of it is sea. That comes from measuring made-up land of 80,000 x 80,000 blocks: we have not run a server with a world that large.
+A map can be as large as you like: say so with `radius` and `radius-z` in `worlds.yml`. A new map begins with all within the border of the world. When the border is over 40,000 blocks away, the map begins with 3,000 blocks around the spawn, and the console says so and where to change it.
+
+Land where nobody has been costs next to no time and no space. What is there takes about as much space as its [pictures need](comparison.md), and drawing goes on where it was after a stop, a restart or `/prettymap pause`.
+
+Measured for an area of 196,608 x 98,304 blocks, all of it full of land:
+
+- About 160 MB of memory, added up from its parts, which is 550 bytes for each 256 x 256 blocks of the area. When that would be more than half of what the server has, the map of that world stays away and the console says why.
+- About 20 s of processor time at each start before the map opens.
+- While nothing is left to draw, the list of what was drawn is written at most every 25 minutes instead of every 5. What changes still shows within seconds, and nothing is lost when the server is killed.
+
+That comes from made-up notes and heights, and from a server with a map of this size, where only some places had land. We have not drawn all of such a world yet.
 
 ## As an app
 
