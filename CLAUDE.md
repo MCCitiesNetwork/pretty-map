@@ -70,6 +70,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - No size that an owner sets is cut down. `Worlds.tooLarge` only refuses what the server has no memory for, and `FARTHEST_BORDER` only limits what a new map begins with. So think of a world of 196,608 x 98,304 blocks:
   it has 1.7 million files, 74,000 region files and heights whose number does not fit into 31 bits. Whatever goes through all files, patches or regions may do so once at the start, and otherwise only a part at a time, as
   `WorldDrawing.look` does. `FileBook` holds what is known of each file in about 10 bytes: never keep an object for each.
+- `WorldDrawing.passEmpty` counts patches as drawn at once when neither the world nor the map has anything there, as most of an area is that reaches farther than anybody has been. What makes a patch look different has to
+  stand in `isEmpty`: region files also around its edge, the memory of the server, props, and what the map had drawn there. The ledger must go on saying that there was no chunk, or nobody notices when one comes.
 - Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
   Until it is here, `choose.js` keeps the rough city and `pieces.read` waits.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first

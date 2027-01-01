@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -591,6 +592,56 @@ class MapWorkerTest {
                 Assertions.assertNull(this.changes.poll(1, TimeUnit.SECONDS), "a roof counts only for a world that has one");
             });
         }
+    }
+
+    private void save(int savedAt, @NotNull ChunkPlace... chunks) throws IOException {
+        TestWorld.write(this.folder.resolve("region"), savedAt, List.of(chunks), chunk -> List.of(new ChunkSection(4, new String[] {"minecraft:stone"}, null)));
+    }
+
+    private boolean isDrawn(int patchX, int patchZ) {
+        return IntStream.range(0, 4).anyMatch(i -> Files.exists(this.folder.resolve("map/0/" + (patchX * 2 + i % 2) + "_" + (patchZ * 2 + i / 2) + ".gz")));
+    }
+
+    /** Nobody has ever been in most of an area that reaches far. That takes no drawing, and whatever comes there later still shows. */
+    @Test
+    @ResourceLock(CORES)
+    void landWhereNobodyHasBeenIsPassedUntilSomethingIsThere() throws IOException, InterruptedException {
+        MapWorld wide = new MapWorld("one", this.folder.resolve("region"), new MapArea(0, 0, 8192, 8192, 63), WorldKind.LAND);
+        Memory live = new Memory();
+        ChunkPlace first = new ChunkPlace(5, 5);
+        save(100, first);
+        for (int percent : new int[] {100, 400}) {
+            Path map = this.folder.resolve("map");
+            if (percent == 400) {
+                Files.move(map, this.folder.resolve("drawn-by-one"));
+                Files.delete(this.folder.resolve("region/r.9.9.mca"));
+                live.chunks.clear();
+            }
+            run(wide, live, percent, worker -> {
+                waitFor(() -> worker.done() > 0 && worker.left() == 0);
+                // The region is two patches wide, and those around it look at chunks in it
+                Assertions.assertEquals(16, worker.done(), "of 4,096 patches");
+                Assertions.assertTrue(isDrawn(0, 0));
+                // Without waiting for the server to save it
+                live.build(new ChunkPlace(-325, 200), "minecraft:gold_block");
+                waitFor(() -> isDrawn(-21, 12));
+                // And without news from the server, as when only its files tell. It lies at the edge of two patches
+                save(200, new ChunkPlace(9 * 32, 9 * 32 + 5));
+                waitFor(() -> isDrawn(18, 18));
+                waitFor(() -> worker.done() == 19);
+            });
+        }
+        // While the map was off
+        save(300, new ChunkPlace(-400, -400));
+        run(wide, live, 100, worker -> {
+            waitFor(() -> isDrawn(-25, -25));
+            waitFor(() -> worker.left() == 0);
+            Assertions.assertTrue(worker.done() <= 4, "only the patches around it: " + worker.done());
+        });
+        // One that was there is not passed once its region is gone: what the map has of it goes
+        Files.delete(this.folder.resolve("region/r.0.0.mca"));
+        writeCube(this.folder.resolve("pack/assets/minecraft"));
+        run(wide, live, 100, worker -> waitFor(() -> !isDrawn(0, 0)));
     }
 
     private static int outside(@NotNull Path folder, @NotNull MapWorld world) {

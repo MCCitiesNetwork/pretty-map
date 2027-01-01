@@ -678,6 +678,11 @@ public final class PieceStore {
         return this.entries.count(level);
     }
 
+    /** How many blocks wide the files of a level are. */
+    public static int blocksOf(int level) {
+        return 2 * Piece.CELLS << (level == TOGETHER ? 0 : level < Picture.FIRST ? level : level - Picture.FIRST + 2);
+    }
+
     private void forEach(@NotNull Consumer<Key> take) {
         for (int level = 0; level < LEVELS; level++) {
             int of = level;
@@ -755,7 +760,7 @@ public final class PieceStore {
     /** The files that {@link #listForPages} leaves out, in a square of {@link #PART} blocks. Its place is in such squares. */
     public byte @NotNull [] partOfList(int x, int z) throws IOException {
         return list(this.settled, "", IN_PARTS.stream().mapToInt(Integer::intValue), (level, visit) -> {
-            int wide = PART / (2 * Piece.CELLS << (level == TOGETHER ? 0 : level));
+            int wide = PART / blocksOf(level);
             this.entries.visit(level, x * wide, z * wide, wide, visit);
         });
     }
