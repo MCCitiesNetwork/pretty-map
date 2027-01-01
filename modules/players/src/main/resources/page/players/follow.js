@@ -5,7 +5,7 @@ import { Flight, travel } from '../travel.js';
 import { roster } from './roster.js';
 
 /** Farther away than FAR a player is only a face on a pin, so the camera comes as close as NEAR. */
-const FAR = 180, NEAR = 100;
+const FAR = 260, NEAR = 170;
 /** The camera is twice as many milliseconds behind, which rounds off the corners players make. */
 const PACE = 125;
 

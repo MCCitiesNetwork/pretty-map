@@ -416,7 +416,8 @@ Left out:
 - Bringing heights back from the files when somebody asks. The first question for each place would wait.
 
 What it costs: a patch that is drawn again and comes out the same, such as after a new pack that changes nothing, took 0.02 ms here while all was in memory. Now it takes about 0.3 ms, measured on a Ryzen 5 5600.
-Before two changes it was 0.62 ms: files from afar are now drawn with the next save instead of after every few patches, and nobody looks up heights again that cannot have changed. Left out for the rest:
+Before two changes it was 0.62 ms: files from afar are now drawn with the next save instead of after every few patches, and nobody looks up heights again that cannot have changed.
+With twelve threads at work that save then drew for about 1,100 patches at once, which held up the drawing for 0.1 to 0.3 seconds. Left out for the rest:
 
 - Keeping more files in memory. Patches are drawn in rings around the middle, and a ring 40,000 blocks away from it crosses about 320 files of level 3, by our estimate 29 MB. It would save a tenth of a millisecond.
 - A number for each patch that tells whether it is the same. It would have to be read or worked out at each start.

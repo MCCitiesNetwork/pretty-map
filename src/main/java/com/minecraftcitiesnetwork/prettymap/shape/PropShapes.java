@@ -28,9 +28,9 @@ public final class PropShapes {
     /** For each look its faces. The same as long as the resource packs are. */
     private final List<List<ItemFaces.Quad>> models = new ArrayList<>();
 
-    /** @param known those met before, in their old order, so that pieces written with their numbers stay right */
+    /** @param known those met before, in their old order, so that pieces written with their numbers stay right. Nobody sees those that cannot be read */
     public PropShapes(@NotNull List<String> known) {
-        known.forEach(line -> note(ItemLook.read(line)));
+        known.forEach(line -> note(ItemLook.readKnown(line)));
     }
 
     /** Reads all models from these resource packs from now on. */

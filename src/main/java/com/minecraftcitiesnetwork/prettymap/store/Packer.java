@@ -38,6 +38,8 @@ final class Packer {
     private final Cuts cuts = new Cuts();
     private final CRC32 sum = new CRC32();
     private byte[] packed = new byte[1 << 16];
+    /** For what comes after the end, where nothing should be. */
+    private final byte[] beyond = new byte[1];
 
     /** Whether it was packed with this effort: {@link #SMALL} or {@link #SQUEEZED}. */
     static boolean isPacked(byte @NotNull [] zipped, byte effort) {
@@ -110,7 +112,9 @@ final class Packer {
             }
             this.sum.reset();
             this.sum.update(out.array(), 0, size);
-            if (size < length || (int) this.sum.getValue() != tail.getInt(zipped.length - TAIL)) {
+            // Zeros at the end of a file, as a power cut leaves them, say that there is nothing in it, and that also fits the sum of nothing
+            boolean isAll = this.inflater.inflate(this.beyond) == 0 && this.inflater.finished();
+            if (size < length || !isAll || (int) this.sum.getValue() != tail.getInt(zipped.length - TAIL)) {
                 throw new IOException("A file of the map is broken");
             }
         } catch (DataFormatException ex) {

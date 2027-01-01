@@ -114,18 +114,16 @@ public final class GroundMap {
             }
 
             @Override
-            public void mend(@NotNull Box area) throws IOException {
+            public boolean mend(@NotNull Box area) throws IOException {
                 if (level == 0) {
                     GroundMap.this.lost.add(area);
                     // Its neighbours show a row of it
                     GroundMap.this.changed.add(new Change(area.grow(1).in(GroundMap.this.all), true));
-                    return;
+                    return false;
                 }
-                // All that it held is in the files of the level before
-                GroundMap.this.levels[level - 1].bring(new Box(area.x() * 2, area.z() * 2, area.wide() * 2, area.deep() * 2));
-                halve(level, area);
-                GroundMap.this.levels[level].bring(area.grow(1));
-                GroundMap.this.levels[level].spread(area);
+                // All that it held is in the files of the level before. Many may be broken, so those do not stay
+                GroundMap.this.levels[level - 1].with(new Box(area.x() * 2, area.z() * 2, area.wide() * 2, area.deep() * 2), () -> halve(level, area));
+                return true;
             }
         };
     }

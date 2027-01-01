@@ -41,7 +41,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   worth it, put the new numbers there. It says nothing about time.
 - `KnownCityTest` and `KnownShapesTest` compare with a map made by other means. They run only when `PRETTYMAP_KNOWN` and
   `PRETTYMAP_WORLD` name its folders.
-- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. Raise `ChunkLedger.FORMAT` when
+- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. `NameFile` reads that file and `props.txt`, and keeps the number of a name that was only half written. Raise `ChunkLedger.FORMAT` when
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
   Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
@@ -61,9 +61,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - Only the drawing thread needs the land from afar (levels 3 to 6), so `GroundLevel` has just the files in memory that are being drawn, as `GroundPiece`s, and none while there is nothing to do
   (`relax`). What was changed stays until its file is written. A drawing brings all that it needs before it changes anything, so one file that cannot be opened right now makes `put` and `draw` fail with nothing done.
   A file of level 3 that is broken is lost land (`hasLost`), never empty land: `GroundMap.draw` then ends before it writes anything, and goes on once the journal knows which patches are drawn again (`forgetLost`).
-  One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
+  One of level 4 to 6 is made again from the level before, with all that are broken beside it, one after the other from a list (`GroundLevel.mend`): calls within calls overflow the stack. So level 3 has to hold all there is, and is written before the others:
   after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
   What is only `touch`ed waits for the next save (`drawChanged` leaves it out), as each file is then read once for many patches. `save` has to draw it, or nobody would know of it after that.
+- After a power cut a file may have its full length and end in zeros. Whatever reads files has to count that as broken, with an `IOException`: `Packer.unzip` looks whether the packed part ends where the file says, as
+  zeros also say that there is nothing in it.
 - Pieces hold a row of what lies beside them. `GroundLevel.set` leaves that row behind, and `spread` brings it up to date before anything is written. A piece that is new knows nothing of its neighbours yet (`fresh`).
   A large drawing goes in steps, and a file that a later step still changes waits for that one (`isLater`), or it would go out of memory and nobody would know any more which of its pieces are new.
 - How high all is stays in memory for good, as `PrettyMapApi.heights` promises never to read or wait. `PackedTops` packs it to about 0.7 bytes for each 8 x 8 blocks, and finds each height within some nanoseconds. What is packed is never
@@ -79,6 +81,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
   Until it is here, `choose.js` keeps the rough city and `pieces.read` waits. A part that does not come, whatever the answer, is asked for again and never taken for empty, or the page shows open sea.
   `-Dprettymap.files-at-once=1` gives any map its list in parts: `picture.test.js` runs like that. A new address below `data/` has to stand in `MapServer.DATA` as well, so test it through the web server.
+- Whoever takes a patch off `ledger.drawn()` also takes its view (`views.take`). Otherwise the next change there draws only itself, and the patch counts as drawn while the rest of it is lost.
 - `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
   has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
@@ -278,6 +281,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   leaves it unfinished for good. So never conclude from a class that WebGL takes what it makes: try it, and have another way.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
+  Icons without room are dots (`sign.dot`), and many with the same icon keep more room around them, so that the others can be seen. Whatever is under the mouse shows in full, over all others.
 - `panel.js` is the one panel of the page: the search and the switch between worlds always, below them what it starts with (`#start`: players, layers, the list of what is in view), and in place of that whatever is open, such as a card.
   Each part that opens is a step in the history of the browser, so its way back closes it; the search is not. A new part is an element in `index.html`, or `panel.add` from a module, which gives it a button, or `panel.join` for a button
   elsewhere on the page, and `panel.putFirst` is for what a module shows above all else. Whoever takes a click on the map calls `preventDefault()` on its `pointerup`, or the panel closes.

@@ -42,8 +42,13 @@ final class GroundLevel {
         /** Whether the file itself is broken or gone. Otherwise whoever needs it tries again later, such as when too many files are open. */
         boolean isBroken(@NotNull IOException problem);
 
-        /** @param area what the file covers. All of it is empty by now, and broken again if this throws */
-        void mend(@NotNull Box area) throws IOException;
+        /**
+         * Puts the land of a file there again, if anybody knows it. What lies around it comes afterwards, so nobody has to ask for that here.
+         *
+         * @param area what the file covers. All of it is empty by now, and broken again if this throws
+         * @return whether it is there again
+         */
+        boolean mend(@NotNull Box area) throws IOException;
     }
 
     /** Stands for all files that are not there. Never changed. */
@@ -60,6 +65,8 @@ final class GroundLevel {
     private final Broken broken;
     /** Those in memory, and the one that nobody has asked for the longest comes first. */
     private final Map<Integer, File> files = new LinkedHashMap<>(16, 0.75F, true);
+    /** Broken files whose land is there again, but that do not know yet what lies around them. Empty unless somebody works on them. */
+    private final List<Integer> mended = new ArrayList<>();
     /** The one that was asked for last, as the next question is mostly about the same one. */
     private int lastPlace = -1;
     private File last = NOTHING;
@@ -143,23 +150,53 @@ final class GroundLevel {
                 throw ex;
             }
             this.store.discard(key);
-            // Stays until it is written, so that nobody reads it again
-            File empty = new File();
-            empty.isChanged = true;
-            this.files.put(place, empty);
-            try {
-                this.broken.mend(areaOf(key));
-            } catch (IOException | UncheckedIOException failure) {
-                // Or it would pass for empty land the next time
-                this.files.remove(place);
-                forgetLast();
-                throw failure;
-            }
-            return empty;
+            return mend(place);
         }
         clearBeyond(file, areaOf(key));
         this.files.put(place, file);
         return file;
+    }
+
+    /**
+     * Makes a file again that cannot be read. Those beside it may be broken as well, and those beside them. So whoever comes here first
+     * goes through all of them one by one: calls within calls for each would need more room than a thread has.
+     */
+    private @NotNull File mend(int place) throws IOException {
+        // Stays until it is written, so that nobody reads it again
+        File file = new File();
+        file.isChanged = true;
+        this.files.put(place, file);
+        boolean isFirst = this.mended.isEmpty();
+        this.mended.add(place);
+        int done = 0;
+        try {
+            boolean isThere = this.broken.mend(areaOf(place));
+            for (; isFirst && done < this.mended.size(); done++) {
+                if (isThere) {
+                    Box area = areaOf(this.mended.get(done));
+                    // Adds those that turn out to be broken to the list
+                    bringToChange(area);
+                    spread(area);
+                }
+            }
+        } finally {
+            if (isFirst) {
+                // Those that are not done would pass for empty land the next time
+                this.mended.subList(done, this.mended.size()).forEach(this.files::remove);
+                this.mended.clear();
+                forgetLast();
+            }
+        }
+        return file;
+    }
+
+    /** Brings a place only for as long as this takes. What was in memory before or is changed by then stays. */
+    void with(@NotNull Box place, @NotNull Runnable reader) throws IOException {
+        List<Integer> others = filesIn(place).stream().filter(file -> !this.files.containsKey(file)).toList();
+        bring(place);
+        reader.run();
+        others.stream().filter(file -> this.files.containsKey(file) && !this.files.get(file).isChanged).forEach(this.files::remove);
+        forgetLast();
     }
 
     /** Beyond the square there may have been land when it was another one. */

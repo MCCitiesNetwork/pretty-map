@@ -36,7 +36,10 @@ class PackerTest {
         byte[] good = Pack.zip(new byte[5000]);
         byte[] changed = good.clone();
         changed[changed.length - 6] ^= 1;
-        for (byte[] broken : new byte[][] {{}, Arrays.copyOf(good, good.length - 3), changed}) {
+        // What a power cut leaves: the file has its length, but its end never came to the disk
+        byte[] zeros = good.clone();
+        Arrays.fill(zeros, zeros.length - 8, zeros.length, (byte) 0);
+        for (byte[] broken : new byte[][] {{}, Arrays.copyOf(good, good.length - 3), changed, zeros}) {
             Assertions.assertThrows(IOException.class, () -> this.packer.unzip(broken, ByteBuffer.allocate(0)));
         }
     }

@@ -187,6 +187,9 @@ public final class PieceStore {
             forEach(key -> addLoose(key, 0));
         }
         List<int[]> notes = this.journal.read();
+        boolean wasKilled = !notes.isEmpty();
+        // Versions begin at 1. A power cut can leave zeros, which would say that the file in the middle of the map is gone
+        notes.removeIf(note -> note[4] <= 0);
         for (int[] note : notes) {
             Key key = new Key(note[0], note[1], note[2]);
             this.version = Math.max(this.version, note[4]);
@@ -200,7 +203,7 @@ public final class PieceStore {
                 addLoose(key, 0);
             }
         }
-        if (!notes.isEmpty()) {
+        if (wasKilled) {
             this.version += LEAP;
         }
         if (this.version == 0) {
@@ -651,6 +654,10 @@ public final class PieceStore {
             return true;
         }
         this.unzipped = tools().packer.unzip(file, this.unzipped);
+        if (!this.unzipped.hasRemaining()) {
+            // Nobody writes such a file, but older versions packed one again like this that ended in zeros
+            throw new IOException("A file of the map is broken");
+        }
         this.old = Dense.isFor(key.level) ? tools().dense.widen(this.unzipped) : this.unzipped;
         return true;
     }

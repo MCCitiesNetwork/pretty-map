@@ -473,6 +473,65 @@ class MapUpdateTest {
         compareFiles(map, 0);
     }
 
+    /** Nothing else says that the file is behind, so whoever draws that land anew has to look at it, at the latest when all is saved. */
+    @Test
+    void aFileFromAfarThatIsBehindIsRightOnceItsLandIsDrawnAnew() throws IOException {
+        saveWorld();
+        WorldDrawing map = open("map", new Memory());
+        drawAll(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        Path file = this.folder.resolve("map/4/0_0.gz");
+        byte[] old = Files.readAllBytes(file);
+        this.world.fill(100, 100, 100, 130, 200, 130, 7);
+        drawNow(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        Assertions.assertFalse(Arrays.equals(old, Files.readAllBytes(file)));
+        Files.write(file, old);
+        saveWorld();
+        map = open("map", new Memory());
+        map.redraw();
+        drawNow(map);
+        map.save(0);
+        compareFiles(map, 0);
+    }
+
+    /** Somebody builds again before that land has come back. It was up to date in memory, but the file no longer held the rest of it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void buildingInLandWhoseFileJustBrokeLosesNothing(boolean isInOnePatch) throws IOException {
+        this.area = new MapArea(0, 0, 330, 63);
+        saveWorld();
+        WorldDrawing map = open("map", new Memory());
+        drawAll(map);
+        this.world.fill(100, 100, 100, 106, 130, 106, 7);
+        this.world.fill(300, 100, 100, 306, 130, 106, 7);
+        drawNow(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        map.relax();
+        Files.write(this.folder.resolve("map/3/0_0.gz"), new byte[] {1, 2, 3});
+        this.world.fill(110, 100, 110, 116, 130, 116, 5);
+        if (isInOnePatch) {
+            map.look(0);
+            map.notice(0);
+            Assertions.assertTrue(map.draw(map.next(LATER), this.builder, NO_NAMES, false));
+            this.world.fill(120, 100, 110, 126, 130, 116, 5);
+        } else {
+            this.world.fill(310, 100, 110, 316, 130, 116, 5);
+        }
+        drawNow(map);
+        map.show(this.clock += 100_000, change -> { });
+        map.save(0);
+        compareFiles(map, 0);
+        // What is in memory of that land by now has to be up to date, too
+        this.world.fill(70, 100, 110, 76, 130, 116, 3);
+        drawNow(map);
+        map.show(this.clock += 100_000, change -> { });
+        compareFiles(map, 1);
+    }
+
     /** A file breaks while the map runs, and the server stops at the worst moment: nothing may say by then that there never was any land. */
     @ParameterizedTest
     @ValueSource(strings = {"", "3", "4", "5", "killed"})

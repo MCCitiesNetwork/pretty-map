@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,6 +62,32 @@ class PieceStoreTest {
         int version = store.stateOf(NEAR).version();
         Assertions.assertEquals(2, store.put(patch(0, 0, 2)).size());
         Assertions.assertTrue(store.stateOf(NEAR).version() > version);
+    }
+
+    /** After a power cut the end of the journal may be zeros, which must not pass for a note that the file in the middle of the map is gone. */
+    @Test
+    void zerosInTheJournalSayNothing() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        PieceStore.State before = store.stateOf(NEAR);
+        Files.write(this.folder.resolve("list.log"), new byte[2 * 5 * 4], StandardOpenOption.APPEND);
+        store = new PieceStore(this.folder);
+        Assertions.assertEquals(before, store.stateOf(NEAR));
+        Assertions.assertEquals(Set.of(NEAR, SHARED), store.unsure());
+    }
+
+    /** Then nobody knows which versions were given out, and browsers keep them. */
+    @Test
+    void afterAJournalOfNothingButZerosNoVersionIsUsedAgain() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        store.save();
+        store.put(patch(0, 0, 2));
+        Path notes = this.folder.resolve("list.log");
+        Files.write(notes, new byte[(int) Files.size(notes)]);
+        PieceStore again = new PieceStore(this.folder);
+        again.put(patch(0, 0, 3));
+        Assertions.assertTrue(again.stateOf(NEAR).version() > store.version());
     }
 
     /** Nobody knows then what is on the disk. */

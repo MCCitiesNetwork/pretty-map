@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -87,6 +88,26 @@ class LightFilesTest {
         again.put(-3, 7, before);
         again.saveList();
         Assertions.assertArrayEquals(before, new LightFiles(this.map).cells(-3, 7));
+    }
+
+    /** A lamp in land that was dark before, a kill before the list was saved, and the lamp is gone again. */
+    @Test
+    void aFileThatIsNotInTheListGoesOnceItIsDark() throws IOException {
+        char[] lit = new char[CELLS];
+        Arrays.fill(lit, (char) (70 << 4 | 15));
+        LightFiles files = new LightFiles(this.map);
+        files.put(0, 0, lit);
+        files.saveList();
+        char[] before = new LightFiles(this.map).cells(0, 0);
+        files.put(1, 0, lit);
+        LightFiles again = new LightFiles(this.map);
+        again.put(1, 0, new char[CELLS]);
+        again.saveList();
+        Assertions.assertArrayEquals(before, new LightFiles(this.map).cells(0, 0));
+        Assertions.assertFalse(Files.exists(this.map.resolve("light/0/1_0.gz")), "the file");
+        LightFiles wanted = new LightFiles(this.map.resolve("wanted"));
+        wanted.put(0, 0, lit);
+        Assertions.assertArrayEquals(Files.readAllBytes(this.map.resolve("wanted/light/1/0_0.gz")), Files.readAllBytes(this.map.resolve("light/1/0_0.gz")), "from farther away");
     }
 
     @Test
