@@ -56,9 +56,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the files in `tops/` have 0 there.
 - Only the drawing thread needs the land from afar (levels 3 to 6), so `GroundLevel` has just the files in memory that are being drawn, as `GroundPiece`s, and none while there is nothing to do
   (`relax`). What was changed stays until its file is written. A drawing brings all that it needs before it changes anything, so one file that cannot be opened right now makes `put` and `draw` fail with nothing done.
-  A file of level 3 that is broken is lost land (`hasLost`), never empty land. One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
+  A file of level 3 that is broken is lost land (`hasLost`), never empty land: `GroundMap.draw` then ends before it writes anything, and goes on once the journal knows which patches are drawn again (`forgetLost`).
+  One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
   after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
 - Pieces hold a row of what lies beside them. `GroundLevel.set` leaves that row behind, and `spread` brings it up to date before anything is written. A piece that is new knows nothing of its neighbours yet (`fresh`).
+  A large drawing goes in steps, and a file that a later step still changes waits for that one (`isLater`), or it would go out of memory and nobody would know any more which of its pieces are new.
 - How high all is stays in memory for good, as `PrettyMapApi.heights` promises never to read or wait. `PackedTops` packs it to about 0.7 bytes for each 8 x 8 blocks, and finds each height within some nanoseconds. What is packed is never
   changed but replaced, so any thread may look. A start reads all of level 3 once for it, column by column.
 - `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.

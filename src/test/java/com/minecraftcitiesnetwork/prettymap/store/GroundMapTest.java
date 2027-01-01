@@ -211,6 +211,7 @@ class GroundMapTest {
         Assertions.assertTrue(again.isLost(0, 0));
         Assertions.assertFalse(again.isLost(5, 0));
         Assertions.assertNotNull(again.heightsAt(5 * 256, 0));
+        again.forgetLost();
         again.put(0, 0, land());
         again.draw();
         Assertions.assertArrayEquals(tops(ground), tops(again));
@@ -349,6 +350,7 @@ class GroundMapTest {
         PieceStore stores = new PieceStore(folder);
         GroundMap map = new GroundMap(stores, -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
         Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        int twice = 0;
         for (int round = 0; round < 4; round++) {
             for (int i = 0; i < 220; i++) {
                 GroundMap.Place place = place(random, i);
@@ -363,9 +365,10 @@ class GroundMapTest {
             List<PieceStore.Key> written = map.draw().files();
             Assertions.assertTrue(written.stream().filter(file -> file.level() == 3).count() > 64);
             compareWithPlain(land, folder);
-            Assertions.assertEquals(Set.copyOf(written).size(), written.size(), "each file once");
+            twice += written.size() - Set.copyOf(written).size();
             Assertions.assertTrue(map.filesHere() <= atOnce, "what is written need not stay");
         }
+        Assertions.assertEquals(0, twice, "each file is written once in a drawing");
         stores.save();
         GroundMap again = new GroundMap(new PieceStore(folder), -GroundMap.STEP, -GroundMap.STEP, 2, atOnce);
         Assertions.assertFalse(again.isChanged());
