@@ -21,7 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.logging.Level;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -217,11 +216,11 @@ final class DetailReader implements Listener {
         return () -> SignText.look(front.get(), back.get());
     }
 
+    /** Every look gets a side of its own, which nobody writes on. The server puts its lines into another form only once somebody asks for them. */
     private static @NotNull Supplier<@Nullable SignText> side(@NotNull SignSide side) {
-        List<Component> lines = List.copyOf(side.lines());
         String colour = side.getColor() == null ? null : side.getColor().name().toLowerCase(Locale.ROOT);
         boolean isGlowing = side.isGlowingText();
-        return () -> SignText.of(colour, isGlowing, lines.stream().map(line -> SignText.tree(GsonComponentSerializer.gson().serializeToTree(line))).toList());
+        return () -> SignText.of(colour, isGlowing, side.lines().stream().map(line -> SignText.tree(GsonComponentSerializer.gson().serializeToTree(line))).toList());
     }
 
     private static @Nullable String textures(@NotNull ResolvableProfile profile) {
