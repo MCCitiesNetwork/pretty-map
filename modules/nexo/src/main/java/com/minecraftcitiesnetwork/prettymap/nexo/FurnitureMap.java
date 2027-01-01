@@ -84,6 +84,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
     private @Nullable Placing placing;
     private int tick;
     private boolean isNexoReady;
+    private String lastProblem = "";
 
     private record Spot(@NotNull World world, @NotNull ChunkPlace chunk) {
     }
@@ -340,12 +341,30 @@ final class FurnitureMap implements Listener, AutoCloseable {
         return true;
     }
 
-    /** Looks at the rest of a chunk, or as much of it as there is time for. */
+    /**
+     * Looks at the rest of a chunk, or as much of it as there is time for. When that fails the map keeps all it has of it, as a piece that
+     * nobody could read has not gone, and the chunk gets its turn again.
+     */
     private void goOnLooking(long end) {
         Looking now = this.looking;
         if (now == null) {
             return;
         }
+        try {
+            if (look(now, end)) {
+                this.looking = null;
+            }
+        } catch (RuntimeException | LinkageError ex) {
+            this.looking = null;
+            if (!this.lastProblem.equals(ex.toString())) {
+                this.lastProblem = ex.toString();
+                this.plugin.getLogger().log(Level.WARNING, "Could not look at the furniture of Nexo in a chunk. The map keeps what it has.", ex);
+            }
+        }
+    }
+
+    /** Returns whether all of it was seen. */
+    private boolean look(@NotNull Looking now, long end) {
         // When the whole chunk went meanwhile, all in it stays on the map
         boolean isThere = now.chunk.isLoaded() && now.chunk.isEntitiesLoaded();
         while (isThere && now.next < now.entities.length) {
@@ -354,14 +373,14 @@ final class FurnitureMap implements Listener, AutoCloseable {
                 now.found.add(piece(display));
             }
             if (System.nanoTime() >= end && now.next < now.entities.length) {
-                return;
+                return false;
             }
         }
         WorldFurniture furniture = this.worlds.get(now.spot.world);
         if (isThere && furniture != null && furniture.see(now.spot.chunk, now.found)) {
             this.toPlace.add(now.spot);
         }
-        this.looking = null;
+        return true;
     }
 
     private static boolean isFurniture(@NotNull Entity entity) {
