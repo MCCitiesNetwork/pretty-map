@@ -768,6 +768,35 @@ class GroundMapTest {
         compareWithPlain(land, this.folder);
     }
 
+    /** Nobody asks for it a second time. */
+    @Test
+    void aFileThatIsBehindIsStillDrawnAfterADrawingThatFailed() throws IOException {
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        GroundMap map = open(2);
+        GroundMap.Place place = new GroundMap.Place(0, 0);
+        Path behind = this.folder.resolve("4/0_0.gz");
+        byte[] old = null;
+        for (int i = 0; i < 2; i++) {
+            old = i == 0 ? null : Files.readAllBytes(behind);
+            land.put(place, hills(random(i)));
+            map.put(place.x(), place.z(), land.get(place));
+            map.draw();
+        }
+        this.store.save();
+        Files.write(behind, old);
+        map = open(2);
+        map.put(place.x(), place.z(), land.get(place));
+        map.touch(place.x(), place.z());
+        Path file = this.folder.resolve("5/0_0.gz");
+        Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Files.setPosixFilePermissions(file, Set.of());
+        Assumptions.assumeFalse(Files.isReadable(file), "somebody who may read everything");
+        Assertions.assertThrows(IOException.class, map::draw);
+        Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        map.draw();
+        compareWithPlain(land, this.folder);
+    }
+
     /** The file beside it shows one row of it, and nothing says that this file is behind. */
     @Test
     void afterAKillTheFilesBesideANewOneAreDrawnToo() throws IOException {
