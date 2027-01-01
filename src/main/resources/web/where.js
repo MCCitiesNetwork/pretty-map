@@ -3,6 +3,7 @@
 import { clear, copyFrom, tell, written } from './coordinates.js';
 import { BOTTOM } from './heights.js';
 import { knowLand, placeAt } from './land.js';
+import { settings } from './settings.js';
 import './view.js';
 
 /** With the right button down the mouse turns the map. When it moved further than this, in pixels, it did not click. */
@@ -48,6 +49,8 @@ function offer(x, y) {
 
 function renew() {
 	waiting = 0;
+	// On a phone, and where the owner hides them
+	if (!box.getClientRects().length) return;
 	const [x, z] = shown();
 	[x, heightOf(x, z) ?? '', z].forEach((number, i) => {
 		if (numbers[i].textContent !== String(number)) numbers[i].textContent = number;
@@ -85,8 +88,9 @@ addEventListener('keydown', event => {
 	event.stopPropagation();
 }, true);
 view.afterPicture.push(later);
-renew();
+settings.onChange(later);
 box.hidden = false;
+renew();
 // Only once the map is there, as nothing waits for it
 knowLand().then(part => {
 	ground = part;

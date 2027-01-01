@@ -152,7 +152,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   that for others: web servers in front add some, and browsers block those.
 - The page sleeps while nothing changes. Call `touch()` when the picture is another one, `wake()` when it may soon be.
 - Some seconds after somebody goes to another page, only the pieces and pictures in the picture stay on the graphics chip (`keepOnly`). The rest comes back out of the browser's store.
-- Memory: give large arrays back with `free()` when done. Shaders hand as little as possible from corners to pixels,
+- Memory: give large arrays back with `free()` when done. The page itself calls `giveBack()` of `aside.js`, which leaves that to a worker. Shaders hand as little as possible from corners to pixels,
   since the graphics chip keeps that for millions of corners. Upload a texture in one call.
 - Everything is drawn on `film.js`, which smooths edges and is given back while the page sleeps. The canvas itself has no
   depth. Whoever binds another framebuffer binds the one from before again.
