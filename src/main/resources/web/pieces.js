@@ -1,6 +1,5 @@
 // Fetches the pieces of the city that the picture needs, and keeps them on the graphics chip.
-import { freest, take } from './aside.js';
-import { free } from './free.js';
+import { freest, giveBack, take } from './aside.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
 import { BLOCKS, ByPlace, COARSEST, LAST_CELLS, nameOf, PICTURES, placesAbove, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
 import { Pictures } from './pictures.js';
@@ -324,7 +323,7 @@ export class Pieces {
 		piece.clear = upload(this.#gl, mesh.clear);
 		piece.skin = uploadSkin(this.#gl, mesh.skin);
 		piece.biomes = uploadBiomes(this.#gl, mesh.biomes);
-		free(...[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean));
+		giveBack(mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture);
 		this.#bytes += sizeOf(piece);
 		piece.first = mesh.first ?? 0;
 		piece.parts = mesh.parts;
@@ -392,7 +391,7 @@ export class Pieces {
 		const isBlocks = id => id.startsWith(`${BLOCKS}/`), [old, others] = [[], []];
 		// Pictures have no id, and what is for an earlier world goes anyway
 		for (const mesh of this.#finished) (mesh.id?.startsWith(`${this.#world} ${BLOCKS}/`) ? old : others).push(mesh);
-		for (const mesh of old) free(...[mesh.solid, mesh.clear].filter(Boolean));
+		for (const mesh of old) giveBack(mesh.solid, mesh.clear);
 		this.#coming -= old.length;
 		this.#finished = others;
 		for (const piece of this.#pieces.all.filter(({ id }) => isBlocks(id))) {

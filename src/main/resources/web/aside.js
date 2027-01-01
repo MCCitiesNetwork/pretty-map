@@ -15,6 +15,12 @@ export function load(url) {
 	return new Promise((resolve, reject) => waiting.set(file, { resolve, reject: () => reject(new Error(url)) }));
 }
 
+/** Lets a worker give arrays back that another one has made. For large ones that takes a while, and the next picture should not wait for it. */
+export function giveBack(...arrays) {
+	const used = arrays.filter(Boolean).map(({ buffer }) => buffer);
+	freest().postMessage({ used }, used);
+}
+
 /** A worker has answered. pieces.js hears all of them. */
 export function take({ file, bytes }) {
 	const { resolve, reject } = waiting.get(file);
