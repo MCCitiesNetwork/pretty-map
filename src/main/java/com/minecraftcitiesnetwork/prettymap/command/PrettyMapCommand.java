@@ -295,6 +295,9 @@ public final class PrettyMapCommand {
         if (worker.hasEnded()) {
             return "The map does not change any more until the server restarts. The server's log says why.";
         }
+        if (!worker.hasCounted()) {
+            return "The map is finding out what is left to draw.";
+        }
         return (worker.isPaused() ? "Drawing is paused until /prettymap resume: " + worker.left() + " patches left, and what was built since."
                 : worker.left() == 0 ? "The map is up to date."
                 : (worker.isWaiting() ? "New land waits, as the server is busy: " : "Drawing: ") + worker.left() + " patches left.")
