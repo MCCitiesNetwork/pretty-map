@@ -22,11 +22,47 @@ export const widthOf = level => SIZE_OF_PIECE * 2 ** Math.max(level, 0);
 export const finerThan = level => level === 1 ? BLOCKS : level - 1;
 export const nameOf = (level, x, z) => `${level}/${x}_${z}`;
 
-/** The names of all coarser pieces that cover this one. */
-export function namesAbove(level, x, z) {
-	const names = [], finest = Math.max(level, 0);
-	for (let coarser = finest + 1; coarser <= COARSEST; coarser++) {
-		names.push(nameOf(coarser, x >> coarser - finest, z >> coarser - finest));
+/** Small whole numbers are what a Map finds fastest. Pieces that share one would lie two million blocks apart. */
+export const placeOf = (x, z) => (x & 0x7fff) << 15 | z & 0x7fff;
+
+/** Something for pieces of all levels, by level, x and z. A name for each of them in each picture would be a lot of garbage. */
+export class ByPlace {
+	#levels = Array.from({ length: COARSEST - BLOCKS + 1 }, () => new Map());
+
+	get(level, x, z) {
+		return this.#levels[level - BLOCKS].get(placeOf(x, z));
 	}
-	return names;
+
+	set(level, x, z, value) {
+		this.#levels[level - BLOCKS].set(placeOf(x, z), value);
+	}
+
+	delete(level, x, z) {
+		this.#levels[level - BLOCKS].delete(placeOf(x, z));
+	}
+
+	clear() {
+		for (const places of this.#levels) places.clear();
+	}
+
+	get size() {
+		return this.#levels.reduce((sum, { size }) => sum + size, 0);
+	}
+
+	/** All there are, as a list. */
+	get all() {
+		return this.#levels.flatMap(places => [...places.values()]);
+	}
 }
+
+/** All coarser pieces that cover this one, as level, x and z. */
+export function placesAbove(level, x, z) {
+	const places = [], finest = Math.max(level, 0);
+	for (let coarser = finest + 1; coarser <= COARSEST; coarser++) {
+		places.push([coarser, x >> coarser - finest, z >> coarser - finest]);
+	}
+	return places;
+}
+
+/** And their names. */
+export const namesAbove = (level, x, z) => placesAbove(level, x, z).map(place => nameOf(...place));

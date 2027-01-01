@@ -1,6 +1,6 @@
 // What stands on signs, for props.js, which loads this once somebody is close to one. The server paints the letters, so nothing that a
 // player wrote is ever text here. A whole town is full of signs, so only those near the eye have a picture.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { cornersOfSide, makeOwnLooks } from './own-looks.js';
 import { BEND, FRAGMENT_START, LIGHT } from './shaders.js';
 
@@ -19,8 +19,12 @@ const AROUND = 1.4;
 const DOT = 1 / 96, LARGER = 1.35;
 /** Just before the board, in blocks. */
 const BEFORE = .0475;
+/** For each sign, as props.js has them for things that stand somewhere. */
+const NUMBERS = 14;
 /** Browsers know numbers up to this exactly. */
 const MOST = 2 ** 52;
+/** What {@link placeOfSign} says, by how a sign stands. */
+const PLACES = [];
 
 const SHADERS = {
 	vertex: `#version 300 es
@@ -113,27 +117,43 @@ export function readSigns(piece) {
  * The signs around the eye, as many as have room: first those in the picture, and of these the nearest.
  *
  * @param parts  { x, z, areRoomsSeen, signs, folder }: where the piece is, what {@link readSigns} says of it, and where its map lies
- * @param isSeen whether something is in the picture that is so many blocks from the eye, as x, y and z
+ * @param isSeen whether something is in the picture that is so many blocks from the eye: x, y and z
  */
 export function nearest(parts, eye, version, isSeen = () => true, most = ACROSS * ACROSS) {
-	const all = [];
-	for (const { x, z, areRoomsSeen, signs, folder } of parts) {
-		for (let i = 0; i < (areRoomsSeen ? signs.count : signs.outside); i++) {
-			const place = placeOfSign(signs.stand[i]);
-			const at = [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]];
-			const way = at.map((part, k) => part - eye[k]), distance = Math.hypot(...way);
-			if (distance < REACH + STRIDE) all.push({ at, place, light: signs.light[i], distance, isSeen: isSeen(way), folder, x, z, i, texts: signs.texts });
+	const all = [], far = REACH + STRIDE + 1;
+	for (const part of parts) {
+		const { x, z, areRoomsSeen, signs } = part, count = areRoomsSeen ? signs.count : signs.outside;
+		const east = x * 64 - eye[0], south = z * 64 - eye[2];
+		for (let i = 0; i < count; i++) {
+			// Most of a town is too far away, and this happens in each picture while somebody moves
+			const a = signs.x[i] + east, b = signs.y[i] - eye[1], c = signs.z[i] + south;
+			if (Math.abs(a) > far || Math.abs(b) > far || Math.abs(c) > far) continue;
+			const place = PLACES[signs.stand[i]] ??= placeOfSign(signs.stand[i]);
+			const distance = Math.hypot(a + place[0], b + place[1], c + place[2]);
+			if (distance < REACH + STRIDE) all.push({ part, i, place, distance, isSeen: isSeen(a + place[0], b + place[1], c + place[2]) });
 		}
 	}
-	return all.sort((a, b) => b.isSeen - a.isSeen || a.distance - b.distance).slice(0, most).map(({ at, place, light, folder, x, z, i, texts }) => ({ at, place, light,
-		name: `${folder}signs/${x}_${z},${Math.floor(i / AT_ONCE)}.gz?v=${(texts + version) % MOST}#${i % AT_ONCE}` }));
+	return all.sort((a, b) => b.isSeen - a.isSeen || a.distance - b.distance).slice(0, most).map(({ part, i, place }) => {
+		const { x, z, signs } = part;
+		return { at: [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]], place, light: signs.light[i], name: nameOf(part, i, version) };
+	});
+}
+
+/** By the signs of a piece: { version, all }. A browser finds the same text much quicker than another one with the same letters. */
+const names = new WeakMap();
+
+function nameOf({ x, z, signs, folder }, i, version) {
+	let known = names.get(signs);
+	if (known?.version !== version) names.set(signs, known = { version, all: [] });
+	return known.all[i] ??= `${folder}signs/${x}_${z},${Math.floor(i / AT_ONCE)}.gz?v=${(signs.texts + version) % MOST}#${i % AT_ONCE}`;
 }
 
 /** @param matrix of the camera, from places relative to the eye to the window */
 export function inPicture(matrix) {
-	return ([x, y, z]) => {
-		const [across, up, , ahead] = [0, 1, 2, 3].map(row => matrix[row] * x + matrix[row + 4] * y + matrix[row + 8] * z + matrix[row + 12]);
-		return ahead > 0 && Math.abs(across) < AROUND * ahead && Math.abs(up) < AROUND * ahead;
+	const onto = (row, x, y, z) => matrix[row] * x + matrix[row + 4] * y + matrix[row + 8] * z + matrix[row + 12];
+	return (x, y, z) => {
+		const ahead = onto(3, x, y, z);
+		return ahead > 0 && Math.abs(onto(0, x, y, z)) < AROUND * ahead && Math.abs(onto(1, x, y, z)) < AROUND * ahead;
 	};
 }
 
@@ -153,6 +173,8 @@ class Signs {
 	#looks;
 	#key;
 	#part;
+	/** Of all that have a picture. Used again, as whoever flies needs others in each picture. */
+	#numbers = new Float64Array(ACROSS * ACROSS * NUMBERS);
 	/** What was read out of the bytes of each piece. */
 	#read = new WeakMap();
 
@@ -171,10 +193,14 @@ class Signs {
 		const key = `${version} ${eye.map(at => Math.round(at / STRIDE))} ${turn} ${parts.map(part => part.id).join()}`;
 		if (key !== this.#key) {
 			this.#key = key;
-			// As props.js has things that stand somewhere: place 3, the way its east goes, and light
-			const numbers = [], own = nearest(parts.map(part => ({ ...part, signs: this.#signsOf(part.signs) })), eye, version, inPicture(matrix)).map(({ at, place, light, name }) => {
-				const from = numbers.length;
-				numbers.push(...at, place[3], 0, place[4], 0, 0, 0, 0, 0, 0, 0, light);
+			// The place 3, the way its east goes, and light. The others stay 0
+			const numbers = this.#numbers, all = parts.map(part => ({ ...part, signs: this.#signsOf(part.signs) }));
+			const own = nearest(all, eye, version, inPicture(matrix)).map(({ at, place, light, name }, i) => {
+				const from = i * NUMBERS;
+				numbers.set(at, from);
+				numbers[from + 3] = place[3];
+				numbers[from + 5] = place[4];
+				numbers[from + 13] = light;
 				return { at: from, name };
 			});
 			this.#part = { id: key, x: 0, z: 0, amount: 1, numbers, own, end: numbers.length };

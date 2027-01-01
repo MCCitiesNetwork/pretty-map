@@ -28,6 +28,21 @@ class ChunkSectionTest {
         }
     }
 
+    /** With more kinds each block takes more bits, and all of them count. Something that changes without being seen is among them, as that goes another way. */
+    @Test
+    void everySingleKindChangesTheFingerprint() {
+        for (int count : new int[] {16, 17, 200}) {
+            String[] kinds = IntStream.range(0, count).mapToObj(i -> i == 1 ? "minecraft:cactus[age=5]" : "minecraft:some_" + i).toArray(String[]::new);
+            int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(count - 1));
+            Set<Integer> known = new HashSet<>();
+            for (int kind = 0; kind < count; kind++) {
+                long[] data = new long[Math.ceilDiv(BLOCKS, 64 / bits)];
+                data[7] = (long) kind << bits;
+                Assertions.assertTrue(known.add(new ChunkSection(0, kinds, data).fingerprint()), kind + " of " + count);
+            }
+        }
+    }
+
     @Test
     void daylightChangesNothing() {
         long[] data = new long[256];

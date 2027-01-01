@@ -1,10 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.DetailSource;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
-import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.TestWorld;
 import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
@@ -502,6 +502,18 @@ class DetailsOnMapTest {
         Assertions.assertEquals(List.of(), List.copyOf(manyRegions(count).chunks()));
     }
 
+    /** Memory is given back while there is nothing to draw, which can be sooner than the next save. */
+    @Test
+    void whatIsNotNotedYetStaysWhenMemoryIsGivenBack() throws IOException {
+        Map<ChunkPlace, List<BlockDetail>> told = banners("red=creeper", new ChunkPlace(3, 2));
+        WorldDetails details = manyRegions(2);
+        details.hear(told, 0);
+        details.relax();
+        Assertions.assertEquals(told.get(new ChunkPlace(3, 2)), details.in(new ChunkPlace(3, 2), Set.of(BlockDetail.Kind.BANNER)));
+        details.close(1);
+        Assertions.assertEquals(told.keySet(), Set.copyOf(manyRegions(2).chunks()));
+    }
+
     @Test
     void anotherSkinOnTheSameBlockShowsOnceItIsSaved() throws IOException, InterruptedException {
         save(100, head(3), new BlockDetail(X, Y, Z, KNOWN));
@@ -825,6 +837,21 @@ class DetailsOnMapTest {
         ByteBuffer file = ByteBuffer.wrap(Files.readAllBytes(this.folder.resolve("map/details.log")));
         Assertions.assertEquals(file.limit(), 16 + file.getInt(8), "nor in notes from before in the same file");
         Assertions.assertArrayEquals(versions, map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray(), "no block is drawn anew");
+    }
+
+    /** Whoever drew the land has read its chunks, but did not look for signs then. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void signsThatAreWantedOnlyAfterTheLandWasDrawnAreFound(boolean isReadAhead) throws IOException, InterruptedException {
+        save(100, "minecraft:oak_sign[rotation=4,waterlogged=false]", new BlockDetail(X, Y, Z, TEXT));
+        this.rules = WITHOUT_SIGNS;
+        WorldDrawing map = map(LiveChunks.NONE);
+        map.look(this.clock);
+        map.notice(this.clock);
+        Assertions.assertTrue(map.draw(map.next(LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
+        map.follow(WITH_SIGNS, 0);
+        settle(map);
+        Assertions.assertNotNull(signs(map));
     }
 
     @Test

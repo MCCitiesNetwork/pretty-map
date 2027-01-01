@@ -1,6 +1,6 @@
 // What maps in item frames show, for own-looks.js. props.js loads this once it is needed. A map fills its whole block, so several beside
 // each other make one large picture, and no seam may show between them.
-import { load } from './file.js';
+import { load } from './aside.js';
 import { cornersOfSide, makeOwnLooks } from './own-looks.js';
 import { BEND, FRAGMENT_START, LIGHT } from './shaders.js';
 

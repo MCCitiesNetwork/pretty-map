@@ -53,9 +53,13 @@ class LightDrawingTest {
 
     /** A floor of stone, with this light everywhere above it. */
     private void save(int savedAt, int light) throws IOException {
+        save(savedAt, light, List.of(NEAR, FAR));
+    }
+
+    private void save(int savedAt, int light, @NotNull List<ChunkPlace> chunks) throws IOException {
         byte[] all = new byte[2048];
         Arrays.fill(all, (byte) (light * 17));
-        TestWorld.writeLit(this.folder.resolve("region"), savedAt, List.of(NEAR, FAR), chunk -> List.of(
+        TestWorld.writeLit(this.folder.resolve("region"), savedAt, chunks, chunk -> List.of(
                 new LitSection(new ChunkSection(3, new String[] {"minecraft:stone"}, null), null),
                 new LitSection(new ChunkSection(4, new String[] {"minecraft:air"}, null), all)));
         // Tests are quicker than the clocks of some disks
@@ -247,6 +251,77 @@ class LightDrawingTest {
             Assertions.assertEquals(9, light(NEAR, 0, 0), name);
             Assertions.assertEquals(9, light(FAR, 0, 0), name);
         }
+    }
+
+    /** Nobody hears of the chunks that the server has in memory until there is nothing to draw. */
+    @Test
+    void lampsShineOnWhileAllIsDrawnAgain() throws IOException {
+        save(1, 9);
+        LightDrawing light = open();
+        finish(light);
+        light.redraw();
+        light.take(whileDrawing(light, NEAR));
+        draw(light, patch -> true);
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+        Assertions.assertEquals(9, light(FAR, 7, 7));
+        // And after a kill at just this moment
+        finish(open());
+        Assertions.assertEquals(9, light(FAR, 7, 7));
+    }
+
+    @Test
+    void lampsThatAreGoneOrHiddenDoNotShineOnWhileAllIsDrawnAgain() throws IOException {
+        save(1, 9);
+        LightDrawing light = open();
+        finish(light);
+        save(2, 9, List.of(NEAR));
+        light.redraw();
+        light.take(whileDrawing(light, NEAR));
+        draw(light, patch -> true);
+        Assertions.assertEquals(0, light(FAR, 7, 7));
+        save(3, 9);
+        finish(light);
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+        // Far enough from the other chunk that all of the land around that one is on the map
+        this.land = (x, z) -> x < -200;
+        light.redraw();
+        Map<ChunkPlace, LightDrawing.Found> found = whileDrawing(light, FAR);
+        Assertions.assertEquals(Set.of(FAR), found.keySet());
+        light.take(found);
+        draw(light, patch -> true);
+        Assertions.assertEquals(0, light(NEAR, 0, 0));
+        Assertions.assertEquals(9, light(FAR, 7, 7));
+    }
+
+    /** As with a full disk. */
+    @Test
+    void lampsThatCouldNotBeWrittenAreFoundAgain() throws IOException {
+        save(1, 9);
+        Path inTheWay = Files.createDirectories(this.folder.resolve("light/0/-1_-1.gz.new"));
+        LightDrawing light = open();
+        finish(light);
+        Files.delete(inTheWay);
+        finish(light);
+        finish(open());
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+    }
+
+    /** What shines on was not read, so a chunk that somebody takes out of the world has to count as another one than that. */
+    @Test
+    void lampsThatShineOnGoOutWithTheirChunk() throws IOException {
+        save(1, 9);
+        LightDrawing light = open();
+        finish(light);
+        light.redraw();
+        light.take(whileDrawing(light, NEAR));
+        draw(light, patch -> true);
+        Assertions.assertEquals(9, light(FAR, 7, 7));
+        // The server stops before all is drawn, and the owner takes land out of the world
+        light.close();
+        save(2, 9, List.of(NEAR));
+        finish(open());
+        Assertions.assertEquals(9, light(NEAR, 0, 0));
+        Assertions.assertEquals(0, light(FAR, 7, 7));
     }
 
     @Test

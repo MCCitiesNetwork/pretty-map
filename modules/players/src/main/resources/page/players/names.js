@@ -27,6 +27,11 @@ const ROOM = 6;
 const RANK_EVERY = 1000;
 /** Who comes first stays that until somebody else is clearly nearer. */
 const STAY = .8;
+/**
+ * Somebody whose way goes no closer to the picture than so many blocks and pixels needs nothing drawn, with all that they ride. From afar all are
+ * drawn larger than they are: then the farthest corner of a happy ghast is up to 75 pixels from who rides it.
+ */
+const AWAY = 8, BEYOND = 80;
 /** Steps in a pixel. Smaller movements nobody can see. */
 const STEPS = 32;
 /** Pins and names come and go in this many milliseconds, and a frame counts for at most LONGEST of them. */
@@ -60,6 +65,8 @@ class Sign {
 	#opacity = 0;
 	/** Goes from 1 to 0 where the ball begins to hide them. */
 	seen = 1;
+	/** Whether they are in the picture or close to it, or get there before the server speaks again. */
+	isBeside = false;
 	#isPin = false;
 	isFading = false;
 	/** Which of places the pin has. */
@@ -84,14 +91,15 @@ class Sign {
 		this.width ??= this.name.offsetWidth;
 	}
 
-	/** Finds out where in the picture the player is, and how large. */
-	look(now, isAllowed, seat) {
+	/** Finds out where in the picture the player is, and how large. @param edges of the picture, with room for a pin around it */
+	look(now, isAllowed, edges, seat) {
 		const { figure } = this;
 		figure.step(now, seat);
 		figure.isFollowed = this.player.id === follow.id;
 		const [x, y, z] = figure.at, feet = camera.toScreen(x, y, z), { depth } = feet;
 		this.seen = feet.seen;
-		this.isAhead = isAllowed && depth > 0 && this.seen > 0;
+		this.isBeside = camera.isWayInside([[x, y, z], onMap(this.player.to)].map(at => camera.from(...at)), AWAY, edges);
+		this.isAhead = isAllowed && depth > 0 && this.seen > 0 && this.isBeside;
 		figure.see(this.isAhead ? pixelsAt(depth) : 0, camera.lean);
 		if (!this.isAhead) return;
 		figure.listen(now);
@@ -104,7 +112,7 @@ class Sign {
 	/** Takes the room it needs, or shows nothing. @param step how much of a fade this frame is */
 	fit(taken, hasFigures, step) {
 		this.box = null;
-		if (!this.isAhead) return this.#show(false, false, step);
+		if (!this.isAhead) return this.#show(false, false, this.isBeside ? step : 1);
 		const { figure } = this, [x, y] = this.head, isChosen = figure.isFollowed || this === pointed;
 		const isFigure = figure.isNear && hasFigures, isPin = !isFigure || figure.isHidden;
 		if (isFigure) {
@@ -198,6 +206,9 @@ function placesAside() {
 		.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 }
 
+/** Heights count from the bottom of the world there. */
+const onMap = ([x, y, z]) => [x, y + 64, z];
+
 const towards = (amount, isWanted, step) => isWanted ? Math.min(1, amount + step) : Math.max(0, amount - step);
 
 /** `taken` holds left, top, right and bottom of each sign, one after the other. */
@@ -231,8 +242,8 @@ function lookAtRides(now) {
 /** Finds out how everybody looks now. Returns the little people, the farthest first. */
 function look(now) {
 	if (now - rankedAt > RANK_EVERY) rank(now);
-	const areShown = isShown(LAYER), riders = lookAtRides(now);
-	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, riders.get(sign.player));
+	const areShown = isShown(LAYER), riders = lookAtRides(now), edges = camera.edgesBeyond(Math.max(BEYOND, pinWidth * 2));
+	for (const sign of signs) sign.look(now, areShown || sign.player.id === follow.id, edges, riders.get(sign.player));
 	const near = signs.filter(({ figure }) => figure.isNear);
 	if (!near.length || !canDraw(wake)) return [];
 	return near.sort((a, b) => b.depth - a.depth).map(({ figure }) => figure);
@@ -249,8 +260,8 @@ function rank(now) {
 	rankedAt = now;
 	const first = new Set(signs.slice(0, signs.length >> 1));
 	for (const sign of signs) {
-		const { id } = sign.player, [x, y, z] = sign.player.at(now);
-		const away = Math.hypot(...camera.from(x, y + 64, z)) * (first.has(sign) ? STAY : 1);
+		const { id } = sign.player;
+		const away = Math.hypot(...camera.from(...onMap(sign.player.at(now)))) * (first.has(sign) ? STAY : 1);
 		sign.rank = id === follow.id ? -1 : away;
 	}
 	signs.sort((a, b) => a.rank - b.rank);
@@ -283,7 +294,7 @@ function glide(now) {
 		else place(figures.length > 0, now);
 	}
 	const isSeen = isShown(LAYER) || follow.id !== null;
-	if (isSeen && signs.some(({ player, figure }) => player.isGliding(now) || figure.isRestless)) wake();
+	if (isSeen && signs.some(({ player, figure, isBeside }) => isBeside && (player.isGliding(now) || figure.isRestless))) wake();
 }
 
 function wake() {
@@ -300,9 +311,9 @@ view.moving = {
 		drawFigures(figures, now, depth);
 		drawn = keyOf(figures);
 		place(figures.length > 0, time);
-		if (!figures.length) return;
 		// Without waiting for `glide`, as that would come a frame later
 		if (figures.some(figure => figure.isMoving)) stir();
+		// Also with nobody near: the camera may have come to where somebody is about to walk in, and then only `glide` goes on
 		wake();
 	},
 };

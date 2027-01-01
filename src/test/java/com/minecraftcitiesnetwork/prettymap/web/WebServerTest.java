@@ -2,10 +2,8 @@ package com.minecraftcitiesnetwork.prettymap.web;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.BufferedReader;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -134,19 +132,23 @@ class WebServerTest {
         }
     }
 
-    /** Many programs name only the older one, and were turned away before they could ask for anything. */
+    /** Many scripts and some web servers in front offer nothing but this, such as Node and Python's requests. */
     @Test
-    void whoKnowsOnlyTheOlderProtocolGetsItOverHttps() throws IOException, GeneralSecurityException, InterruptedException {
+    void httpsAlsoComesForThoseWhoOfferOnlyHttp1()
+            throws IOException, InterruptedException, GeneralSecurityException {
         TestCertificate certificate = TestCertificate.make(this.folder, "EC");
-        this.server.moveTo(new WebAddress(HERE, 0, certificate.write(this.folder)));
-        try (SSLSocket socket = (SSLSocket) certificate.trusted().getSocketFactory().createSocket(HERE, this.server.port())) {
-            SSLParameters wish = socket.getSSLParameters();
-            wish.setApplicationProtocols(new String[] {"http/1.1"});
-            socket.setSSLParameters(wish);
+        this.server.moveTo(new WebAddress(HERE, freePort(), certificate.write(this.folder)));
+        try (SSLSocket socket = (SSLSocket) certificate.trusted().getSocketFactory()
+                .createSocket(HERE, this.server.port())) {
+            SSLParameters offered = socket.getSSLParameters();
+            offered.setApplicationProtocols(new String[] {"http/1.1"});
+            socket.setSSLParameters(offered);
             socket.startHandshake();
             Assertions.assertEquals("http/1.1", socket.getApplicationProtocol());
-            socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: a\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
-            Assertions.assertEquals("HTTP/1.1 200 OK", new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine());
+            socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: map\r\nConnection: close\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
+            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+            Assertions.assertTrue(answer.startsWith("HTTP/1.1 200 "), answer);
         }
     }
 

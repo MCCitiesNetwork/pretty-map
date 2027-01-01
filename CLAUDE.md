@@ -94,6 +94,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Some seconds after the last slow look it goes back once to what was smooth before (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
   `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
+  That number falls when a browser gives fewer frames for a while, such as on battery or on a screen with 30. The page then takes on detail until it draws just as few, and must notice when there are more again: pictures that
+  come quicker, also those where only people move (`stir`), raise the number and take back what was tried since. Before that a page stayed at half of its frames until somebody opened it again.
+  Uneven frames must not cost detail, so the mean of a look counts (`Pace`), never its quickest frames, and only a few looks in a row (`SURE`) that show many more say that more are possible. Few frames (`BUSY`) allow no more detail.
+  Looks at pictures where only people move go on through whole pictures in between, as browsers mix both all the time. Try changes there on the frames of a real browser as well: one that is a little too slow shows some after one frame of the screen and some after two.
+  Screens of 120 Hz count as 60 everywhere (`ENOUGH`).
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
   blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
@@ -164,7 +169,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `data-cfasync="false"`, or Cloudflare's Rocket Loader holds it back. The page also knows its own scripts by that, and opens again when one of them did not come. Never do
   that for others: web servers in front add some, and browsers block those.
 - The page sleeps while nothing changes. Call `touch()` when the picture is another one, `wake()` when it may soon be.
-- Memory: give large arrays back with `free()` when done. Shaders hand as little as possible from corners to pixels,
+- Some seconds after somebody goes to another page, only the pieces in the picture and the rough city on all sides stay on the graphics chip (`keepOnly`). The rest comes
+  back out of the browser's store. Until then the rough city has to stand in: without it, whoever comes back and turns around at once sees sea.
+- Memory: give large arrays back with `free()` when done. The page itself calls `giveBack()` of `aside.js`, which leaves that to a worker. Shaders hand as little as possible from corners to pixels,
   since the graphics chip keeps that for millions of corners. Upload a texture in one call.
 - Everything is drawn on `film.js`, which smooths edges and is given back while the page sleeps. The canvas itself has no
   depth. Whoever binds another framebuffer binds the one from before again.
@@ -172,6 +179,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version. `PieceStore` works those out only from versions that somebody has asked for, or that were there at its start.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+  The shapes of blocks are read by one more worker, which ends then (`showShapes` in `pieces.js`): what reading leaves behind would stay for a long time.
+  It starts while the shapes are still on their way (`awaitShapes`), or they come 160 ms later.
+  The workers also fetch and unpack what heads, banners, signs, maps, texts, lamps and props need: take `load` from `aside.js` for such files. Browsers do part of
+  unpacking on the thread that asks, and on a phone that cost every fifth picture in flight.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
@@ -188,6 +199,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the faces that the panel starts with, `follow.js` moves the camera with a player, `following.js` says so at the top and ends it, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
+  Somebody whose way does not touch the picture (`isBeside` in `names.js`) keeps no page awake, so news of players must not call `wake()` of `redraw.js` for everybody.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
   New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
@@ -255,8 +267,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   for `[data-theme=dark]`, never for `prefers-color-scheme`. `style.css` of the owner stands in `#own` and has to stay the last of all styles.
 - How near, far and steep the camera may go depends on settings: ask `camera.reachable` and `camera.steepest`. A goal beyond them is never reached, and the page
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
+- `marker-sheet.js` paints names on a canvas that is no part of the page, as the first one takes a third of the time there. Safari 16 has such canvases, but its WebGL refuses them, and an error in the middle of a picture
+  leaves it unfinished for good. So never conclude from a class that WebGL takes what it makes: try it, and have another way.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
+  Icons without room are dots (`sign.dot`), and many with the same icon keep more room around them, so that the others can be seen. Whatever is under the mouse shows in full, over all others.
 - `panel.js` is the one panel of the page: the search and the switch between worlds always, below them what it starts with (`#start`: players, layers, the list of what is in view), and in place of that whatever is open, such as a card.
   Each part that opens is a step in the history of the browser, so its way back closes it; the search is not. A new part is an element in `index.html`, or `panel.add` from a module, which gives it a button, or `panel.join` for a button
   elsewhere on the page, and `panel.putFirst` is for what a module shows above all else. Whoever takes a click on the map calls `preventDefault()` on its `pointerup`, or the panel closes.

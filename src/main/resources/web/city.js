@@ -2,7 +2,7 @@
 import { load, loadChange } from './file.js';
 import { BYTES, Heights, namesFor } from './heights.js';
 import { forNow } from './keep.js';
-import { LAST_PICTURES } from './levels.js';
+import { LAST_PICTURES, placeOf } from './levels.js';
 import { touch } from './redraw.js';
 import { settings } from './settings.js';
 import { readAddress } from './worlds.js';
@@ -98,9 +98,6 @@ function become(object, other) {
 	for (const name in object) if (!(name in other)) delete object[name];
 	Object.assign(object, other);
 }
-
-/** Small whole numbers are what a Map finds fastest. Files that share one would lie four million blocks apart. */
-const placeOf = (x, z) => (x & 0x7fff) << 15 | z & 0x7fff;
 
 /** Starts as soon as this file is here, while the rest of the page is still on its way. */
 const start = loadAbout().then(async ({ worlds, ...about }) => {

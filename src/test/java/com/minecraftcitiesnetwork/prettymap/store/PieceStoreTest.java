@@ -60,6 +60,19 @@ class PieceStoreTest {
         Assertions.assertTrue(store.stateOf(NEAR).version() > version);
     }
 
+    /** Nobody knows then what is on the disk. */
+    @Test
+    void afterAFailureTheSameIsWrittenAgain() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        Path inTheWay = Files.createDirectory(this.folder.resolve("0/" + NEAR.x() + "_" + NEAR.z() + ".gz.new"));
+        Assertions.assertThrows(IOException.class, () -> store.put(patch(0, 0, 2)));
+        Files.delete(inTheWay);
+        int version = store.stateOf(NEAR).version();
+        Assertions.assertTrue(store.put(patch(0, 0, 1)).contains(NEAR));
+        Assertions.assertTrue(store.stateOf(NEAR).version() > version);
+    }
+
     @Test
     void theFirstFilesOfALevelAreThoseOfNow() throws IOException {
         PieceStore store = new PieceStore(this.folder);

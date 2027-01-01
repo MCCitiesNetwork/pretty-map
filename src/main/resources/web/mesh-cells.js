@@ -41,21 +41,33 @@ export function meshCells(bytes, isWorn) {
 	const looks = new Looks(), lists = [];
 	for (let side = 0; side < 6; side++) lists.push(joinFaces(side, findFaces(side, piece, visible, skyline, shade, !!skin || isWorn), piece, looks));
 	addBanks(lists, visible, lowest);
-	free(piece.filled, shade.full);
+	free(piece.filled, visible, shade.full);
 	const { faces, parts: [first, ...parts] } = join([looks.finish(), ...lists]);
 	return { solid: faces, clear: new Uint32Array(0), first, parts, lo: lowest, h: height, skin: fillGaps(skin) };
 }
 
-/** Returns the runs of cells that are not hidden, without the margin, which is only looked at. */
+/** Numbers for each run in the list of `findVisible`. */
+const RUN = 6;
+
+/**
+ * Returns the runs of cells that are not hidden, without the margin, which is only looked at. For each its x, z and colour, whether
+ * it is water, the first cell and the one after the last. As objects they would take most of the memory that this needs.
+ */
 function findVisible({ height, filled }) {
-	const runs = [];
+	const runs = new Int32Array(filled.length / 3 * RUN);
+	let used = 0;
 	for (let i = 0; i < filled.length; i += 3) {
 		const column = filled[i] / height | 0, x = column % WIDE, z = column / WIDE | 0;
 		if (filled[i + 2] === HIDDEN || x < 1 || x > SIZE || z < 1 || z > SIZE) continue;
 		const kind = filled[i + 2], isWater = kind > IS_WATER;
-		runs.push({ x, z, colour: isWater ? kind - IS_WATER : kind, isWater, from: filled[i] - column * height, to: filled[i + 1] - column * height });
+		runs[used++] = x;
+		runs[used++] = z;
+		runs[used++] = isWater ? kind - IS_WATER : kind;
+		runs[used++] = isWater ? 1 : 0;
+		runs[used++] = filled[i] - column * height;
+		runs[used++] = filled[i + 1] - column * height;
 	}
-	return runs;
+	return runs.subarray(0, used);
 }
 
 /** Returns the open faces of one side, slice by slice: where each lies in its slice, and how it looks. */
@@ -66,7 +78,8 @@ function findFaces(side, { height }, visible, skyline, shade, hasSkin) {
 	// Where faces look out over the edge of the piece
 	const isWest = across === X, edge = across === Y ? -1 : side & 1 ? SIZE : 1;
 
-	for (const { x, z, colour, isWater, from, to } of visible) {
+	for (let run = 0; run < visible.length; run += RUN) {
+		const x = visible[run], z = visible[run + 1], colour = visible[run + 2], isWater = visible[run + 3], from = visible[run + 4], to = visible[run + 5];
 		const onEdge = (isWest ? x : z) === edge, bottom = shade.at(x, 0, z) + front;
 		// Only the highest cell of a column: what lies below a bridge is not in the picture
 		const highest = hasSkin ? skyline.top(x, z) : -1;
@@ -100,8 +113,8 @@ function findFaces(side, { height }, visible, skyline, shade, hasSkin) {
 function addBanks(lists, visible, lowest) {
 	/** For each column of water its lowest cell with something to see, and which colour goes below that. Otherwise -1. */
 	const bottoms = new Int16Array(WIDE * WIDE).fill(-1), kinds = BANK_COLOURS.length;
-	for (let i = visible.length - 1; i >= 0; i--) {
-		const { x, z, colour, isWater, from } = visible[i];
+	for (let run = visible.length - RUN; run >= 0; run -= RUN) {
+		const x = visible[run], z = visible[run + 1], colour = visible[run + 2], isWater = visible[run + 3], from = visible[run + 4];
 		bottoms[z * WIDE + x] = isWater ? from * kinds + Math.round(shallowness(colour - 1) * (kinds - 1)) : -1;
 	}
 	for (const [side, edge] of [[0, 1], [1, SIZE], [4, 1], [5, SIZE]]) {
@@ -116,6 +129,7 @@ function addBanks(lists, visible, lowest) {
 				(BANK_COLOURS[bottom % kinds] | i - start - 1 << 16 | high - 1 << 21 | LIKE_TOP << 26) >>> 0);
 		}
 	}
+	free(bottoms);
 }
 
 /** Tells deep water (0) from shallow water (1) by its colour of 15 bits. */

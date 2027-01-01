@@ -104,8 +104,8 @@ export class Ball {
 		return amount / radiusOf(about) > LEAST ? new Ball(amount, about, base, [camera.x, camera.z], eye) : null;
 	}
 
-	/** Where a place of the flat map is. Both are relative to the eye. */
-	bend(x, y, z) {
+	/** Where a place of the flat map is. Both are relative to the eye. @param to gets the answer, as whoever asks for thousands needs no list for each */
+	bend(x, y, z, to = [0, 0, 0]) {
 		// Hundreds of times in each picture, so without lists in between
 		const { pole, roll, centre, curve } = this, east = (x - pole[0]) * curve, south = (z - pole[2]) * curve;
 		const high = this.radius + (y - pole[1]) * this.relief;
@@ -121,9 +121,10 @@ export class Ball {
 			b = Math.cos(far);
 			c = south * share;
 		}
-		return [centre[0] + (roll[0] * a + roll[3] * b + roll[6] * c) * high,
-			centre[1] + (roll[1] * a + roll[4] * b + roll[7] * c) * high,
-			centre[2] + (roll[2] * a + roll[5] * b + roll[8] * c) * high];
+		to[0] = centre[0] + (roll[0] * a + roll[3] * b + roll[6] * c) * high;
+		to[1] = centre[1] + (roll[1] * a + roll[4] * b + roll[7] * c) * high;
+		to[2] = centre[2] + (roll[2] * a + roll[5] * b + roll[8] * c) * high;
+		return to;
 	}
 
 	/** Which x and z a ray from the eye meets, relative to the eye on the flat map. Null when it passes by. */
