@@ -31,6 +31,10 @@ public final class Floating {
 
     /** Four in a square as one: there only when two of them are, as with heights. A single rope below it does not count. */
     public static long half(long a, long b, long c, long d) {
+        if ((a | b | c | d) == 0) {
+            // Nearly everywhere
+            return 0;
+        }
         int tops = 0;
         int highest = 0;
         int second = 0;

@@ -373,7 +373,11 @@ public final class PatchBuilder {
      * @param wet the sections with water, from the top down
      */
     private @NotNull String biomeOfWater(@NotNull List<ChunkSection> wet, int x, int z, @NotNull String ofGround) {
-        if (wet.stream().allMatch(section -> hasOnly(section, x, z, ofGround))) {
+        int same = 0;
+        while (same < wet.size() && hasOnly(wet.get(same), x, z, ofGround)) {
+            same++;
+        }
+        if (same == wet.size()) {
             // Nearly everywhere. Looking for the water itself takes much longer
             return ofGround;
         }

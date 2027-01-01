@@ -35,6 +35,7 @@ final class ChunkNbt {
 
     private final KnownTexts names = new KnownTexts();
     private final KnownTexts states = new KnownTexts();
+    private final KnownTexts.Maker readName = (from, to) -> new String(this.in.array(), from, to - from, StandardCharsets.UTF_8);
     /** Most sections have a single biome, and each of those is kept only once. */
     private final Map<String, Biomes> biomes = new HashMap<>();
     private ByteBuffer in = ByteBuffer.allocate(0);
@@ -323,15 +324,16 @@ final class ChunkNbt {
     private @NotNull String @NotNull [] kinds() {
         int type = this.in.get();
         String[] kinds = new String[Math.max(0, this.in.getInt())];
+        KnownTexts.Maker readState = (start, end) -> {
+            this.in.position(start);
+            String name = stateName(value(type));
+            this.in.position(end);
+            return name;
+        };
         for (int i = 0; i < kinds.length; i++) {
             int from = this.in.position();
             skip(type);
-            kinds[i] = this.states.get(this.in.array(), from, this.in.position(), (start, end) -> {
-                this.in.position(start);
-                String name = stateName(value(type));
-                this.in.position(end);
-                return name;
-            });
+            kinds[i] = this.states.get(this.in.array(), from, this.in.position(), readState);
         }
         return kinds;
     }
@@ -470,7 +472,6 @@ final class ChunkNbt {
         int length = this.in.getShort() & 0xffff;
         int from = this.in.position();
         move(length);
-        return this.names.get(this.in.array(), from, from + length,
-                (start, end) -> new String(this.in.array(), start, end - start, StandardCharsets.UTF_8));
+        return this.names.get(this.in.array(), from, from + length, this.readName);
     }
 }
