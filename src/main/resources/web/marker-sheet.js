@@ -19,7 +19,8 @@ export class Sheet {
 	#entries = new Map();
 	#icons = new Map();
 	#sizes = new Map();
-	#brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+	/** On a canvas that is no part of the page Chrome paints the first name in a third of the time. Old browsers have none. */
+	#brush = (globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement('canvas')).getContext('2d', { willReadFrequently: true });
 	#onLoad;
 	/** Places by their size, which are used again and again: { left, top, name, usedIn }. */
 	#slots = new Map();
