@@ -71,7 +71,8 @@ function addBox(numbers, part, corner, [w, h, d], [u, v], off) {
 export function plainSkin() {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = SIZE;
-	const brush = canvas.getContext('2d');
+	// Without that wish it is painted on the graphics chip, and reading it back from there holds up the page
+	const brush = canvas.getContext('2d', { willReadFrequently: true });
 	const paint = (colour, ...areas) => {
 		brush.fillStyle = colour;
 		for (const area of areas) brush.fillRect(...area);
