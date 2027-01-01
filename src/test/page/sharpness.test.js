@@ -250,6 +250,130 @@ test('few frames while a game kept the chip busy do not count for good as all th
 	assert.deepEqual(last, visit(OLD_CHIP, 60).last);
 });
 
+/** Goes on in the same page: how many seconds were not smooth, and when that ends. */
+function goOn(sharpness, now, seconds, speed) {
+	let slow = 0;
+	for (const end = now + seconds * SECOND; now < end;) {
+		sharpness.count(now, false);
+		const frame = Math.max(1, Math.ceil(workOf(sharpness.detail) / speed / FRAME)) * FRAME;
+		if (frame > FRAME) slow += frame / SECOND;
+		now += frame;
+	}
+	return { now, slow };
+}
+
+test('pictures that still wait for a busy chip after the map has moved do not count as all that are possible', () => {
+	for (const waits of [[100, 100, 100], [180, 150, 100, 50], [500, 100]]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+		let { now } = goOn(sharpness, 0, 20, OLD_CHIP.speed);
+		const { detail } = sharpness;
+		// The game leaves over few frames, and then the page stays awake for one second
+		for (let round = 0; round < 5; round++) {
+			now = move(sharpness, now, 3, 12);
+			const until = now + SECOND;
+			for (const wait of waits) sharpness.rest(now += wait);
+			while (now < until) sharpness.rest(now += FRAME);
+			now += 5 * SECOND;
+			assert.ok(sharpness.detail.blocks <= detail.blocks, `${sharpness.detail.blocks} after ${waits}, round ${round}`);
+		}
+		assert.ok(goOn(sharpness, now, 60, OLD_CHIP.speed).slow < 3, `slow after ${waits}`);
+	}
+});
+
+test('nobody gets more detail while a game keeps the chip busy, however smooth that looks beside the game', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name), { now } = goOn(sharpness, 0, 2, OLD_CHIP.speed), { detail } = sharpness;
+	// Moves the map during the game, with all the frames that it leaves over
+	const busy = move(sharpness, rest(sharpness, now, 12), 30, 12);
+	assert.ok(sharpness.detail.blocks <= detail.blocks, JSON.stringify(sharpness.detail));
+	assert.ok(goOn(sharpness, busy, 60, OLD_CHIP.speed).slow < 3);
+});
+
+test('a page that was opened during the game does not stay slow after it either', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	const busy = move(sharpness, rest(sharpness, SECOND, 12), 60, 12);
+	assert.ok(goOn(sharpness, busy, 60, OLD_CHIP.speed).slow < 5);
+});
+
+test('while only people move in the picture it learns as well that more frames are possible again', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	// A battery allowed 30, and at 30 more detail was smooth
+	let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30);
+	assert.equal(sharpness.detail.blocks, BEST);
+	for (const end = now + 3 * SECOND; now < end; now += FRAME) sharpness.stir(now);
+	assert.ok(goOn(sharpness, now, 60, OLD_CHIP.speed).slow < 5);
+});
+
+test('it learns that also when somebody moves the map again and again meanwhile', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30), slow;
+	for (let round = 0; round < 8; round++) {
+		for (const end = now + 1.3 * SECOND; now < end; now += FRAME) sharpness.stir(now);
+		({ now, slow } = goOn(sharpness, now, 5, OLD_CHIP.speed));
+	}
+	assert.equal(slow, 0);
+});
+
+test('it learns that also from a chip that is only a little too slow, with whole pictures among those of the people', () => {
+	// Browsers show some pictures of such a chip after one frame of the screen and some after two, here 40 or 48 in a second
+	for (const [drawn, stirred] of [[[1, 2], [1]], [[1, 1, 1, 2], [1, 1, 1, 2]]]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30), isSmooth, count = 0;
+		assert.equal(sharpness.detail.blocks, BEST);
+		const next = frames => now += FRAME * (sharpness.detail.blocks === BEST ? frames[count++ % frames.length] : 1);
+		for (let round = 0; round < 8; round++) {
+			let i = 0;
+			for (const end = now + 1.3 * SECOND; now < end; next(stirred)) i++ % 9 < 3 ? sharpness.count(now, false) : sharpness.stir(now);
+			isSmooth = sharpness.detail.blocks < BEST;
+			for (const end = now + 5 * SECOND; now < end; next(drawn)) sharpness.count(now, false);
+		}
+		assert.ok(isSmooth, `frames after ${drawn} of the screen`);
+	}
+});
+
+test('uneven frames cost no detail', () => {
+	// One frame in a while comes too early, and the next one too late
+	for (const often of [7, 10, 20, 33]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		let now = SECOND, count = 0;
+		const next = () => now += FRAME * (++count % often === 0 ? 1 : count % often === 1 && count > 1 ? 3 : 2);
+		for (let round = 0; round < 12; round++) {
+			for (const end = now + SECOND; now < end;) sharpness.rest(next());
+			for (const end = now + 2 * SECOND; now < end;) sharpness.stir(next());
+			for (const end = now + 5 * SECOND; now < end;) sharpness.count(next(), false);
+		}
+		assert.equal(sharpness.detail.blocks, BEST, `one in ${often}`);
+	}
+});
+
+test('a few quick looks do not count as what the screen can show', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = rest(sharpness, SECOND, 30);
+	// Now and then the frames come twice as quickly for a moment
+	for (let round = 0; round < 10; round++) now = move(sharpness, move(sharpness, now, 1, 60), 5, 30);
+	assert.equal(sharpness.detail.blocks, BEST);
+});
+
+test('screens with more than 60 frames a second get all detail, also without any rest', () => {
+	for (const frames of [75, 90, 120, 144, 240]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		move(sharpness, SECOND, 60, frames);
+		assert.equal(sharpness.detail.blocks, BEST, `${frames} Hz`);
+	}
+});
+
+test('few frames while people move say nothing about the screen', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	let now = rest(sharpness, SECOND, 60);
+	for (const end = now + 5 * SECOND; now < end; now += SECOND / 20) sharpness.stir(now);
+	const { detail } = sharpness;
+	move(sharpness, now, 3, 30);
+	assert.notDeepEqual(sharpness.detail, detail);
+});
+
 test('a sleep of the page is no slow screen, so a slow computer still gets less detail afterwards', () => {
 	/** Nothing changes for so long, and frames go on without a picture. */
 	const rest = (sharpness, from, seconds) => {
@@ -321,4 +445,12 @@ test('a slow computer that knows its limit does not try more after a minute', ()
 	assert.equal(kept.get('sharpness-limit'), '1');
 	const { slow } = visit(OLD_CHIP, 60), long = visit(OLD_CHIP, 600);
 	assert.ok(long.slow <= slow + 1, `${long.slow} seconds in ten minutes, and ${slow} in one`);
+});
+
+test('on a screen with 120 frames a second nobody loses detail for having only 70', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	const now = move(sharpness, rest(sharpness, SECOND, 120), 60, 120);
+	assert.equal(sharpness.detail.blocks, BEST);
+	move(sharpness, now, 20, 70);
+	assert.equal(sharpness.detail.blocks, BEST);
 });

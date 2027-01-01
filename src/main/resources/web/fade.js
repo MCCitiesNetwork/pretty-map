@@ -23,6 +23,11 @@ export class Fader {
 		this.#shown.clear();
 	}
 
+	/** All pieces that are drawn at the moment, as a Set. */
+	get pieces() {
+		return new Set([...this.#shown.values()].map(({ piece }) => piece));
+	}
+
 	/**
 	 * Takes what should be in the picture, and returns what to draw for now as { piece, distance, amount, gone }.
 	 * `gone` says how much of each square is left out. It is null when nothing is.
@@ -60,7 +65,12 @@ export class Fader {
 
 	/** What is shown at the same place, but coarser. */
 	#coarser({ above }) {
-		return above.map(name => this.#shown.get(name)).filter(Boolean);
+		const all = [];
+		for (const name of above) {
+			const entry = this.#shown.get(name);
+			if (entry) all.push(entry);
+		}
+		return all;
 	}
 
 	#fade(entry, step) {

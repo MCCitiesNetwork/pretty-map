@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.api;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -14,6 +15,7 @@ public record Marker(@NotNull Shape shape, @NotNull String label, @NotNull Strin
                      int colour, int fill, double fillOpacity, double width, double size, int importance,
                      double nearest, double farthest) {
 
+    private static final Pattern MARKS = Pattern.compile("[\\\\*\\[\\]]");
     private static final int LONGEST_LABEL = 100;
     private static final int LONGEST_DETAIL = 2_000;
     /** Farther than anybody can look. */
@@ -93,7 +95,7 @@ public record Marker(@NotNull Shape shape, @NotNull String label, @NotNull Strin
      * whatever players have written.
      */
     public static @NotNull String plain(@NotNull String text) {
-        return text.replaceAll("[\\\\*\\[\\]]", "\\\\$0");
+        return MARKS.matcher(text).replaceAll("\\\\$0");
     }
 
     /** Starts from this marker, to change some of it. */

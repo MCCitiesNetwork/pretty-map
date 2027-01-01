@@ -5,6 +5,8 @@ import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.claims.Piece;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
+import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
 import com.minecraftcitiesnetwork.prettymap.settings.CardText;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.settings.SettingReader;
@@ -33,8 +35,8 @@ final class LandMarkers {
     @FunctionalInterface
     interface Pictures {
 
-        /** What the picture is called on the map, or null while there is none. @param kind which of the module's icons it takes the place of */
-        @Nullable String of(@NotNull Icon icon, @NotNull String kind);
+        /** As {@link ItemIcons#of}. */
+        @Nullable String of(@NotNull ItemIcon icon, int colour, boolean hasCrown);
     }
 
     private static final double ANY_DISTANCE = 1e9;
@@ -43,6 +45,8 @@ final class LandMarkers {
     /** Where there is no room for all names, those of nations come first, then the largest lands. */
     private static final int NATION = 1_000_000_000;
     private static final double NATION_NAME = 1.6;
+    private static final Map<String, Integer> RINGS = Map.of(LandSettings.LAND, 0x2F9E44, LandSettings.CAPITAL, 0xF2B01E,
+            LandSettings.ADMIN_LAND, 0x9C36B5, LandSettings.CAMP, 0x8D6E53);
 
     /** Land that was cut into pieces before. Most lands have the same as the last time. */
     private record Known(@NotNull Blocks chunks, @NotNull List<Piece> pieces) {
@@ -163,7 +167,7 @@ final class LandMarkers {
             if (!chosen.equals(LandSettings.FROM_LANDS)) {
                 return chosen;
             }
-            String picture = land.icon() == null ? null : LandMarkers.this.pictures.of(land.icon(), kind);
+            String picture = land.icon() == null ? null : LandMarkers.this.pictures.of(land.icon(), RINGS.get(kind), kind.equals(LandSettings.CAPITAL));
             return picture == null ? kind : picture;
         }
 

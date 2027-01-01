@@ -1,7 +1,6 @@
 // Draws the parts of blocks that have a picture of their own, such as the heads of players and the cloths of banners, over the usual
 // one that stands there as a block. All of a kind have the same shape, so one call draws them all, however many pictures there are.
-import { load } from './aside.js';
-import { free } from './free.js';
+import { giveBack, load } from './aside.js';
 import { makeProgramAside } from './graphics.js';
 import { touch } from './redraw.js';
 import { BEND, FADE, FRAGMENT_START, LIGHT } from './shaders.js';
@@ -251,7 +250,7 @@ class OwnLooks {
 					pictures[i]);
 			});
 			this.#isSheetOld = true;
-			all.forEach(free);
+			giveBack(...all);
 			touch();
 		};
 	}

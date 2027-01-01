@@ -6,7 +6,8 @@ const ring = document.querySelector('#ring');
 let place = null, isListening = false;
 
 function draw() {
-	if (!place) return;
+	// A link opens a card before there is any picture, and the camera knows nothing until then
+	if (!place || !view.cam.matrix) return;
 	const [x, z] = place, { left, top, depth, seen } = view.cam.toScreen(x, heightAt(Math.floor(x), Math.floor(z)) + ZERO, z);
 	ring.hidden = depth <= NEAR || !(seen > 0);
 	ring.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
@@ -15,7 +16,7 @@ function draw() {
 /** Puts it around the x and z of a place, or takes it away. */
 export function showRing(next = null) {
 	place = next;
-	ring.hidden = !place;
+	ring.hidden = true;
 	if (!isListening) view.afterPicture.push(draw);
 	isListening = true;
 	draw();

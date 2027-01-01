@@ -70,14 +70,14 @@ export class Chooser {
 		const isWanted = !isSplit || level === ROUGH || level === COARSEST;
 		const turn = this.#isAhead || this.#showsSurface(level, x, z) ? distance : distance + LAST;
 		const piece = isWanted ? this.#pieces.get(level, x, z, turn, this.#isAhead) : this.#pieces.find(level, x, z);
-		if (isSplit && this.#visitFiner(level, x, z, (...place) => this.#visit(...place, chosen))) return true;
+		if (isSplit && this.#visitFiner(level, x, z, this.#visit, chosen)) return true;
 		if (piece?.state === 'here') {
 			chosen.push({ piece, distance, isRest: isSplit });
 			return true;
 		}
 		// After zooming out the finer pieces are still here, and better than rough ones
 		if (!isSplit && this.#wasIn(this.#coveredIn, level, x, z)
-			&& this.#visitFiner(level, x, z, (...place) => this.#keep(...place, chosen))) return true;
+			&& this.#visitFiner(level, x, z, this.#keep, chosen)) return true;
 		// What is coarser than the rough city cannot make room for single small pieces
 		if (level >= ROUGH) chosen.length = before;
 		return false;
@@ -89,18 +89,18 @@ export class Chooser {
 		if (distance === null) return true;
 		const piece = this.#pieces.find(level, x, z);
 		if (piece?.state !== 'here') {
-			return level !== BLOCKS && this.#visitFiner(level, x, z, (...place) => this.#keep(...place, chosen));
+			return level !== BLOCKS && this.#visitFiner(level, x, z, this.#keep, chosen);
 		}
 		chosen.push({ piece, distance });
 		return true;
 	}
 
-	#visitFiner(level, x, z, visit) {
+	#visitFiner(level, x, z, visit, chosen) {
 		const finer = finerThan(level);
 		let isCovered = true;
 		for (let i = 0; i < 4; i++) {
 			const a = x * 2 + (i & 1), b = z * 2 + (i >> 1);
-			if (this.#pieces.has(finer, a, b) && !visit(finer, a, b)) isCovered = false;
+			if (this.#pieces.has(finer, a, b) && !visit.call(this, finer, a, b, chosen)) isCovered = false;
 		}
 		if (isCovered && !this.#isAhead) this.#coveredIn.set(level, x, z, this.#pieces.frame);
 		return isCovered;

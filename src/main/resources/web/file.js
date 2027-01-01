@@ -8,6 +8,8 @@ const MARK = 'LM-STEPS', HEAD = MARK.length;
 /** Files that changed are likely to change again: the last ones stay in memory, up to so many bytes. */
 const REMEMBERED = 4e6;
 const remembered = new Map();
+/** A file of gzip is at most so many times as long as it was. */
+const MOST_PACKED = 1032;
 /** Not every browser says what it has kept. */
 let tellsWhatItKept = true;
 
@@ -75,8 +77,29 @@ async function unpack(packed) {
 		if (crc(counted) !== sum) throw new Error('A file came damaged');
 		return file.slice();
 	}
-	const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
-	return new Uint8Array(await new Response(stream).arrayBuffer());
+	return unzip(file);
+}
+
+/**
+ * The browser gives out what it unpacks in many small parts. Each goes back as soon as it is copied: left to the browser, those of a street are
+ * 100 MB before it tidies up.
+ */
+async function unzip(file) {
+	// It says at its end how long it gets. What came only in part says anything there
+	const length = new DataView(file.buffer).getUint32(file.length - 4, true);
+	if (length > file.length * MOST_PACKED) throw new Error('A file came damaged');
+	const { readable, writable } = new DecompressionStream('gzip'), writer = writable.getWriter(), reader = readable.getReader();
+	// What goes wrong there, reading tells as well
+	writer.write(file).catch(() => {});
+	writer.close().catch(() => {});
+	const all = new Uint8Array(length);
+	for (let at = 0; ;) {
+		const { done, value } = await reader.read();
+		if (done) return all;
+		all.set(value, at);
+		at += value.length;
+		free(value);
+	}
 }
 
 const readMark = bytes => bytes.length > HEAD && String.fromCharCode(...bytes.subarray(0, HEAD)) === MARK;

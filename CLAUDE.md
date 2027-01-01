@@ -78,6 +78,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Some seconds after the last slow look it goes back once to what was smooth before (`AGAIN`), as a game may have kept a quick chip busy for a moment. Where a limit was known before, it does not.
   Another chip counts only a few times (`MOST_ANEW`), as some browsers make up another name each time. The battery and the night must neither set nor hide a limit.
   `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
+  That number falls when a browser gives fewer frames for a while, such as on battery or on a screen with 30. The page then takes on detail until it draws just as few, and must notice when there are more again: pictures that
+  come quicker, also those where only people move (`stir`), raise the number and take back what was tried since. Before that a page stayed at half of its frames until somebody opened it again.
+  Uneven frames must not cost detail, so the mean of a look counts (`Pace`), never its quickest frames, and only a few looks in a row (`SURE`) that show many more say that more are possible. Few frames (`BUSY`) allow no more detail.
+  Looks at pictures where only people move go on through whole pictures in between, as browsers mix both all the time. Try changes there on the frames of a real browser as well: one that is a little too slow shows some after one frame of the screen and some after two.
+  Screens of 120 Hz count as 60 everywhere (`ENOUGH`).
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
   blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by
@@ -148,7 +153,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `data-cfasync="false"`, or Cloudflare's Rocket Loader holds it back. The page also knows its own scripts by that, and opens again when one of them did not come. Never do
   that for others: web servers in front add some, and browsers block those.
 - The page sleeps while nothing changes. Call `touch()` when the picture is another one, `wake()` when it may soon be.
-- Memory: give large arrays back with `free()` when done. Shaders hand as little as possible from corners to pixels,
+- Some seconds after somebody goes to another page, only the pieces in the picture and the rough city on all sides stay on the graphics chip (`keepOnly`). The rest comes
+  back out of the browser's store. Until then the rough city has to stand in: without it, whoever comes back and turns around at once sees sea.
+- Memory: give large arrays back with `free()` when done. The page itself calls `giveBack()` of `aside.js`, which leaves that to a worker. Shaders hand as little as possible from corners to pixels,
   since the graphics chip keeps that for millions of corners. Upload a texture in one call.
 - Everything is drawn on `film.js`, which smooths edges and is given back while the page sleeps. The canvas itself has no
   depth. Whoever binds another framebuffer binds the one from before again.
@@ -156,6 +163,10 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   started, and what loads later, such as `props.js`, uses `makeProgramAside`, which does not hold up any picture.
 - `file.js` fetches files, and only the differences when the browser has an older version.
 - `mesher.js` runs in workers and turns pieces into faces with `mesh-blocks.js`, `mesh-cells.js` and `mesh-ground.js`.
+  The shapes of blocks are read by one more worker, which ends then (`showShapes` in `pieces.js`): what reading leaves behind would stay for a long time.
+  It starts while the shapes are still on their way (`awaitShapes`), or they come 160 ms later.
+  The workers also fetch and unpack what heads, banners, signs, maps, texts, lamps and props need: take `load` from `aside.js` for such files. Browsers do part of
+  unpacking on the thread that asks, and on a phone that cost every fifth picture in flight.
 - The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
   where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
@@ -172,6 +183,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
   (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the faces that the panel starts with, `follow.js` moves the camera with a player, `following.js` says so at the top and ends it, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
+  Somebody whose way does not touch the picture (`isBeside` in `names.js`) keeps no page awake, so news of players must not call `wake()` of `redraw.js` for everybody.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
   New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
@@ -238,6 +250,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   for `[data-theme=dark]`, never for `prefers-color-scheme`. `style.css` of the owner stands in `#own` and has to stay the last of all styles.
 - How near, far and steep the camera may go depends on settings: ask `camera.reachable` and `camera.steepest`. A goal beyond them is never reached, and the page
   never sleeps. The colours of a world come from `lookOf` in `worlds.js`.
+- `marker-sheet.js` paints names on a canvas that is no part of the page, as the first one takes a third of the time there. Safari 16 has such canvases, but its WebGL refuses them, and an error in the middle of a picture
+  leaves it unfinished for good. So never conclude from a class that WebGL takes what it makes: try it, and have another way.
 - `marker-signs.js` shows the names of icons under the mouse only, or always (`icon-names`). Names without an icon always show, as do
   those of a layer with `setNamesShown`.
   Icons without room are dots (`sign.dot`), and many with the same icon keep more room around them, so that the others can be seen. Whatever is under the mouse shows in full, over all others.
@@ -282,7 +296,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `DisplayFiles` reads the world again when a page asks for those numbers, and `DisplayPictures` paints them. `web/display-text.js` turns them to the camera. From above the camera stands far away and zooms in,
   so what depends on how far something is has to count `camera.reach / camera.d`.
 - A task that a running task gives to Bukkit's scheduler without a delay runs in the same tick. Whoever spreads work over ticks has to ask for a delay of 1.
-- `ItemPictures` draws items as an inventory shows them, for icons of modules, and `ItemPin` puts them on a pin. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
+- `ItemPictures` draws items as an inventory shows them, and `ItemIcons` makes icons of them for modules, on a pin (`ItemPin`). `marker.bukkit.ItemReader` says how an item looks. `ItemFaces` finds the faces of an item, for both that and `PropShapes`.
   Neither uses Java2D.
 - The game draws chests, heads, banners and the like by code, so no file says how they look. `DrawnModels` holds their boxes,
   and `DrawnBlocks` says which block gets which. `Pictures` packs small parts of large pictures into shared layers.
@@ -305,14 +319,24 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
   133,000 chunks took 2 to 12 ms in all there and 0.1 to 0.3 s beside it. It is built against the API of Lands 9.8 and should run from 7.25 on: name no class of the frameworks inside
   that API, as they moved (`ApiTest`), and look up by name what only newer versions have (`NewerLands`). What nobody can tell counts as hidden.
-  `LandIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
-  while the markers are made are drawn afterwards, and the markers made again. `Heads` gets skins, and never asks any address that an item names, only the id of the skin in it.
+  `ItemIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
+  while the markers are made are drawn afterwards, and the markers made again. `ItemHeads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
 - The module `plotsquared` copies the fields of plots on the main thread, about a millisecond in each tick (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
   plots, the base plot or names: that may wait, or even write into its database. `ApiTest` fails when the module names one of those. It is built against 7.7, and also compiles against 7.3. Its events come before the change, and there are none for aliases and some
   commands, so `PlotNews` listens to both and `PlotMap` looks twice. A mistake there hides behind `read-again-after`: test with `3600`.
   Two plots are merged only when both say so. `PlotGroup` lays plots, roads and crossings on a finer grid, so `Piece` finds outlines with holes. What `hide-info` hides goes no further than `PlotCards` and `PlotColours`.
   `PlotMarkers` keeps the markers of plots that did not change: whatever a card or colour depends on has to be compared there. 50,000 plots took 8 to 47 ms in all on the main thread and 0.05 to 0.1 s beside it.
+- The module `quickshop` reads all shops of QuickShop-Hikari once and then only those of which an event tells. No timer looks for what was missed, so a new kind of change needs its event in `ShopNews`.
+  All events of QuickShop share one list of listeners: one method takes them all, or each would hear every event. Only the phase `POST` counts. `RETRIEVE` comes whenever somebody asks a shop, so also
+  while the module reads. `ShopUnloadEvent` only says that a chunk went. Some events come from other threads, and the id of a new shop is there only at the end, so `Place` names a shop.
+  Whatever looks into the chest loads its chunk, and `ApiTest` fails when the module names it. What is in the chests comes from the event that QuickShop calls when it has counted, and at first from its
+  database (`SavedCounts`). It counts deals, and only what the shop needs: -1 is unknown. A shop shows only while a stranger may find it with `/qs find` and look at it (`ShopReader`).
+  `ShopManager.getShops()` hands out QuickShop's own maps, which change from other threads, too: `ShopReading` copies the shops of one chunk in one step, and never goes through such a map across ticks.
+  `ShopWork` does all but what needs a server, so `ShopWorkTest` can let shops come, go and fail while it reads. What was taken from the news and then failed is lost, so all shops are read again, but only
+  a minute later, as a failure may last. 10,000 shops took 31 to 41 ms in all on the main thread, 1 to 2 ms at most in a tick, and 0.1 s beside it.
+  The first reading after a start took 62 to 107 ms there and up to 13 ms in one tick, as the first shops load classes, and 3 s beside it for all icons. One change took less than a millisecond on the main thread.
+- `shops` is for modules of shops: `Offer` says what a card tells of prices, stock and room.
 - `claims` is for modules that show land claimed in squares, such as `towny`, `lands` and `plotsquared`. `Piece` walks around joined squares: those that touch only in a corner are two pieces, and gaps are holes of `Shape.Ground`.
 - `search.js` finds things. `found.js` works out what matches: names, for points also the lines of their card, and ids such as `3;4`. `markers.js` shows what was found, also when its layer is off. `travel.js` glides the camera
   to a place; whatever moves the camera otherwise has to stop it.

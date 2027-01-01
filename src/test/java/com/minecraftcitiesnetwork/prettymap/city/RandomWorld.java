@@ -67,12 +67,17 @@ public final class RandomWorld implements PatchBuilder.Chunks {
         int fromY = this.random.nextInt(3) == 0 ? this.random.nextInt(SECTIONS * 4) : 0;
         int wide = this.random.nextInt(40);
         int deep = this.random.nextInt(40);
-        for (int cellZ = z >> 2; cellZ <= z + deep >> 2; cellZ++) {
-            for (int cellX = x >> 2; cellX <= x + wide >> 2; cellX++) {
+        biome(x, fromY * 4, z, x + wide, SECTIONS * 16 - 1, z + deep, name);
+    }
+
+    /** Heights are counted from the bottom of the world. Biomes fill 4 x 4 x 4 blocks each. */
+    public void biome(int fromX, int fromY, int fromZ, int toX, int toY, int toZ, @NotNull String name) {
+        for (int cellZ = fromZ >> 2; cellZ <= toZ >> 2; cellZ++) {
+            for (int cellX = fromX >> 2; cellX <= toX >> 2; cellX++) {
                 ChunkPlace place = new ChunkPlace(cellX >> 2, cellZ >> 2);
                 if (this.chunks.containsKey(place)) {
                     String[] all = this.biomes.computeIfAbsent(place, key -> plains());
-                    for (int y = fromY; y < SECTIONS * 4; y++) {
+                    for (int y = fromY >> 2; y <= toY >> 2; y++) {
                         all[(y * 4 + (cellZ & 3)) * 4 + (cellX & 3)] = name;
                     }
                     noteBuilt(place);

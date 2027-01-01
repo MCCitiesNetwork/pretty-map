@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.StandIn;
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -166,14 +167,6 @@ class LandReaderTest {
         this.land.remove("getIcon");
         Assertions.assertNull(read("icons: {land: land, capital: dot, admin-land: none}").icon());
         Assertions.assertThrows(IllegalStateException.class, this::read, "the stand-in has no answer");
-    }
-
-    @Test
-    void aHeadThatMayBeThatOfAHiddenOwnerIsNone() {
-        Assertions.assertTrue(Icon.mayBe(STEVE, STEVE, "Steve"));
-        Assertions.assertTrue(Icon.mayBe(STEVE, null, "Steve"), "nobody can tell whose name that is");
-        Assertions.assertFalse(Icon.mayBe(STEVE, ZOE, "Zoe"));
-        Assertions.assertFalse(Icon.mayBe(STEVE, null, null), "one that only has a skin, such as from a website of heads");
     }
 
     @Test

@@ -1,5 +1,5 @@
 // Fetches the pieces of the city that the picture needs, and keeps them on the graphics chip.
-import { freest, take } from './aside.js';
+import { freest, giveBack, take } from './aside.js';
 import { free } from './free.js';
 import { discard, upload, uploadBiomes, uploadSkin } from './graphics.js';
 import { BLOCKS, ByPlace, COARSEST, LAST_CELLS, nameOf, PICTURES, placesAbove, PROPS, ROUGH, TALLEST, widthOf } from './levels.js';
@@ -55,6 +55,15 @@ export class Pieces {
 	/** Who waits for the runs of a file, by numbers. */
 	#readers = new Map();
 	#reads = 0;
+	/** The worker that reads the first shapes. Without it one of the others does. */
+	#reader;
+	#canRead = true;
+	#isReading = false;
+	#learned;
+	/** Kept once the workers know the first shapes of blocks, or nobody could read them. */
+	#haveLearned = new Promise(resolve => {
+		this.#learned = resolve;
+	});
 	/** The number of the frame that is being drawn. */
 	frame = 0;
 
@@ -80,9 +89,8 @@ export class Pieces {
 		worker.files = 0;
 		worker.onmessage = ({ data }) => {
 			this.#begin();
-			if (data.tables) {
-				for (const other of workers) if (other !== worker) other.postMessage({ tables: data.tables });
-				this.#onTable(data);
+			if (data.tables || data.areUnread) {
+				this.#learn(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);
 			} else if (data.runs) {
@@ -324,7 +332,7 @@ export class Pieces {
 		piece.clear = upload(this.#gl, mesh.clear);
 		piece.skin = uploadSkin(this.#gl, mesh.skin);
 		piece.biomes = uploadBiomes(this.#gl, mesh.biomes);
-		free(...[mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture].filter(Boolean));
+		giveBack(mesh.solid, mesh.clear, mesh.skin, mesh.biomes?.picture);
 		this.#bytes += sizeOf(piece);
 		piece.first = mesh.first ?? 0;
 		piece.parts = mesh.parts;
@@ -366,6 +374,18 @@ export class Pieces {
 		}
 	}
 
+	/**
+	 * Lets go of all but these, while nobody looks at the page. What lies around them comes out of the browser's store again later on. Until then the
+	 * rough city stands in, so that stays on all sides: whoever comes back may move on or turn around at once.
+	 */
+	keepOnly(shown) {
+		const left = new Set([...shown, ...this.#pieces.all.filter(({ level }) => level >= ROUGH)]);
+		for (const piece of this.#pieces.all) if (piece.state === 'here' && !left.has(piece)) this.#remove(piece);
+		this.#pictures.keepOnly(new Set([...left].flatMap(({ picture, fine }) => [picture, fine])));
+		// Without another picture nothing else would send this off to the graphics chip
+		this.#gl.flush();
+	}
+
 	/** Lets go of everything, for another world. */
 	clear() {
 		for (const piece of this.#pieces.all) this.#drop(piece);
@@ -384,7 +404,7 @@ export class Pieces {
 		const isBlocks = id => id.startsWith(`${BLOCKS}/`), [old, others] = [[], []];
 		// Pictures have no id, and what is for an earlier world goes anyway
 		for (const mesh of this.#finished) (mesh.id?.startsWith(`${this.#world} ${BLOCKS}/`) ? old : others).push(mesh);
-		for (const mesh of old) free(...[mesh.solid, mesh.clear].filter(Boolean));
+		for (const mesh of old) giveBack(mesh.solid, mesh.clear);
 		this.#coming -= old.length;
 		this.#finished = others;
 		for (const piece of this.#pieces.all.filter(({ id }) => isBlocks(id))) {
@@ -393,10 +413,56 @@ export class Pieces {
 		}
 	}
 
+	/**
+	 * Starts the worker that will read the shapes. That takes as long as reading them, so it begins before they are here. Reading leaves 30 MB behind, and
+	 * a worker of its own takes those with it.
+	 */
+	awaitShapes() {
+		if (this.#reader) return;
+		this.#reader = new Worker(new URL('mesher.js', import.meta.url), { type: 'module' });
+		this.#reader.onerror = () => {
+			this.#canRead = false;
+		};
+	}
+
 	/** Hands the shapes to one worker, who reads them for all. Until then, those who have to mesh real blocks wait. */
 	showShapes(shapes) {
 		for (const worker of workers) worker.postMessage({ expectShapes: true });
-		workers[0].postMessage({ shapes }, [shapes.buffer]);
+		const read = () => workers[0].postMessage({ shapes }, [shapes.buffer]);
+		// Only who knows the earlier ones can say whether these are others
+		if (this.#isReading) {
+			this.#haveLearned.then(read);
+			return;
+		}
+		this.#isReading = true;
+		this.awaitShapes();
+		if (!this.#canRead) {
+			read();
+			return;
+		}
+		const reader = this.#reader;
+		reader.onmessage = ({ data }) => {
+			reader.terminate();
+			free(shapes);
+			this.#learn(data);
+		};
+		reader.onerror = () => {
+			reader.terminate();
+			read();
+		};
+		reader.postMessage({ shapes });
+	}
+
+	#learn(data) {
+		// Real blocks go on waiting then, until other shapes come
+		if (data.areUnread) {
+			this.#learned();
+			return;
+		}
+		for (const worker of workers) worker.postMessage({ tables: data.tables });
+		giveBack(...Object.values(data.tables));
+		this.#learned();
+		this.#onTable(data);
 	}
 
 	#wantAgain(piece) {
