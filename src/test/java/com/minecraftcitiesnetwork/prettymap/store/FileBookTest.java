@@ -40,7 +40,7 @@ class FileBookTest {
                 this.book.remove(file);
                 this.plain.remove(file);
             } else {
-                FileBook.Entry entry = new FileBook.Entry(1 + random.nextInt(15), Integer.MAX_VALUE - random.nextInt(1000), random.nextBoolean());
+                FileBook.Entry entry = new FileBook.Entry(1 + random.nextInt(15), Integer.MAX_VALUE - random.nextInt(1000), random.nextBoolean(), random.nextBoolean());
                 this.book.put(file, entry);
                 this.plain.put(file, entry);
             }
@@ -63,14 +63,51 @@ class FileBookTest {
     void whatWaitsGoesOnWaitingWhenItChanges() {
         PieceStore.Key file = new PieceStore.Key(0, -1, 9);
         Assertions.assertFalse(this.book.letWait(file), "there is none");
-        this.book.put(file, new FileBook.Entry(3, 7, true));
+        this.book.put(file, new FileBook.Entry(3, 7, true, true));
         Assertions.assertTrue(this.book.letWait(file));
         Assertions.assertFalse(this.book.letWait(file), "already");
-        this.book.put(file, new FileBook.Entry(3, 8, true));
+        this.book.put(file, new FileBook.Entry(3, 8, true, true));
         Assertions.assertEquals(List.of(file), this.book.waiting(5));
         Assertions.assertTrue(this.book.takeWaiting(file));
         Assertions.assertFalse(this.book.takeWaiting(file));
-        Assertions.assertEquals(new FileBook.Entry(3, 8, true), this.book.get(file));
+        Assertions.assertEquals(new FileBook.Entry(3, 8, true, true), this.book.get(file));
         Assertions.assertEquals(List.of(), this.book.waiting(5));
+    }
+
+    @Test
+    void whoReadsSaysThatAVersionIsKnown() {
+        PieceStore.Key file = new PieceStore.Key(1, -3, 5);
+        Assertions.assertNull(this.book.know(file));
+        Assertions.assertFalse(this.book.has(file), "asking for a file that is not there makes none");
+        this.book.put(file, new FileBook.Entry(3, 7, true, false));
+        Assertions.assertTrue(this.book.letWait(file));
+        Assertions.assertFalse(this.book.get(file).isKnown());
+        Assertions.assertEquals(new FileBook.Entry(3, 7, true, true), this.book.know(file));
+        Assertions.assertTrue(this.book.takeWaiting(file), "it waits as before");
+        Assertions.assertTrue(this.book.get(file).isKnown(), "it stays known when it waits no longer");
+        this.book.put(file, new FileBook.Entry(3, 8, true, false));
+        Assertions.assertFalse(this.book.get(file).isKnown(), "nobody has the next version");
+    }
+
+    /** The thread that draws notes other things of the same files meanwhile. */
+    @Test
+    void noMarkIsLostWhileOthersWrite() throws InterruptedException {
+        for (int x = 0; x < 20_000; x++) {
+            this.book.put(new PieceStore.Key(0, x, 0), new FileBook.Entry(1, 1, true, false));
+        }
+        Thread reader = new Thread(() -> {
+            for (int x = 0; x < 20_000; x++) {
+                this.book.know(new PieceStore.Key(0, x, 0));
+            }
+        });
+        reader.start();
+        for (int x = 0; x < 20_000; x++) {
+            this.book.letWait(new PieceStore.Key(0, x, 0));
+        }
+        reader.join();
+        for (int x = 0; x < 20_000; x++) {
+            PieceStore.Key file = new PieceStore.Key(0, x, 0);
+            Assertions.assertTrue(this.book.get(file).isKnown() && this.book.takeWaiting(file), "file " + x);
+        }
     }
 }

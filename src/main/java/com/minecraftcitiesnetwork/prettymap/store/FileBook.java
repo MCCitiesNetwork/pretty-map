@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Which files of the map there are, with the version of each. A large world has more than a million, which as objects of their own took a hundred
- * bytes each. Here each is one number, and 8 x 8 neighbours lie together. One thread writes, and any may read.
+ * bytes each. Here each is one number, and 8 x 8 neighbours lie together. One thread writes, and any may read or say {@link #know}.
  */
 final class FileBook {
 
@@ -20,17 +20,19 @@ final class FileBook {
     private static final int BITS = 3;
     private static final int WIDE = 1 << BITS;
     private static final int IN_TILE = WIDE - 1;
-    /** In a number, from below: the pieces, two flags, and the version. */
+    /** In a number, from below: the pieces, three flags, and the version. */
     private static final int PIECES = 15;
     private static final int WRITTEN = 1 << 4;
     private static final int WAITS = 1 << 5;
-    private static final int VERSION = 6;
+    private static final int KNOWN = 1 << 6;
+    private static final int VERSION = 7;
 
     /**
      * @param pieces    which of the four there are, one bit each, and at least one
      * @param isWritten false while the file is being replaced, when nobody knows which version is on disk
+     * @param isKnown   whether somebody may have this version already
      */
-    record Entry(int pieces, int version, boolean isWritten) {
+    record Entry(int pieces, int version, boolean isWritten, boolean isKnown) {
     }
 
     /** Gets one file after the other. */
@@ -65,8 +67,17 @@ final class FileBook {
 
     /** Null when there is no such file. */
     @Nullable Entry get(@NotNull PieceStore.Key file) {
-        long number = number(file);
-        return number == 0 ? null : new Entry((int) number & PIECES, (int) (number >>> VERSION), (number & WRITTEN) != 0);
+        return entry(number(file));
+    }
+
+    private static @Nullable Entry entry(long number) {
+        return number == 0 ? null : new Entry((int) number & PIECES, (int) (number >>> VERSION), (number & WRITTEN) != 0, (number & KNOWN) != 0);
+    }
+
+    /** The same, and notes that somebody is about to get this version. Any thread may ask. */
+    @Nullable Entry know(@NotNull PieceStore.Key file) {
+        AtomicLongArray tile = this.tiles.get(tileOf(file));
+        return tile == null ? null : entry(tile.updateAndGet(indexOf(file.x(), file.z()), number -> number == 0 ? 0 : number | KNOWN));
     }
 
     boolean has(@NotNull PieceStore.Key file) {
@@ -75,10 +86,8 @@ final class FileBook {
 
     void put(@NotNull PieceStore.Key file, @NotNull Entry entry) {
         AtomicLongArray tile = this.tiles.computeIfAbsent(tileOf(file), place -> new AtomicLongArray(WIDE * WIDE));
-        int i = indexOf(file.x(), file.z());
-        long before = tile.get(i);
-        tile.set(i, (long) entry.version << VERSION | before & WAITS | (entry.isWritten ? WRITTEN : 0) | entry.pieces);
-        if (before == 0) {
+        long number = (long) entry.version << VERSION | (entry.isKnown ? KNOWN : 0) | (entry.isWritten ? WRITTEN : 0) | entry.pieces;
+        if (tile.getAndUpdate(indexOf(file.x(), file.z()), before -> number | before & WAITS) == 0) {
             this.counts.incrementAndGet(file.level());
         }
     }
@@ -111,22 +120,15 @@ final class FileBook {
 
     /** Notes that a file waits for something, until it is taken or goes. Returns false when it did already, or is not there. */
     boolean letWait(@NotNull PieceStore.Key file) {
-        long number = number(file);
-        if (number == 0 || (number & WAITS) != 0) {
-            return false;
-        }
-        this.tiles.get(tileOf(file)).set(indexOf(file.x(), file.z()), number | WAITS);
-        return true;
+        AtomicLongArray tile = this.tiles.get(tileOf(file));
+        long before = tile == null ? 0 : tile.getAndUpdate(indexOf(file.x(), file.z()), number -> number == 0 ? 0 : number | WAITS);
+        return before != 0 && (before & WAITS) == 0;
     }
 
     /** Returns whether the file was waiting. It does no more. */
     boolean takeWaiting(@NotNull PieceStore.Key file) {
-        long number = number(file);
-        if ((number & WAITS) == 0) {
-            return false;
-        }
-        this.tiles.get(tileOf(file)).set(indexOf(file.x(), file.z()), number & ~WAITS);
-        return true;
+        AtomicLongArray tile = this.tiles.get(tileOf(file));
+        return tile != null && (tile.getAndUpdate(indexOf(file.x(), file.z()), number -> number & ~WAITS) & WAITS) != 0;
     }
 
     /** So many of those that wait at most, in no order. */

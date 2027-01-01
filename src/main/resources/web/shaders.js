@@ -461,9 +461,14 @@ void main() {
 		}
 		return;
 	}
+	vec3 open = water * lightOf(3, 1., 1.);
+	if (patches.x > 0.) {
+		float toSouth = dot(normalize(place - centre), roll[2]);
+		open = mix(open, toSouth < 0. ? north : south, smoothstep(patches.y, patches.z, asin(min(1., abs(toSouth)))));
+	}
 	vec3 sky = mix(space, AIR, .42 * exp(min(edge, 0.) * curve * 40.) * step(0., along));
 	// The same haze as in fog(), or one would see where the sea of the map ends
-	vec3 sea = mix(water * lightOf(3, 1., 1.) * daylight, skyColour, clamp((length(place) - fogFrom) / fogFrom, 0., 1.));
+	vec3 sea = mix(open * daylight, skyColour, clamp((length(place) - fogFrom) / fogFrom, 0., 1.));
 	result = vec4(mix(sky, sea, covered), 1);
 	vec4 at = matrix * vec4(place + ray * below, 1);
 	gl_FragDepth = covered > 0. ? clamp(at.z / at.w * .5 + .5, 0., 1.) : 1.;

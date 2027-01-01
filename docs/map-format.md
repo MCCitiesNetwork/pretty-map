@@ -229,7 +229,9 @@ three for the red, green and blue that its picture is dyed with, and two times t
 ## heads/
 
 `heads/<number>,<number>.gz` holds the skins of up to 32 heads of players, one after the other. A number stands for the same skin for good,
-on every server, so browsers may keep these files. When one of the skins is not there the answer is 404.
+on every server, so browsers may keep these files. The place of a skin that the server has not got is empty, all bytes 0, and then they must not keep the file.
+A piece names each head from the start, and the event `part` with the name `:skins` says which skins have come since: `[":skins",[<number>,...]]`, or `null` in place of
+the numbers to pages that have just connected, for which any may have come.
 
 Each skin is 64 dots wide and 16 high, with four bytes per dot: the upper quarter of a skin as the game has it, where the head and its hat are. A prop with
 such a number is a box half a block wide around its place, and the hat a slightly larger one. The piece of level 0 has a head of Steve in the same place, which
@@ -380,6 +382,7 @@ eighth bit says that more follow.
   Only what the owner wants to see is in there. Each note is a number for what was searched and a time, and then, packed, how many there are (as a
   number below 0), all x, all y and all z, each as the difference from the one before, and what each looks like. Of signs that is only which sides glow, and for the first one in each chunk
   a number made of all their texts there with 16 bytes by chance, which are the note at the lowest x and z that there can be. No text of a sign is in any file of the map. A number above 0 is the older way: x, y, z and look by turns.
+  At the end come up to 128 bytes with one bit for each chunk of the region: those that the server told of and that were not read since then from what it saved. The next start reads them again, as a server that was killed may have lost them.
 - `props.log`: the files of level 7, as another such list, with x and z of the file. Each takes only some hundred bytes, and as a file of its own a whole block of the disk.
   Up to version 0.1.5 they lay in the folder `7/`. The plugin moves them here at its start.
 - `entities.log`: the same as `details.log` for what hangs or stands there without being a block, from the files in `entities/` of the world. What each looks like begins with `painting:`,

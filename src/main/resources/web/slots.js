@@ -9,12 +9,14 @@ const TRY_AGAIN = 5000, LONGEST = 300_000;
 export class Slots {
 	#most;
 	#load;
-	/** By name: { slot, used, isHere }. */
+	/** By name: { slot, used, isHere }, and `isNews` when it is on its way and was heard of meanwhile. */
 	#here = new Map();
 	#free = [];
 	#wanted = new Set();
 	/** Those that did not come: { times, until }. They are asked for alone, so that one of them cannot hold up others. */
 	#failed = new Map();
+	/** Those that the server has not got yet. It says when it has. */
+	#absent = new Set();
 	/** Is another number whenever one has come or gone. */
 	version = 0;
 	/** Files on their way. */
@@ -24,7 +26,7 @@ export class Slots {
 
 	/**
 	 * @param most how many places there are
-	 * @param load gets names, and promises a function that puts their pictures on the sheet
+	 * @param load gets names, and promises { absent, show }: those that are not there yet, and a function that puts the other pictures on the sheet
 	 */
 	constructor(most, load) {
 		this.#most = most;
@@ -47,7 +49,18 @@ export class Slots {
 	want(name, frame) {
 		const one = this.#here.get(name);
 		if (one) one.used = frame;
-		else this.#wanted.add(name);
+		else if (!this.#absent.has(name)) this.#wanted.add(name);
+	}
+
+	/** Some that were not there have come, or any may have when `names` is null. Returns whether one of them was wanted. */
+	hear(names) {
+		let isWanted = false;
+		for (const name of names ?? [...this.#absent, ...this.#here.keys()]) {
+			const one = this.#here.get(name);
+			if (one && !one.isHere) one.isNews = true;
+			if (this.#absent.delete(name)) isWanted = true;
+		}
+		return isWanted;
 	}
 
 	/** Sends for all that are wanted and have room. */
@@ -85,10 +98,16 @@ export class Slots {
 	async #bring(names) {
 		this.coming++;
 		try {
-			const show = await this.#load(names);
+			const { absent = [], show } = await this.#load(names);
 			for (const name of names) {
 				this.#here.get(name).isHere = true;
 				this.#failed.delete(name);
+			}
+			for (const name of absent) {
+				const { slot, isNews } = this.#here.get(name);
+				if (!isNews) this.#absent.add(name);
+				this.#free.push(slot);
+				this.#here.delete(name);
 			}
 			this.version++;
 			show();

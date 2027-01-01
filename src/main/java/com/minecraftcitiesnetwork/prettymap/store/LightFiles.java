@@ -41,10 +41,10 @@ public final class LightFiles {
     private static final String OLD_NOTES = "saved";
     /** The number that files with what lies under cover have in place of a level. */
     private static final int COVERED = 3;
-    /** So many chunks lie in such a file, with so many bricks on top of each other, and so many boxes in each. */
+    /** So many chunks lie in such a file, with so many bricks on top of each other, and so many bytes in each. */
     public static final int CHUNKS = 1024;
     private static final int HIGH = 12;
-    private static final int BOXES = 512;
+    private static final int BRICK = 256;
     private static final int LIGHT_BITS = 4;
     private static final int LIGHT = 15;
     private static final int BYTE = 255;
@@ -210,11 +210,10 @@ public final class LightFiles {
         return cells;
     }
 
-    /** The boxes of each chunk in a region file, as {@code LampLight} finds them, or null for a chunk without any light under cover. */
-    public byte @Nullable [] @NotNull [] boxes(int x, int z) throws IOException {
-        byte[][] chunks = new byte[CHUNKS][];
-        Place place = new Place(COVERED, x, z);
-        byte[] in = unzipped(place);
+    /** The bricks of each chunk in a region file, as {@code LampLight} finds them. */
+    public byte @Nullable [] @Nullable [] @NotNull [] bricks(int x, int z) throws IOException {
+        byte[][][] chunks = new byte[CHUNKS][][];
+        byte[] in = unzipped(new Place(COVERED, x, z));
         if (in == null) {
             return chunks;
         }
@@ -225,40 +224,29 @@ public final class LightFiles {
             }
             int chunk = brick / HIGH;
             if (chunks[chunk] == null) {
-                chunks[chunk] = new byte[HIGH * BOXES];
+                chunks[chunk] = new byte[HIGH][];
             }
-            for (int i = 0; i < BOXES; i++) {
-                chunks[chunk][brick % HIGH * BOXES + i] = (byte) (in[at + (i >> 1)] >> (i & 1) * LIGHT_BITS & LIGHT);
-            }
-            at += BOXES / 2;
+            chunks[chunk][brick % HIGH] = Arrays.copyOfRange(in, at, at + BRICK);
+            at += BRICK;
         }
         return chunks;
     }
 
-    public void putBoxes(int x, int z, byte @Nullable [] @NotNull [] chunks) throws IOException {
+    public void putBricks(int x, int z, byte @Nullable [] @Nullable [] @NotNull [] chunks) throws IOException {
         byte[] there = new byte[CHUNKS * HIGH / Byte.SIZE];
-        ByteArrayOutputStream bricks = new ByteArrayOutputStream();
-        byte[] packed = new byte[BOXES / 2];
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        all.writeBytes(there);
         for (int brick = 0; brick < CHUNKS * HIGH; brick++) {
-            byte[] boxes = chunks[brick / HIGH];
-            if (boxes == null) {
-                continue;
-            }
-            Arrays.fill(packed, (byte) 0);
-            boolean isDark = true;
-            for (int i = 0; i < BOXES; i++) {
-                int light = boxes[brick % HIGH * BOXES + i];
-                packed[i >> 1] |= (byte) (light << (i & 1) * LIGHT_BITS);
-                isDark &= light == 0;
-            }
-            if (!isDark) {
+            byte[] boxes = chunks[brick / HIGH] == null ? null : chunks[brick / HIGH][brick % HIGH];
+            if (boxes != null) {
                 there[brick / Byte.SIZE] |= (byte) (1 << brick % Byte.SIZE);
-                bricks.writeBytes(packed);
+                all.writeBytes(boxes);
             }
         }
-        byte[] all = Arrays.copyOf(there, there.length + bricks.size());
-        System.arraycopy(bricks.toByteArray(), 0, all, there.length, bricks.size());
-        write(new Place(COVERED, x, z), bricks.size() == 0 ? null : Pack.zip(all));
+        boolean isDark = all.size() == there.length;
+        byte[] content = all.toByteArray();
+        System.arraycopy(there, 0, content, 0, there.length);
+        write(new Place(COVERED, x, z), isDark ? null : Pack.zip(content));
     }
 
     private static byte @NotNull [] pack(char @NotNull [] cells) throws IOException {

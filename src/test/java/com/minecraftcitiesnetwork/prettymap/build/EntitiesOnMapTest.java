@@ -122,7 +122,7 @@ class EntitiesOnMapTest {
         Packs packs = new Packs(List.of(this.folder.resolve("pack")), name -> Map.of(), Map.of(), Logger.getLogger("test"));
         this.shapes = packs.shapes(packs.open(), List.of());
         this.builder = new PatchBuilder(this.shapes);
-        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, Logger.getLogger("test"));
+        this.skins = new HeadSkins(this.folder, () -> SkinWebsites.NONE, numbers -> { }, Logger.getLogger("test"));
         this.pictures = new MapPictures(this.folder, this.folder.resolve("maps"), Logger.getLogger("test"));
         build(1);
     }

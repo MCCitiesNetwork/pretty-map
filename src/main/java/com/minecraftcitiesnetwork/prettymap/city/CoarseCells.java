@@ -112,6 +112,9 @@ final class CoarseCells {
     /** How much each kind of block shows of what is behind it, plus 1; 0 when nobody asked yet. */
     private final float[] open = new float[1 << 16];
     private long turn;
+    /** Where the highest deep water of the last column begins and ends: all the same block, colour and weight. Most of what lies in a sea is that. */
+    private int deepFrom;
+    private int deepTo;
     /** The colour of the last top, with what can be seen of its sides. */
     private float topRed;
     private float topGreen;
@@ -268,6 +271,9 @@ final class CoarseCells {
         int air = 0;
         this.under = top;
         for (int y = top - 1; y >= start; y--) {
+            if (y == this.deepTo - 1 && air < FLOATS) {
+                y = this.deepFrom;
+            }
             if (land >= 0 && blocks[from + y] == Looks.HIDDEN) {
                 // The inside of the land. What floats has one too
                 break;
@@ -303,6 +309,10 @@ final class CoarseCells {
         boolean wet = false;
         int side = 0;
         for (int y = start; y < end; y++) {
+            if (y == this.deepFrom && y < this.deepTo) {
+                addDeep(quarter);
+                y = this.deepTo;
+            }
             int i = from + y;
             int at = ((y >> 1) * QUARTERS + quarter) * SUMS;
             float share = this.fill[y];
@@ -342,6 +352,32 @@ final class CoarseCells {
             this.sums[at + LAND + 2] += above * this.blue[y] + own * (side & 255);
             this.sums[at + LAND + COUNTED] += above + own;
         }
+    }
+
+    /** Adds the deep water of the last column. A sum must get the same numbers in the same order as one block after the other, or it is another one in the end. */
+    private void addDeep(int quarter) {
+        int from = this.deepFrom;
+        float share = this.fill[from];
+        float counted = LEAST * UNDER_WATER;
+        float r = counted * this.red[from];
+        float g = counted * this.green[from];
+        float b = counted * this.blue[from];
+        for (int y = from; y < this.deepTo; y += 2 - (y & 1)) {
+            int at = ((y >> 1) * QUARTERS + quarter) * SUMS;
+            // Two blocks lie in each cell but the first and the last
+            boolean isWhole = (y & 1) == 0 && y + 1 < this.deepTo;
+            add(at + TAKEN, share, isWhole);
+            add(at + WET, -UNDER_WATER, isWhole);
+            add(at + LAND, r, isWhole);
+            add(at + LAND + 1, g, isWhole);
+            add(at + LAND + 2, b, isWhole);
+            add(at + LAND + COUNTED, counted, isWhole);
+        }
+    }
+
+    private void add(int sum, float number, boolean isTwice) {
+        float once = this.sums[sum] + number;
+        this.sums[sum] = isTwice ? once + number : once;
     }
 
     /** How much a block shows of what is behind it. Rooms are seen only through windows, and the page closes those from afar. */
@@ -454,6 +490,8 @@ final class CoarseCells {
     private int column(char @NotNull [] blocks, int from, int start, int end, int layers) {
         int top = -1;
         this.shading = -1;
+        this.deepFrom = 0;
+        this.deepTo = 0;
         int floor = -1;
         int state = start < end ? visible(blocks[from + start]) : 0;
         int lowest = start == 0 ? state : 0;
@@ -479,6 +517,8 @@ final class CoarseCells {
                 Arrays.fill(this.blue, y, last, under & 255);
                 Arrays.fill(this.fill, y, last, share);
                 Arrays.fill(this.weight, y, last, UNDER_WATER);
+                this.deepFrom = y;
+                this.deepTo = last;
                 y = last - 1;
                 top = y;
                 continue;
@@ -626,11 +666,8 @@ final class CoarseCells {
         int wide2 = this.wide / 2;
         for (int column = 0; column < columns; column++) {
             int bottom = column * high2;
-            int y = high2;
-            while (y > 0 && this.cells2[bottom + y - 1] == 0) {
-                y--;
-                this.marks[bottom + y] = OPEN;
-            }
+            int y = RunCutter.withoutAir(this.cells2, bottom, bottom + high2);
+            Arrays.fill(this.marks, bottom + y, bottom + high2, (byte) OPEN);
             this.openFrom[column] = y;
             while (y > 0) {
                 y--;
@@ -652,15 +689,16 @@ final class CoarseCells {
             }
             this.cells2[i] = shut(this.cells2[i], this.marks[i]);
         }
-        for (int i = 0; i < columns / 4 * high4; i++) {
-            int column = i / high4;
-            int first = (column / (wide2 / 2) * 2 * wide2 + column % (wide2 / 2) * 2) * high2 + i % high4 * 2;
-            int any = 0;
-            for (int part = 0; part < 4; part++) {
-                int at = first + ((part >> 1) * wide2 + (part & 1)) * high2;
-                any |= this.marks[at] | this.marks[at + 1];
+        for (int column = 0; column < columns / 4; column++) {
+            int first = (column / (wide2 / 2) * 2 * wide2 + column % (wide2 / 2) * 2) * high2;
+            for (int y = 0; y < high4; y++) {
+                int any = 0;
+                for (int part = 0; part < 4; part++) {
+                    int at = first + ((part >> 1) * wide2 + (part & 1)) * high2 + y * 2;
+                    any |= this.marks[at] | this.marks[at + 1];
+                }
+                this.cells4[column * high4 + y] = shut(this.cells4[column * high4 + y], any);
             }
-            this.cells4[i] = shut(this.cells4[i], any);
         }
     }
 

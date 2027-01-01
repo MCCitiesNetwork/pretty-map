@@ -403,13 +403,15 @@ public final class MapWorker implements Runnable {
         if (hasTidied) {
             this.lastTidy = now;
         }
-        if (isIdle && this.builders.busy() == 0 && now - this.lastDraw > KEEP_BUILDER && now - this.lastTidy > KEEP_ROOM) {
-            // Again in each turn, as whoever looks for changes may have some of it by now
+        if (isIdle && this.builders.busy() == 0 && now - this.lastDraw > KEEP_BUILDER) {
+            // Again in each turn, as whoever looks for changes may have some of it by now. After a large map was drawn, its files are packed for an hour, and that needs none of this
             this.builder = null;
             this.builders.relax();
-            this.worlds.forEach(WorldDrawing::relax);
             this.shapes.relax();
             this.assets.relax();
+            if (now - this.lastTidy > KEEP_ROOM) {
+                this.worlds.forEach(WorldDrawing::relax);
+            }
         }
         long due = Math.min(this.lastNotice + NOTICE_EVERY,
                 this.worlds.stream().mapToLong(WorldDrawing::newsDue).min().orElse(Long.MAX_VALUE));
