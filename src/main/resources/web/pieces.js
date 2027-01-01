@@ -374,10 +374,14 @@ export class Pieces {
 		}
 	}
 
-	/** Lets go of all but these, while nobody looks at the page. What lies around them comes out of the browser's store again later on. */
+	/**
+	 * Lets go of all but these, while nobody looks at the page. What lies around them comes out of the browser's store again later on. Until then the
+	 * rough city stands in, so that stays on all sides: whoever comes back may move on or turn around at once.
+	 */
 	keepOnly(shown) {
-		for (const piece of this.#pieces.all) if (piece.state === 'here' && !shown.has(piece)) this.#remove(piece);
-		this.#pictures.keepOnly(new Set([...shown].flatMap(({ picture, fine }) => [picture, fine])));
+		const left = new Set([...shown, ...this.#pieces.all.filter(({ level }) => level >= ROUGH)]);
+		for (const piece of this.#pieces.all) if (piece.state === 'here' && !left.has(piece)) this.#remove(piece);
+		this.#pictures.keepOnly(new Set([...left].flatMap(({ picture, fine }) => [picture, fine])));
 		// Without another picture nothing else would send this off to the graphics chip
 		this.#gl.flush();
 	}

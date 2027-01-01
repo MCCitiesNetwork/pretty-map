@@ -429,4 +429,7 @@ write down every corner that is not cut away. That was 296 MB for 1.5 million fa
 - Other ways to hand over the faces: in one call, in two, or through a buffer. All three kept 94 MB of copies, which were gone after 6 seconds.
 - Giving the film back in another way, as with `finish` or some time later. Nothing changed.
 
-What went in: a page that nobody looks at keeps only what is in its picture. After 30 seconds the process has 194 instead of 427 MB, and 141 instead of 216 in the view of a phone.
+What went in: a page that nobody looks at keeps only what is in its picture, and the rough city on all sides. After 30 seconds the process has 105 instead of 309 MB of textures, and 61 instead of 122 in the view of a phone.
+
+- Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and turned around at once saw sea in up to 39 percent of the picture, and after zooming out in all of it, for a tenth to a quarter of a second.
+- Keeping the rough city without the pictures it wears: 8 MB less, 3 on a phone, but its pieces are drawn with them.
