@@ -368,6 +368,22 @@ class PieceStoreTest {
         Assertions.assertFalse(new PieceStore(this.folder).tidy(System.currentTimeMillis()), "nothing is left");
     }
 
+    /** The server was killed after that, so the next start hears of it from the journal. */
+    @Test
+    void aFileThatWaitedAndWentCountsNoMore() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        for (int x = 0; x < 8; x++) {
+            store.put(List.of(new Piece(3, x * 2, 0, large(x).getFirst().content())));
+        }
+        store.save();
+        for (int x = 0; x < 8; x++) {
+            store.remove(new PieceStore.Key(3, x, 0), 1);
+        }
+        PieceStore again = new PieceStore(this.folder, 100, 2);
+        Assertions.assertEquals(0, again.countOf(3));
+        Assertions.assertEquals(0, again.countWaiting());
+    }
+
     @Test
     void whatChangesWhileItIsPackedStaysAsItIsNow() throws IOException {
         PieceStore store = new PieceStore(this.folder);

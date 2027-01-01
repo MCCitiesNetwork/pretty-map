@@ -192,11 +192,13 @@ public final class PieceStore {
             this.version = Math.max(this.version, note[4]);
             this.unsure.add(key);
             if (note[3] == 0) {
+                // While the book still has it, which knows whether it counts as waiting
+                dropLoose(key);
                 this.entries.remove(key);
             } else {
                 this.entries.put(key, new FileBook.Entry(note[3], note[4], true, true));
+                addLoose(key, 0);
             }
-            addLoose(key, 0);
         }
         if (!notes.isEmpty()) {
             this.version += LEAP;
@@ -535,6 +537,11 @@ public final class PieceStore {
         this.settled = now.version();
         forgetList();
         return true;
+    }
+
+    /** How many files wait until there is room for them in memory. */
+    int countWaiting() {
+        return this.waiting;
     }
 
     /**
