@@ -1,0 +1,5 @@
+module-name: quickshop
+entry-class: com.minecraftcitiesnetwork.prettymap.quickshop.QuickShopModule
+author: MCCitiesNetwork
+expected-plugin-class: com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin
+reloadable: true

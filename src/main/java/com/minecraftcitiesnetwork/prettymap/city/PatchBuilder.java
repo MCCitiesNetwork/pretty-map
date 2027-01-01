@@ -151,12 +151,17 @@ public final class PatchBuilder {
                 liftRoof(view.sight.roof() - BOTTOM);
             }
             leaveOutTheUnseen(view.sight, view.openAir);
-            sections.keySet().removeIf(chunk -> !chunk.meets(place));
-            sections.forEach((chunk, blocks) -> readBiomes(view, chunk, blocks));
+            Box lit = place.grow(REACH).in(ALL);
+            sections.forEach((chunk, blocks) -> {
+                // Which water is seen, and so its biome, also depends on daylight from the chunks around it
+                if (chunk.meets(place) || chunk.meets(lit) && blocks.stream().anyMatch(this::hasWater)) {
+                    readBiomes(view, chunk, blocks);
+                }
+            });
             if (view.leftOut != null) {
                 cut(view.leftOut);
             }
-            Box different = view.blocks.take(cells(), place.grow(REACH).in(ALL), this.cutter);
+            Box different = view.blocks.take(cells(), lit, this.cutter);
             if (different != null) {
                 changed.add(different);
             }

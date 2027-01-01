@@ -64,6 +64,34 @@ test('what this version does not know is left out, with its riders as they alway
 	assert.equal(findRides().size, 0);
 });
 
+test('who gets on or off where nobody sees it is still drawn afterwards', () => {
+	begin({ all: [player('a', 0)], mounts: [ghast(0, 0, 0, 0)] });
+	const [a] = roster.players, figure = new Figure(a), riding = findRides().get(a), NEAR = 30, BEHIND_THE_EYE = 0;
+	riding.ride.see(1, true);
+	const show = (seat, high) => {
+		for (let i = 0; i < 60; i++) {
+			now += 16;
+			figure.step(now, seat);
+			figure.see(high, 60);
+		}
+	};
+	const isDrawn = () => assert.ok(figure.isNear && figure.height >= 1.875 && Number.isFinite(figure.height), `drawn ${figure.height} blocks high`);
+	show(riding, NEAR);
+	isDrawn();
+	// Whoever looks the other way sees neither of them, and then the page no longer has the player on the mount
+	show(undefined, BEHIND_THE_EYE);
+	assert.equal(figure.isNear, false);
+	show(riding, NEAR);
+	isDrawn();
+	show(undefined, NEAR);
+	isDrawn();
+	// Somebody on foot who gets on behind the eye
+	show(undefined, BEHIND_THE_EYE);
+	show(riding, BEHIND_THE_EYE);
+	show(riding, NEAR);
+	isDrawn();
+});
+
 test('riders sit where the game has them, and grow and turn with what they sit on', () => {
 	begin({ all: [player('a', 0), player('b', 0)], mounts: [ghast(0, 90, 0, 0, 1, 1)] });
 	const riders = findRides(), [a, b] = roster.players.map(who => new Figure(who)), { ride } = riders.get(a.player);

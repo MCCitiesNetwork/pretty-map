@@ -170,11 +170,16 @@ export class Figure {
 
 	/** @param high how many pixels a block is high there, seen from the side, or 0 behind the eye, @param lean of the camera */
 	see(high, lean) {
-		const natural = high * HEIGHT, larger = this.#growth(this.ride?.scale ?? largerAt(high));
 		this.isNear = high > 0 && !this.isPinOnly && (this.ride?.isNear ?? isNear(high, lean, this.isNear));
-		this.height = HEIGHT * larger;
-		this.tall = natural * larger;
-		this.edge = EDGE * (this.isFollowed ? 1 : Math.min(1, (larger - 1) / (WHOLE_EDGE - 1)));
+		// Behind the eye nothing has a size, and nobody sees who gets on or off there
+		if (high > 0) {
+			const larger = this.#growth(this.ride?.scale ?? largerAt(high));
+			this.height = HEIGHT * larger;
+			this.tall = high * this.height;
+			this.edge = EDGE * (this.isFollowed ? 1 : Math.min(1, (larger - 1) / (WHOLE_EDGE - 1)));
+		} else {
+			this.#left = 0;
+		}
 		if (this.isNear) return;
 		this.isHidden = false;
 		this.#doubtedSince = null;

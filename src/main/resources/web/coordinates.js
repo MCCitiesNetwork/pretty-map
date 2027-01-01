@@ -3,9 +3,6 @@
 /** "2814 4152", "2814 ~ 4152", "2814, 75, 4152" and "x 2814 z 4152" are all coordinates. The height in the middle does not matter. */
 const COORDINATES = /^x?\s*(-?\d{1,8})\s*[,\s]\s*(?:(?:y?\s*-?\d{1,4}|~)\s*[,\s]\s*)?z?\s*(-?\d{1,8})$/i;
 
-/** Browsers let only pages with https do that. */
-export const canCopy = Boolean(navigator.clipboard);
-
 /** How long the sign on the button is a tick, in milliseconds. */
 const SAID = 1500;
 const last = new WeakMap();
@@ -33,19 +30,34 @@ export function tell(button, numbers) {
 }
 
 /** The server decides how they are written, with a height and without. */
-function written(numbers) {
+export function written(numbers) {
 	const [x, y, z] = numbers.length === 3 ? numbers : [numbers[0], null, numbers[1]];
 	const form = numbers.length === 3 ? view.about.copyHeightsAs ?? '{x} {y} {z}' : view.about.copyCoordinatesAs;
 	return form.replaceAll('{x}', x).replaceAll('{y}', y ?? '').replaceAll('{z}', z);
 }
 
+/** Only pages with https have a clipboard. All others can copy what is chosen in a field, as with the keyboard. */
+function put(text) {
+	if (navigator.clipboard) return navigator.clipboard.writeText(text).then(() => true, () => false);
+	const field = document.createElement('textarea'), { activeElement } = document;
+	field.value = text;
+	field.readOnly = true;
+	field.style.cssText = 'position:fixed;opacity:0';
+	document.body.append(field);
+	field.select();
+	const isCopied = document.execCommand('copy');
+	field.remove();
+	activeElement?.focus({ preventScroll: true });
+	return isCopied;
+}
+
 /**
- * Copies numbers, and says so on the button that was clicked. Done when that has been there for long enough. Returns whether
- * the button has been about the same thing all the time.
+ * Copies a text, and says so on the button that was clicked. Done when that has been there for long enough. Returns whether
+ * the button has been about the same thing all the time. `onCopied` hears at once whether it worked.
  */
-export async function copyFrom(button, numbers) {
-	const isCopied = await navigator.clipboard.writeText(written(numbers)).then(() => true, () => false);
-	const me = {};
+export async function copyFrom(button, text, onCopied = () => {}) {
+	const isCopied = await put(text), me = {};
+	onCopied(isCopied);
 	last.set(button, me);
 	button.classList.toggle('copied', isCopied);
 	button.title = isCopied ? say('copied', 'Copied') : say('not-copied', 'Not copied');

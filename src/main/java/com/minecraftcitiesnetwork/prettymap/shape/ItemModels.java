@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -102,7 +103,7 @@ final class ItemModels {
                 tints.add(grass(tint));
                 continue;
             }
-            boolean isDye = text(tint, "type").equals("dye");
+            boolean isDye = Set.of("dye", "potion").contains(text(tint, "type"));
             JsonElement own = tint.get(tint.has("value") ? "value" : "default");
             tints.add(isDye && look.dye() >= 0 ? look.dye() : own == null ? WHITE : colour(own));
         }

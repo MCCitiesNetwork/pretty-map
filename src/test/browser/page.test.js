@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, open, openEmpty, page, rest, settle } from './open-page.js';
+import { LARGE, PATIENCE, PHONE, camera, errors, isFine, look, map, noteErrors, open, openEmpty, openLook, page, rest, settle } from './open-page.js';
 
 test('buttons zoom and tilt', async () => {
 	await open();
@@ -47,36 +47,53 @@ test('a pinch on the touchpad of a Mac zooms in Safari as well', async () => {
 
 test('typed coordinates bring the map there', async () => {
 	await open('0,0,150,0,0');
-	const x = page.getByRole('textbox', { name: 'X' }), z = page.getByRole('textbox', { name: 'Z' });
+	const search = page.locator('#bar input');
 	const isThere = (x, z) => page.waitForFunction(([x, z]) => Math.floor(view.cam.x) === x && Math.floor(view.cam.z) === z, [x, z]);
-	await x.click();
-	await page.keyboard.type('-40');
-	await page.keyboard.press('Tab');
-	await page.keyboard.type('25');
-	await page.keyboard.press('Enter');
-	await isThere(-40, 25);
-	assert.equal((await camera()).distance, 150);
-	// Both at once, as the map copies them
-	await z.fill('12 ~ -30');
-	await z.press('Enter');
-	await isThere(12, -30);
-	const saysAgain = () => page.waitForFunction(() => document.querySelector('#where [name=x]').value === '12');
-	await saysAgain();
-	// Nonsense moves nothing, and is gone afterwards
-	await x.fill('home');
-	await x.press('Enter');
-	await x.press('Escape');
-	await saysAgain();
-	await isThere(12, -30);
+	// As people write them, and as the map copies them
+	for (const [typed, x, z] of [['-40 25', -40, 25], ['12 ~ -30', 12, -30]]) {
+		await search.fill(typed);
+		await search.press('Enter');
+		await isThere(x, z);
+	}
+	await page.locator('#card', { hasText: 'This place' }).waitFor();
 	assert.deepEqual(errors, []);
+});
+
+test('a link opens the card of its place, and the way back leads out of the card', async () => {
+	await openEmpty();
+	noteErrors();
+	await page.goto(`${map.address}?at=0,0,150,0,0&show=12,-30`);
+	await settle();
+	const card = page.locator('#card', { hasText: 'This place' });
+	await card.waitFor();
+	assert.match(await page.locator('#place').textContent(), /12.*-30/);
+	assert.ok(!page.url().includes('show='), 'the address is not about that place for good');
+	await page.keyboard.press('Escape');
+	await card.waitFor({ state: 'hidden' });
+	await page.mouse.click(300, 600);
+	await page.locator('#card').waitFor();
+	await page.goBack();
+	await page.locator('#card').waitFor({ state: 'hidden' });
+	await page.locator('#layers').waitFor();
+	// A link to another place on the same page works while a card is open
+	await page.mouse.click(300, 600);
+	await page.locator('#card').waitFor();
+	await page.evaluate(() => {
+		location.hash = '#40,-30,200,48,0';
+	});
+	await page.waitForFunction(() => Math.hypot(view.cam.x - 40, view.cam.z + 30) < 1);
+	await page.locator('#card').waitFor({ state: 'hidden' });
+	await isFine();
 });
 
 test('somebody flies freely, shows others the very same picture, and comes back', async () => {
 	await open('0,0,150,60,0');
 	const { distance } = await camera();
-	await page.getByRole('button', { name: 'Fly' }).click();
+	await openLook();
+	await page.getByRole('button', { name: 'Free flight' }).click();
 	await page.waitForFunction(() => view.cam.flight && location.search.split(',').length === 6);
-	const typed = page.getByRole('textbox', { name: 'X' }), height = () => page.evaluate(() => view.cam.flight.height), before = await height();
+	await page.locator('#steer').waitFor();
+	const typed = page.locator('#bar input'), height = () => page.evaluate(() => view.cam.flight.height), before = await height();
 	await page.keyboard.down('Shift');
 	await page.waitForFunction(before => view.cam.flight.height < before - 10, before);
 	await page.keyboard.up('Shift');
@@ -94,7 +111,7 @@ test('somebody flies freely, shows others the very same picture, and comes back'
 	const again = await camera();
 	assert.ok(Math.hypot(again.x - x, again.z - z, await height() - low) < .2, 'the link leads elsewhere');
 	await isFine();
-	await page.getByRole('button', { name: '3D' }).click();
+	await page.getByRole('button', { name: 'Leave flight' }).click();
 	await page.waitForFunction(() => !view.cam.flight);
 	const back = await camera();
 	assert.ok(Math.hypot(back.x, back.z) < distance, `it ends far away from there: ${back.x}, ${back.z}`);
@@ -131,7 +148,7 @@ test('an open page follows the settings', async () => {
 	await page.waitForFunction(() => document.title === 'Another name');
 	await page.waitForFunction(() => view.cam.p === 0);
 	assert.equal(await page.locator('#solid').isHidden(), true);
-	await page.getByRole('button', { name: 'Layers' }).click();
+	await openLook();
 	await page.locator('#time [aria-pressed=true]', { hasText: 'Night' }).waitFor();
 	await page.waitForFunction(() => view.relief);
 	// Without lamps there is only the day, whatever else is set
@@ -164,32 +181,32 @@ test('the very first picture looks as the owner wants it', async () => {
 test('the page speaks as the owner wants it, and never reads that as HTML', async () => {
 	await open('0,0,200,0,0');
 	const isSearch = placeholder => page.locator(`#bar input[placeholder="${placeholder}"]`).waitFor();
-	await isSearch('Search');
+	await isSearch('Search places, 120 -40');
 	// Pages load anew within ten seconds, each at a moment of its own. This one does so at once
 	const hurry = () => { Math.random = () => 0; };
 	await page.addInitScript(hurry);
 	await page.evaluate(hurry);
-	map.set({ messages: { language: 'de', page: { search: 'Suche', layers: 'Ebenen', measure: '<b>Messen</b>', 'sea-level': 'Meer', blocks: 'Blöcke' } } });
-	await isSearch('Suche');
+	map.set({ messages: { language: 'de', page: { 'search-hint': 'Orte suchen', 'map-look': 'Aussehen', measure: '<b>Messen</b>', 'sea-level': 'Meer', blocks: 'Blöcke' } } });
+	await isSearch('Orte suchen');
 	assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
 	await page.waitForFunction(() => window.view?.relief !== undefined || document.querySelector('#time'));
-	await page.getByRole('button', { name: 'Ebenen' }).click();
+	await page.getByRole('button', { name: 'Aussehen' }).click();
 	await page.getByText('Meer', { exact: true }).waitFor();
 	await page.locator('#ruler').click();
 	assert.equal(await page.locator('#measure strong').textContent(), '<b>Messen</b>');
 	assert.equal(await page.locator('#measure dd').first().textContent(), '0 Blöcke');
 	assert.equal(await page.locator('#measure dt').first().textContent(), 'Length');
 	map.set({});
-	await isSearch('Search');
+	await isSearch('Search places, 120 -40');
 });
 
 test('open pages follow the limits and layers of the owner', async () => {
 	await open('0,0,200,70,0');
 	map.set({ steepest: 40, layers: { ':sea': { show: 'never' }, ':lines': { name: 'Steps', order: -1 }, 'test:places': { name: 'Sights' } } });
 	await page.waitForFunction(() => view.cam.p === 40);
-	await page.getByRole('button', { name: 'Layers' }).click();
-	await page.waitForFunction(() => [...document.querySelectorAll('#layers button[data-id]')].map(button => button.textContent).join()
-		=== 'Steps,Claims,Sights,Grid of in-game maps,Height colours');
+	await openLook();
+	await page.waitForFunction(() => ['#layers', '#over'].map(list => [...document.querySelectorAll(`${list} > button`)].map(button => button.textContent).join()).join('|')
+		=== 'Claims,Sights|Steps,Grid of in-game maps,Height colours');
 	await page.getByRole('button', { name: '2D' }).click();
 	await page.waitForFunction(() => view.cam.p === 0);
 	await page.getByRole('button', { name: '3D' }).click();
@@ -201,7 +218,7 @@ test('open pages follow the limits and layers of the owner', async () => {
 	});
 	await page.waitForFunction(() => performance.now() - window.lastDrawn > 1000);
 	map.set({});
-	await page.locator('#layers', { hasText: 'Sea level' }).waitFor();
+	await page.locator('#over', { hasText: 'Sea level' }).waitFor();
 	assert.deepEqual(errors, []);
 });
 
@@ -227,7 +244,7 @@ test('an open page takes what its owner has written, as the docs say', async t =
 	await page.waitForFunction(() => Math.abs(view.cam.x - 40) < 1 && Math.abs(view.cam.z + 25) < 1 && Math.abs(view.cam.d - 150) < 1);
 	await page.mouse.click(700, 350);
 	await page.waitForFunction(() => /^-?\d+ -?\d+ -?\d+$/.test(document.querySelector('#clicked').textContent));
-	await page.getByRole('button', { name: 'Layers' }).click();
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
 	await page.getByRole('button', { name: 'Castle button' }).click();
 	await page.locator('#hello').waitFor({ state: 'hidden' });
 	await page.evaluate(() => view.enter(view.about.id, [5, 6, 300, 0, 0]));
@@ -289,9 +306,12 @@ test('a mistake in a file of the owner leaves a way to the map', async t => {
 
 test('all of it fits on a phone', async () => {
 	await open('', PHONE);
-	await page.getByRole('button', { name: 'Layers' }).tap();
-	await page.locator('#layers').waitFor();
-	const outside = await page.evaluate(() => [...document.querySelectorAll('#panel, #camera, #panel button, #camera button')].filter(part => part.offsetParent).filter(part => {
+	const height = () => page.locator('#panel').evaluate(panel => panel.offsetHeight), low = await height();
+	assert.ok(low < 200, `the panel covers ${low} pixels of the map`);
+	await page.locator('#grip').tap();
+	await page.waitForFunction(low => document.querySelector('#panel').offsetHeight > low * 2, low);
+	await openLook();
+	const outside = await page.evaluate(() => [...document.querySelectorAll('#panel, #camera, #look, #start button, #look button, #camera button')].filter(part => part.checkVisibility()).filter(part => {
 		const { left, right, top, bottom } = part.getBoundingClientRect();
 		return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight;
 	}).map(part => part.outerHTML.slice(0, 80)));
