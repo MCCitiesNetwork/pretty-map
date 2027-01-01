@@ -1,9 +1,10 @@
 package com.minecraftcitiesnetwork.prettymap.build;
 
-import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
 import com.minecraftcitiesnetwork.prettymap.anvil.RegionFolder;
+import com.minecraftcitiesnetwork.prettymap.city.LampLight;
+import com.minecraftcitiesnetwork.prettymap.city.Looks;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -12,11 +13,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -36,33 +35,49 @@ final class ReadAhead {
      * @param sections    null when it is not saved any more
      * @param fingerprint of the sections, as working it out takes longer than all else that is done with them on the thread that draws
      * @param found       null when that cannot be read
+     * @param lamps       null when nobody asked for them
      */
-    record Saved(int savedAt, @Nullable List<ChunkSection> sections, int fingerprint, @Nullable WorldDetails.Found found) {
+    record Saved(int savedAt, @Nullable List<ChunkSection> sections, int fingerprint, @Nullable WorldDetails.Found found, LightDrawing.@Nullable Found lamps) {
+    }
+
+    /** What one thread at a time needs. */
+    private static final class Reader {
+
+        private final RegionFolder regions;
+        private @Nullable LampLight light;
+
+        private Reader(@NotNull Path folder) {
+            this.regions = new RegionFolder(folder);
+        }
+
+        private @Nullable LampLight light(@Nullable Looks looks) {
+            if (looks != null && (this.light == null || this.light.looks() != looks)) {
+                this.light = new LampLight(looks);
+            }
+            return looks == null ? null : this.light;
+        }
     }
 
     private final Path folder;
     private final RegionFolder times;
     private final ReadThreads threads;
     /** Each reads one chunk at a time, and keeps its room for the next. */
-    private final Queue<RegionFolder> readers = new ConcurrentLinkedQueue<>();
+    private final Queue<Reader> readers = new ConcurrentLinkedQueue<>();
     private final Map<ChunkPlace, Coming> coming = new HashMap<>();
-    private final UnaryOperator<List<BlockDetail>> withoutText;
-    private Set<BlockDetail.Kind> sought = Set.of();
+    private Sought sought = Sought.NOTHING;
 
-    /** @param folder with the region files @param withoutText leaves out of what is found in a chunk what players wrote */
-    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
-        this.withoutText = withoutText;
+    /** @param folder with the region files */
+    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads) {
         this.folder = folder;
         this.times = new RegionFolder(folder);
         this.threads = threads;
     }
 
-    /** Which blocks with a look of their own to look for in the same go. */
-    void seek(@NotNull Set<BlockDetail.Kind> kinds) {
-        if (!kinds.equals(this.sought)) {
-            this.sought = kinds;
+    void seek(@NotNull Sought sought) {
+        if (!sought.kinds().equals(this.sought.kinds())) {
             clear();
         }
+        this.sought = sought;
     }
 
     /**
@@ -77,7 +92,7 @@ final class ReadAhead {
             }
             return isLeft;
         });
-        Set<BlockDetail.Kind> kinds = this.sought;
+        Sought wanted = this.sought;
         Map<ChunkPlace, int[]> regions = new HashMap<>();
         for (ChunkPlace place : new HashSet<>(chunks.stream().map(ReadAhead::regionOf).toList())) {
             regions.put(place, this.times.savedAt(place.x(), place.z()));
@@ -90,7 +105,8 @@ final class ReadAhead {
                 this.coming.remove(chunk);
             } else if (before == null || before.savedAt != now) {
                 // The time was looked up before the chunk is read, or nobody would notice a change in between
-                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk, now, kinds))));
+                Looks lamps = wanted.lamps().looksFor(chunk, now);
+                this.coming.put(chunk, new Coming(now, this.threads.submit(() -> read(chunk, now, wanted, lamps))));
             }
         }
     }
@@ -99,14 +115,15 @@ final class ReadAhead {
         return new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
     }
 
-    private @NotNull Saved read(@NotNull ChunkPlace chunk, int savedAt, @NotNull Set<BlockDetail.Kind> kinds) throws IOException {
-        RegionFolder spare = this.readers.poll();
-        RegionFolder reader = spare == null ? new RegionFolder(this.folder) : spare;
+    private @NotNull Saved read(@NotNull ChunkPlace chunk, int savedAt, @NotNull Sought wanted, @Nullable Looks lamps) throws IOException {
+        Reader spare = this.readers.poll();
+        Reader reader = spare == null ? new Reader(this.folder) : spare;
         try {
             int now = (int) (System.currentTimeMillis() / SECOND);
-            RegionFolder.Detailed all = reader.detailedChunk(chunk.x(), chunk.z(), kinds);
+            RegionFolder.Detailed<LightDrawing.Found> all = reader.regions.detailedChunk(chunk.x(), chunk.z(), wanted.kinds(), LightDrawing.Found.with(reader.light(lamps), savedAt));
             List<ChunkSection> sections = all == null ? null : all.sections();
-            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections), WorldDetails.Found.in(all, savedAt, now, this.withoutText));
+            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections), WorldDetails.Found.in(all, savedAt, now, wanted.withoutText()),
+                    all == null ? null : all.light());
         } finally {
             this.readers.add(reader);
         }
@@ -139,9 +156,9 @@ final class ReadAhead {
         } catch (IOException ex) {
             // It was only read, so nothing is lost
         }
-        for (RegionFolder reader = this.readers.poll(); reader != null; reader = this.readers.poll()) {
+        for (Reader reader = this.readers.poll(); reader != null; reader = this.readers.poll()) {
             try {
-                reader.close();
+                reader.regions.close();
             } catch (IOException ex) {
                 // It was only read, so nothing is lost
             }

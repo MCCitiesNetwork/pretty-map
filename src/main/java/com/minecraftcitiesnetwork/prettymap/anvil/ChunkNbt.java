@@ -45,7 +45,7 @@ final class ChunkNbt {
         return sections;
     }
 
-    /** The same with the light of lamps, which most of the map has no use for. */
+    /** The same with the light of lamps, which most of the map has no use for. It is a part of what was given. */
     @NotNull List<LitSection> litSections(@NotNull ByteBuffer nbt) {
         List<LitSection> sections = new ArrayList<>();
         read(nbt, true, sections::add);
@@ -225,8 +225,8 @@ final class ChunkNbt {
         int y = 0;
         Blocks blocks = null;
         Biomes biomes = Biomes.PLAINS;
-        byte[] light = null;
-        byte[] sky = null;
+        ByteBuffer light = null;
+        ByteBuffer sky = null;
         for (int type = this.in.get(); type != 0; type = this.in.get()) {
             switch (string()) {
                 case "Y" -> y = ((Number) value(type)).intValue();
@@ -241,13 +241,14 @@ final class ChunkNbt {
                 : new LitSection(new ChunkSection(y, blocks.kinds, blocks.data, biomes), light, sky);
     }
 
-    private byte @Nullable [] light(int type, boolean isWanted) {
+    private @Nullable ByteBuffer light(int type, boolean isWanted) {
         if (type != BYTE_ARRAY || !isWanted) {
             skip(type);
             return null;
         }
-        byte[] light = new byte[this.in.getInt()];
-        this.in.get(light);
+        int length = this.in.getInt();
+        ByteBuffer light = this.in.slice(this.in.position(), length);
+        this.in.position(this.in.position() + length);
         return light;
     }
 

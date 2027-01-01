@@ -174,7 +174,7 @@ final class WorldDrawing {
         this.regionsInOrder = this.patches.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5)).distinct()
                 .sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
-        this.readAhead = new ReadAhead(world.regions(), threads, this.details::withoutText);
+        this.readAhead = new ReadAhead(world.regions(), threads);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
         this.banners = banners;
@@ -587,9 +587,14 @@ final class WorldDrawing {
         this.live.seekDetails(rules.details());
         this.details.seek(kinds(rules, false)).forEach(this.live::askForDetails);
         this.entities.seek(kinds(rules, true)).forEach(this.live::askForEntities);
-        this.readAhead.seek(kinds(rules, false));
         this.rules = rules;
+        this.readAhead.seek(sought());
         this.waiting.setRest(rules.rest(), now);
+    }
+
+    /** What whoever reads chunks of new land has to find in them besides their blocks. */
+    private @NotNull Sought sought() {
+        return new Sought(kinds(this.rules, false), this.details::withoutText, this.light == null || !this.rules.hasNight() ? Sought.NOTHING.lamps() : this.light::looksFor);
     }
 
     private static @NotNull Set<BlockDetail.Kind> kinds(@NotNull DrawingRules rules, boolean areEntities) {
@@ -659,7 +664,7 @@ final class WorldDrawing {
         if (patchesAround(chunk.x(), chunk.z()).stream().noneMatch(this::isShown)) {
             return false;
         }
-        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger, Set.of(), this.details::withoutText);
+        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger, Sought.NOTHING);
         reader.read(chunk.x(), chunk.z());
         letGoOfFiles();
         if (reader.failure() != null) {
@@ -853,7 +858,7 @@ final class WorldDrawing {
     @Nullable Flight takeOff(@NotNull Task task, int more) {
         ChunkLedger.Place place = task.place;
         ReadAhead ahead = startReading(place, more) ? this.readAhead : null;
-        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger, kinds(this.rules, false), this.details::withoutText);
+        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger, sought());
         Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
         Set<ChunkPlace> built = this.waiting.take(place);
         try {
@@ -876,6 +881,7 @@ final class WorldDrawing {
         if (isTriedAgain(place, reader)) {
             return null;
         }
+        takeLamps(reader);
         Flight flight = new Flight(this, place, new PatchView(place.x(), place.z(), this.world.sight(),
                 this.ledger.cut(place) == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())), built, chunks, reader.found());
         this.flights.put(place, flight);
@@ -921,7 +927,7 @@ final class WorldDrawing {
                               @Nullable ReadAhead ahead, @NotNull PatchBuilder builder, @NotNull Shapes shapes) {
         // Threads that read ahead keep what the next patches need themselves
         ChunkReader chunks = new ChunkReader(this.regions, ahead, isChange || ahead != null ? null : this.shared, this.live,
-                this.ledger, isChange ? Set.of() : kinds(this.rules, false), this.details::withoutText);
+                this.ledger, isChange ? Sought.NOTHING : sought());
         // Taken away, so that a view that is only half up to date is never used again
         PatchView known = isChange ? this.views.take(place) : null;
         int cut = this.ledger.cut(place);
@@ -947,6 +953,7 @@ final class WorldDrawing {
             wait(chunk, known == null || built.contains(chunk) ? place : null, now);
         }
         askForDetails(chunks);
+        takeLamps(chunks);
         return !isTriedAgain(place, chunks) && store(place, view, patch, Map.of(), built, chunks.found(), isChange, shapes);
     }
 
@@ -995,6 +1002,9 @@ final class WorldDrawing {
                 this.ground.put(place.x(), place.z(), ground);
             }
             this.ledger.drawn().add(place);
+            if (this.light != null && !isChange) {
+                this.light.finish(place, this.ledger.drawn()::contains, System.currentTimeMillis());
+            }
             if (this.ground.hasLost()) {
                 drawLostLand();
             }
@@ -1009,6 +1019,12 @@ final class WorldDrawing {
             fail(place);
             this.logger.log(Level.WARNING, "Could not write a piece of the map. Trying again later.", ex);
             return false;
+        }
+    }
+
+    private void takeLamps(@NotNull ChunkReader chunks) {
+        if (this.light != null) {
+            this.light.take(chunks.lamps());
         }
     }
 

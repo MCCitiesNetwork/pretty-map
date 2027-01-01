@@ -78,7 +78,7 @@ final class WorldDetails {
     record Found(int savedAt, int readAt, @NotNull List<BlockDetail> details) {
 
         /** @param chunk null when there is none @param withoutText {@link WorldDetails#withoutText} */
-        static @Nullable Found in(RegionFolder.@Nullable Detailed chunk, int savedAt, int readAt, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
+        static @Nullable Found in(RegionFolder.@Nullable Detailed<?> chunk, int savedAt, int readAt, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
             return chunk == null || chunk.details() == null ? null : new Found(savedAt, readAt, withoutText.apply(chunk.details()));
         }
     }
@@ -367,6 +367,10 @@ final class WorldDetails {
 
     /** What players write is never noted. Any thread may ask, as this takes much of the time that new land needs. */
     @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
+        if (all.isEmpty()) {
+            // As in most chunks
+            return all;
+        }
         Map<Boolean, List<BlockDetail>> parts = all.stream().collect(Collectors.partitioningBy(detail -> detail.kind() == BlockDetail.Kind.SIGN));
         return Stream.concat(parts.get(false).stream().map(this.texts::withoutText), this.signs.withoutText(parts.get(true)).stream()).toList();
     }
@@ -395,7 +399,7 @@ final class WorldDetails {
     /** Returns whether something is different now. */
     private boolean set(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
         List<BlockDetail> before = detailsIn(chunk);
-        if (before.size() == all.size() && new HashSet<>(before).equals(new HashSet<>(all))) {
+        if (before.size() == all.size() && (all.isEmpty() || new HashSet<>(before).equals(new HashSet<>(all)))) {
             return false;
         }
         // First, or it may be forgotten before it is noted

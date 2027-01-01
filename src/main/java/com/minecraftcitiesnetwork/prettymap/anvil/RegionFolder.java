@@ -89,27 +89,35 @@ public final class RegionFolder implements DetailSource {
      * The blocks of a chunk, and what it knows of them besides their kinds.
      *
      * @param details null when nothing was sought, or it cannot be read
+     * @param light   what was found in their light, or null when nobody asked for it
      */
-    public record Detailed(@NotNull List<ChunkSection> sections, @Nullable List<BlockDetail> details) {
+    public record Detailed<L>(@NotNull List<ChunkSection> sections, @Nullable List<BlockDetail> details, @Nullable L light) {
     }
 
-    /** {@link #chunk} and {@link #details} in one go, as unpacking a chunk takes most of the time. */
-    public @Nullable Detailed detailedChunk(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought) throws IOException {
+    /** {@link #chunk}, {@link #details} and {@link #litChunk} in one go, as unpacking a chunk takes most of the time. */
+    public <L> @Nullable Detailed<L> detailedChunk(int chunkX, int chunkZ, @NotNull Set<BlockDetail.Kind> sought, @Nullable Function<List<LitSection>, L> light) throws IOException {
         return read(chunkX, chunkZ, nbt -> {
-            List<ChunkSection> sections = reader().sections(nbt.duplicate());
+            List<LitSection> lit = light == null ? null : reader().litSections(nbt.duplicate());
+            List<ChunkSection> sections = lit == null ? reader().sections(nbt.duplicate()) : lit.stream().map(LitSection::blocks).toList();
             List<BlockDetail> details = null;
             try {
                 details = sought.isEmpty() ? null : reader().details(nbt, sought);
             } catch (RuntimeException ex) {
                 // The map does well without them. Whoever looks for them alone will say what is wrong
             }
-            return new Detailed(sections, details);
+            L found = null;
+            try {
+                found = lit == null ? null : light.apply(lit);
+            } catch (RuntimeException ex) {
+                // The same
+            }
+            return new Detailed<>(sections, details, found);
         });
     }
 
-    /** The same with the light of lamps. */
-    public @Nullable List<LitSection> litChunk(int chunkX, int chunkZ) throws IOException {
-        return read(chunkX, chunkZ, nbt -> reader().litSections(nbt));
+    /** What somebody finds in the blocks of a chunk and the light of lamps, or null when it has not been saved yet. */
+    public <L> @Nullable L litChunk(int chunkX, int chunkZ, @NotNull Function<List<LitSection>, L> light) throws IOException {
+        return read(chunkX, chunkZ, nbt -> light.apply(reader().litSections(nbt)));
     }
 
     /** What a chunk knows of its blocks besides their kinds, or null when it has not been saved yet. @param sought only blocks of these kinds */
