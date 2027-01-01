@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import me.ryanhamshire.GriefPrevention.Claim;
 import me.ryanhamshire.GriefPrevention.DataStore;
@@ -124,15 +125,25 @@ class ClaimMapTest {
     @Test
     void whatIsBeingReadForOtherSettingsNeverShows() throws ConfigurateException {
         ClaimSettings hidden = settings(SELDOM, "hide: ['world:world']");
-        for (int i = 2; i < 200; i++) {
-            this.claims.add(claim((long) i, 10 * i));
+        int[] read = {0};
+        for (int i = 2; i < 12; i++) {
+            Claim slow = claim((long) i, 10 * i);
+            this.claims.add(StandIn.of(Claim.class, Map.of("getID", (long) i, "getOwnerID", STEVE, "getGreaterBoundaryCorner", slow.getGreaterBoundaryCorner(),
+                    "getLesserBoundaryCorner", (Supplier<?>) () -> {
+                        read[0]++;
+                        // Longer than all steps of a tick may take together
+                        LockSupport.parkNanos(1_100_000);
+                        return slow.getLesserBoundaryCorner();
+                    })));
         }
-        boolean[] isRead = {false};
-        this.meanwhile = () -> isRead[0] = true;
         this.server.tell(new ClaimChangeEvent(null, null));
-        this.server.tickUntil("the claims are read", () -> isRead[0]);
+        this.server.tickUntil("some claims are read", () -> read[0] > 0);
+        Assertions.assertTrue(read[0] < 10, "all read in one tick");
         this.map.use(hidden);
-        this.server.tickUntil("nothing shows", () -> shown().isEmpty());
+        this.server.tickUntil("nothing shows", () -> {
+            Assertions.assertTrue(Set.of("1").containsAll(shown()), () -> "shown after the change: " + shown());
+            return shown().isEmpty();
+        });
         for (int i = 0; i < 100; i++) {
             this.server.tick();
             Assertions.assertEquals(Set.of(), shown());

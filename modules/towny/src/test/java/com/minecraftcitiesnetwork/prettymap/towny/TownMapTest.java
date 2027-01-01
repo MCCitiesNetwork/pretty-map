@@ -13,12 +13,12 @@ import com.palmergames.bukkit.towny.object.TownyWorld;
 import com.palmergames.bukkit.towny.object.WorldCoord;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -37,16 +37,7 @@ class TownMapTest {
     private static final UUID OAKFORD = new UUID(1, 1);
 
     private final PluginStandIn server = new PluginStandIn(List.of(WORLD));
-    private final Map<String, Town> towns = new HashMap<>() {
-        @Override
-        public Collection<Town> values() {
-            TownMapTest.this.readings++;
-            if (TownMapTest.this.isBroken) {
-                throw new StackOverflowError("neither an exception nor a class that does not fit");
-            }
-            return super.values();
-        }
-    };
+    private final Map<String, Town> towns = new HashMap<>();
     private int readings;
     private boolean isBroken;
     private TownMap map;
@@ -73,15 +64,22 @@ class TownMapTest {
         Assertions.assertEquals(List.of(), this.server.takeProblems());
     }
 
-    private static Town town(String name, int residents) {
+    private Town town(String name, int residents) {
         List<Resident> people = IntStream.range(0, residents).mapToObj(number -> StandIn.of(Resident.class, Map.of("isNPC", false, "getName", "Steve" + number, "hashCode", number))).toList();
         WorldCoord place = new WorldCoord("world", 1, 2);
         Map<String, Object> block = new HashMap<>(Map.of("isOutpost", false, "getPlotPrice", -1., "getTypeName", "default"));
         block.put("getPlotObjectGroup", null);
         Map<String, Object> answers = new HashMap<>(Map.of("getUUID", OAKFORD, "getName", name, "getResidents", people, "getNumResidents", residents,
-                "getAlliesUUIDs", List.of(), "getEnemiesUUIDs", List.of(), "getBoard", "", "getMapColorHexCode", "112233", "getRegistered", 0L,
+                "getAlliesUUIDs", List.of(), "getEnemiesUUIDs", List.of(), "getMapColorHexCode", "112233", "getRegistered", 0L,
                 "getTownBlockMap", new ConcurrentHashMap<>(Map.of(place, StandIn.of(TownBlock.class, block)))));
         answers.put("hashCode", 0);
+        answers.put("getBoard", (Supplier<?>) () -> {
+            this.readings++;
+            if (this.isBroken) {
+                throw new StackOverflowError("neither an exception nor a class that does not fit");
+            }
+            return "";
+        });
         answers.put("getHomeblockWorld", StandIn.of(TownyWorld.class, Map.of("isForcePVP", false, "isForceFire", false, "isForceTownMobs", false, "isForceExpl", false)));
         for (String no : List.of("isRuined", "isCapital", "isOpen", "isNeutral", "isAdminDisabledPVP", "isPVP", "isFire", "hasMobs", "isAdminEnabledMobs",
                 "isExplosion", "isTaxPercentage")) {
