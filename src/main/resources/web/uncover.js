@@ -13,7 +13,7 @@ export function uncover([x, y, z]) {
 	// Whoever follows somebody keeps them in the middle, and free flight would end
 	if (lead.isTaken || cam.flight) return;
 	const { left, top, depth } = cam.toScreen(x, y + ZERO, z);
-	if (depth <= 0) return;
+	if (!(depth > 0) || !Number.isFinite(left + top)) return;
 	const over = box.getBoundingClientRect(), sheet = heightOfSheet();
 	// A sheet may be on its way up still
 	const edge = sheet ? innerHeight - sheet : over.top;

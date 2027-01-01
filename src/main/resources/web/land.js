@@ -122,7 +122,8 @@ export function heightAt(x, z) {
 			height = Math.round(ground.steepLandOf(heights)(x, z));
 		});
 	}
-	return height;
+	// No heights are here yet when somebody clicks a globe. Without a number the camera would be lost
+	return Number.isFinite(height) ? height : view.about.sea;
 }
 
 function press({ isPrimary, button, ctrlKey, target, clientX, clientY, timeStamp }) {
