@@ -33,7 +33,7 @@ final class LightThreads implements Executor {
                     this.free.release();
                 }
             });
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | Error ex) {
             this.free.release();
             throw ex;
         }

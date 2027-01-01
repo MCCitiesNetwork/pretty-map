@@ -43,7 +43,10 @@ final class NewsPacker {
         if (this.deflater == null) {
             this.deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
         }
-        if (!news.isRightAfter(this.last) || this.reach < enough || this.reach > heard) {
+        boolean isNext = news.isRightAfter(this.last);
+        // Until it has worked, as nobody can tell what the packer remembers after it broke off
+        this.last = null;
+        if (!isNext || this.reach < enough || this.reach > heard) {
             this.deflater.reset();
             byte[] before = news.lastBefore(enough);
             this.deflater.setDictionary(before);

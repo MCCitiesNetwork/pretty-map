@@ -218,7 +218,8 @@ public final class WebApi {
                     mine.completeExceptionally(problem);
                 }
             });
-        } catch (IOException | RuntimeException ex) {
+        } catch (IOException | RuntimeException | Error ex) {
+            // Or all who ask the same would wait for it for ever
             mine.completeExceptionally(ex);
             throw ex;
         }
