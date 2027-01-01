@@ -1,10 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.anvil.Biomes;
+import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkSection;
-import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.build.MapArea;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,41 +47,45 @@ import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.StructureGrowEvent;
-import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Finds out what was built with nothing but Bukkit's events, for servers whose memory cannot be read. No event tells
  * about commands and most plugins, so it also copies one loaded chunk after the other. Copying is the main thread's
- * work, and it stops for the tick when its little time is over.
+ * work, or on Folia that of the thread that owns the chunk, and each tick gets only a little time for it.
  */
 final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
 
     private static final int TICKS_BETWEEN = 10;
     private static final long NANOS_PER_TICK = 150_000;
 
+    private final Plugin plugin;
     private final World world;
-    private MapArea area;
+    private volatile MapArea area;
     private final BlockNames names;
     private final DetailReader details;
-    /** Where something happened, and in which tick. Main thread only, like the two below. */
+    /** Where something happened, and in which tick. Events come from every thread that owns land, so whoever uses it or the tick locks it. */
     private final Map<ChunkPlace, Integer> marked = new LinkedHashMap<>();
+    /** Main thread only. */
     private final Deque<ChunkPlace> round = new ArrayDeque<>();
     private int tick;
-    private BukkitTask task;
+    private ScheduledTask task;
+    private final Pace pace = new Pace(NANOS_PER_TICK);
 
     private final ChunkCopies<ChunkSnapshot> copies = new ChunkCopies<>(this::sections);
     private final Map<BlockData, String> nameOf = new HashMap<>();
     private final SectionPacker packer = new SectionPacker();
 
-    EventWatch(@NotNull World world, @NotNull BlockNames names, @NotNull DetailReader details) {
+    EventWatch(@NotNull Plugin plugin, @NotNull World world, @NotNull BlockNames names, @NotNull DetailReader details) {
+        this.plugin = plugin;
         this.world = world;
         this.names = names;
         this.details = details;
     }
 
-    void runBy(@NotNull BukkitTask task) {
+    void runBy(@NotNull ScheduledTask task) {
         this.task = task;
     }
 
@@ -99,7 +105,9 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
         int x = block.getX() >> 4;
         int z = block.getZ() >> 4;
         if (block.getWorld().equals(this.world) && this.area.mayShow(x, z)) {
-            this.marked.putIfAbsent(new ChunkPlace(x, z), this.tick);
+            synchronized (this.marked) {
+                this.marked.putIfAbsent(new ChunkPlace(x, z), this.tick);
+            }
         }
     }
 
@@ -109,17 +117,21 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
 
     @Override
     public void run() {
-        this.tick++;
-        long end = System.nanoTime() + NANOS_PER_TICK;
-        Iterator<Map.Entry<ChunkPlace, Integer>> next = this.marked.entrySet().iterator();
-        while (next.hasNext() && System.nanoTime() < end) {
-            Map.Entry<ChunkPlace, Integer> entry = next.next();
-            if (this.tick - entry.getValue() < TICKS_BETWEEN) {
-                break;
+        int left = this.pace.next();
+        List<ChunkPlace> due = new ArrayList<>();
+        synchronized (this.marked) {
+            this.tick++;
+            Iterator<Map.Entry<ChunkPlace, Integer>> next = this.marked.entrySet().iterator();
+            while (next.hasNext() && due.size() < left) {
+                Map.Entry<ChunkPlace, Integer> entry = next.next();
+                if (this.tick - entry.getValue() < TICKS_BETWEEN) {
+                    break;
+                }
+                next.remove();
+                due.add(entry.getKey());
             }
-            next.remove();
-            copy(entry.getKey());
         }
+        due.forEach(this::copy);
         if (this.round.isEmpty() && this.tick % TICKS_BETWEEN == 0) {
             for (Chunk chunk : this.world.getLoadedChunks()) {
                 if (this.area.mayShow(chunk.getX(), chunk.getZ())) {
@@ -127,15 +139,17 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
                 }
             }
         }
-        if (!this.round.isEmpty() && System.nanoTime() < end) {
+        if (!this.round.isEmpty() && due.size() < left) {
             copy(this.round.remove());
         }
     }
 
     private void copy(@NotNull ChunkPlace place) {
-        if (this.world.isChunkLoaded(place.x(), place.z())) {
-            this.copies.add(place, this.world.getChunkAt(place.x(), place.z()).getChunkSnapshot(false, true, false));
-        }
+        Sched.region(this.plugin, this.world, place.x(), place.z(), () -> this.pace.run(() -> {
+            if (this.world.isChunkLoaded(place.x(), place.z())) {
+                this.copies.add(place, this.world.getChunkAt(place.x(), place.z()).getChunkSnapshot(false, true, false));
+            }
+        }));
     }
 
     @Override
@@ -184,7 +198,9 @@ final class EventWatch implements WorldWatch.Watch, Listener, Runnable {
     public void onUnload(@NotNull ChunkUnloadEvent event) {
         if (event.getWorld().equals(this.world)) {
             ChunkPlace place = new ChunkPlace(event.getChunk().getX(), event.getChunk().getZ());
-            this.marked.remove(place);
+            synchronized (this.marked) {
+                this.marked.remove(place);
+            }
             this.copies.forget(place);
         }
     }

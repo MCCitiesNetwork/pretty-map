@@ -41,9 +41,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -107,7 +107,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** Areas that would delete land, by the ids of their worlds, until somebody says so once more. */
     private final Map<String, Doubt> doubts = new ConcurrentHashMap<>();
     /** What modules want drawn, by the ids of worlds. Main thread only. */
-    private final Map<String, Land> lands = new HashMap<>();
+    private final Map<String, Land> lands = new ConcurrentHashMap<>();
     private final Map<String, Props> props = new HashMap<>();
     /** What modules added to the page, by its name, and who of them hears of each world. Main thread only. */
     private final Map<String, PagePart> parts = new TreeMap<>();
@@ -169,12 +169,21 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             beginOnce();
         }
         // Downloading takes seconds, which the server must not wait for
-        getServer().getScheduler().runTaskAsynchronously(this, () -> start(minecraft, done));
+        Sched.async(this, () -> start(minecraft, done));
+    }
+
+    /** Folia has one clock per region and may refuse to name a single number. */
+    private double averageTick() {
+        try {
+            return getServer().getAverageTickTime();
+        } catch (UnsupportedOperationException | IllegalStateException ex) {
+            return 0;
+        }
     }
 
     private void beginOnce() {
-        getServer().getScheduler().runTaskTimer(this, () -> {
-            this.isBusy = getServer().getAverageTickTime() > this.settings.get().server().pauseAboveMspt();
+        Sched.timer(this, () -> {
+            this.isBusy = averageTick() > this.settings.get().server().pauseAboveMspt();
             long now = System.nanoTime();
             this.feeds.forEach((world, feed) -> {
                 // It may have been unloaded and loaded again since, and is another object then
@@ -218,7 +227,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     @Override
     public void accept(@NotNull Consumer<Boolean> done) {
         this.isStarting = true;
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             boolean isKept = keep(Choices::acceptDownload);
             onMainThread(() -> {
                 this.isStarting = false;
@@ -233,7 +242,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     @Override
     public void chooseLink(@NotNull String link, @NotNull Consumer<String> answer) {
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             boolean isAddress = isAddress(link);
             boolean isKept = isAddress && keep(choices -> choices.chooseLink(link));
             String now = this.settings.get().web().link();
@@ -251,7 +260,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         if (running != null) {
             running.worker().pause(isPaused);
         }
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             boolean isKept = keepPause();
             onMainThread(() -> answer.accept((isPaused ? "Nothing is drawn until /prettymap resume. The map stays open, and what is built meanwhile"
                     + " is drawn then." : "Drawing goes on.") + (isKept ? "" : " But the next restart will not know of it. The server's log says why.")));
@@ -276,7 +285,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             answer.accept("The map has to run for that.");
             return;
         }
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             String said;
             try {
                 Path copy = running.server().copyFile(name, this.folder.settings(), getPluginMeta().getVersion());
@@ -295,7 +304,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     @Override
     public void findChangedFiles(@NotNull Consumer<List<String>> answer) {
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             List<String> changed = this.loader.changedFiles();
             onMainThread(() -> answer.accept(changed));
         });
@@ -341,7 +350,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     private void onMainThread(@NotNull Runnable action) {
         if (isEnabled()) {
-            getServer().getScheduler().runTask(this, action);
+            Sched.main(this, action);
         }
     }
 
@@ -536,7 +545,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 getLogger().info(this.settings.get().web().webAddress().toOpen());
             }
             // The server runs this after all plugins have started, so the worlds they make are there by then
-            getServer().getScheduler().runTask(this, () -> {
+            Sched.main(this, () -> {
                 started.worker().pause(this.isPaused);
                 if (this.isPaused) {
                     getLogger().info("Nothing is drawn until /prettymap resume.");
@@ -627,13 +636,13 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 if (drawn == null) {
                     answer.accept("The map of " + wanted.title() + " is still opening. If you changed its area, reload again in a moment.");
                 } else if (!drawn.equals(next)) {
-                    getServer().getScheduler().runTaskAsynchronously(this, () -> change(running, next, wish, before, answer));
+                    Sched.async(this, () -> change(running, next, wish, before, answer));
                 }
             }
         }
         running.expect(found.keySet());
         running.showSettings(wishes);
-        found.values().forEach(add -> getServer().getScheduler().runTaskAsynchronously(this, add));
+        found.values().forEach(add -> Sched.async(this, add));
         this.shown.entrySet().removeIf(entry -> {
             // One that the server has unloaded for a while still stands in the settings
             boolean isGone = !wishes.containsKey(entry.getKey()) && !names.contains(entry.getValue().name);
@@ -684,7 +693,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                     return;
                 }
                 shown.watch.show(next.area());
-                getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                Sched.async(this, () -> {
                     try {
                         running.add(next, wish, shown.watch);
                     } catch (IOException ex) {
@@ -702,14 +711,14 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     @Override
     public void reload(@NotNull Consumer<String> answer) {
         // Reading files and opening a port may take long, which the server must not wait for
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        Sched.async(this, () -> {
             List<String> said = new ArrayList<>();
             boolean isRead = readSettings(said);
             boolean isAgreed = this.settings.get().server().acceptMojangDownload();
             if (!isEnabled()) {
                 return;
             }
-            getServer().getScheduler().runTask(this, () -> {
+            Sched.main(this, () -> {
                 said.forEach(answer);
                 if (this.map == null) {
                     if (isAgreed && !this.isStarting) {

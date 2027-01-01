@@ -53,7 +53,7 @@ final class Modules {
 
     /** Starts them in the server's next tick: after their commands, and after all plugins. */
     void start() {
-        this.plugin.getServer().getScheduler().runTask(this.plugin, () -> {
+        Sched.main(this.plugin, () -> {
             try {
                 this.manager.initializeLoaded();
             } catch (LinkageError ex) {
@@ -82,7 +82,7 @@ final class Modules {
                     this.plugin.getLogger().log(Level.WARNING, "Could not reload the module " + name + ".", problem);
                     answer.accept(ModuleSettings.explain(name, problem));
                 }
-            }, this.plugin.getServer().getScheduler().getMainThreadExecutor(this.plugin));
+            }, Sched.mainExecutor(this.plugin));
         }
     }
 

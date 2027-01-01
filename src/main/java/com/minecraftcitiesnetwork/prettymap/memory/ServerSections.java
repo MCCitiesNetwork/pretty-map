@@ -62,7 +62,10 @@ final class ServerSections {
         Class<?> bits = Class.forName("net.minecraft.util.BitStorage", true, server);
         this.full = status.getField("FULL").get(null);
         this.handle = method(bukkitChunk, "getHandle", Object.class, status);
-        this.isUnsaved = method(chunk, "isUnsaved", boolean.class);
+        // On Folia isUnsaved() asks for the clock of the region, which only its own thread has. The mark itself can be read from any
+        Field unsaved = chunk.getDeclaredField("unsaved");
+        unsaved.setAccessible(true);
+        this.isUnsaved = MethodHandles.lookup().unreflectGetter(unsaved).asType(MethodType.methodType(boolean.class, Object.class));
         this.sections = method(chunk, "getSections", Object[].class);
         this.lowest = method(chunk, "getMinSectionY", int.class);
         this.states = method(section, "getStates", Object.class);

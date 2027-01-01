@@ -1,24 +1,28 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
 import com.minecraftcitiesnetwork.prettymap.build.DisplayLooks;
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
+import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.entity.Display;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class DisplayReaderTest {
 
-    /** Runs tasks as Bukkit does: one without a delay still runs in the tick that asked for it. */
+    /** By the tick in which each runs. */
     private final Map<Integer, List<Runnable>> tasks = new TreeMap<>();
     private int tick = 1000;
     private int asked;
@@ -34,18 +38,22 @@ class DisplayReaderTest {
     }
 
     private @NotNull Plugin plugin() {
-        BukkitScheduler scheduler = fake(BukkitScheduler.class, Map.of("runTaskLater", arguments -> {
-            this.tasks.computeIfAbsent(this.tick + ((Number) arguments[2]).intValue(), ignored -> new ArrayList<>()).add((Runnable) arguments[1]);
-            return null;
-        }));
-        Server server = fake(Server.class, Map.of("getScheduler", ignored -> scheduler, "getCurrentTick", ignored -> this.tick));
+        GlobalRegionScheduler scheduler = fake(GlobalRegionScheduler.class, Map.of("runDelayed", arguments -> later(arguments[1], arguments[2])));
+        Server server = fake(Server.class, Map.of("getGlobalRegionScheduler", ignored -> scheduler));
         return fake(Plugin.class, Map.of("getServer", ignored -> server));
+    }
+
+    @SuppressWarnings("unchecked")
+    private @Nullable Object later(@NotNull Object work, @NotNull Object ticks) {
+        this.tasks.computeIfAbsent(this.tick + ((Number) ticks).intValue(), ignored -> new ArrayList<>()).add(() -> ((Consumer<ScheduledTask>) work).accept(null));
+        return null;
     }
 
     /** @param isTicking whether the chunk is close enough to somebody for time to pass there */
     private @NotNull Display display(boolean isTicking, boolean isValid) {
         int born = this.tick;
-        return fake(Display.class, Map.of("isValid", ignored -> isValid, "getLocation", ignored -> new Location(null, 8, 70, 8),
+        EntityScheduler scheduler = fake(EntityScheduler.class, Map.of("runDelayed", arguments -> later(arguments[1], arguments[3])));
+        return fake(Display.class, Map.of("getScheduler", ignored -> scheduler, "isValid", ignored -> isValid, "getLocation", ignored -> new Location(null, 8, 70, 8),
                 "getTicksLived", ignored -> isTicking || this.tick > born + 700 ? this.tick - born : 0));
     }
 

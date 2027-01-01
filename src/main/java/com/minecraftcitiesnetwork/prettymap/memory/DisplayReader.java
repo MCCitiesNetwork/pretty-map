@@ -1,15 +1,17 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.Sched;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.DisplayText;
 import com.minecraftcitiesnetwork.prettymap.anvil.SignText;
 import com.minecraftcitiesnetwork.prettymap.build.DisplayLooks;
 import com.minecraftcitiesnetwork.prettymap.build.EntityLooks;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -42,14 +44,17 @@ final class DisplayReader {
     /** So many take about a fifth of a millisecond. A plugin can put thousands into the world at once, and the rest waits for the next tick. */
     private static final int AT_ONCE = 250;
 
-    private record Fresh(@NotNull Display display, int due) {
+    private record Fresh(@NotNull Display display, long due) {
     }
 
     private final Plugin plugin;
     private final Consumer<ChunkPlace> ask;
-    /** About in the order in which they are due. */
-    private final Deque<Fresh> fresh = new ArrayDeque<>();
-    private boolean isScheduled;
+    /** About in the order in which they are due. On Folia they come from every thread that owns land. */
+    private final Queue<Fresh> fresh = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean isScheduled = new AtomicBoolean();
+    /** Ticks that passed while any waited. Regions of Folia have no common clock. */
+    private volatile long clock;
+    private volatile boolean isStopped;
 
     /** @param ask has a chunk looked at */
     DisplayReader(@NotNull Plugin plugin, @NotNull Consumer<ChunkPlace> ask) {
@@ -59,42 +64,61 @@ final class DisplayReader {
 
     /** One is new in the world. */
     void appeared(@NotNull Display display) {
-        this.fresh.add(new Fresh(display, this.plugin.getServer().getCurrentTick() + DisplayLooks.YOUNG + 1));
-        if (!this.isScheduled) {
-            schedule(STEP);
-        }
+        await(display, DisplayLooks.YOUNG + 1);
     }
 
     /** Lets go of all it waits for, as each holds on to its whole world. */
     void stop() {
+        this.isStopped = true;
         this.fresh.clear();
+    }
+
+    private void await(@NotNull Display display, int ticks) {
+        if (!this.isStopped) {
+            this.fresh.add(new Fresh(display, this.clock + ticks));
+            if (this.isScheduled.compareAndSet(false, true)) {
+                schedule(STEP);
+            }
+        }
     }
 
     private void schedule(int ticks) {
         try {
-            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, this::lookAtFresh, ticks);
-            this.isScheduled = true;
+            Sched.later(this.plugin, () -> lookAtFresh(ticks), ticks);
         } catch (IllegalPluginAccessException ex) {
             // The server stops. The next start finds them in the files
             this.plugin.getLogger().log(Level.FINE, "Nobody waits for displays any more", ex);
         }
     }
 
-    private void lookAtFresh() {
-        this.isScheduled = false;
-        int now = this.plugin.getServer().getCurrentTick();
-        for (int i = 0; i < AT_ONCE && !this.fresh.isEmpty() && this.fresh.peek().due <= now; i++) {
-            Display display = this.fresh.poll().display;
-            if (display.isValid() && display.getTicksLived() < DisplayLooks.YOUNG) {
-                // Time stands still for it while nobody is near
-                this.fresh.add(new Fresh(display, now + DisplayLooks.YOUNG + 1 - display.getTicksLived()));
-            } else if (display.isValid()) {
-                Location at = display.getLocation();
-                this.ask.accept(new ChunkPlace(at.getBlockX() >> 4, at.getBlockZ() >> 4));
-            }
+    private void lookAtFresh(int passed) {
+        long now = this.clock + passed;
+        this.clock = now;
+        Fresh first = this.fresh.peek();
+        for (int i = 0; i < AT_ONCE && first != null && first.due <= now; i++) {
+            Display display = first.display;
+            this.fresh.remove();
+            // Only its own thread may look at it
+            Sched.entity(this.plugin, display, () -> lookAt(display), 1);
+            first = this.fresh.peek();
         }
-        if (!this.fresh.isEmpty()) {
-            schedule(this.fresh.peek().due <= now ? 1 : STEP);
+        this.isScheduled.set(false);
+        // Whoever came in the meantime may have asked already
+        if (!this.fresh.isEmpty() && this.isScheduled.compareAndSet(false, true)) {
+            schedule(first != null && first.due <= now ? 1 : STEP);
+        }
+    }
+
+    private void lookAt(@NotNull Display display) {
+        if (this.isStopped || !display.isValid()) {
+            return;
+        }
+        if (display.getTicksLived() < DisplayLooks.YOUNG) {
+            // Time stands still for it while nobody is near
+            await(display, DisplayLooks.YOUNG + 1 - display.getTicksLived());
+        } else {
+            Location at = display.getLocation();
+            this.ask.accept(new ChunkPlace(at.getBlockX() >> 4, at.getBlockZ() >> 4));
         }
     }
 
