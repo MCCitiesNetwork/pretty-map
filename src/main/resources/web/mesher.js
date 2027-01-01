@@ -21,7 +21,7 @@ expectShapes();
 
 /**
  * Takes { expectShapes }: other shapes will come, and real blocks have to wait for them.
- * Takes { shapes }: reads the shapes for all workers, and answers with the tables for them and the graphics chip.
+ * Takes { shapes }: reads the shapes for all workers, and answers with the tables for them and the graphics chip, or with { areUnread }.
  * Takes { tables }: those tables, which each worker gets from the page, also the one that worked them out.
  * Takes { picture, url, base, isInCells }: the name of a file with what the map wears from afar, where it is, as below, and
  * whether it has cells as well, before each picture.
@@ -33,14 +33,7 @@ expectShapes();
  */
 onmessage = async ({ data: message }) => {
 	if (message.expectShapes) return expectShapes();
-	if (message.shapes) {
-		const about = JSON.parse(new TextDecoder().decode(message.shapes));
-		free(message.shapes);
-		const tables = new ShapeTables(about), table = tableOf(about.quads);
-		postMessage({ tables, table, tints: about.tints, isOther: !!learned && !goesOn(learned, tables) },
-			[table, ...Object.values(tables)].map(({ buffer }) => buffer));
-		return;
-	}
+	if (message.shapes) return readShapes(message.shapes);
 	if (message.tables) return learn(message.tables);
 	if (message.picture) return loadPicture(message);
 	if (message.runs) return loadRuns(message);
@@ -79,6 +72,19 @@ function expectShapes() {
 	shapes = new Promise(resolve => {
 		showShapes = resolve;
 	});
+}
+
+function readShapes(shapes) {
+	try {
+		const about = JSON.parse(new TextDecoder().decode(shapes));
+		free(shapes);
+		const tables = new ShapeTables(about), table = tableOf(about.quads);
+		postMessage({ tables, table, tints: about.tints, isOther: !!learned && !goesOn(learned, tables) },
+			[table, ...Object.values(tables)].map(({ buffer }) => buffer));
+	} catch (error) {
+		console.warn(error);
+		postMessage({ areUnread: true });
+	}
 }
 
 function learn(tables) {

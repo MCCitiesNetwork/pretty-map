@@ -60,7 +60,7 @@ export class Pieces {
 	#canRead = true;
 	#isReading = false;
 	#learned;
-	/** Kept once the workers know the first shapes of blocks. */
+	/** Kept once the workers know the first shapes of blocks, or nobody could read them. */
 	#haveLearned = new Promise(resolve => {
 		this.#learned = resolve;
 	});
@@ -89,7 +89,7 @@ export class Pieces {
 		worker.files = 0;
 		worker.onmessage = ({ data }) => {
 			this.#begin();
-			if (data.tables) {
+			if (data.tables || data.areUnread) {
 				this.#learn(data);
 			} else if (data.done) {
 				this.#finishFile(worker, data);
@@ -454,6 +454,11 @@ export class Pieces {
 	}
 
 	#learn(data) {
+		// Real blocks go on waiting then, until other shapes come
+		if (data.areUnread) {
+			this.#learned();
+			return;
+		}
 		for (const worker of workers) worker.postMessage({ tables: data.tables });
 		giveBack(...Object.values(data.tables));
 		this.#learned();

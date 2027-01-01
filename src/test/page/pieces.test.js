@@ -93,3 +93,49 @@ test('a mast that is higher than the rough heights say counts for its place and 
 	pieces.unpack();
 	for (const place of places) assert.equal(pieces.topOf(...place), HIGH);
 });
+
+test('shapes that nobody can read do not hold up the next ones', async context => {
+	const readers = [], asked = [], { postMessage } = worker;
+	context.after(() => {
+		worker.postMessage = postMessage;
+		delete globalThis.Worker;
+	});
+	worker.postMessage = message => asked.push(message);
+	globalThis.Worker = class {
+		constructor() { readers.push(this); }
+		postMessage() { }
+		terminate() { this.isGone = true; }
+	};
+	const pieces = new Pieces(gl, city, () => { }), [broken, next, last] = [1, 2, 3].map(i => Uint8Array.of(i));
+	pieces.showShapes(broken);
+	pieces.showShapes(next);
+	readers[0].onmessage({ data: { areUnread: true } });
+	assert.ok(readers[0].isGone);
+	pieces.showShapes(last);
+	await new Promise(setImmediate);
+	assert.deepEqual(asked.map(({ shapes }) => shapes).filter(Boolean), [next, last]);
+	assert.ok(!asked.some(({ tables }) => tables));
+});
+
+test('the same when one of the usual workers has to read them', async context => {
+	const asked = [], { postMessage } = worker;
+	context.after(() => {
+		worker.postMessage = postMessage;
+		delete globalThis.Worker;
+	});
+	worker.postMessage = message => asked.push(message);
+	let reader;
+	globalThis.Worker = class {
+		constructor() { reader = this; }
+		postMessage() { }
+		terminate() { }
+	};
+	const pieces = new Pieces(gl, city, () => { }), [broken, next] = [1, 2].map(i => Uint8Array.of(i));
+	pieces.showShapes(broken);
+	reader.onerror();
+	worker.onmessage({ data: { areUnread: true } });
+	pieces.showShapes(next);
+	await new Promise(setImmediate);
+	assert.deepEqual(asked.map(({ shapes }) => shapes).filter(Boolean), [broken, next]);
+	assert.equal(pieces.coming, 0);
+});

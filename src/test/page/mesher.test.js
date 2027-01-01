@@ -71,3 +71,8 @@ test('whoever asks for a file that does not come hears about it', async context 
 	await ask({ file: 7, url: 'z' });
 	assert.deepEqual(answers.at(-1), { file: 7 });
 });
+
+test('whoever cannot read the shapes says so', async () => {
+	await ask({ shapes: new TextEncoder().encode('{"broken": ') });
+	assert.deepEqual(answers.at(-1), { areUnread: true });
+});
