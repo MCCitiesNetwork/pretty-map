@@ -17,6 +17,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -232,5 +233,44 @@ class WorldDrawingTest {
             Files.move(zip, this.folder.resolve("away.zip"));
             Assertions.assertTrue(draw(map, map.next(LATER)));
         }
+    }
+
+    /** In a large world there is no time for all regions at once, so each look goes on where the last one ended. */
+    @Test
+    void eachRegionHasItsTurnWhenThereIsTimeForOnlyOne() throws IOException {
+        save(List.of());
+        Path far = this.folder.resolve("region/r.1.0.mca");
+        Files.copy(this.folder.resolve("region/r.0.0.mca"), far);
+        WorldDrawing map = map(new MapArea(128, 128, 700, 63), WITHOUT, LiveChunks.NONE);
+        int looks = 1;
+        while (map.look(LATER, 0)) {
+            looks++;
+        }
+        Assertions.assertTrue(looks > 4, "the area has many regions: " + looks);
+        for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
+            Assertions.assertTrue(draw(map, task));
+        }
+        Files.delete(this.folder.resolve("region/r.0.0.mca"));
+        Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
+        for (int i = 0; i < 1024; i++) {
+            chunks.put(new ChunkPlace(32 + i % 32, i / 32), chunk("minecraft:dirt", 3));
+        }
+        TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 200, chunks, Map.of());
+        Files.setLastModifiedTime(far, FileTime.fromMillis(Files.getLastModifiedTime(far).toMillis() + 5_000));
+        Assertions.assertNull(map.next(LATER * 2));
+        for (int i = 0; i < looks; i++) {
+            map.look(LATER, 0);
+        }
+        WorldDrawing.Task built = map.next(LATER * 2);
+        Assertions.assertNotNull(built, "what changed in the last region is found");
+        Assertions.assertTrue(draw(map, built));
+    }
+
+    @Test
+    void aSaveThatTookLongPutsTheNextOffButNotForGood() {
+        Assertions.assertEquals(60_000, WorldDrawing.pauseAfter(0));
+        Assertions.assertEquals(60_000, WorldDrawing.pauseAfter(900));
+        Assertions.assertEquals(150_000, WorldDrawing.pauseAfter(3_000), "a large world writes for 2 percent of the time at most");
+        Assertions.assertEquals(600_000, WorldDrawing.pauseAfter(60_000), "the disk hung");
     }
 }

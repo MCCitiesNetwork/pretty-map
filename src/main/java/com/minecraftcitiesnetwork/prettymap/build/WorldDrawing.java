@@ -66,6 +66,8 @@ final class WorldDrawing {
     private static final long SAVE_EVERY = 300_000;
     /** Of a large world these files have hundreds of megabytes. Then it waits so many times longer than it took to write them the last time. */
     private static final int SAVE_PAUSE = 50;
+    /** But no longer than this: a disk that did not answer for a minute says nothing of the next time, and after a kill all land since the last time is drawn again. */
+    private static final long LONGEST_PAUSE = 600_000;
     /** With nothing to draw it may write at most so many bytes for each millisecond since the last time, or a large world where people build all day wears out the disk. */
     private static final int SAVED_AT_MOST = 200;
     /** So long it may ask the disk which regions were saved, and the same while it goes through them for the first time. Then it goes on the next time. */
@@ -806,14 +808,19 @@ final class WorldDrawing {
      * @return whether there are regions that nobody has looked at since the start, so that it should go on soon
      */
     boolean look(long now) {
+        return look(now, this.unseenRegions > 0 ? FIRST_LOOK_AT_ONCE : LOOK_AT_ONCE);
+    }
+
+    /** @param most so many nanoseconds it may take. It looks at one region at least */
+    boolean look(long now, long most) {
         long start = System.nanoTime();
-        long most = this.unseenRegions > 0 ? FIRST_LOOK_AT_ONCE : LOOK_AT_ONCE;
-        for (int left = this.regionsInOrder.size(); left > 0 && System.nanoTime() - start < most; left--) {
+        int all = this.regionsInOrder.size();
+        for (int seen = 0; seen < all && (seen == 0 || System.nanoTime() - start < most); seen++) {
             if (this.isStopped.getAsBoolean()) {
                 return false;
             }
             ChunkPlace region = this.regionsInOrder.get(this.nextRegion);
-            this.nextRegion = (this.nextRegion + 1) % this.regionsInOrder.size();
+            this.nextRegion = (this.nextRegion + 1) % all;
             this.unseenRegions = Math.max(0, this.unseenRegions - 1);
             try {
                 // 0 when there is no such file
@@ -1369,8 +1376,13 @@ final class WorldDrawing {
         }
     }
 
+    /** How long it does not save again after that took so long, both in milliseconds. */
+    static long pauseAfter(long saveTook) {
+        return Math.clamp(saveTook * SAVE_PAUSE, SAVE_LAND_EVERY, LONGEST_PAUSE);
+    }
+
     boolean isSaveDue(long now) {
-        if (!this.isUnsaved || now - this.lastSave <= Math.max(SAVE_LAND_EVERY, this.saveTook * SAVE_PAUSE)) {
+        if (!this.isUnsaved || now - this.lastSave <= pauseAfter(this.saveTook)) {
             return false;
         }
         return this.left > 0 || now - this.lastSave > Math.max(SAVE_EVERY, this.ledger.bytes() / SAVED_AT_MOST);
