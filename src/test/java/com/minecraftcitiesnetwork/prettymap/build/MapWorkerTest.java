@@ -336,6 +336,27 @@ class MapWorkerTest {
         run(world("one", "region"), live, 100, worker -> waitFor(() -> worker.done() == 1));
     }
 
+    /** The server may be killed at any moment after the command. */
+    @Test
+    void drawingAllAnewIsNotForgottenByAKill() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        run(worker -> Assertions.assertNotNull(this.changes.poll(20, TimeUnit.SECONDS), "the first drawing"));
+        ChunkLedger onDisk = new ChunkLedger(this.folder.resolve("map/chunks.gz"));
+        Assertions.assertTrue(onDisk.load());
+        Assertions.assertEquals(1, onDisk.drawn().size());
+        run(worker -> {
+            worker.pause(true);
+            waitFor(() -> this.turns.get() > 2);
+            worker.redrawAll();
+            int turns = this.turns.get();
+            waitFor(() -> this.turns.get() > turns + 2);
+            // While it still runs, as the end would save it as well
+            ChunkLedger later = new ChunkLedger(this.folder.resolve("map/chunks.gz"));
+            Assertions.assertTrue(later.load());
+            Assertions.assertEquals(0, later.drawn().size());
+        });
+    }
+
     @Test
     void nobodyLooksForLampsWithoutANight() throws IOException, InterruptedException {
         TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
