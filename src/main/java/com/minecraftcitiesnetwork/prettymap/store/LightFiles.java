@@ -350,7 +350,7 @@ public final class LightFiles {
     private boolean isThere(@NotNull Place place, byte @Nullable [] packed) throws IOException {
         Integer before = this.versions.get(place);
         if (packed == null || before == null || before != versionOf(packed)) {
-            return packed == null && before == null;
+            return packed == null && before == null && !Files.exists(file(place));
         }
         byte[] there = bytes(file(place));
         return there != null && there.length > END && versionOf(there) == before;
