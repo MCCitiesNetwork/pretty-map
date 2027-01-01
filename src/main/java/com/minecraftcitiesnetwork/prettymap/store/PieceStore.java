@@ -173,6 +173,7 @@ public final class PieceStore {
             this.entries.keySet().forEach(key -> this.loose.add(key, 0));
         }
         List<int[]> notes = this.journal.read();
+        boolean wasKilled = !notes.isEmpty();
         // Versions begin at 1. A power cut can leave zeros, which would say that the file in the middle of the map is gone
         notes.removeIf(note -> note[4] <= 0);
         for (int[] note : notes) {
@@ -186,7 +187,7 @@ public final class PieceStore {
                 this.entries.put(key, new Entry(note[3], note[4], true, true));
             }
         }
-        if (!notes.isEmpty()) {
+        if (wasKilled) {
             this.version += LEAP;
         }
         if (this.version == 0) {

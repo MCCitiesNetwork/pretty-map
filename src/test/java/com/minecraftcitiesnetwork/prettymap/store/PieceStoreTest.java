@@ -76,6 +76,20 @@ class PieceStoreTest {
         Assertions.assertEquals(Set.of(NEAR, SHARED), store.unsure());
     }
 
+    /** Then nobody knows which versions were given out, and browsers keep them. */
+    @Test
+    void afterAJournalOfNothingButZerosNoVersionIsUsedAgain() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        store.save();
+        store.put(patch(0, 0, 2));
+        Path notes = this.folder.resolve("list.log");
+        Files.write(notes, new byte[(int) Files.size(notes)]);
+        PieceStore again = new PieceStore(this.folder);
+        again.put(patch(0, 0, 3));
+        Assertions.assertTrue(again.stateOf(NEAR).version() > store.version());
+    }
+
     @Test
     void neighboursInTheSameFileStay() throws IOException {
         PieceStore store = new PieceStore(this.folder);
