@@ -294,6 +294,7 @@ Why it was left out: it gained too little for 285 lines that every change to the
 - Along a street a picture took 22.3 instead of 23.6 ms, and 13.4 instead of 13.9 while turning. Flat and at an angle it took 0.1 ms more, and on a phone 0.3 of 6.6 ms less in the street.
 - The process of the chip had 1,027 instead of 1,155 MB, but only as long as somebody went to and fro in the same street. After two minutes through three streets it was 1,189 instead of 1,246, and 1,168 instead of 1,185 once the camera stood still:
   a browser keeps the memory of whatever was drawn once, and what is hidden comes into sight sooner or later.
+- On a phone with the processor four times slower, the slowest picture while the first player came near took 19 to 25 ms instead of 11 to 12.
 - At 150 blocks a second up to 412 of 1.3 million pixels showed the sky where buildings stand, and a rough building stood before real ones in up to 3.4 % of a picture.
 
 | Idea | What happened | Why it was no help |
