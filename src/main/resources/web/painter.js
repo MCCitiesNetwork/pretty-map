@@ -19,6 +19,8 @@ const SHADE = .85;
 /** How much farther away its sea is taken to be: on a planet, which has land or water everywhere, by this share of its radius. */
 const BELOW_PLANET = .012, BELOW = 3;
 export const seaBelow = ({ ball, isPlanet }) => isPlanet ? ball.radius * BELOW_PLANET : BELOW;
+/** Where nothing lies on a planet, its sea turns into the colour of the pole between these parts of the way there from the equator. */
+const SEA_UNTIL = .75, POLE_FROM = .85;
 /** The patches at the poles of a planet begin and are solid at these parts of the way there from the equator. */
 const PATCH_FROM = .915, PATCH_SOLID = .945;
 /** They come while the ball gets round, between these two. Up close everything that is built there can be seen. */
@@ -301,8 +303,18 @@ export class Painter {
 		gl.uniform1f(at.shade, 0);
 		gl.uniform3fv(at.water, this.#city.about.water ?? WATER);
 		gl.uniform1f(at.below, seaBelow(camera));
+		this.#setPoles(at, camera, 1, SEA_UNTIL, POLE_FROM);
 		gl.uniform3fv(at.space, this.#look.sky.map((value, i) => value + (SPACE[i] - value) * amount));
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+	}
+
+	/** The colours of the poles, how solid they are, and between which parts of the way there they begin. */
+	#setPoles(at, { ball }, there, from, solid) {
+		const gl = this.#gl, { poles } = this, end = poles ? this.#city.about.half[1] * ball.curve : 0;
+		gl.uniform3f(at.patches, poles ? there : 0, end * from, end * solid);
+		if (!poles) return;
+		gl.uniform3fv(at.north, poles[0]);
+		gl.uniform3fv(at.south, poles[1]);
 	}
 
 	/** Darker towards the edge, land and sea alike. */
@@ -310,13 +322,8 @@ export class Painter {
 		const gl = this.#gl, at = this.#use(this.#ball, camera);
 		gl.uniformMatrix3fv(at.turn, false, [...camera.right, ...camera.up, ...camera.back]);
 		gl.uniform1f(at.shade, SHADE * camera.ball.amount);
-		const { poles } = this, end = poles ? this.#city.about.half[1] * camera.ball.curve : 0;
 		const there = Math.min(1, Math.max(0, (camera.ball.amount - PATCH_FADES) / (PATCH_THERE - PATCH_FADES)));
-		gl.uniform3f(at.patches, poles ? there : 0, end * PATCH_FROM, end * PATCH_SOLID);
-		if (poles) {
-			gl.uniform3fv(at.north, poles[0]);
-			gl.uniform3fv(at.south, poles[1]);
-		}
+		this.#setPoles(at, camera, there, PATCH_FROM, PATCH_SOLID);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);
