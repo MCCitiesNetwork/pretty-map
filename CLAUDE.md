@@ -52,8 +52,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   one page together from that. It works as packed bytes only point back at bytes that all of them have. So what one page hears alone goes through `News.own`, and
   every message to all has to reach every page, in order. `NewsStreamTest` unpacks what pages get that come and go.
 - `OnTheWay` counts what visitors have not taken yet, or somebody who asks for thousands of files and reads none would fill the memory of the game. All
-  together get an eighth of the heap, and whoever has some already only a small part of what is still free. Everything else waits for a turn (`goOn`) before its file is read, so it takes
-  2 to 3 kB. Only who waits for more than 25 seconds without taking anything hears 503, always without content, as refusals would wait as well. The files of the page itself have a
+  together get at most a fifth of the heap, and whoever has some already only a small part of what is still free. Everything else waits for a turn (`goOn`) before its file is read, so it takes
+  2 to 3 kB. Without room even for that, or after waiting for more than 25 seconds without taking anything, they hear 503: always without content, as refusals would wait as well. The files of the page itself have a
   part that is kept free of all else: browsers never ask again for a script that did not come. So whatever sends an answer goes through `MapServer.send`.
   Jetty does not tell when a connection ended just before `addFailureListener`, so `OnTheWay` itself has to end all waiting at some time.
 - `Trouble` cuts off connections with HTTP/2 that ask and take back at once. Jetty counts two kinds of messages alike that browsers send for small files and that attackers send.

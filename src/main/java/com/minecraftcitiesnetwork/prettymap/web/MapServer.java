@@ -87,7 +87,7 @@ public final class MapServer implements AutoCloseable {
     /** What comes from the map, besides folders. */
     private static final Set<String> OF_MAP = Set.of("/map.json", "/preview", "/markers.json", "/app.webmanifest", APP_ICON, "/" + ICON_OF_SERVER, "/" + PREVIEW);
     private static final int BEAT_SECONDS = 20;
-    /** So many bytes may wait for visitors to take them. A whole first visit has about 2 MB. */
+    /** About so many bytes may wait for visitors to take them, and at most half as many again. A whole first visit has about 2 MB. */
     private static final long MOST_ON_THE_WAY = Math.min(Runtime.getRuntime().maxMemory() / 8, 256L << 20);
     private static final int PART = 1 << 16;
     /** Whoever takes nothing is cut off after about as many seconds. */

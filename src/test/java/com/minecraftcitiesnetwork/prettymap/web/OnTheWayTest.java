@@ -130,7 +130,7 @@ class OnTheWayTest {
         while (turn(2).enter() == OnTheWay.Room.LATER) {
             waiting++;
         }
-        Assertions.assertEquals(37.5 * SIZE / 3 / OnTheWay.EACH, waiting, 2);
+        Assertions.assertEquals(62.5 * SIZE / 3 / OnTheWay.EACH, waiting, 2);
         Assertions.assertEquals(OnTheWay.Room.NEVER, turn(2).enter());
         Assertions.assertEquals(OnTheWay.Room.LATER, turn(3).enter());
         // The page is there all the same

@@ -21,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  */
 final class OnTheWay {
 
-    /** What the web server itself needs for each request that waits, or whose answer does: 2 to 3 kB. */
-    static final int EACH = 3 << 10;
+    /** What the web server itself needs for each request that waits, or whose answer does. Measured were 2.3 kB. */
+    static final int EACH = 5 << 9;
     /** As long as nobody knows how large a content is. Most are smaller. */
     static final int UNKNOWN = 1 << 16;
     /** Whoever has taken nothing for so long does not get a turn any more. */
@@ -31,10 +31,10 @@ final class OnTheWay {
     /** What memory is needed for. Each has a part of its own, so that many who wait take nothing from others. */
     private enum Need {
         MAP(4, 3, 8),
-        /** Whoever shares one address with many, such as in a school, needs a lot of these. */
-        WAITING(3, 3, 2),
+        /** Programs ask for 100 files at once, and whoever shares one address with many, such as in a school, needs a lot of these as well. */
+        WAITING(5, 5, 2),
         /** The page itself, which may have whatever is free, and a little more than that. Without it nobody could ask again. */
-        PAGE(10, 10, 8);
+        PAGE(12, 12, 8);
 
         /** So many eighths of all may be taken. */
         private final int limit;
