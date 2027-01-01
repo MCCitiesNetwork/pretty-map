@@ -18,13 +18,17 @@ record SpotReader(@NotNull World world, @NotNull Ground ground, @NotNull PlayerR
         boolean holds(@NotNull World world, int x, int z);
     }
 
-    /** A look can go on for some ticks, and meanwhile players leave. */
+    /**
+     * A look can go on for some ticks, and meanwhile players leave. Whoever is back by then is online, as the server goes by their id, but
+     * comes as another object. This one still has the place where they left.
+     */
     boolean isHere(@NotNull Player player) {
-        return player.isOnline() && player.getWorld().equals(this.world);
+        return player.isConnected() && player.isOnline() && player.getWorld().equals(this.world);
     }
 
+    /** Hidden is also who is not here any more. */
     @NotNull Share shareOf(@NotNull Player player) {
-        return shareAt(player, player.getLocation());
+        return isHere(player) ? shareAt(player, player.getLocation()) : Share.HIDDEN;
     }
 
     private @NotNull Share shareAt(@NotNull Player player, @NotNull Location at) {

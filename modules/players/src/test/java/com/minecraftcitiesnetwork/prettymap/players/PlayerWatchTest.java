@@ -84,8 +84,9 @@ class PlayerWatchTest {
         });
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
                 "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
-                "getPersistentDataContainer", notes, "isOnline", true));
-        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING));
+                "getPersistentDataContainer", notes));
+        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING,
+                "isOnline", true, "isConnected", true));
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
             Assertions.assertTrue(this.ann.containsKey(name), name);
@@ -246,10 +247,22 @@ class PlayerWatchTest {
 
     @Test
     void afterAMistakeTheNextSecondBeginsAnew() {
+        use(Share.FULL, Share.FULL, Set.of(), 10);
         Object name = this.ann.remove("getName");
         Assertions.assertThrows(AssertionError.class, this::hear);
         this.ann.put("getName", name);
         Assertions.assertTrue(hear().contains(FULL));
+    }
+
+    /** The page would not draw them there, but whoever reads along would know where they are. */
+    @Test
+    void whoIsWhereNothingIsDrawnIsNotTold() {
+        World world = (World) this.ann.get("getWorld");
+        SpotReader reader = new SpotReader(world, (in, x, z) -> x < 100, new PlayerRules(this.choices, () -> this.settings), new PlayerFaces(null));
+        this.watch = new PlayerWatch(world, reader, this.feed, () -> this.settings, new SmallSteps((work, ticks) -> work.run()), Runnable::run);
+        Assertions.assertTrue(hear().contains(FULL));
+        stand(world, 100);
+        Assertions.assertTrue(hear().contains("{\"all\":[]}"));
     }
 
     @Test

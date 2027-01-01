@@ -72,8 +72,7 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         PlayerSettings now = this.settings.get();
         this.news.look(now.look());
         if (!this.feed.isWatched()) {
-            this.news.forget();
-            this.isTold = false;
+            letPagesForget();
             if (!this.answers.isAsked()) {
                 return;
             }
@@ -86,8 +85,10 @@ final class PlayerWatch implements Runnable, AutoCloseable {
             }
         } else {
             List<Player> players = this.world.getPlayers();
-            this.scene.keepOnly(players);
-            this.scene.askAgain(players, this.reader, now.hasFaces());
+            takeOut(() -> {
+                this.scene.keepOnly(players);
+                this.scene.askAgain(players, this.reader, now.hasFaces());
+            });
             tell();
         }
     }
@@ -97,16 +98,41 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         this.steps.beginFirst(look);
     }
 
+    /**
+     * Pages hear at once of those who hide. When asking somebody fails they hear of those before, and keep what they know of all others.
+     *
+     * @param ask asks again about those whom pages know
+     */
+    private void takeOut(@NotNull Runnable ask) {
+        try {
+            ask.run();
+        } finally {
+            if (this.scene.takeLess() && this.isTold) {
+                tellPages();
+            }
+        }
+    }
+
     /** Only what was asked for again in this tick. */
     private void tell() {
         if (this.feed.isWatched()) {
             tellPages();
+        } else {
+            // Or a page that opens before the next second would hear of those who have hidden since the last one went
+            letPagesForget();
         }
         // Websites hear no more than pages do, so also the same places for a while
         this.answers.tell(this.scene.spots(), this.scene.mounts());
     }
 
+    private void letPagesForget() {
+        this.news.forget();
+        this.isTold = false;
+    }
+
     private void tellPages() {
+        // All of that they hear now
+        this.scene.takeLess();
         List<Spot> spots = this.scene.spots();
         List<Mount> mounts = this.scene.mounts();
         this.isTold = true;
@@ -184,13 +210,12 @@ final class PlayerWatch implements Runnable, AutoCloseable {
             }
             PlayerWatch.this.isQuestionDue = false;
             Scene known = PlayerWatch.this.scene;
-            boolean isLess = known.keepOnly(this.players);
-            isLess |= known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
-            isLess |= known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
-            isLess |= known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
-            if (isLess && PlayerWatch.this.isTold) {
-                tellPages();
-            }
+            takeOut(() -> {
+                known.keepOnly(this.players);
+                known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+                known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
+                known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
+            });
         }
 
         private boolean doStep() {
@@ -224,10 +249,18 @@ final class PlayerWatch implements Runnable, AutoCloseable {
         /** Each mount only once, however many sit on it. */
         private void lookBelow(@NotNull Player player) {
             Entity on = PlayerWatch.this.reader.isHere(player) ? player.getVehicle() : null;
-            Mount mount = on != null && this.seen.add(on) ? PlayerWatch.this.mountReader.read(on, this.scene::hasInFull) : null;
+            Mount mount = on != null && this.seen.add(on) ? PlayerWatch.this.mountReader.read(on, this::isInFull) : null;
             if (mount != null) {
                 this.scene.add(mount, MountReader.playersOn(on));
             }
+        }
+
+        /**
+         * Right now, and not only when they were read. Somebody can hide and show again before the look ends, so the last question would not
+         * find that this mount was read meanwhile.
+         */
+        private boolean isInFull(@NotNull Player rider) {
+            return this.scene.hasInFull(rider.getUniqueId()) && (this.early == 0 || PlayerWatch.this.reader.shareOf(rider) == Share.FULL);
         }
     }
 }

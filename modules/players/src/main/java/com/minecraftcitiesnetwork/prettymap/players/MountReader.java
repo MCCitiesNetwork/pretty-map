@@ -2,12 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Predicate;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -73,9 +70,9 @@ final class MountReader {
      * What a player sits on, or null when the map does not tell that. A mount tells who else sits on it: an empty seat in front of
      * somebody, or that it turns without them, means a rider whom nobody may know of. So all players on it have to show in full.
      *
-     * @param isInFull whether the map shows all of this player
+     * @param isInFull whether the map shows all of this player right now
      */
-    @Nullable Mount read(@NotNull Entity mount, @NotNull Predicate<UUID> isInFull) {
+    @Nullable Mount read(@NotNull Entity mount, @NotNull Predicate<Player> isInFull) {
         if (mount.isInsideVehicle() || mount.isInvisible() || !mount.isVisibleByDefault() || !playersOn(mount).stream().allMatch(isInFull)
                 || mount instanceof LivingEntity animal && !isOfUsualSize(animal)) {
             return null;
@@ -106,16 +103,16 @@ final class MountReader {
     }
 
     /** Also those who sit on each other. */
-    static @NotNull Set<UUID> playersOn(@NotNull Entity mount) {
-        Set<UUID> all = new HashSet<>();
+    static @NotNull List<Player> playersOn(@NotNull Entity mount) {
+        List<Player> all = new ArrayList<>();
         addPlayersOn(mount, all);
         return all;
     }
 
-    private static void addPlayersOn(@NotNull Entity on, @NotNull Set<UUID> all) {
+    private static void addPlayersOn(@NotNull Entity on, @NotNull List<Player> all) {
         for (Entity rider : on.getPassengers()) {
-            if (rider instanceof Player) {
-                all.add(rider.getUniqueId());
+            if (rider instanceof Player player) {
+                all.add(player);
             }
             addPlayersOn(rider, all);
         }

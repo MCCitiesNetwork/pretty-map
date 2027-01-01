@@ -103,7 +103,7 @@ class HidingTest {
             case "getName" -> as;
             case "getWorld" -> this.world;
             case "getGameMode" -> isAnn && this.hidden == Way.SPECTATOR ? GameMode.SPECTATOR : GameMode.SURVIVAL;
-            case "isOnline" -> !isAnn || this.hidden != Way.LEAVE;
+            case "isOnline", "isConnected" -> !isAnn || this.hidden != Way.LEAVE;
             case "getMetadata" -> List.of();
             case "hasPermission" -> true;
             case "getPersistentDataContainer" -> notes;
