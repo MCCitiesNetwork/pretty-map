@@ -45,7 +45,7 @@ public final class PieceStore {
     private static final int LEVELS = Picture.LAST + 1;
     /** So many blocks wide are the squares in which the list of those comes, as wide as a file of the coarsest level. */
     private static final int PART = 8192;
-    private static final int MOST_AT_ONCE = 100_000;
+    private static final int MOST_AT_ONCE = Integer.getInteger("prettymap.files-at-once", 100_000);
     /** In the list, the highest version so far, and the files of each level. */
     private static final String VERSION = "version";
     private static final String FILES = "files";

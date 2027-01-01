@@ -18,6 +18,8 @@ export class SmallMap {
 	#folder;
 	#port;
 	#program;
+	/** Whether pages get the list of files in parts, as in a world with very many. Say so before it starts. */
+	isInParts = false;
 
 	get address() {
 		return `http://127.0.0.1:${this.#port}/`;
@@ -30,7 +32,7 @@ export class SmallMap {
 			this.#folder = mkdtempSync(`${BUILD}/browser-test/`);
 			this.#port = await freePort();
 		}
-		const program = this.#program = spawn(process.env.MAP_JAVA, ['-Xmx700m', `-Djava.io.tmpdir=${this.#folder}`, '-cp', process.env.MAP_CLASSES,
+		const program = this.#program = spawn(process.env.MAP_JAVA, ['-Xmx700m', `-Djava.io.tmpdir=${this.#folder}`, ...this.isInParts ? ['-Dprettymap.files-at-once=1'] : [], '-cp', process.env.MAP_CLASSES,
 			'com.minecraftcitiesnetwork.prettymap.web.SmallMap', this.#folder, this.#port]);
 		await new Promise((done, fail) => {
 			let said = '';

@@ -30,7 +30,22 @@ async function unzip(url) {
 }
 
 // A world has no files yet when it has only just come onto the map
-const loadList = async ({ folder }, name = 'list') => (await unzip(`data/${folder}${name}.gz`) || new Response('{}')).json();
+const loadList = async ({ folder }) => (await unzip(`data/${folder}list.gz`) || new Response('{}')).json();
+
+/** A part of the list, or null once nobody wants it any more. Whatever else comes, also a 404, only means that it is not here yet: without it the page would take the land for open sea. */
+async function loadPart(world, name, isWanted) {
+	while (isWanted()) {
+		try {
+			const file = await unzip(`data/${world.folder}${name}.gz`);
+			if (file) return await file.json();
+		} catch {
+			// The line broke in the middle of it
+		}
+		await new Promise(done => setTimeout(done, TRY_AGAIN));
+	}
+	return null;
+}
+
 const bytesOf = async answer => new Uint8Array(await answer.arrayBuffer());
 /** So many places at once fit into one address. */
 const PLACES = 32;
@@ -101,6 +116,9 @@ function become(object, other) {
 
 /** Small whole numbers are what a Map finds fastest. Files that share one would lie four million blocks apart. */
 const placeOf = (x, z) => (x & 0x7fff) << 15 | z & 0x7fff;
+/** And back: shifted up and down again, so that places below zero are below zero. */
+const atPlace = place => ({ x: place << 2 >> 17, z: place << 17 >> 17 });
+const partName = (east, south) => `list/${east}_${south}`;
 
 /** Starts as soon as this file is here, while the rest of the page is still on its way. */
 const start = loadAbout().then(async ({ worlds, ...about }) => {
@@ -175,16 +193,34 @@ export class City {
 		const east = Math.floor(x / this.#part), south = Math.floor(z / this.#part), name = placeOf(east, south);
 		let part = this.#parts.get(name);
 		if (!part) {
-			this.#parts.set(name, part = { name: `list/${east}_${south}`, isHere: false });
-			const files = this.#files;
-			part.coming = loadList(this.about, part.name).then(list => {
-				// Another world may be open by now. News that came meanwhile know more than this
-				if (files === this.#files) readList(list, (...file) => file[4] > (this.#versionOf(...file) || 0) && this.note(file));
+			this.#parts.set(name, part = { name: partName(east, south), isHere: false });
+			// Another world may be open by then
+			const files = this.#files, isWanted = () => files === this.#files;
+			part.coming = loadPart(this.about, part.name, isWanted).then(list => {
+				if (!isWanted()) return;
+				// News that came meanwhile know more than this
+				readList(list, (...file) => file[4] > (this.#versionOf(...file) || 0) && this.note(file));
 				part.isHere = true;
 				touch();
-			}, () => this.#parts.delete(name));
+			});
 		}
 		return part;
+	}
+
+	/** The world has grown so large that its list comes in parts, or is no longer that large. Of what the page knew until now it has all parts, as nothing there may become rough again. */
+	#changeTo(part) {
+		this.#part = part;
+		this.#parts = new Map();
+		if (!part) return;
+		this.#files.forEach((files, level) => {
+			// Four pieces lie in a file
+			const wide = widthOf(level) * 2;
+			if (wide > part) return;
+			for (const place of files.keys()) {
+				const { x, z } = atPlace(place), east = Math.floor(x * wide / part), south = Math.floor(z * wide / part), name = placeOf(east, south);
+				if (!this.#parts.has(name)) this.#parts.set(name, { name: partName(east, south), isHere: true, coming: Promise.resolve() });
+			}
+		});
 	}
 
 	/** Whether the page knows all files of finer pieces at the place of this one. When not, it sends for them. */
@@ -238,8 +274,7 @@ export class City {
 	/** The places of all pieces of a level. */
 	places(level) {
 		return [...this.#files[level]].flatMap(([place, file]) => {
-			// Shifted up and down again, so that places below zero are below zero
-			const x = place << 2 >> 17, z = place << 17 >> 17;
+			const { x, z } = atPlace(place);
 			return [0, 1, 2, 3].filter(i => file % 16 >> i & 1).map(i => [x * 2 + (i & 1), z * 2 + (i >> 1)]);
 		});
 	}
@@ -290,10 +325,13 @@ export class City {
 
 	/** What changed on the server since this page last heard of it. */
 	async missed() {
-		const [about, list, ...parts] = await Promise.all([json('map.json'), loadList(this.about), ...[...this.#parts.values()].map(({ name }) => loadList(this.about, name))]);
+		const known = this.#files, isWanted = () => known === this.#files;
+		const [about, list] = await Promise.all([json('map.json'), loadList(this.about)]);
+		if (isWanted() && !!list.parts !== !!this.#part) this.#changeTo(list.parts ?? 0);
+		const parts = await Promise.all([...this.#parts.values()].map(({ name }) => loadPart(this.about, name, isWanted)));
 		const files = [];
 		for (const one of [list, ...parts]) {
-			readList(one, (level, x, z, pieces, version) => {
+			readList(one ?? {}, (level, x, z, pieces, version) => {
 				if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
 			});
 		}

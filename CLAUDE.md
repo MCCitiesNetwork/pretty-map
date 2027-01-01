@@ -77,7 +77,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `WorldDrawing.passEmpty` counts patches as drawn at once when neither the world nor the map has anything there, as most of an area is that reaches farther than anybody has been. What makes a patch look different has to
   stand in `isEmpty`: region files also around its edge, the memory of the server, props, and what the map had drawn there. The ledger must go on saying that there was no chunk, or nobody notices when one comes.
 - Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
-  Until it is here, `choose.js` keeps the rough city and `pieces.read` waits.
+  Until it is here, `choose.js` keeps the rough city and `pieces.read` waits. A part that does not come, whatever the answer, is asked for again and never taken for empty, or the page shows open sea.
+  `-Dprettymap.files-at-once=1` gives any map its list in parts: `picture.test.js` runs like that. A new address below `data/` has to stand in `MapServer.DATA` as well, so test it through the web server.
 - `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
   has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first
