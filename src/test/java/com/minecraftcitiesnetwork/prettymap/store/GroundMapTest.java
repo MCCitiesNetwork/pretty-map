@@ -773,6 +773,25 @@ class GroundMapTest {
                 new GroundMap.Place(5, 0), land(), new GroundMap.Place(4, 1), land()), this.folder);
     }
 
+    /** All that it held is in memory, so nobody needs the file. */
+    @Test
+    void aFileThatBreaksWhileItsLandIsInMemoryIsWrittenAnew() throws IOException {
+        Map<GroundMap.Place, Patch.Ground> land = new HashMap<>();
+        this.store = new PieceStore(this.folder);
+        GroundMap ground = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 1);
+        for (int i = 0; i < 2; i++) {
+            land.put(new GroundMap.Place(i, 0), hills(random(i)));
+            ground.put(i, 0, land.get(new GroundMap.Place(i, 0)));
+            if (i == 0) {
+                ground.draw();
+            }
+        }
+        Files.write(this.folder.resolve("3/0_0.gz"), new byte[] {1, 2, 3});
+        ground.draw();
+        Assertions.assertFalse(ground.hasLost());
+        compareWithPlain(land, this.folder);
+    }
+
     private static Random random(int number) {
         return new Random(SEED + number);
     }
