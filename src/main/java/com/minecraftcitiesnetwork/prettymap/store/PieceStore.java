@@ -590,6 +590,10 @@ public final class PieceStore {
             return true;
         }
         this.unzipped = tools().packer.unzip(file, this.unzipped);
+        if (!this.unzipped.hasRemaining()) {
+            // Nobody writes such a file, but older versions packed one again like this that ended in zeros
+            throw new IOException("A file of the map is broken");
+        }
         this.old = Dense.isFor(key.level) ? tools().dense.widen(this.unzipped) : this.unzipped;
         return true;
     }

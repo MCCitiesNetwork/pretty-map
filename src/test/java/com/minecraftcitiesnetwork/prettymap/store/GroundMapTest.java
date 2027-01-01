@@ -580,7 +580,7 @@ class GroundMapTest {
         }
     }
 
-    /** A power cut can leave a file with its full length and zeros at its end. */
+    /** A power cut can leave a file with its full length and zeros at its end. Older versions then packed it again, as one with nothing in it. */
     @ParameterizedTest
     @ValueSource(ints = {3, 4, 5, 6})
     void aFileThatEndsInZerosCountsAsBroken(int level) throws IOException {
@@ -598,16 +598,19 @@ class GroundMapTest {
         Path file = this.folder.resolve(level + "/0_0.gz");
         byte[] content = Files.readAllBytes(file);
         Arrays.fill(content, Math.max(content.length / 2, content.length - 4096), content.length, (byte) 0);
-        Files.write(file, content);
-        map = open(2);
-        for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
-            Assertions.assertEquals(level == 3, map.isLost(one.getKey().x(), one.getKey().z()));
-            map.put(one.getKey().x(), one.getKey().z(), one.getValue());
-            map.touch(one.getKey().x(), one.getKey().z());
+        for (byte[] broken : List.of(content, Pack.zip(new byte[0]))) {
+            Files.write(file, broken);
+            map = open(2);
+            for (Map.Entry<GroundMap.Place, Patch.Ground> one : land.entrySet()) {
+                Assertions.assertEquals(level == 3, map.isLost(one.getKey().x(), one.getKey().z()));
+                map.put(one.getKey().x(), one.getKey().z(), one.getValue());
+                map.touch(one.getKey().x(), one.getKey().z());
+            }
+            map.forgetLost();
+            map.draw();
+            compareWithPlain(land, this.folder);
+            this.store.save();
         }
-        map.forgetLost();
-        map.draw();
-        compareWithPlain(land, this.folder);
     }
 
     /** As when somebody deletes a folder. Each of them needs those beside it, and once that took too many calls within calls. */
