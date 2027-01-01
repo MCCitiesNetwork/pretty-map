@@ -10,5 +10,6 @@ repositories {
 
 dependencies {
     compileOnly(libs.lands) { isTransitive = false }
+    testImplementation(testFixtures(project(":")))
     testImplementation(libs.lands) { isTransitive = false }
 }

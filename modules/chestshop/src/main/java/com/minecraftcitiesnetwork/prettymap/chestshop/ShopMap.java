@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.prettymap.chestshop;
 
+import com.minecraftcitiesnetwork.prettymap.PrettyMapPlugin;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
@@ -13,7 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
 import org.bukkit.World;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
@@ -24,7 +24,7 @@ final class ShopMap implements AutoCloseable {
     /** The search looks for a part of an item's code, and has no other way to ask for all. In SQL this fits any text. */
     private static final String ANY = "%";
 
-    private final Plugin plugin;
+    private final PrettyMapPlugin plugin;
     private final MarkerLayer layer;
     private final ShopQueryApi shops;
     private final TreasuryApi money;
@@ -37,7 +37,7 @@ final class ShopMap implements AutoCloseable {
     /** Guarded by this. */
     private boolean isClosed;
 
-    private ShopMap(@NotNull Plugin plugin, @NotNull PrettyMapApi map, @NotNull ShopQueryApi shops,
+    private ShopMap(@NotNull PrettyMapPlugin plugin, @NotNull PrettyMapApi map, @NotNull ShopQueryApi shops,
                     @NotNull TreasuryApi money, @NotNull ShopSettings settings) {
         this.plugin = plugin;
         this.shops = shops;
@@ -49,7 +49,7 @@ final class ShopMap implements AutoCloseable {
         this.rounds = plugin.getServer().getScheduler().runTaskTimer(plugin, this::lookAgain, 0, SECOND);
     }
 
-    static @NotNull ShopMap start(@NotNull Plugin plugin, @NotNull ShopSettings settings) {
+    static @NotNull ShopMap start(@NotNull PrettyMapPlugin plugin, @NotNull ShopSettings settings) {
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         ShopQueryApi shops = plugin.getServer().getServicesManager().load(ShopQueryApi.class);
         TreasuryApi money = plugin.getServer().getServicesManager().load(TreasuryApi.class);
@@ -61,7 +61,7 @@ final class ShopMap implements AutoCloseable {
 
     /** What is on the map stays there until the shops are read again, which begins within a second. Main thread only. */
     void use(@NotNull ShopSettings settings) {
-        this.markers = new ShopMarkers(settings, this.money::formatAmount);
+        this.markers = new ShopMarkers(settings, this.plugin.settings().messages(), this.money::formatAmount);
         this.secondsSinceAll = settings.secondsBetweenAll();
     }
 

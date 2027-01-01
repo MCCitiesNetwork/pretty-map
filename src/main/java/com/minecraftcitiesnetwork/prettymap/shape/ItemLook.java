@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
  * @param place  how it is held, which its model may turn and size it for: one of the names in {@code display}, or
  *               {@code none}
  * @param number its custom model data, or 0
- * @param dye    its colour, or -1 when it has none of its own
+ * @param dye    its colour, also of the liquid in a bottle, or -1 when it has none of its own
  */
 public record ItemLook(@NotNull String item, @NotNull String place, float number, int dye) {
 
