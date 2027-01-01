@@ -33,8 +33,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Copies what is shown out of Towny. Whatever must not be told is not even asked for.
  *
- * <p>One of these is for one look. A town or nation can have thousands of residents, so {@link #readPeople} brings them later, some
- * at a time.
+ * <p>One of these is for one look. A town or nation can have thousands of residents, so {@link #readPeople} brings those of large
+ * ones later, some at a time.
  *
  * <p>Towny keeps town blocks in maps that any thread may read, and changes them on several threads itself, so
  * {@link #land} may run anywhere. Everything else is for the main thread.
@@ -72,6 +72,14 @@ final class TownReader {
         if (people == null) {
             return false;
         }
+        readSome(people);
+        if (!people.left.hasNext()) {
+            this.peopleLeft.remove();
+        }
+        return true;
+    }
+
+    private void readSome(@NotNull People people) {
         for (int i = 0; i < PEOPLE && people.left.hasNext(); i++) {
             Resident resident = people.left.next();
             if (resident.isNPC()) {
@@ -86,10 +94,6 @@ final class TownReader {
                 }
             }
         }
-        if (!people.left.hasNext()) {
-            this.peopleLeft.remove();
-        }
-        return true;
     }
 
     /** All but its land, which {@link #land} knows. */
@@ -121,7 +125,10 @@ final class TownReader {
                                  @Nullable Facts.Money money, @NotNull List<UUID> allies, @NotNull List<UUID> enemies) {
         List<String> names = this.wantsNames ? new ArrayList<>() : List.of();
         Map<String, List<String>> ranks = this.wantsRanks ? new HashMap<>() : Map.of();
-        if (!people.isEmpty()) {
+        if (people.size() <= PEOPLE) {
+            // As in most towns. A step of its own would take longer than reading them
+            readSome(new People(people.iterator(), ranksOf, names, ranks));
+        } else {
             // Towny changes its own list
             this.peopleLeft.add(new People(List.copyOf(people).iterator(), ranksOf, names, ranks));
         }
