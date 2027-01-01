@@ -69,12 +69,13 @@ function addBox(numbers, part, corner, [w, h, d], [u, v], off) {
 
 /** Grey like no-face.svg, with the same face. */
 export function plainSkin() {
-	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = SIZE;
-	const brush = canvas.getContext('2d');
+	// Worked out by hand, as reading a canvas back holds up the page
+	const skin = new ImageData(SIZE, SIZE), pixels = new DataView(skin.data.buffer);
 	const paint = (colour, ...areas) => {
-		brush.fillStyle = colour;
-		for (const area of areas) brush.fillRect(...area);
+		const pixel = (parseInt(colour.slice(1), 16) << 8 | 255) >>> 0;
+		for (const [left, top, width, height] of areas) {
+			for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) pixels.setUint32((y * SIZE + x) * 4, pixel);
+		}
 	};
 	paint('#98a1ae', [0, 0, 32, 16], [40, 16, 16, 16], [32, 48, 16, 16]);
 	paint('#6b7482', [8, 0, 8, 8], [0, 8, 32, 2], [0, 10, 9, 1], [15, 10, 17, 1], [24, 11, 8, 3]);
@@ -83,5 +84,5 @@ export function plainSkin() {
 	paint('#5d6675', [16, 16, 24, 16], [40, 16, 16, 9], [32, 48, 16, 9]);
 	paint('#3f4753', [0, 16, 16, 16], [16, 48, 16, 16]);
 	paint('#2b313b', [0, 30, 16, 2], [16, 62, 16, 2]);
-	return brush.getImageData(0, 0, SIZE, SIZE);
+	return skin;
 }
