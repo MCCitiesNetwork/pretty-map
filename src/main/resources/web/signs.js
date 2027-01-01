@@ -133,10 +133,19 @@ export function nearest(parts, eye, version, isSeen = () => true, most = ACROSS 
 			if (distance < REACH + STRIDE) all.push({ part, i, place, distance, isSeen: isSeen(a + place[0], b + place[1], c + place[2]) });
 		}
 	}
-	return all.sort((a, b) => b.isSeen - a.isSeen || a.distance - b.distance).slice(0, most).map(({ part: { x, z, signs, folder }, i, place }) => ({
-		at: [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]], place, light: signs.light[i],
-		name: `${folder}signs/${x}_${z},${Math.floor(i / AT_ONCE)}.gz?v=${(signs.texts + version) % MOST}#${i % AT_ONCE}`,
-	}));
+	return all.sort((a, b) => b.isSeen - a.isSeen || a.distance - b.distance).slice(0, most).map(({ part, i, place }) => {
+		const { x, z, signs } = part;
+		return { at: [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]], place, light: signs.light[i], name: nameOf(part, i, version) };
+	});
+}
+
+/** By the signs of a piece: { version, all }. A browser finds the same text much quicker than another one with the same letters. */
+const names = new WeakMap();
+
+function nameOf({ x, z, signs, folder }, i, version) {
+	let known = names.get(signs);
+	if (known?.version !== version) names.set(signs, known = { version, all: [] });
+	return known.all[i] ??= `${folder}signs/${x}_${z},${Math.floor(i / AT_ONCE)}.gz?v=${(signs.texts + version) % MOST}#${i % AT_ONCE}`;
 }
 
 /** @param matrix of the camera, from places relative to the eye to the window */
