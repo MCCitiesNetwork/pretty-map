@@ -125,8 +125,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         try {
             OldFolder.move(this.folder, getLogger());
             World first = getServer().getWorlds().getFirst();
-            int[] area = Worlds.firstArea(first);
-            this.loader.writeFirst(first.getName(), area[0], area[1], area[2]);
+            Worlds.FirstArea area = Worlds.firstArea(first);
+            String about = area.describe(first.getName());
+            if (this.loader.writeFirst(first.getName(), area.middleX(), area.middleZ(), area.radius()) && about != null) {
+                getLogger().info(about);
+            }
             this.choices = new Choices(this.folder);
             this.settings.set(this.loader.loadToFollow().with(this.choices));
             this.isPaused = this.choices.isPaused();
@@ -609,6 +612,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             World world = Worlds.find(getServer(), wanted.world());
             if (world == null) {
                 answer.accept("There is no world named " + wanted.world() + " yet. If that stays so, change it in worlds.yml.");
+                continue;
+            }
+            String tooLarge = Worlds.tooLarge(wanted, Runtime.getRuntime().maxMemory());
+            if (tooLarge != null) {
+                answer.accept(tooLarge);
                 continue;
             }
             MapWorld next = Worlds.describe(world, wanted);

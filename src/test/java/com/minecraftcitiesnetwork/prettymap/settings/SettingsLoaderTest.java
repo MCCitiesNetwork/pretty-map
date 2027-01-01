@@ -41,10 +41,10 @@ class SettingsLoaderTest {
     @Test
     void theFirstFileHasTheWorldOfTheServer() throws IOException {
         SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
-        loader.writeFirst("it's $1", -40, 200, 1500);
+        Assertions.assertTrue(loader.writeFirst("it's $1", -40, 200, 1500));
         Assertions.assertEquals(List.of(new WorldSettings("it's $1", "Overworld", -40, 200, 1500, 0, null, null)), loader.load().worlds());
         Assertions.assertTrue(Files.readString(this.folder.resolve("settings/worlds.yml")).contains("minecraft:the_nether"));
-        loader.writeFirst("other", 0, 0, 10);
+        Assertions.assertFalse(loader.writeFirst("other", 0, 0, 10));
         Assertions.assertEquals("it's $1", loader.load().worlds().getFirst().world(), "a file that is there stays");
     }
 
@@ -63,6 +63,16 @@ class SettingsLoaderTest {
         Assertions.assertEquals(new WorldSettings("b", null, 12, -3, 200, 0, null, null), worlds.getLast());
         Files.writeString(this.folder.resolve("settings/worlds.yml"), "worlds: [{world: a, middle-x: east}]");
         Assertions.assertThrows(IOException.class, loader::load);
+    }
+
+    @Test
+    void aWorldIsAsLargeAsTheOwnerWants() throws IOException {
+        SettingsLoader loader = new SettingsLoader(new PluginFolder(this.folder), Logger.getLogger("test"));
+        loader.load();
+        Files.writeString(this.folder.resolve("settings/worlds.yml"), "worlds: [{world: earth, radius: 98304, radius-z: 49152}, {world: round, radius: 250000}]");
+        List<WorldSettings> worlds = loader.load().worlds();
+        Assertions.assertEquals(List.of(98_304, 49_152, 250_000, 0),
+                List.of(worlds.getFirst().radius(), worlds.getFirst().radiusZ(), worlds.getLast().radius(), worlds.getLast().radiusZ()));
     }
 
     @Test

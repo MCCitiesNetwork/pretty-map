@@ -93,11 +93,13 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
         return YamlFile.read(this.live);
     }
 
-    /** Writes the first file, with these values instead of those that it came with. Does nothing when there is one. */
-    void writeFirst(@NotNull ConfigurationNode values) throws IOException {
-        if (Files.notExists(this.live)) {
-            write(this.live, filled(values).getBytes(StandardCharsets.UTF_8));
+    /** Writes the first file, with these values instead of those that it came with. Does nothing when there is one. Returns whether it did. */
+    boolean writeFirst(@NotNull ConfigurationNode values) throws IOException {
+        if (Files.exists(this.live)) {
+            return false;
         }
+        write(this.live, filled(values).getBytes(StandardCharsets.UTF_8));
+        return true;
     }
 
     /** The text of the file that came with this version, with its comments, but these values wherever they have one of the same name. */
