@@ -61,7 +61,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - Only the drawing thread needs the land from afar (levels 3 to 6), so `GroundLevel` has just the files in memory that are being drawn, as `GroundPiece`s, and none while there is nothing to do
   (`relax`). What was changed stays until its file is written. A drawing brings all that it needs before it changes anything, so one file that cannot be opened right now makes `put` and `draw` fail with nothing done.
   A file of level 3 that is broken is lost land (`hasLost`), never empty land: `GroundMap.draw` then ends before it writes anything, and goes on once the journal knows which patches are drawn again (`forgetLost`).
-  One of level 4 to 6 is made again from the level before. So level 3 has to hold all there is, and is written before the others:
+  One of level 4 to 6 is made again from the level before, with all that are broken beside it, one after the other from a list (`GroundLevel.mend`): calls within calls overflow the stack. So level 3 has to hold all there is, and is written before the others:
   after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
   What is only `touch`ed waits for the next save (`drawChanged` leaves it out), as each file is then read once for many patches. `save` has to draw it, or nobody would know of it after that.
 - After a power cut a file may have its full length and end in zeros. Whatever reads files has to count that as broken, with an `IOException`: `Packer.unzip` looks whether the packed part ends where the file says, as

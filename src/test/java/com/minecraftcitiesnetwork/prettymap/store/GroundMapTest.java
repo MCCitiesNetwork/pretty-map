@@ -22,6 +22,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -609,10 +610,39 @@ class GroundMapTest {
         compareWithPlain(land, this.folder);
     }
 
+    /** As when somebody deletes a folder. Each of them needs those beside it, and once that took too many calls within calls. */
+    @Test
+    void anyNumberOfBrokenFilesBesideEachOtherAreMadeAgain() throws Exception {
+        Path folder = this.folder.resolve("map");
+        int wide = 16;
+        PieceStore stores = new PieceStore(folder);
+        GroundMap map = new GroundMap(stores, 0, 0, wide / 4, 2);
+        for (int i = 0; i < wide * wide; i++) {
+            // A little land in each file of level 4
+            short[] heights = new short[8 * 8];
+            int[] colours = new int[heights.length];
+            Arrays.fill(heights, (short) (HIGH + i));
+            Arrays.fill(colours, i * 0x10101);
+            map.put(i % wide * 8 + 3, i / wide * 8 + 3, new Patch.Ground(0, 0, 8, heights, colours, new long[heights.length]));
+        }
+        map.draw();
+        map.relax();
+        Path before = this.folder.resolve("before");
+        copy(folder, before);
+        for (String name : names(folder, 4)) {
+            Files.delete(folder.resolve(name));
+        }
+        map.touch(3, 3);
+        FutureTask<GroundMap.Drawn> drawing = new FutureTask<>(map::draw);
+        new Thread(null, drawing, "small", 1 << 17).start();
+        Assertions.assertEquals(wide * wide, drawing.get().files().stream().filter(file -> file.level() == 4).count());
+        compareFiles(before, folder);
+    }
+
     /** What it is made of or what lies beside it cannot be read just then. It must not pass for empty land after that. */
     @ParameterizedTest
-    @ValueSource(strings = {"3/1_1.gz", "4/1_0.gz"})
-    void aBrokenCoarseFileWaitsForThoseThatCannotBeOpened(String closed) throws IOException {
+    @CsvSource({"3/1_1.gz, 4/0_0.gz", "4/1_0.gz, 4/0_0.gz", "3/2_1.gz, 4/[01]_[01].gz", "3/2_2.gz, 4/[01]_[01].gz"})
+    void brokenCoarseFilesWaitForThoseThatCannotBeOpened(String closed, String broken) throws IOException {
         Random random = random(4);
         this.store = new PieceStore(this.folder);
         GroundMap map = new GroundMap(this.store, -GroundMap.STEP, -GroundMap.STEP, 2, 4);
@@ -624,7 +654,11 @@ class GroundMapTest {
         }
         map.draw();
         map.relax();
-        Files.write(this.folder.resolve("4/0_0.gz"), new byte[] {1, 2, 3});
+        for (String name : names(this.folder, 4)) {
+            if (name.matches(broken)) {
+                Files.write(this.folder.resolve(name), new byte[] {1, 2, 3});
+            }
+        }
         Path file = this.folder.resolve(closed);
         Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
         Files.setPosixFilePermissions(file, Set.of());
