@@ -1026,6 +1026,8 @@ final class WorldDrawing {
             return true;
         } catch (IOException ex) {
             fail(place);
+            // What was written before that counts as the same the next time
+            this.pictures.touch(place.x(), place.z());
             this.logger.log(Level.WARNING, "Could not write a piece of the map. Trying again later.", ex);
             return false;
         }
