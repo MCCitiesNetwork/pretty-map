@@ -148,7 +148,11 @@ export function readGround(bytes) {
 	const heights = new Uint16Array(COLUMNS);
 	for (let i = 0; i < COLUMNS; i++) heights[i] = bytes[i] | bytes[COLUMNS + i] << 8;
 	const from = 5 * COLUMNS, count = (bytes.length - from) / 9 | 0, part = i => bytes.subarray(from + i * count, from + (i + 1) * count);
-	const pairs = i => part(i).length ? Uint16Array.from(part(i), (low, k) => low | part(i + 1)[k] << 8) : new Uint16Array(0);
+	const pairs = i => {
+		const low = part(i), high = part(i + 1), all = new Uint16Array(count);
+		for (let k = 0; k < count; k++) all[k] = low[k] | high[k] << 8;
+		return all;
+	};
 	const floating = { cells: pairs(0), tops: pairs(2), bottoms: pairs(4), red: part(6), green: part(7), blue: part(8) };
 	return { heights, red: list(2), green: list(3), blue: list(4), floating };
 }

@@ -14,15 +14,16 @@ const packed = (red, green, blue) => part(red, 31) << 11 | part(green, 63) << 5 
 const part = (colour, most) => (colour * most / 255 + .5) | 0;
 
 function addFloating(list, { cells, tops, bottoms, red, green, blue }) {
-	const at = new Map(Array.from(cells, (cell, i) => [cell, i]));
-	for (const [cell, i] of at) {
-		const x = cell % WIDE, z = cell / WIDE | 0;
+	const at = new Map();
+	for (let i = 0; i < cells.length; i++) at.set(cells[i], i);
+	for (let i = 0; i < cells.length; i++) {
+		const cell = cells[i], x = cell % WIDE, z = cell / WIDE | 0;
 		if (x < 1 || x > SIZE || z < 1 || z > SIZE) continue;
 		const colour = packed(red[i], green[i], blue[i]), top = tops[i], bottom = bottoms[i], place = x - 1 | z - 1 << 6;
 		list.add((place | top << 12 | UP << 21) >>> 0, colour);
 		list.add((place | bottom << 12 | DOWN << 21) >>> 0, colour);
-		for (const [step, side] of AROUND) {
-			const next = isOnEdge(side, x, z) ? undefined : at.get(cell + step);
+		for (let way = 0; way < AROUND.length; way++) {
+			const side = AROUND[way][1], next = isOnEdge(side, x, z) ? undefined : at.get(cell + AROUND[way][0]);
 			// Where the next one hides only the lower part of the wall, that is left out
 			const low = next !== undefined && bottoms[next] <= bottom ? Math.max(bottom, tops[next]) : bottom;
 			if (low < top) list.add((place | top << 12 | side << 21) >>> 0, colour | top - low << 16);
