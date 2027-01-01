@@ -315,7 +315,8 @@ export class Sheet {
 
 /** The colour that a picture looks like: the average of its pixels, where strong colours count more than grey. */
 function colourOf(image) {
-	const brush = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d');
+	// Without that wish the picture lies on the graphics chip, and reading it back from there holds up the page for 5 ms with each icon
+	const brush = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d', { willReadFrequently: true });
 	brush.drawImage(image, 0, 0, 16, 16);
 	const { data } = brush.getImageData(0, 0, 16, 16), sum = [0, 0, 0];
 	let all = 0;
