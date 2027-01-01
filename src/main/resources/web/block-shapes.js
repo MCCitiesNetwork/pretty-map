@@ -203,39 +203,38 @@ function facing(quad) {
 	return Math.abs(z) > least ? z > 0 ? 5 : 4 : SLANTED;
 }
 
-/** Remembers yes or no for pairs of numbers, without making an object for each: this is asked for every face. */
+/** Remembers yes or no for pairs of numbers below 65536, without making an object for each: this is asked for every face. */
 class PairCache {
 	static #SIZE = 1 << 18;
-	#first = new Int32Array(PairCache.#SIZE).fill(-1);
-	#second = new Int32Array(PairCache.#SIZE);
+	#pairs = new Uint32Array(PairCache.#SIZE);
+	/** 0 where nothing is yet, 1 for no and 2 for yes. */
 	#answers = new Uint8Array(PairCache.#SIZE);
 	#count = 0;
-	#pair = [0, 0, 0];
+	#pair = 0;
+	#at = 0;
 
 	/** Returns 0 or 1, or -1 when the pair is new. Then `note` takes its answer. */
 	find(first, second) {
+		const pair = (first << 16 | second) >>> 0;
 		let at = (Math.imul(first, 40503) ^ Math.imul(second, 30011)) & PairCache.#SIZE - 1;
-		while (this.#first[at] !== -1) {
-			if (this.#first[at] === first && this.#second[at] === second) return this.#answers[at];
+		while (this.#answers[at]) {
+			if (this.#pairs[at] === pair) return this.#answers[at] - 1;
 			at = at + 1 & PairCache.#SIZE - 1;
 		}
-		this.#pair[0] = first;
-		this.#pair[1] = second;
-		this.#pair[2] = at;
+		this.#pair = pair;
+		this.#at = at;
 		return -1;
 	}
 
 	/** Remembers the answer for the pair that was looked for last, and returns it. */
 	note(answer) {
 		if (this.#count > PairCache.#SIZE * .7) {
-			this.#first.fill(-1);
+			this.#answers.fill(0);
 			this.#count = 0;
 			return answer;
 		}
-		const [first, second, at] = this.#pair;
-		this.#first[at] = first;
-		this.#second[at] = second;
-		this.#answers[at] = answer ? 1 : 0;
+		this.#pairs[this.#at] = this.#pair;
+		this.#answers[this.#at] = answer ? 2 : 1;
 		this.#count++;
 		return answer;
 	}
