@@ -403,3 +403,13 @@ Measured on an M4.
 | Looking only at some places when picking what to draw next | Below 1 % of the drawing in a world of 20,000 blocks | It matters only in worlds of 66,000 blocks with 8 cores or more. |
 | Keeping heights and levels 4 to 6 of the land from afar out of memory as well | About 230 MB in a world of 66,000 blocks, 20 MB with 20,000 | Pages and plugins ask for heights at any moment, and each patch that is drawn changes all of these levels. |
 | Comparing markers less often | 1.6 ms a minute for 5,000 shops, off the main thread | There is nothing to gain. |
+
+## Less work on the server's main thread (January 2027)
+
+Measured on an M4, with stand-ins for a server and for what other plugins have. How modules share the main thread now stands in [how it works](how-it-works.md).
+
+| Idea | What it would save | Why it was left out |
+| --- | --- | --- |
+| Loading the classes of modules ahead, on another thread | About 5 ms of the one tick of 20 to 60 ms in which they start | Nobody can play in that tick yet, and the gain was smaller than the difference between two starts. |
+| Reading only those towns that an event of Towny names, as with claims and warps | 1.6 to 2.5 ms a second with 2,000 towns of which one changes each second, and 17 with 20,000. Ticks would not get shorter | Many changes touch two towns or a whole nation, and the event names one. What it does not name would show up to a minute later. |
+| Asking PlayerWarps for its warps bit by bit | 3 ms of one tick with 30,000 warps | It only gives a copy of all of them. |
