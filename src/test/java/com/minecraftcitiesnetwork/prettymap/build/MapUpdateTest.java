@@ -15,6 +15,7 @@ import com.minecraftcitiesnetwork.prettymap.store.Pack;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import com.minecraftcitiesnetwork.prettymap.store.StepsReader;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -528,7 +529,15 @@ class MapUpdateTest {
         drawNow(map);
         Assertions.assertFalse(map.isSaveDue(now + 290_000));
         Assertions.assertTrue(map.isSaveDue(now + 310_000));
+        // The more there is to write, the longer that waits
+        Path notes = this.folder.resolve("map/chunks.gz");
+        try (RandomAccessFile file = new RandomAccessFile(notes.toFile(), "rw")) {
+            file.setLength(100_000_000);
+        }
+        Assertions.assertFalse(map.isSaveDue(now + 490_000));
+        Assertions.assertTrue(map.isSaveDue(now + 510_000));
         map.save(now);
+        Assertions.assertTrue(Files.size(notes) < 100_000);
         Assertions.assertFalse(map.isSaveDue(now + 310_000), "nothing is new");
     }
 

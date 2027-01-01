@@ -65,6 +65,8 @@ final class WorldDrawing {
     private static final long SAVE_EVERY = 300_000;
     /** Of a large world these files have hundreds of megabytes. Then it waits so many times longer than it took to write them the last time. */
     private static final int SAVE_PAUSE = 50;
+    /** With nothing to draw it may write at most so many bytes for each millisecond since the last time, or a large world where people build all day wears out the disk. */
+    private static final int SAVED_AT_MOST = 200;
     /** So long it may ask the disk which regions were saved, and the same while it goes through them for the first time. Then it goes on the next time. */
     private static final long LOOK_AT_ONCE = TimeUnit.MILLISECONDS.toNanos(20);
     private static final long FIRST_LOOK_AT_ONCE = TimeUnit.MILLISECONDS.toNanos(200);
@@ -1348,7 +1350,10 @@ final class WorldDrawing {
     }
 
     boolean isSaveDue(long now) {
-        return this.isUnsaved && now - this.lastSave > Math.max(this.left > 0 ? SAVE_LAND_EVERY : SAVE_EVERY, this.saveTook * SAVE_PAUSE);
+        if (!this.isUnsaved || now - this.lastSave <= Math.max(SAVE_LAND_EVERY, this.saveTook * SAVE_PAUSE)) {
+            return false;
+        }
+        return this.left > 0 || now - this.lastSave > Math.max(SAVE_EVERY, this.ledger.bytes() / SAVED_AT_MOST);
     }
 
     /** Writes down everything that is only in memory. */

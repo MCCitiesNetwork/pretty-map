@@ -581,7 +581,11 @@ public final class MapWorker implements Runnable {
         } catch (IOException | RuntimeException ex) {
             this.logger.log(Level.WARNING, "Could not get the shapes of blocks ready for pages. Trying again later.", ex);
         }
-        saveWorlds();
+        each("save the map of", world -> {
+            if (world.isSaveDue(now)) {
+                world.save(now);
+            }
+        });
     }
 
     private void saveWorlds() {

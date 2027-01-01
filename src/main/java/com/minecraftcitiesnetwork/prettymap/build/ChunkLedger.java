@@ -146,6 +146,11 @@ final class ChunkLedger {
         return true;
     }
 
+    /** How large the file is that each {@link #save} writes as a whole, or 0 when nobody knows. */
+    long bytes() {
+        return this.file.toFile().length();
+    }
+
     /** Whether the file is as another version wrote it, and should be written anew soon. */
     boolean isOld() {
         return this.isOld;
