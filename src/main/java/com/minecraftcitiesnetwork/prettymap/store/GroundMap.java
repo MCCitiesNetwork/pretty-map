@@ -46,8 +46,10 @@ public final class GroundMap {
     /** The first of them has one spot per 8 x 8 blocks. */
     private final GroundLevel[] levels = new GroundLevel[LAST - FIRST + 1];
     private final GroundTops tops;
-    /** Where the first level is different since the files were drawn. */
-    private final List<Box> changed = new ArrayList<>();
+    /** What has to be drawn since the files were. */
+    private final List<Change> changed = new ArrayList<>();
+    /** What was only touched, and can wait. */
+    private final Set<Change> touched = new LinkedHashSet<>();
     /** Where a file could not be read. */
     private final List<Box> lost = new ArrayList<>();
     /** What {@link #draw} has not told yet, as it could not do all. */
@@ -61,6 +63,14 @@ public final class GroundMap {
 
     /** Where 64 x 64 heights lie: blocks divided by 512. */
     public record Place(int x, int z) {
+    }
+
+    /**
+     * A place of the first level.
+     *
+     * @param isOther whether the land is different there. Otherwise only the files may be behind, and all heights are known
+     */
+    private record Change(@NotNull Box place, boolean isOther) {
     }
 
     private record Packed(int version, byte @NotNull [] content) {
@@ -108,7 +118,7 @@ public final class GroundMap {
                 if (level == 0) {
                     GroundMap.this.lost.add(area);
                     // Its neighbours show a row of it
-                    GroundMap.this.changed.add(area.grow(1).in(GroundMap.this.all));
+                    GroundMap.this.changed.add(new Change(area.grow(1).in(GroundMap.this.all), true));
                     return;
                 }
                 // All that it held is in the files of the level before
@@ -141,7 +151,7 @@ public final class GroundMap {
         }
         // The coarser ones and those beside them may not have come to the disk after these
         this.store.unsure().stream().filter(file -> file.level() == FIRST).map(this.levels[0]::areaOf).filter(this.all::meets)
-                .forEach(area -> this.changed.add(area.grow(1).in(this.all)));
+                .forEach(area -> this.changed.add(new Change(area.grow(1).in(this.all), false)));
     }
 
     /** Half of all heights in a file, row by row: of the land, and of the highest there, which is the same array where nothing floats. */
@@ -252,7 +262,7 @@ public final class GroundMap {
             }
         }
         if (!different.isEmpty()) {
-            this.changed.add(different.box());
+            this.changed.add(new Change(different.box(), true));
         }
     }
 
@@ -268,7 +278,7 @@ public final class GroundMap {
             int z = place.z() + i / place.wide();
             this.levels[0].set(x, z, 0, 0, 0);
         }
-        this.changed.add(place);
+        this.changed.add(new Change(place, true));
     }
 
     /** The files of land that lies beyond the square, from when it was another one. */
@@ -286,15 +296,21 @@ public final class GroundMap {
     /** Draws the files along the edge of the square again, as they also hold one row of what was beyond it. */
     public void touchEdge() {
         int last = this.size - 1;
-        this.changed.addAll(List.of(new Box(0, 0, this.size, 1), new Box(0, last, this.size, 1),
-                new Box(0, 0, 1, this.size), new Box(last, 0, 1, this.size)));
+        for (Box edge : List.of(new Box(0, 0, this.size, 1), new Box(0, last, this.size, 1), new Box(0, 0, 1, this.size), new Box(last, 0, 1, this.size))) {
+            this.changed.add(new Change(edge, false));
+        }
     }
 
-    /** Draws a patch again even if it did not change, as nobody knows what is in the files. */
+    /** Looks at a patch again even if it did not change, as nobody knows what is in the files. */
     public void touch(int patchX, int patchZ) {
-        this.changed.add(placeOf(patchX, patchZ));
+        Box place = placeOf(patchX, patchZ);
+        // New land has just changed as a whole
+        if (this.changed.isEmpty() || !this.changed.getLast().place.equals(place)) {
+            this.touched.add(new Change(place, false));
+        }
     }
 
+    /** Whether there is something to draw that is not as it was. */
     public boolean isChanged() {
         return !this.changed.isEmpty();
     }
@@ -304,12 +320,22 @@ public final class GroundMap {
      * lost ({@link #hasLost}), before anything is on the disk that says there is none. Once somebody has seen to it, the next drawing does the rest.
      */
     public @NotNull Drawn draw() throws IOException {
+        this.changed.addAll(this.touched);
+        this.touched.clear();
+        return drawChanged();
+    }
+
+    /**
+     * The same without what was only {@link #touch}ed. That can wait until much of it has come together, as each file is then read
+     * only once. But it has to be drawn before the store is saved.
+     */
+    public @NotNull Drawn drawChanged() throws IOException {
         try {
-            TreeMap<Integer, Set<Box>> waiting = inOrder();
+            TreeMap<Integer, Set<Change>> waiting = inOrder();
             this.changed.clear();
             waiting.values().forEach(this.changed::addAll);
             while (!waiting.isEmpty() && !hasLost()) {
-                List<Box> places = takeForOneGo(waiting);
+                List<Change> places = takeForOneGo(waiting);
                 if (draw(places, waiting.keySet())) {
                     this.changed.subList(0, places.size()).clear();
                 }
@@ -324,14 +350,14 @@ public final class GroundMap {
     }
 
     /** All that changed, by the files of the last level in which it shows. */
-    private @NotNull TreeMap<Integer, Set<Box>> inOrder() {
-        TreeMap<Integer, Set<Box>> files = new TreeMap<>();
-        for (Box place : this.changed) {
-            for (int file : lastFilesIn(0, place)) {
+    private @NotNull TreeMap<Integer, Set<Change>> inOrder() {
+        TreeMap<Integer, Set<Change>> files = new TreeMap<>();
+        for (Change change : this.changed) {
+            for (int file : lastFilesIn(0, change.place)) {
                 Box area = this.levels[this.levels.length - 1].areaOf(file);
                 int spots = 1 << this.levels.length - 1;
                 files.computeIfAbsent(file, number -> new LinkedHashSet<>())
-                        .add(place.in(new Box(area.x() * spots, area.z() * spots, area.wide() * spots, area.deep() * spots)));
+                        .add(new Change(change.place.in(new Box(area.x() * spots, area.z() * spots, area.wide() * spots, area.deep() * spots)), change.isOther));
             }
         }
         return files;
@@ -344,12 +370,12 @@ public final class GroundMap {
     }
 
     /** Takes as many of them as are drawn in one go, or too much would be in memory at once. */
-    private @NotNull List<Box> takeForOneGo(@NotNull TreeMap<Integer, Set<Box>> waiting) {
+    private @NotNull List<Change> takeForOneGo(@NotNull TreeMap<Integer, Set<Change>> waiting) {
         Set<Integer> files = new HashSet<>();
-        List<Box> places = new ArrayList<>();
+        List<Change> places = new ArrayList<>();
         while (!waiting.isEmpty()) {
-            Set<Box> next = waiting.firstEntry().getValue();
-            next.forEach(place -> files.addAll(this.levels[0].filesIn(place.grow(2 * NEAR))));
+            Set<Change> next = waiting.firstEntry().getValue();
+            next.forEach(change -> files.addAll(this.levels[0].filesIn(change.place.grow(2 * NEAR))));
             if (!places.isEmpty() && files.size() > IN_ONE_GO) {
                 return places;
             }
@@ -364,22 +390,24 @@ public final class GroundMap {
      *
      * @param later the files of the last level that are drawn after this
      */
-    private boolean draw(@NotNull List<Box> changed, @NotNull Set<Integer> later) throws IOException {
+    private boolean draw(@NotNull List<Change> changes, @NotNull Set<Integer> later) throws IOException {
+        List<Box> changed = changes.stream().map(Change::place).toList();
+        List<Box> other = changes.stream().filter(Change::isOther).map(Change::place).toList();
         List<Box> places = changed;
         // First of all, as nothing of this may fail halfway because a file cannot be read
         for (int i = 0; i < this.levels.length; i++) {
             for (Box place : places) {
                 this.levels[i].bringToChange(place);
-                if (i == 0) {
-                    this.levels[i].bring(place.grow(2 * NEAR));
-                }
             }
             places = halved(places);
+        }
+        for (Box place : other) {
+            this.levels[0].bring(place.grow(2 * NEAR));
         }
         if (hasLost()) {
             return false;
         }
-        for (Box place : changed) {
+        for (Box place : other) {
             findTops(place, this.untold.tops);
         }
         places = changed;

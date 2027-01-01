@@ -1124,7 +1124,7 @@ final class WorldDrawing {
         try {
             if (isChangedAfar() && now >= this.lastGround + SHOW_GROUND_EVERY) {
                 this.lastGround = now;
-                drawFromAfar();
+                drawFromAfar(false);
             }
         } catch (IOException ex) {
             this.logger.log(Level.WARNING, "Could not write the map from afar. Trying again later.", ex);
@@ -1142,13 +1142,14 @@ final class WorldDrawing {
         this.areLooksUnsent = false;
     }
 
-    private void drawFromAfar() throws IOException {
+    /** @param isAll whether also what did not change, but may be behind in its files. Needed before anything is saved */
+    private void drawFromAfar(boolean isAll) throws IOException {
         do {
             if (this.ground.hasLost()) {
                 // Before its files are written without that land, or a kill in between would leave it empty for good
                 drawLostLand();
             }
-            GroundMap.Drawn drawn = this.ground.draw();
+            GroundMap.Drawn drawn = isAll ? this.ground.draw() : this.ground.drawChanged();
             this.unsent.addAll(drawn.files());
             this.unsentTops.addAll(drawn.tops());
         } while (this.ground.hasLost());
@@ -1222,7 +1223,7 @@ final class WorldDrawing {
         if (!files.isEmpty()) {
             // Before those files go, as after a kill they alone tell what has to be taken off
             this.isUnsaved = true;
-            drawFromAfar();
+            drawFromAfar(true);
         }
         return files;
     }
@@ -1259,7 +1260,7 @@ final class WorldDrawing {
         }
         try {
             // Nobody would know after a restart which of the files from afar are behind
-            drawFromAfar();
+            drawFromAfar(true);
             this.store.save();
             // A start without them would draw patches again that show them
             this.details.save(now);
