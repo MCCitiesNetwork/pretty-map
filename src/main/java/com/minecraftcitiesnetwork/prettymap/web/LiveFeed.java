@@ -171,16 +171,16 @@ public final class LiveFeed {
     }
 
     @Nullable BlockingQueue<News> open() {
-        return open(WebRules.USUAL.livePages(), "");
+        return open(WebRules.USUAL.livePages(), () -> "");
     }
 
     /**
      * Whoever opens a page has to call {@link #leave} once it is gone.
      *
-     * @param first what the page hears before all else
+     * @param first writes what the page hears before all else. Asked for last, and while no other news can go out, so that the page misses none
      * @return the news for the page, or null when there are so many pages already, or none may come any more
      */
-    synchronized @Nullable BlockingQueue<News> open(int most, @NotNull String first) {
+    synchronized @Nullable BlockingQueue<News> open(int most, @NotNull Supplier<String> first) {
         if (this.isClosed || this.pages.size() >= most) {
             return null;
         }
@@ -189,7 +189,7 @@ public final class LiveFeed {
             this.recent.clear();
             this.recentBytes = 0;
         }
-        StringBuilder greeting = new StringBuilder(first);
+        StringBuilder greeting = new StringBuilder();
         this.greetings.replaceAll((part, writer) -> {
             String now = writer.get();
             greeting.append(message("part", about(part, now)));
@@ -202,7 +202,7 @@ public final class LiveFeed {
             greeting.append(message("markers", this.markers));
         }
         BlockingQueue<News> page = new ArrayBlockingQueue<>(WAITING);
-        page.add(News.own(greeting.toString()));
+        page.add(News.own(first.get() + greeting));
         this.pages.add(page);
         return page;
     }

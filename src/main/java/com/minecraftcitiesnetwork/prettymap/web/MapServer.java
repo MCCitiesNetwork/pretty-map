@@ -572,7 +572,7 @@ public final class MapServer implements AutoCloseable {
             return;
         }
         // A page from before an update may not be able to read the files of the map any more
-        BlockingQueue<News> news = feed.open(this.rules.get().livePages(), "retry: 5000\n\n" + LiveFeed.page(this.pageFiles.version()));
+        BlockingQueue<News> news = feed.open(this.rules.get().livePages(), () -> "retry: 5000\n\n" + LiveFeed.page(this.pageFiles.version()));
         if (news == null) {
             empty(exchange, 503);
             return;

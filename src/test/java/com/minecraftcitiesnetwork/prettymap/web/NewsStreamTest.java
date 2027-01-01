@@ -24,7 +24,7 @@ class NewsStreamTest {
     /** One open page, which reads what comes when it likes to. */
     private final class Page {
 
-        private final BlockingQueue<News> news = NewsStreamTest.this.feed.open(1000, "hello\n\n");
+        private final BlockingQueue<News> news = NewsStreamTest.this.feed.open(1000, () -> "hello\n\n");
         private final NewsStream stream = new NewsStream(NewsStreamTest.this.feed.packer());
         private final StringBuilder plain = new StringBuilder();
         private final ByteArrayOutputStream packed = new ByteArrayOutputStream();

@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -165,6 +166,36 @@ class MapServerTest {
             Thread.sleep(5);
         }
         Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5", "X-Forwarded-For", "192.0.2.1").body());
+    }
+
+    /** Asks for a file and takes only the first letter of the answer. */
+    private @NotNull Socket hold(@NotNull String path, @NotNull String visitor) throws IOException {
+        Socket socket = new Socket("127.0.0.1", this.server.port());
+        socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: a\r\nX-Forwarded-For: " + visitor + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        Assertions.assertEquals('H', socket.getInputStream().read(), "the answer has begun");
+        return socket;
+    }
+
+    @Test
+    void aPageThatOpensWhileScriptsChangeHearsOfTheNewOnes() throws IOException {
+        String before = this.server.pageVersion();
+        // Written while the page is being told what it has to know
+        this.feed.greet("sample", () -> {
+            try {
+                return '"' + this.server.show(List.of(sample())).replace("\"", "") + '"';
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        });
+        try (Socket page = hold("/live", "192.0.2.1")) {
+            BufferedReader news = new BufferedReader(new InputStreamReader(page.getInputStream(), StandardCharsets.UTF_8));
+            String line = news.readLine();
+            while (!line.equals("event: page")) {
+                line = news.readLine();
+            }
+            Assertions.assertNotEquals(before, this.server.pageVersion());
+            Assertions.assertEquals("data: " + this.server.pageVersion(), news.readLine());
+        }
     }
 
     @Test
@@ -536,7 +567,7 @@ class MapServerTest {
         Assertions.assertEquals("noindex", closed.headers().firstValue("X-Robots-Tag").orElse(""));
         Assertions.assertTrue(get("/map.json").headers().firstValue("Content-Security-Policy").isEmpty());
         // So many pages may be open already
-        this.feed.open(1, "");
+        this.feed.open();
         Assertions.assertEquals(503, get("/live").statusCode());
     }
 
