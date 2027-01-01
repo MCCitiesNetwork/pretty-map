@@ -59,6 +59,7 @@ public final class PatchBuilder {
     /** Reads the marks of eight blocks at once. */
     private static final VarHandle EIGHT = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
     private static final long LIT_IN_EIGHT = 0x0101010101010101L * LIT;
+    private static final long SHUT_IN_EIGHT = 0x0101010101010101L * SHUT;
 
     private final Looks looks;
     private final int wall;
@@ -541,6 +542,10 @@ public final class PatchBuilder {
         for (int column = 0; column < columns; column++) {
             int bottom = column * this.height;
             int y = this.height;
+            // Mostly air, and then the deep of the sea: eight at once
+            while (y >= Long.BYTES && (eight(bottom + y - Long.BYTES) & SHUT_IN_EIGHT) == 0) {
+                y -= Long.BYTES;
+            }
             while (y > 0 && (this.marks[bottom + y - 1] & SHUT) == 0) {
                 y--;
             }
@@ -594,11 +599,16 @@ public final class PatchBuilder {
         }
     }
 
+    /** The marks of eight places, one above the other. */
+    private long eight(int from) {
+        return (long) EIGHT.get(this.marks, from);
+    }
+
     /** The lowest lit layer of a column. Its top is always lit. */
     private int lowestLit(int from) {
         int y = 0;
-        while (y + 8 <= this.height && ((long) EIGHT.get(this.marks, from + y) & LIT_IN_EIGHT) == 0) {
-            y += 8;
+        while (y + Long.BYTES <= this.height && (eight(from + y) & LIT_IN_EIGHT) == 0) {
+            y += Long.BYTES;
         }
         while (y < this.height && (this.marks[from + y] & LIT) == 0) {
             y++;

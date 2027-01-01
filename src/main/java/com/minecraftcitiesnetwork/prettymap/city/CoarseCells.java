@@ -666,11 +666,8 @@ final class CoarseCells {
         int wide2 = this.wide / 2;
         for (int column = 0; column < columns; column++) {
             int bottom = column * high2;
-            int y = high2;
-            while (y > 0 && this.cells2[bottom + y - 1] == 0) {
-                y--;
-                this.marks[bottom + y] = OPEN;
-            }
+            int y = RunCutter.withoutAir(this.cells2, bottom, bottom + high2);
+            Arrays.fill(this.marks, bottom + y, bottom + high2, (byte) OPEN);
             this.openFrom[column] = y;
             while (y > 0) {
                 y--;
@@ -692,15 +689,16 @@ final class CoarseCells {
             }
             this.cells2[i] = shut(this.cells2[i], this.marks[i]);
         }
-        for (int i = 0; i < columns / 4 * high4; i++) {
-            int column = i / high4;
-            int first = (column / (wide2 / 2) * 2 * wide2 + column % (wide2 / 2) * 2) * high2 + i % high4 * 2;
-            int any = 0;
-            for (int part = 0; part < 4; part++) {
-                int at = first + ((part >> 1) * wide2 + (part & 1)) * high2;
-                any |= this.marks[at] | this.marks[at + 1];
+        for (int column = 0; column < columns / 4; column++) {
+            int first = (column / (wide2 / 2) * 2 * wide2 + column % (wide2 / 2) * 2) * high2;
+            for (int y = 0; y < high4; y++) {
+                int any = 0;
+                for (int part = 0; part < 4; part++) {
+                    int at = first + ((part >> 1) * wide2 + (part & 1)) * high2 + y * 2;
+                    any |= this.marks[at] | this.marks[at + 1];
+                }
+                this.cells4[column * high4 + y] = shut(this.cells4[column * high4 + y], any);
             }
-            this.cells4[i] = shut(this.cells4[i], any);
         }
     }
 
