@@ -423,15 +423,15 @@ Measured on an M4 in Chrome, in a city with 3,000 claims.
 ### Seeing that the screen shows more frames again
 
 When a battery or a game allowed only 30 frames a second and then no longer does, the page has to notice, or it stays at 30 to 40 frames with more detail than the chip can draw. With people in the picture it may never rest, and only a rest shows for certain what the screen can do.
-Measured with made-up frames: 100 chips of different speed, which somebody uses for 40 seconds after the limit is gone, with people walking in the picture. Before, half of them stayed below 50 frames for more than 35 of these seconds. Now it is 7. In a real browser it needs somebody to look at the people for some four seconds: with pauses of 1.3 seconds it noticed once in three times.
+Measured with made-up frames: 100 chips of different speed, which somebody uses for 40 seconds after the limit is gone, with people walking in the picture. Before, half of them stayed below 50 frames for more than 35 of these seconds. Now it is 12. In a real browser it needs somebody to look at the people for some four seconds: with pauses of 1.3 seconds it did not notice within half a minute.
 
 | Idea | Seconds below 50 frames | Why it was left out |
 | --- | --- | --- |
 | Taking the quickest six frames in a row as what the screen can show | 31 | Frames that come unevenly cost detail: with 30 frames a second and one pair of 20 uneven, only 22 of 40 visits ended with all detail. Before and now it is 40. |
 | Only the mean of each look, without whole pictures between those where only people move | 35 | Browsers mix both all the time, so a look was never long enough. Such a chip shows 35 to 40 frames a second, which is too few to tell from uneven ones. |
 | Counting how many frames come after a single one of the screen while the city is drawn | 35 | It helps only some chips, and screens that jump between 30 and 60 frames end with 1.8 instead of 3.0 blocks of detail. |
-| Believing a mean that is only a quarter higher, when most frames come after a single one of the screen | 7 | In a browser it noticed one time more out of three, but screens that jump between 30 and 60 frames end with 2.7 instead of 2.8 blocks. |
-| Three looks in a row instead of four | 7 | The same screens end with 2.8 instead of 2.9 blocks. |
+| Believing a mean that is only a quarter higher, when most frames come after a single one of the screen | 7 | In a browser it noticed sooner, but screens that jump between 30 and 60 frames end with 2.7 instead of 2.8 blocks. |
+| Four looks in a row instead of six | 7 | The same screens end with one percent fewer blocks, seen only after 20,000 visits. |
 
 ### What the graphics chip needs while something moves
 

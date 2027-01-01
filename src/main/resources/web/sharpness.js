@@ -44,7 +44,7 @@ const LEAPS = [[.15, 4], [.4, 2], [1, 1]];
 /** Below this share of the frames that were possible before, the screen or the battery has a new limit. */
 const CAPPED = .7;
 /** Many more frames than were possible at the last rest count after so many looks in a row: uneven frames look like that now and then. */
-const SURE = 4;
+const SURE = 6;
 /** Nobody needs more frames per second than this, even if the screen can show them. */
 const ENOUGH = 60;
 /** No screen and no battery allows fewer. With less than this at rest something else keeps the chip busy, such as a game. */
