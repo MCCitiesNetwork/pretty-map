@@ -5,6 +5,7 @@ import com.ghostchu.quickshop.api.shop.ShopManager;
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +29,6 @@ import org.jetbrains.annotations.NotNull;
  */
 final class ShopWork {
 
-    /** How long to read in each tick, in nanoseconds. */
-    private static final long WORK = 1_000_000;
     private static final int TICKS_IN_SECOND = 20;
     /** How long a failure rests, as it may last for good. */
     static final int REST = 60 * TICKS_IN_SECOND;
@@ -42,6 +41,7 @@ final class ShopWork {
     private final IntSupplier looks;
     private final Function<ItemStack, ItemFacts> goods;
     private final Server server;
+    private final SmallSteps steps;
     private final Executor worker;
     private final Logger logger;
     /** For the worker only. */
@@ -67,7 +67,7 @@ final class ShopWork {
      * @param worker one thread
      */
     ShopWork(@NotNull ShopManager shops, @NotNull ShopNews news, @NotNull MarkerLayer layer, @NotNull ItemIcons pictures, @NotNull IntSupplier looks,
-             @NotNull Function<ItemStack, ItemFacts> goods, @NotNull Server server, @NotNull Executor worker, @NotNull Logger logger) {
+             @NotNull Function<ItemStack, ItemFacts> goods, @NotNull Server server, @NotNull SmallSteps steps, @NotNull Executor worker, @NotNull Logger logger) {
         this.shops = shops;
         this.news = news;
         this.layer = layer;
@@ -75,6 +75,7 @@ final class ShopWork {
         this.looks = looks;
         this.goods = goods;
         this.server = server;
+        this.steps = steps;
         this.worker = worker;
         this.logger = logger;
     }
@@ -96,31 +97,52 @@ final class ShopWork {
             this.ticksSinceFailure = 0;
             this.news.forget();
         }
-        long end = System.nanoTime() + WORK;
+        if (this.reading != null) {
+            return;
+        }
         try {
-            if (this.reading == null && !begin()) {
-                return;
+            if (begin()) {
+                this.steps.begin(this::goOn);
             }
-            while (!this.reading.step()) {
-                if (System.nanoTime() >= end) {
-                    return;
-                }
+        } catch (RuntimeException | LinkageError ex) {
+            fail(ex);
+        }
+    }
+
+    /** One step of reading. Returns whether there is another. */
+    private boolean goOn() {
+        ShopReading now = this.reading;
+        if (now == null) {
+            return false;
+        }
+        try {
+            if (!now.step()) {
+                return true;
             }
-            ShopReading done = this.reading;
             this.reading = null;
             this.ticksSinceShow = 0;
-            boolean isAnew = done.isAll() || this.isLookChanged;
+            boolean isAnew = now.isAll() || this.isLookChanged;
             this.isLookChanged = false;
             this.isShowing = true;
-            ShopMarkers now = this.markers;
+            ShopMarkers look = this.markers;
             Set<World> worlds = Set.copyOf(this.server.getWorlds());
-            this.worker.execute(() -> show(done, now, isAnew, worlds));
+            this.worker.execute(() -> show(now, look, isAnew, worlds));
         } catch (RuntimeException | LinkageError ex) {
-            this.reading = null;
-            this.ticksSinceShow = 0;
-            this.hasFailed = true;
-            tell("Could not read the shops of QuickShop-Hikari. The map keeps those it has.", ex);
+            fail(ex);
         }
+        return false;
+    }
+
+    private void fail(@NotNull Throwable problem) {
+        this.reading = null;
+        this.ticksSinceShow = 0;
+        this.hasFailed = true;
+        tell("Could not read the shops of QuickShop-Hikari. The map keeps those it has.", problem);
+    }
+
+    /** Ends what is being read. */
+    void stop() {
+        this.reading = null;
     }
 
     /** Returns whether there is anything to do. */

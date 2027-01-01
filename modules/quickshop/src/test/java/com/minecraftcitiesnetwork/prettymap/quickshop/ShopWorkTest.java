@@ -13,6 +13,7 @@ import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -81,7 +82,8 @@ class ShopWorkTest {
                 return -1;
             }
         }, head -> null, (name, png) -> name, logger);
-        this.work = new ShopWork(quickShop(), this.news, layer(), pictures, () -> 0, item -> Shops.DIAMOND, Shops.SERVER, Runnable::run, logger);
+        this.work = new ShopWork(quickShop(), this.news, layer(), pictures, () -> 0, item -> Shops.DIAMOND, Shops.SERVER, new SmallSteps((work, ticks) -> work.run()), Runnable::run,
+                logger);
         this.work.use(new ShopMarkers(ShopSettings.read(BasicConfigurationNode.root(), Assertions::fail), Messages.english(), pictures::of));
     }
 
