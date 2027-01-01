@@ -275,6 +275,35 @@ appear later still.
 
 What would change this: WebGPU, where the chip can decide by itself what it draws.
 
+### The rough city behind walls (January 2027)
+
+What nobody sees was not missing this time, but drawn by the rough city of level 3, which is in memory anyway, so that answers may come late. It worked, and the picture stayed the same while the camera stood still.
+Measured on an M4 in Chrome:
+
+| View | Faces nobody sees, laptop | The same, phone |
+| --- | --- | --- |
+| Streets | 54 and 72 % | 44 and 51 % |
+| On the ground | 60 % | 41 % |
+| At an angle, 300 blocks away | 18 % | 32 % |
+| At an angle, 900 blocks away | 7 % | 6 % |
+| Flat | 2 % | 2 % |
+| Straight from above | 0 % | 0 % |
+
+Why it was left out: it gained too little for 285 lines that every change to the city has to keep in mind.
+
+- Along a street a picture took 22.3 instead of 23.6 ms, and 13.4 instead of 13.9 while turning. Flat and at an angle it took 0.1 ms more, and on a phone 0.3 of 6.6 ms less in the street.
+- The process of the chip had 1,027 instead of 1,155 MB, but only as long as somebody went to and fro in the same street. After two minutes through three streets it was 1,189 instead of 1,246, and 1,168 instead of 1,185 once the camera stood still:
+  a browser keeps the memory of whatever was drawn once, and what is hidden comes into sight sooner or later.
+- At 150 blocks a second up to 412 of 1.3 million pixels showed the sky where buildings stand, and a rough building stood before real ones in up to 3.4 % of a picture.
+
+| Idea | What happened | Why it was no help |
+| --- | --- | --- |
+| Leaving hidden pieces out with nothing in their place | Streets took 12.0 and 8.8 ms, 7.8 and 6.6, and on a phone 4.0 and 3.1, if all answers were known beforehand | With real answers at best 23 of 120 pictures of a flight through a street had a hole, and then only 16 % of the faces were gone. |
+| All of a rough piece instead of only its squares behind walls | Nothing was gained | It draws up to 64 squares where one is needed. |
+| Only what is far away, in rough cells already | 0.9 ms less along a street, without a wrong pixel | Nothing was gained anywhere else. |
+| Larger boxes for what stands near | Safer | Along a street 254 instead of 581 thousand faces less, and at 150 blocks a second none. |
+| Keeping everything as it is while something is closer than 2.5 or 6 blocks, instead of 1 | No fewer wrong pixels | At 150 blocks a second nearly nothing was left out any more. |
+
 ## Other ways to join the faces of cells (December 2026)
 
 From some way off, faces of cells become one also where the cells look different, and each pixel finds the look of its cell. In two
@@ -524,3 +553,6 @@ What went in: a page that nobody looks at keeps only what is in its picture, and
 
 - Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and moved the map at once saw sea, often in the whole picture, until the files were there: 300 milliseconds with a network that takes as long.
 - Keeping the rough city without the pictures it wears: 8 MB less, 3 on a phone, but its pieces are drawn with them.
+- Letting go also of the land that was left behind while somebody goes on: 88 MB of textures, but only about 60 MB of the process on a laptop, and nothing on a phone. Whoever came back waited 250 to 284 ms until it was sharp again, and 50 to 184 on a phone.
+- Waiting with the next picture until the chip has done the last one, so that only one is under way: nothing gained.
+- Two instead of four points for each pixel to smooth edges: about 110 MB less, but edges look worse.
