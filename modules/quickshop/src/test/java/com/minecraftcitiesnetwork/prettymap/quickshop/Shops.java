@@ -1,17 +1,25 @@
 package com.minecraftcitiesnetwork.prettymap.quickshop;
 
+import com.ghostchu.quickshop.api.obj.QUser;
+import com.ghostchu.quickshop.api.shop.IShopType;
 import com.ghostchu.quickshop.api.shop.Shop;
+import com.ghostchu.quickshop.api.shop.state.ShopState;
 import com.minecraftcitiesnetwork.prettymap.StandIn;
 import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
@@ -21,20 +29,44 @@ import org.bukkit.plugin.ServicesManager;
 final class Shops {
 
     static final NamespacedKey WORLD = NamespacedKey.minecraft("overworld");
+    static final UUID ANN = new UUID(1, 1);
     static final ItemFacts DIAMOND = item("Diamond", "", 64);
     static final ItemFacts SWORD = item("Diamond Sword", "Sharpness V, Unbreaking III", 1);
+
+    private static final World OVERWORLD = StandIn.of(World.class, Map.of("getKey", WORLD, "getName", "world", "getUID", new UUID(1, 1)));
+    static final Server SERVER;
 
     static {
         // QuickShop's classes ask the server for the plugin, and its events which thread they are on
         Plugin plugin = StandIn.of(Plugin.class, Map.of("getName", "QuickShop-Hikari", "namespace", "quickshop-hikari"));
         ServicesManager services = StandIn.of(ServicesManager.class, Map.of("getRegistration",
                 new RegisteredServiceProvider<>(Object.class, new Object(), ServicePriority.Normal, plugin)));
+        SERVER = StandIn.of(Server.class, Map.of("isPrimaryThread", true, "getServicesManager", services, "getWorld", OVERWORLD, "getWorlds", List.of(OVERWORLD)));
         try {
             Field server = Bukkit.class.getDeclaredField("server");
             server.setAccessible(true);
-            server.set(null, StandIn.of(Server.class, Map.of("isPrimaryThread", true, "getServicesManager", services)));
+            server.set(null, SERVER);
         } catch (ReflectiveOperationException ex) {
             throw new IllegalStateException(ex);
+        }
+    }
+
+    /** Needs no server, and all of them are the same. */
+    static final class Goods extends ItemStack {
+
+        @Override
+        public ItemStack clone() {
+            return this;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Goods;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
         }
     }
 
@@ -53,6 +85,20 @@ final class Shops {
 
     static Place place(int number) {
         return new Place(WORLD, number, 64, 0);
+    }
+
+    static Location location(int number) {
+        return new Location(OVERWORLD, number, 64, 0);
+    }
+
+    /** What a shop answers that sells 16 for 12.50. */
+    static Map<String, Object> answers() {
+        Map<String, Object> answers = new HashMap<>(Map.of("price", 12.5, "getShopStackingAmount", 16, "isUnlimited", false, "getShopName", "Gems",
+                "getOwner", StandIn.of(QUser.class, Map.of("getUsername", "Ann", "getUniqueId", ANN)),
+                "shopType", StandIn.of(IShopType.class, Map.of("isBuying", false, "isTradingBlocked", false)),
+                "shopState", StandIn.of(ShopState.class, Map.of("isTradingAllowed", true)), "getItem", new Goods()));
+        answers.put("getCurrency", null);
+        return answers;
     }
 
     static ShopFacts selling(ItemFacts item, int amount, String price) {

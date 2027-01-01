@@ -10,8 +10,6 @@ import com.ghostchu.quickshop.api.event.management.ShopUnloadEvent;
 import com.ghostchu.quickshop.api.event.settings.type.ShopItemEvent;
 import com.ghostchu.quickshop.api.event.settings.type.ShopPriceEvent;
 import com.ghostchu.quickshop.api.shop.Shop;
-import com.minecraftcitiesnetwork.prettymap.api.Marker;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,8 +20,7 @@ class ShopNewsTest {
 
     private final Shop<?, ?> shop = Shops.stranger(1);
     private final Shop<?, ?> other = Shops.stranger(2);
-    private final Set<Place> known = new HashSet<>();
-    private final ShopNews news = new ShopNews(this.known::contains, shop -> Shops.place(Integer.parseInt(shop.toString())));
+    private final ShopNews news = new ShopNews(shop -> Shops.place(Integer.parseInt(shop.toString())));
 
     @Test
     void onlyWhatHasHappenedCounts() {
@@ -72,7 +69,7 @@ class ShopNewsTest {
 
     @Test
     void aChunkThatComesOrGoesTellsNothingNewOfShopsThatWereRead() {
-        this.known.add(Shops.place(1));
+        this.news.know(Shops.place(1));
         for (Shop<?, ?> one : Set.of(this.shop, this.other)) {
             this.news.onEvent(new ShopLoadEvent(Phase.PRE, one));
             this.news.onEvent(new ShopUnloadEvent(Phase.POST, one));
@@ -96,14 +93,11 @@ class ShopNewsTest {
     }
 
     @Test
-    void aShopThatGoesWhileAllAreReadLeavesTheMapAfterwards() {
-        this.news.takeAll();
+    void aShopThatWentIsNewWhenItsChunkTellsOfItAgain() {
+        this.news.know(Shops.place(1));
         this.news.onEvent(new ShopDeleteEvent(Phase.POST, this.shop, false));
-        ShopBook book = new ShopBook();
-        Marker marker = Marker.point(0, 0, 0).label("Diamond").build();
-        book.replaceAll(Map.of(Shops.place(1), Optional.of(Shops.selling(Shops.DIAMOND, 1, "10"))));
-        Assertions.assertEquals(Map.of(Shops.place(1), marker), book.takeAll((shop, count) -> marker));
-        this.news.takeChanged().forEach((place, shop) -> book.change(place, shop.isPresent() ? Shops.selling(Shops.DIAMOND, 1, "10") : null));
-        Assertions.assertEquals(Map.of(Shops.place(1), Optional.empty()), book.takeChanges((shop, count) -> marker));
+        this.news.takeChanged();
+        this.news.onEvent(new ShopLoadEvent(Phase.PRE, this.shop));
+        Assertions.assertEquals(Map.of(Shops.place(1), Optional.of(this.shop)), this.news.takeChanged());
     }
 }

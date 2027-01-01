@@ -15,9 +15,9 @@ import com.ghostchu.quickshop.api.shop.Shop;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -29,16 +29,15 @@ import org.jetbrains.annotations.Nullable;
 /** Notes which shops changed, from any thread, as QuickShop calls some events elsewhere. Whoever trades once causes about ten of them. */
 final class ShopNews implements Listener {
 
-    private final Predicate<Place> isKnown;
     private final Function<Shop<?, ?>, @Nullable Place> places;
     /** Empty for those that are gone. */
     private final Map<Place, Optional<Shop<?, ?>>> changed = new ConcurrentHashMap<>();
     private final Map<Place, Count> counts = new ConcurrentHashMap<>();
+    /** Where shops were read since the last time that all were. */
+    private volatile Set<Place> known = ConcurrentHashMap.newKeySet();
     private volatile boolean isAllChanged = true;
 
-    /** @param isKnown whether a shop there was read before */
-    ShopNews(@NotNull Predicate<Place> isKnown, @NotNull Function<Shop<?, ?>, @Nullable Place> places) {
-        this.isKnown = isKnown;
+    ShopNews(@NotNull Function<Shop<?, ?>, @Nullable Place> places) {
         this.places = places;
     }
 
@@ -77,7 +76,7 @@ final class ShopNews implements Listener {
     /** This comes with each chunk that has shops. */
     private void meet(@NotNull Shop<?, ?> shop) {
         Place place = this.places.apply(shop);
-        if (place != null && !this.isKnown.test(place)) {
+        if (place != null && !this.known.contains(place)) {
             this.changed.putIfAbsent(place, Optional.of(shop));
         }
     }
@@ -94,9 +93,20 @@ final class ShopNews implements Listener {
 
     /** Whether all shops have to be read again, since the last time that somebody asked. */
     boolean takeAll() {
-        boolean isAll = this.isAllChanged;
+        if (!this.isAllChanged) {
+            return false;
+        }
         this.isAllChanged = false;
-        return isAll;
+        this.known = ConcurrentHashMap.newKeySet();
+        return true;
+    }
+
+    void know(@NotNull Place place) {
+        this.known.add(place);
+    }
+
+    boolean hasChanged() {
+        return !this.changed.isEmpty();
     }
 
     /** After a failure, as what was taken is lost. */
@@ -105,7 +115,13 @@ final class ShopNews implements Listener {
     }
 
     @NotNull Map<Place, Optional<Shop<?, ?>>> takeChanged() {
-        return take(this.changed);
+        Map<Place, Optional<Shop<?, ?>>> taken = take(this.changed);
+        taken.forEach((place, shop) -> {
+            if (shop.isEmpty()) {
+                this.known.remove(place);
+            }
+        });
+        return taken;
     }
 
     boolean hasCounts() {
