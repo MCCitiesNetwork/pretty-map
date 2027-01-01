@@ -164,7 +164,6 @@ final class WorldDrawing {
         this.isWatched = isWatched;
         this.models = models;
         this.regions = new RegionFolder(world.regions());
-        this.readAhead = new ReadAhead(world.regions(), threads);
         this.folder = folder;
         this.store = new PieceStore(folder);
         this.ledger = new ChunkLedger(folder.resolve("chunks.gz"));
@@ -175,6 +174,7 @@ final class WorldDrawing {
         this.regionsInOrder = this.patches.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS >> 5, patch.z() * CHUNKS >> 5)).distinct()
                 .sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
+        this.readAhead = new ReadAhead(world.regions(), threads, this.details::withoutText);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
         this.banners = banners;
@@ -659,7 +659,7 @@ final class WorldDrawing {
         if (patchesAround(chunk.x(), chunk.z()).stream().noneMatch(this::isShown)) {
             return false;
         }
-        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger, Set.of());
+        ChunkReader reader = new ChunkReader(this.regions, null, null, this.live, this.ledger, Set.of(), this.details::withoutText);
         reader.read(chunk.x(), chunk.z());
         letGoOfFiles();
         if (reader.failure() != null) {
@@ -853,7 +853,7 @@ final class WorldDrawing {
     @Nullable Flight takeOff(@NotNull Task task, int more) {
         ChunkLedger.Place place = task.place;
         ReadAhead ahead = startReading(place, more) ? this.readAhead : null;
-        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger, kinds(this.rules, false));
+        ChunkReader reader = new ChunkReader(this.regions, ahead, null, this.live, this.ledger, kinds(this.rules, false), this.details::withoutText);
         Map<ChunkPlace, List<ChunkSection>> chunks = new HashMap<>();
         Set<ChunkPlace> built = this.waiting.take(place);
         try {
@@ -921,7 +921,7 @@ final class WorldDrawing {
                               @Nullable ReadAhead ahead, @NotNull PatchBuilder builder, @NotNull Shapes shapes) {
         // Threads that read ahead keep what the next patches need themselves
         ChunkReader chunks = new ChunkReader(this.regions, ahead, isChange || ahead != null ? null : this.shared, this.live,
-                this.ledger, isChange ? Set.of() : kinds(this.rules, false));
+                this.ledger, isChange ? Set.of() : kinds(this.rules, false), this.details::withoutText);
         // Taken away, so that a view that is only half up to date is never used again
         PatchView known = isChange ? this.views.take(place) : null;
         int cut = this.ledger.cut(place);

@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -72,12 +73,13 @@ final class WorldDetails {
      *
      * @param savedAt when the chunk was saved, in seconds
      * @param readAt  when it was read
+     * @param details as {@link #withoutText} leaves them
      */
     record Found(int savedAt, int readAt, @NotNull List<BlockDetail> details) {
 
-        /** @param chunk null when there is none */
-        static @Nullable Found in(RegionFolder.@Nullable Detailed chunk, int savedAt, int readAt) {
-            return chunk == null || chunk.details() == null ? null : new Found(savedAt, readAt, chunk.details());
+        /** @param chunk null when there is none @param withoutText {@link WorldDetails#withoutText} */
+        static @Nullable Found in(RegionFolder.@Nullable Detailed chunk, int savedAt, int readAt, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
+            return chunk == null || chunk.details() == null ? null : new Found(savedAt, readAt, withoutText.apply(chunk.details()));
         }
     }
 
@@ -363,8 +365,8 @@ final class WorldDetails {
         });
     }
 
-    /** What players write is never noted. */
-    private @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
+    /** What players write is never noted. Any thread may ask, as this takes much of the time that new land needs. */
+    @NotNull List<BlockDetail> withoutText(@NotNull List<BlockDetail> all) {
         Map<Boolean, List<BlockDetail>> parts = all.stream().collect(Collectors.partitioningBy(detail -> detail.kind() == BlockDetail.Kind.SIGN));
         return Stream.concat(parts.get(false).stream().map(this.texts::withoutText), this.signs.withoutText(parts.get(true)).stream()).toList();
     }
@@ -480,7 +482,7 @@ final class WorldDetails {
                 int saved = savedAt[placeOf(chunk)];
                 if (saved != 0 && !isStopped.getAsBoolean()) {
                     List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
-                    found.put(chunk, new Found(saved, now, all == null ? List.of() : all));
+                    found.put(chunk, new Found(saved, now, all == null ? List.of() : withoutText(all)));
                 }
             }
         } catch (IOException | RuntimeException ex) {
@@ -560,12 +562,12 @@ final class WorldDetails {
 
     private void readFile(@NotNull ChunkPlace chunk) throws IOException {
         List<BlockDetail> all = this.regions.details(chunk.x(), chunk.z(), this.sought);
-        note(chunk, all == null ? List.of() : all);
+        note(chunk, all == null ? List.of() : withoutText(all));
     }
 
-    /** @param all what is saved of the chunk */
+    /** @param all what is saved of the chunk, without text */
     private void note(@NotNull ChunkPlace chunk, @NotNull List<BlockDetail> all) {
-        set(chunk, withoutText(all));
+        set(chunk, all);
         if (this.ahead.remove(chunk)) {
             this.unsaved.add(regionOf(chunk));
         }

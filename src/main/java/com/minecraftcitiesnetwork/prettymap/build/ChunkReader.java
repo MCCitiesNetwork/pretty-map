@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,6 +30,7 @@ final class ChunkReader {
     private final LiveChunks live;
     private final ChunkLedger ledger;
     private final Set<BlockDetail.Kind> sought;
+    private final UnaryOperator<List<BlockDetail>> withoutText;
     private final Map<ChunkPlace, WorldDetails.Found> found = new HashMap<>();
     /** When the chunks of each region were saved, as of the start of this drawing. */
     private final Map<ChunkPlace, int[]> savedAt = new HashMap<>();
@@ -40,15 +42,17 @@ final class ChunkReader {
      * @param ahead  has some chunks already. Null: there is nothing like that
      * @param shared keeps chunks for the next drawing. Null: there is no use in that
      * @param sought which blocks with a look of their own to look for in the same go, as {@link #found} gives them
+     * @param withoutText leaves out of those what players wrote
      */
     ChunkReader(@NotNull RegionFolder regions, @Nullable ReadAhead ahead, @Nullable SharedChunks shared,
-                @NotNull LiveChunks live, @NotNull ChunkLedger ledger, @NotNull Set<BlockDetail.Kind> sought) {
+                @NotNull LiveChunks live, @NotNull ChunkLedger ledger, @NotNull Set<BlockDetail.Kind> sought, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
         this.regions = regions;
         this.ahead = ahead;
         this.shared = shared;
         this.live = live;
         this.ledger = ledger;
         this.sought = sought;
+        this.withoutText = withoutText;
     }
 
     /** Empty when there is no such chunk, or when it cannot be read. */
@@ -73,7 +77,7 @@ final class ChunkReader {
                 } else if (savedAt != 0) {
                     RegionFolder.Detailed all = this.regions.detailedChunk(x, z, this.sought);
                     sections = all == null ? null : all.sections();
-                    details = WorldDetails.Found.in(all, savedAt, now);
+                    details = WorldDetails.Found.in(all, savedAt, now, this.withoutText);
                 }
                 if (details != null) {
                     this.found.put(chunk, details);

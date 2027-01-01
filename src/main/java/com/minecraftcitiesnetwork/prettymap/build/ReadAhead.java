@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,10 +46,12 @@ final class ReadAhead {
     /** Each reads one chunk at a time, and keeps its room for the next. */
     private final Queue<RegionFolder> readers = new ConcurrentLinkedQueue<>();
     private final Map<ChunkPlace, Coming> coming = new HashMap<>();
+    private final UnaryOperator<List<BlockDetail>> withoutText;
     private Set<BlockDetail.Kind> sought = Set.of();
 
-    /** @param folder with the region files */
-    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads) {
+    /** @param folder with the region files @param withoutText leaves out of what is found in a chunk what players wrote */
+    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads, @NotNull UnaryOperator<List<BlockDetail>> withoutText) {
+        this.withoutText = withoutText;
         this.folder = folder;
         this.times = new RegionFolder(folder);
         this.threads = threads;
@@ -103,7 +106,7 @@ final class ReadAhead {
             int now = (int) (System.currentTimeMillis() / SECOND);
             RegionFolder.Detailed all = reader.detailedChunk(chunk.x(), chunk.z(), kinds);
             List<ChunkSection> sections = all == null ? null : all.sections();
-            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections), WorldDetails.Found.in(all, savedAt, now));
+            return new Saved(savedAt, sections, ChunkReader.fingerprint(sections), WorldDetails.Found.in(all, savedAt, now, this.withoutText));
         } finally {
             this.readers.add(reader);
         }
