@@ -25,6 +25,8 @@ const PATCH_FROM = .915, PATCH_SOLID = .945;
 const PATCH_FADES = .55, PATCH_THERE = .85;
 /** The open sea, until the page knows the map's own. */
 const WATER = [.17, .32, .58];
+/** It goes on at least so many blocks to each side, and from far away so many times as far as the camera is. */
+const LEAST_SEA = 60_000, SEA_REACH = 6;
 /** The depth of the sea where nobody has been yet: behind all land, and in front of the sky. `isOpenSea` in city-depth.js knows it by that. */
 const BEHIND = .9999995;
 /** Where the colours of grass, leaves and water lie among the tints. */
@@ -286,6 +288,7 @@ export class Painter {
 		gl.uniform2f(at.middle, middle[0] - camera.eye[0], middle[1] - camera.eye[2]);
 		gl.uniform1f(at.land, radius - 20);
 		gl.uniform3fv(at.water, water);
+		gl.uniform1f(at.wide, Math.max(LEAST_SEA, camera.d * SEA_REACH));
 		gl.uniform1i(at.isBehind, 0);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		// And where nobody has been yet, but never over a valley that lies lower than the sea

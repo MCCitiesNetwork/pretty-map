@@ -138,3 +138,15 @@ test('from far away it does not send for the same files again and again', async 
 test('until it is known what stands there, it goes by heights', async () => {
 	assert.equal(await (await over([SHIP], { isHere: false })).rest(CLOSE, LAND), 20);
 });
+
+test('all of a world fits into the window, however large it is', async () => {
+	const seen = (about, blocks) => over([], { about }).then(camera => {
+		Object.assign(camera, { x: 0, z: 0, d: camera.farthest, p: 0, r: 0 });
+		camera.aim(1000, 700);
+		const { left, top } = camera.toScreen(-blocks[0], 62, -blocks[1]);
+		assert.ok(left >= 0 && top >= 0, `${left}, ${top}`);
+		assert.ok(Math.min(left, top) < 100, 'and no farther away than it has to be');
+	});
+	await seen({ radius: 98_304, half: [98_304, 49_152] }, [98_304, 49_152]);
+	await seen({ radius: 3000, half: [3000, 3000] }, [3000, 3000]);
+});
