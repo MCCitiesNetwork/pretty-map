@@ -5,13 +5,13 @@ import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Sought;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -83,7 +83,7 @@ final class ClaimMap implements AutoCloseable {
         /** Null for all. */
         private final Set<Long> asked;
         /** Null until the first step, as copying them all takes a while. */
-        private @Nullable Iterator<Claim> left;
+        private @Nullable Sought<Claim> left;
         private final Set<Key> worlds = new HashSet<>();
         private final Map<World, Where> open = new HashMap<>();
         private final List<KeptMarkers.Found<Land>> found = new ArrayList<>();
@@ -107,11 +107,11 @@ final class ClaimMap implements AutoCloseable {
             try {
                 if (this.left == null) {
                     // GriefPrevention changes its own list
-                    this.left = new ArrayList<>(GriefPrevention.instance.dataStore.getClaims()).iterator();
+                    this.left = new Sought<>(new ArrayList<>(GriefPrevention.instance.dataStore.getClaims()),
+                            claim -> this.asked == null || this.asked.contains(claim.getID()));
                     return true;
                 }
-                if (this.left.hasNext()) {
-                    read(this.left.next());
+                if (this.left.goOn(this::read)) {
                     return true;
                 }
                 ClaimMap.this.worker.execute(this::show);
@@ -124,9 +124,6 @@ final class ClaimMap implements AutoCloseable {
         }
 
         private void read(@NotNull Claim claim) {
-            if (this.asked != null && !this.asked.contains(claim.getID())) {
-                return;
-            }
             Where where = this.open.get(claim.getLesserBoundaryCorner().getWorld());
             if (where != null) {
                 this.reader.read(this.found, claim, where);

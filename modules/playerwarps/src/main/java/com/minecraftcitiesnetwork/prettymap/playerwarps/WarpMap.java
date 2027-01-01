@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
+import com.minecraftcitiesnetwork.prettymap.steps.Sought;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
 import com.olziedev.playerwarps.api.events.update.PlayerWarpUpdateEvent;
@@ -19,7 +20,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,7 +87,7 @@ final class WarpMap implements AutoCloseable {
         private final UUID ofServer;
         private final PlayerWarpsAPI api;
         /** Null until the first step, as listing them all takes a while. */
-        private @Nullable Iterator<Warp> left;
+        private @Nullable Sought<Warp> left;
         private final Set<Key> worlds = new HashSet<>();
         private final Map<World, Where> open = new HashMap<>();
         private final List<KeptMarkers.Found<Place>> found = new ArrayList<>();
@@ -112,11 +112,11 @@ final class WarpMap implements AutoCloseable {
             }
             try {
                 if (this.left == null) {
-                    this.left = new ArrayList<>(this.api.getPlayerWarps(false)).iterator();
+                    this.left = new Sought<>(new ArrayList<>(this.api.getPlayerWarps(false)),
+                            warp -> this.asked == null || Arrays.binarySearch(this.asked, warp.getID()) >= 0);
                     return true;
                 }
-                if (this.left.hasNext()) {
-                    read(this.left.next());
+                if (this.left.goOn(this::read)) {
                     return true;
                 }
                 WarpMap.this.worker.execute(this::show);
@@ -129,9 +129,6 @@ final class WarpMap implements AutoCloseable {
         }
 
         private void read(@NotNull Warp warp) {
-            if (this.asked != null && Arrays.binarySearch(this.asked, warp.getID()) < 0) {
-                return;
-            }
             KeptMarkers.Found<Place> one = WarpReader.read(warp, this.ofServer, this.open);
             if (one != null) {
                 this.found.add(one);
