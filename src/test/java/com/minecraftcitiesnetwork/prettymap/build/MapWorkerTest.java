@@ -35,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -197,6 +198,52 @@ class MapWorkerTest {
             Assertions.assertEquals(List.of(false), counted);
             Assertions.assertEquals(2, worker.done());
         });
+    }
+
+    /** Nothing is drawn until all furniture is known, which takes a while after a start. */
+    @Test
+    void nothingIsSaidOfWhatIsLeftBeforeTheFurnitureIsKnown() throws IOException, InterruptedException {
+        TestWorld.write(this.folder.resolve("region"), 100, "minecraft:stone", "minecraft:stone");
+        TestWorld.write(this.folder.resolve("other"), 100, "minecraft:gold_block", "minecraft:stone");
+        AtomicBoolean isKnown = new AtomicBoolean();
+        run(worker -> {
+            waitFor(() -> worker.hasCounted() && worker.left() == 0);
+            worker.showProps("two", new Later(isKnown));
+            AtomicBoolean isOpen = new AtomicBoolean();
+            worker.add(world("two", "other"), this.folder.resolve("map/worlds/two"), LiveChunks.NONE, () -> true,
+                    (store, ground) -> { }, () -> isOpen.set(true));
+            waitFor(isOpen::get);
+            int turns = this.turns.get();
+            waitFor(() -> this.turns.get() > turns + 2);
+            Assertions.assertFalse(worker.hasCounted());
+            isKnown.set(true);
+            waitFor(() -> worker.hasCounted() && worker.left() == 0);
+            Assertions.assertEquals(2, worker.done());
+        });
+    }
+
+    /** No furniture, but nobody knows that at first. */
+    private record Later(@NotNull AtomicBoolean isKnown) implements Props {
+
+        @Override
+        public boolean isReady() {
+            return this.isKnown.get();
+        }
+
+        @Override
+        public @NotNull Collection<ChunkPlace> chunks() {
+            return List.of();
+        }
+
+        @Override
+        public @NotNull Collection<Placed> in(@NotNull ChunkPlace chunk) {
+            return List.of();
+        }
+
+        @Override
+        public @NotNull Collection<ChunkPlace> changed() {
+            return List.of();
+        }
     }
 
     @Test

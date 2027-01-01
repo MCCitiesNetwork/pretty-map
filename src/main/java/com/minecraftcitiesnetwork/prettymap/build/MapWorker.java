@@ -459,7 +459,7 @@ public final class MapWorker implements Runnable {
         WorldDrawing.Task next = this.worlds.stream().map(world -> world.next(now)).filter(Objects::nonNull)
                 .min(Comparator.comparingDouble(WorldDrawing.Task::rank)).orElse(null);
         this.left = this.worlds.stream().mapToInt(WorldDrawing::left).sum();
-        this.hasCounted = this.orders.isEmpty();
+        this.hasCounted = this.orders.isEmpty() && this.worlds.stream().allMatch(WorldDrawing::hasCounted);
         this.missed = this.worlds.stream().mapToInt(WorldDrawing::missed).sum();
         return next;
     }
