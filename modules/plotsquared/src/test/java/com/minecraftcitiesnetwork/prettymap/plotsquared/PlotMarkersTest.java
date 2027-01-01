@@ -331,6 +331,23 @@ class PlotMarkersTest {
     }
 
     @Test
+    void mergedPlotsAreMadeAnewWhenAnyOfThemChangesAndFreeOnesWithAnotherPrice() throws ConfigurateException {
+        PlotMarkers markers = markers();
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<PlotLayer, ShownLayer> layers = Arrays.stream(PlotLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+        Rectangle map = new Rectangle(0, 0, 500, 500);
+        List<PlotFacts> plots = new ArrayList<>(Plots.merged(Plots.GRID, "1;1", "1;2"));
+        show(markers, on, layers, map, new AreaFacts("plots", "", List.copyOf(plots), Plots.GRID, Plots.ENDLESS, 100));
+        Assertions.assertTrue(shown(layers).get(PlotLayer.PLOTS).get("1;1").detail().contains("**Owner:** Steve\n"));
+        plots.set(1, Plots.of(plots.get(1), Plots.ALEX, ""));
+        show(markers, on, layers, map, new AreaFacts("plots", "", List.copyOf(plots), Plots.GRID, Plots.ENDLESS, 200));
+        Assertions.assertTrue(shown(layers).get(PlotLayer.PLOTS).get("1;1").detail().contains("**Owner:** Alex, Steve\n"));
+        for (Marker free : shown(layers).get(PlotLayer.FREE).values()) {
+            Assertions.assertTrue(free.detail().contains("**Price:** $200\n"), free.detail());
+        }
+    }
+
+    @Test
     void commandsWithoutEventsAreHeard() {
         for (String command : List.of("/plot alias set Oak", "p2 alias remove", "/PlotSquared:plots cluster create", "plot confirm")) {
             Assertions.assertTrue(PlotNews.isSilent(command), command);

@@ -37,7 +37,7 @@ class ClaimMarkersTest {
     }
 
     /** The settings that come with the module, with these lines in place of theirs. */
-    private static ClaimSettings settings(List<String> problems, String... lines) throws ConfigurateException {
+    static ClaimSettings settings(List<String> problems, String... lines) throws ConfigurateException {
         ConfigurationNode bundled = YamlConfigurationLoader.builder().source(() -> new BufferedReader(new InputStreamReader(
                 Objects.requireNonNull(ClaimMarkersTest.class.getResourceAsStream("/config.yml")),
                 StandardCharsets.UTF_8))).build().load();

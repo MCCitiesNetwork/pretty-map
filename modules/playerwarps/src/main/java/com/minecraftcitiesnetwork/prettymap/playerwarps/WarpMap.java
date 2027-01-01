@@ -72,6 +72,8 @@ final class WarpMap implements AutoCloseable {
     private final BukkitTask looks;
     /** By the numbers of the warps. PlayerWarps tells of some changes on other threads. */
     private final ToRead<Long> toRead = new ToRead<>(LOOKS_AFTER_CHANGE, TICKS_BETWEEN_LOOKS);
+    /** The one of the last look. PlayerWarps has another one after each reload, and none while it is still starting. */
+    private @Nullable PlayerWarpsAPI api;
     private Reading reading;
     private String lastProblem = "";
 
@@ -120,7 +122,7 @@ final class WarpMap implements AutoCloseable {
                 }
                 WarpMap.this.worker.execute(this::show);
                 WarpMap.this.lastProblem = "";
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 WarpMap.this.toRead.failed();
                 tell(ex);
             }
@@ -141,7 +143,7 @@ final class WarpMap implements AutoCloseable {
                 WarpMap.this.shown.show(this.worlds, this.asked == null ? null
                         : this.asked.stream().map(String::valueOf).collect(Collectors.toSet()), this.found, this.look);
                 WarpMap.this.toRead.succeeded(this.when);
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | Error ex) {
                 WarpMap.this.toRead.failed();
                 WarpMap.this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
             }
@@ -159,6 +161,7 @@ final class WarpMap implements AutoCloseable {
         this.layer = map.layer(plugin, "playerwarps.warps", settings.name());
         this.shown = new KeptMarkers<>(this.layer);
         this.icons = icons;
+        this.api = PlayerWarpsAPI.getInstance();
         use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
@@ -212,20 +215,24 @@ final class WarpMap implements AutoCloseable {
 
     /** Nothing is told when another server of the network changes a warp, or when a sponsored time ends. */
     private void look() {
+        PlayerWarpsAPI now = PlayerWarpsAPI.getInstance();
+        if (now != this.api) {
+            // It may have other warps and tells of none of them
+            this.api = now;
+            this.toRead.changeAnything();
+        }
         ToRead.Look<Long> next = this.toRead.next(this.reading == null, this.settings.secondsBetweenAll());
         if (next == null) {
             return;
         }
         try {
-            // Another one after each reload of PlayerWarps, and none while it is still starting
-            PlayerWarpsAPI api = PlayerWarpsAPI.getInstance();
-            if (api == null) {
+            if (now == null) {
                 this.toRead.readAll();
                 return;
             }
-            this.reading = new Reading(api, next);
+            this.reading = new Reading(now, next);
             this.plugin.smallSteps().begin(this.reading);
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
             tell(ex);

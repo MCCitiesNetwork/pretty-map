@@ -104,7 +104,7 @@ final class ShopWork {
             if (begin()) {
                 this.steps.begin(this::goOn);
             }
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             fail(ex);
         }
     }
@@ -127,7 +127,7 @@ final class ShopWork {
             ShopMarkers look = this.markers;
             Set<World> worlds = Set.copyOf(this.server.getWorlds());
             this.worker.execute(() -> show(now, look, isAnew, worlds));
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             fail(ex);
         }
         return false;
@@ -193,7 +193,7 @@ final class ShopWork {
                 askDatabase(done);
                 forgetProblem();
             }
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             this.hasFailed = true;
             tell("Could not show the shops of QuickShop-Hikari. The map keeps those it has.", ex);
         } finally {

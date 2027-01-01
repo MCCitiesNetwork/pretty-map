@@ -118,7 +118,7 @@ final class ClaimMap implements AutoCloseable {
                 }
                 ClaimMap.this.worker.execute(this::show);
                 ClaimMap.this.lastProblem = "";
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 ClaimMap.this.toRead.failed();
                 tell(ex);
             }
@@ -139,7 +139,7 @@ final class ClaimMap implements AutoCloseable {
                 ClaimMap.this.shown.show(this.worlds, this.asked == null ? null
                         : this.asked.stream().map(String::valueOf).collect(Collectors.toSet()), this.found, this.look);
                 ClaimMap.this.toRead.succeeded(this.when);
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | Error ex) {
                 ClaimMap.this.toRead.failed();
                 ClaimMap.this.logger.log(Level.WARNING, "Could not show the claims of GriefPrevention. The map keeps those it has.", ex);
             }
@@ -223,7 +223,7 @@ final class ClaimMap implements AutoCloseable {
         try {
             this.reading = new Reading(next);
             this.plugin.smallSteps().begin(this.reading);
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
             tell(ex);

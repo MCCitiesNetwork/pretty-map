@@ -31,9 +31,13 @@ class WarpMarkersTest {
             0, 0, "&dCome here", false, false, true);
     private static final Place CLUB = new Place(3, "Club", "Club", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
             2.5, 0, null, true, true, false);
+    private static final Place WITH_PASSWORD = new Place(4, "Vault", "Vault", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
+            0, 0, null, true, false, false);
+    private static final Place WITH_INVITATION = new Place(5, "Party", "Party", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
+            0, 0, null, false, true, false);
 
     /** The settings that come with the module, with these lines in place of theirs. */
-    private static WarpSettings settings(List<String> problems, String... lines) throws ConfigurateException {
+    static WarpSettings settings(List<String> problems, String... lines) throws ConfigurateException {
         ConfigurationNode bundled = YamlConfigurationLoader.builder().source(() -> new BufferedReader(new InputStreamReader(
                 Objects.requireNonNull(WarpMarkersTest.class.getResourceAsStream("/config.yml")),
                 StandardCharsets.UTF_8))).build().load();
@@ -46,7 +50,7 @@ class WarpMarkersTest {
         List<String> problems = new ArrayList<>();
         WarpMarkers markers = new WarpMarkers(settings(problems, lines), Map.of("warp", "own:warp"), ZoneOffset.UTC, Messages.english());
         Map<String, Marker> shown = new HashMap<>();
-        for (Place warp : List.of(BAKERY, SPAWN, CLUB)) {
+        for (Place warp : List.of(BAKERY, SPAWN, CLUB, WITH_PASSWORD, WITH_INVITATION)) {
             Marker marker = markers.of(List.of("world", "minecraft:overworld"), warp);
             if (marker != null) {
                 shown.put(String.valueOf(warp.id()), marker);
@@ -91,6 +95,7 @@ class WarpMarkersTest {
     @Test
     void warpsThatNotEverybodyCanUseShowOnlyWhenAskedFor() throws ConfigurateException {
         Assertions.assertEquals(Set.of("1", "2"), show().keySet());
+        Assertions.assertEquals(Set.of("1", "2", "3", "4", "5"), show("restricted: true").keySet());
         Assertions.assertTrue(show("restricted: true").get("3").detail().contains("**Needs:** a password and an invitation"));
         Assertions.assertEquals(Set.of("1", "2"), show("restricted: true", "unsafe: false").keySet());
         Assertions.assertEquals(Set.of("1"), show("server-warps: false").keySet());

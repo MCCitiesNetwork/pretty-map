@@ -112,7 +112,7 @@ final class PlotMap implements AutoCloseable {
                 }
                 PlotMap.this.isShowing = true;
                 PlotMap.this.worker.execute(this::show);
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 PlotMap.this.isShowing = false;
                 PlotMap.this.toRead.failed();
                 tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
@@ -139,7 +139,7 @@ final class PlotMap implements AutoCloseable {
                 this.markers.show(PlotMap.this.shown, PlotMap.this.layers, List.copyOf(this.worlds.values()), PlotMap.this.roofs::isDrawn);
                 PlotMap.this.toRead.succeeded(this.look);
                 tell("", null);
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 PlotMap.this.toRead.failed();
                 tell("Could not show the plots of PlotSquared. The map keeps those it has.", ex);
             } finally {
@@ -204,7 +204,7 @@ final class PlotMap implements AutoCloseable {
         try {
             this.reading = new Reading(look);
             this.plugin.smallSteps().begin(this.reading);
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
             tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);

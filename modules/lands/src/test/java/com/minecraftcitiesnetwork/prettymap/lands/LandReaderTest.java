@@ -127,6 +127,17 @@ class LandReaderTest {
         Assertions.assertEquals(Blocks.of(IntStream.range(0, 1200).mapToLong(i -> Blocks.at(i, -i)).toArray()), read().chunks().get("world"));
     }
 
+    /** Otherwise whoever reads next begins with those that made it fail, and never gets any further. */
+    @Test
+    void chunksOfAReadingThatFailedAreForgotten() throws ConfigurateException {
+        this.land.put("getContainers", List.of(container("world", List.of(StandIn.of(ChunkCoordinate.class, Map.of())))));
+        LandReader reader = new LandReader(LandMarkersTest.settings(new ArrayList<>()), NewerLands.find(null), at -> null);
+        reader.land(StandIn.of(Land.class, this.land), WORLDS);
+        Assertions.assertThrows(AssertionError.class, reader::readChunks);
+        reader.forgetChunks();
+        Assertions.assertFalse(reader.readChunks());
+    }
+
     @Test
     void moneyPeopleAndAlliesAreAskedForWhenATextWantsThemAndTheOwnerAllowsIt() throws ConfigurateException {
         this.land.putAll(Map.of("getBalance", 12.5, "getUpkeepCosts", 3.0, "getTrustedPlayers", List.of(STEVE, ZOE),

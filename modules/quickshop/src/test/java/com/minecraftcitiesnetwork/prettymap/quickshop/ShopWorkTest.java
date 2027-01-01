@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -191,6 +192,26 @@ class ShopWorkTest {
         wait(2 * ShopWork.REST);
         Assertions.assertEquals(2, this.readings);
         Assertions.assertEquals(1, this.warnings.size());
+    }
+
+    /** QuickShop may be gone by then, and the map is. */
+    @Test
+    void afterTheEndNothingMoreIsReadOrShown() {
+        for (int number = 1; number < 6; number++) {
+            put(number < 3 ? this.west : this.east, number);
+        }
+        List<Integer> read = new ArrayList<>();
+        for (int number = 1; number < 6; number++) {
+            int shop = number;
+            this.meanwhile.put(shop, () -> read.add(shop));
+        }
+        this.meanwhile.put(1, () -> {
+            read.add(1);
+            this.work.stop();
+        });
+        this.work.tick();
+        Assertions.assertEquals(Set.of(1), Set.copyOf(read), "no more than the step in which it ended");
+        Assertions.assertEquals(Map.of(), this.shown);
     }
 
     @Test
