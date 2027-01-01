@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.web;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -15,9 +16,10 @@ import org.jetbrains.annotations.Nullable;
  * Knows how much memory answers need that visitors have not taken yet. Otherwise somebody who asks for thousands of files and reads
  * none of them would fill the memory that the game needs.
  *
- * <p>Each visitor may have some of the map on the way, and after that only a small part of what is still free. So it takes very many who take nothing
- * until others have to wait for them. Whoever wants more waits for a turn, which takes little memory, as the content is only read then. Slow
- * visitors get all files that way, a few at a time.
+ * <p>Each address may have some of the map on the way, and after that only a small part of what is still free. So it takes many addresses that take nothing
+ * until others have to wait for them. Behind one address may be a whole school, so there each connection may have only a third of what the others left: it
+ * takes about ten that take nothing until the rest of the school has to wait, or fewer with a small heap. Whoever wants more waits for a turn, which takes
+ * little memory, as the content is only read then. Slow visitors get all files that way, a few at a time.
  */
 final class OnTheWay {
 
@@ -50,14 +52,15 @@ final class OnTheWay {
         }
     }
 
-    private final LongSupplier nanos;
+    private LongSupplier nanos;
     private long most;
     /** All that is on the way, and what is kept free for contents that are being read. */
     private long size;
     private final long[] sizes = new long[Need.values().length];
     /** What many get at once, such as markers, is in memory only once. */
     private final Map<byte[], Held> contents = new IdentityHashMap<>();
-    private final Map<Long, Visitor> visitors = new HashMap<>();
+    private final Map<Long, Address> addresses = new HashMap<>();
+    private final Map<Place, Visitor> visitors = new HashMap<>();
     /** Visitors with requests that wait. Whoever got a turn goes to the end. */
     private final Queue<Visitor> waiting = new ArrayDeque<>();
     private boolean isClosed;
@@ -74,13 +77,29 @@ final class OnTheWay {
         }
     }
 
-    /** What one visitor has on the way. */
+    /** @param address see {@link VisitorLimit#numberOf} */
+    private record Place(long address, long connection) {
+    }
+
+    /** What all who come from one address have on the way. */
+    private static final class Address {
+
+        private final long[] sizes = new long[Need.values().length];
+        private int visitors;
+    }
+
+    /** What one connection has on the way. */
     private static final class Visitor {
 
+        private final Address address;
         private final Deque<Turn> waiting = new ArrayDeque<>(0);
         private final long[] sizes = new long[Need.values().length];
         /** When they last took something, or got something to take. */
         private long tookAt;
+
+        private Visitor(@NotNull Address address) {
+            this.address = address;
+        }
 
         private boolean isIdle() {
             return this.sizes[Need.WAITING.ordinal()] == 0 && hasNothingToTake();
@@ -94,7 +113,7 @@ final class OnTheWay {
     /** One request, until its visitor has the answer. */
     abstract static class Turn {
 
-        private final long number;
+        private final Place place;
         private final Need need;
         private long expected = UNKNOWN;
         /** Null while it neither runs nor waits. */
@@ -106,13 +125,21 @@ final class OnTheWay {
         /** Whether this was the first with its content, so that it counts for this visitor. */
         private boolean isFirst;
 
-        /** @param visitor see {@link VisitorLimit#numberOf} */
-        Turn(long visitor, boolean isForPage) {
-            this.number = visitor;
+        /**
+         * @param address    see {@link VisitorLimit#numberOf}
+         * @param connection another number for each one
+         */
+        Turn(long address, long connection, boolean isForPage) {
+            this.place = new Place(address, connection);
             this.need = isForPage ? Need.PAGE : Need.MAP;
         }
 
-        /** There is room now. Called with a lock, so it must not do the work itself. */
+        /** How many bytes are kept for it, besides a content that it has. */
+        final long room() {
+            return this.room;
+        }
+
+        /** There is room now. Called with a lock, so it must not do the work itself. When that cannot even begin, it may {@link #leave} at once. */
         abstract void goOn();
 
         /** Its visitor takes nothing, so there will be no turn. Called with a lock as well. */
@@ -137,6 +164,11 @@ final class OnTheWay {
         this.most = bytes;
     }
 
+    /** Another clock, for tests. */
+    synchronized void follow(@NotNull LongSupplier nanos) {
+        this.nanos = nanos;
+    }
+
     /** How many bytes are on the way now. */
     synchronized long size() {
         return this.size;
@@ -147,11 +179,38 @@ final class OnTheWay {
         return this.waiting.stream().mapToInt(visitor -> visitor.waiting.size()).sum();
     }
 
+    /** Whether nobody is left, for tests. */
+    synchronized boolean isEmpty() {
+        return this.size == 0 && this.visitors.isEmpty() && this.addresses.isEmpty() && this.contents.isEmpty() && this.waiting.isEmpty();
+    }
+
+    /** Whether all that is counted for visitors is counted for their addresses and for everybody as well, for tests. */
+    synchronized void check() {
+        for (int need = 0; need < this.sizes.length; need++) {
+            int kind = need;
+            Map<Address, Long> sums = new IdentityHashMap<>();
+            this.visitors.values().forEach(visitor -> sums.merge(visitor.address, visitor.sizes[kind], Long::sum));
+            boolean isRight = this.visitors.values().stream().allMatch(visitor -> visitor.sizes[kind] >= 0)
+                    && this.addresses.values().stream().allMatch(address -> address.sizes[kind] == sums.getOrDefault(address, 0L))
+                    // What somebody brought and others still have counts for nobody any more
+                    && sums.values().stream().mapToLong(Long::longValue).sum() <= this.sizes[kind];
+            if (!isRight) {
+                throw new IllegalStateException("Wrong sums of " + Need.values()[kind]);
+            }
+        }
+        if (Arrays.stream(this.sizes).sum() != this.size) {
+            throw new IllegalStateException("The parts are not the whole");
+        }
+    }
+
     private boolean fits(@NotNull Visitor visitor, @NotNull Need need, long more) {
         long all = this.sizes[need.ordinal()];
-        long mine = visitor.sizes[need.ordinal()];
+        long mine = visitor.address.sizes[need.ordinal()];
+        long own = visitor.sizes[need.ordinal()];
         long after = (need == Need.PAGE ? this.size : all) + more;
-        return mine + more <= (this.most * need.limit / 8 - after) / need.parts
+        long share = (this.most * need.limit / 8 - after) / need.parts;
+        // Whoever has something already leaves twice as much to others at the same address
+        return mine + more <= share && (need != Need.MAP || own == 0 || own + more <= (share - mine + own) / 3)
                 || mine == 0 && after <= this.most * need.limitOfFirst / 8
                 // Something very large gets its turn as well, once there is nothing else
                 || all == 0;
@@ -170,7 +229,7 @@ final class OnTheWay {
             return Room.NOW;
         }
         if (!mayWait || this.isClosed || !fits(visitor, Need.WAITING, EACH)) {
-            forgetIfIdle(turn.number, visitor);
+            forgetIfIdle(turn, visitor);
             return Room.NEVER;
         }
         turn.isWaiting = true;
@@ -211,7 +270,7 @@ final class OnTheWay {
             }
         } else {
             turn.expected = content.length;
-            forgetIfIdle(turn.number, visitor);
+            forgetIfIdle(turn, visitor);
         }
         wake();
         return isRoom;
@@ -233,7 +292,7 @@ final class OnTheWay {
                 refuse(visitor);
             }
             end(turn, visitor);
-            forgetIfIdle(turn.number, visitor);
+            forgetIfIdle(turn, visitor);
             wake();
         }
     }
@@ -250,7 +309,7 @@ final class OnTheWay {
         }
         waitsNoMore(turn, visitor);
         turn.visitor = null;
-        forgetIfIdle(turn.number, visitor);
+        forgetIfIdle(turn, visitor);
         wake();
         return true;
     }
@@ -285,16 +344,17 @@ final class OnTheWay {
     }
 
     private @NotNull Visitor visitor(@NotNull Turn turn) {
-        return this.visitors.computeIfAbsent(turn.number, number -> {
-            Visitor visitor = new Visitor();
+        return this.visitors.computeIfAbsent(turn.place, place -> {
+            Visitor visitor = new Visitor(this.addresses.computeIfAbsent(place.address, number -> new Address()));
+            visitor.address.visitors++;
             visitor.tookAt = this.nanos.getAsLong();
             return visitor;
         });
     }
 
-    private void forgetIfIdle(long number, @NotNull Visitor visitor) {
-        if (visitor.isIdle()) {
-            this.visitors.remove(number);
+    private void forgetIfIdle(@NotNull Turn turn, @NotNull Visitor visitor) {
+        if (visitor.isIdle() && this.visitors.remove(turn.place, visitor) && --visitor.address.visitors == 0) {
+            this.addresses.remove(turn.place.address);
         }
     }
 
@@ -309,6 +369,7 @@ final class OnTheWay {
             visitor.tookAt = this.nanos.getAsLong();
         }
         visitor.sizes[need.ordinal()] += more;
+        visitor.address.sizes[need.ordinal()] += more;
         this.sizes[need.ordinal()] += more;
         this.size += more;
     }
@@ -319,6 +380,7 @@ final class OnTheWay {
         if (content != null) {
             if (turn.isFirst) {
                 visitor.sizes[turn.need.ordinal()] -= content.length;
+                visitor.address.sizes[turn.need.ordinal()] -= content.length;
             }
             Held held = this.contents.get(content);
             if (--held.count == 0) {
@@ -336,7 +398,8 @@ final class OnTheWay {
         boolean isAny = !this.isClosed;
         while (isAny) {
             isAny = false;
-            for (int left = this.waiting.size(); left > 0; left--) {
+            // Whoever leaves at once wakes others, and then fewer are left here
+            for (int left = this.waiting.size(); left > 0 && !this.waiting.isEmpty(); left--) {
                 Visitor visitor = this.waiting.remove();
                 if (isStill(visitor) && !visitor.hasNothingToTake()) {
                     refuse(visitor);

@@ -43,7 +43,7 @@ final class WebServer implements AutoCloseable {
     private static final int MOST_THREADS = 16;
     private static final int LEAST_THREADS = 4;
     /** So many requests are answered at once. What waits for its turn or for the visitor does not count. */
-    private static final int MOST_LIGHT_THREADS = 1000;
+    static final int MOST_LIGHT_THREADS = 1000;
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
@@ -82,6 +82,7 @@ final class WebServer implements AutoCloseable {
     private final Server server;
     private final Logger logger;
     private final Duration renewal;
+    private volatile Duration silence = SILENCE;
     /** Null while the map cannot be opened. Guarded by this. */
     private Door door;
 
@@ -105,6 +106,11 @@ final class WebServer implements AutoCloseable {
         made.addBean(new NetworkConnectionLimit(MOST_CONNECTIONS, made));
         run(made::start);
         return made;
+    }
+
+    /** Whoever takes nothing for so long is cut off, from the next address on. For tests, as nobody wants to wait for that. */
+    void cutOffAfter(@NotNull Duration silence) {
+        this.silence = silence;
     }
 
     /** The port that is open, or -1. */
@@ -217,7 +223,7 @@ final class WebServer implements AutoCloseable {
         connector.setHost(address.host());
         connector.setPort(address.port());
         connector.setAcceptQueueSize(WAITING_CONNECTIONS);
-        connector.setIdleTimeout(SILENCE.toMillis());
+        connector.setIdleTimeout(this.silence.toMillis());
         return new Door(address, connector, https);
     }
 

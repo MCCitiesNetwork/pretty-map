@@ -19,11 +19,16 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,6 +45,9 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(20)
 class MapServerTest {
 
+    /** How the headers of a good answer begin over HTTP/2. */
+    private static final byte OK = (byte) 0x88;
+
     @TempDir
     private Path folder;
     private final LiveFeed feed = new LiveFeed();
@@ -48,6 +56,10 @@ class MapServerTest {
     private MapServer.Card card = new MapServer.Card("Map", "", false, false, "", null);
     private String title = "Map";
     private boolean isApiOn;
+    private volatile boolean isBroken;
+    private final CountDownLatch answers = new CountDownLatch(1);
+    private volatile boolean isSlow;
+    private Runnable onRead = () -> { };
     private byte[] list = {1, 2, 3};
     private String link = "";
     private WebRules rules = WebRules.USUAL;
@@ -68,11 +80,31 @@ class MapServerTest {
                 new LinkPreviews(id -> new LinkPreviews.World("overworld", "Overworld", WorldKind.LAND, new int[] {0, 0, 900},
                         LinkPreviews.Colours.USUAL,
                         (level, x, z) -> null), () -> true, () -> false), () -> this.link,
-                new WebApi(() -> this.isApiOn, () -> this.rules, List::of, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
+                new WebApi(() -> this.isApiOn, () -> this.rules, this::worlds, new SomeExtras()), () -> this.rules, Logger.getLogger("test"));
         this.server.moveTo(new WebAddress("127.0.0.1", 0, null));
     }
 
+    private @NotNull List<WebApi.Shown> worlds() {
+        breakOff();
+        try {
+            while (this.isSlow && !this.answers.await(1, TimeUnit.SECONDS)) {
+                Thread.yield();
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        return List.of();
+    }
+
+    private void breakOff() {
+        if (this.isBroken) {
+            throw new NoClassDefFoundError("made up, as when somebody replaces the jar");
+        }
+    }
+
     private @Nullable MapFile read(@NotNull String path, long wanted, long has) throws IOException {
+        breakOff();
+        this.onRead.run();
         if (path.startsWith("tops/")) {
             return new MapFile(path.getBytes(StandardCharsets.UTF_8), false);
         }
@@ -108,6 +140,7 @@ class MapServerTest {
 
     @AfterEach
     void stop() {
+        this.answers.countDown();
         this.server.close();
         this.client.close();
     }
@@ -202,6 +235,116 @@ class MapServerTest {
         }
     }
 
+    private void waitUntilNothingIsOnTheWay() throws InterruptedException {
+        while (this.server.onTheWay().size() > 0) {
+            Thread.sleep(5);
+        }
+    }
+
+    /** Or nobody gets the map any more after some hundred of them, until the server starts anew. */
+    @Test
+    void whatBreaksOffKeepsNoRoom() throws IOException, InterruptedException {
+        this.isApiOn = true;
+        this.isBroken = true;
+        for (String path : List.of("/data/0/-1_2.gz?v=5", "/api/v1/worlds", "/api/v1/worlds")) {
+            Assertions.assertEquals(500, get(path).statusCode());
+            waitUntilNothingIsOnTheWay();
+        }
+        this.isBroken = false;
+        Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5").body());
+    }
+
+    /** What plugins take long to say counts from the beginning. */
+    @Test
+    void whoeverWaitsForAnAnswerOfTheApiCounts() throws IOException, InterruptedException {
+        this.isApiOn = true;
+        this.isSlow = true;
+        CompletableFuture<HttpResponse<String>> answer = this.client.sendAsync(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.server.port() + "/api/v1/worlds")).build(), HttpResponse.BodyHandlers.ofString());
+        while (this.server.onTheWay().size() == 0) {
+            Thread.sleep(5);
+        }
+        this.answers.countDown();
+        Assertions.assertEquals(200, answer.join().statusCode());
+        waitUntilNothingIsOnTheWay();
+    }
+
+    /** As behind a tunnel: one who takes nothing must not hold up all others, but may not get more by asking for many at once either. */
+    @Test
+    void behindAProxyThatNamesNobodyEachConnectionCounts() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(20 << 20);
+        try (Streams first = new Streams(this.server.port(), 0)) {
+            first.ask(1, "/data/0/7_7.gz?v=5");
+            first.headersOf(1);
+            first.ask(3, "/data/0/-1_2.gz?v=5");
+            while (this.server.onTheWay().waiting() == 0) {
+                Thread.sleep(5);
+            }
+            Assertions.assertEquals("piece", get("/data/0/-1_2.gz?v=5").body());
+            Assertions.assertEquals(1, this.server.onTheWay().waiting());
+            // Whoever takes back what waits hears nothing, and nobody keeps it
+            first.takeBack(3);
+            while (this.server.onTheWay().waiting() > 0) {
+                Thread.sleep(5);
+            }
+            Assertions.assertTrue(this.server.onTheWay().size() > 8 << 20);
+        }
+        waitUntilNothingIsOnTheWay();
+    }
+
+    /** Nobody can know whether there is room later, but whoever has waited for so long gets an answer. */
+    @Test
+    void whoeverWaitsInVainHearsSo() throws IOException {
+        AtomicLong now = new AtomicLong();
+        OnTheWay onTheWay = this.server.onTheWay();
+        onTheWay.follow(now::get);
+        onTheWay.allow(8 << 20);
+        // Somebody elsewhere has all there is
+        Assertions.assertTrue(onTheWay.take(new OnTheWay.Turn(1, 1, false) {
+            @Override
+            void goOn() {
+                Assertions.fail("it has its turn");
+            }
+
+            @Override
+            void tooLate() {
+                Assertions.fail("it has its turn");
+            }
+        }, new byte[8 << 20]));
+        this.server.cutOffAfter(Duration.ofMillis(100));
+        // Under another name, or nothing would change
+        this.server.moveTo(new WebAddress("localhost", 0, null));
+        try (Streams visitor = new Streams(this.server.port(), 1 << 16)) {
+            visitor.ask(1, "/data/0/-1_2.gz?v=5");
+            while (onTheWay.waiting() == 0) {
+                Thread.yield();
+            }
+            now.addAndGet(OnTheWay.PATIENCE + 1);
+            Assertions.assertNotEquals(OK, visitor.headersOf(1).content()[0]);
+            Assertions.assertEquals(0, onTheWay.waiting());
+        }
+    }
+
+    /** Room may come free between two looks, and then nobody else would say so. */
+    @Test
+    void whoeverFindsRoomAtLastGoesOnAtOnce() throws IOException, InterruptedException {
+        Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
+        this.server.onTheWay().allow(20 << 20);
+        AtomicBoolean isRead = new AtomicBoolean();
+        // The clock is asked when somebody new comes, which is right before the second look
+        this.server.onTheWay().follow(() -> {
+            if (isRead.get()) {
+                this.server.onTheWay().allow(200 << 20);
+            }
+            return 0;
+        });
+        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+            this.onRead = () -> isRead.set(true);
+            Assertions.assertEquals(8 << 20, get("/data/0/7_7.gz?v=5", "X-Forwarded-For", "192.0.2.2").body().length());
+        }
+    }
+
     /** Or whoever takes none of them fills the memory with refusals. */
     @Test
     @Timeout(20)
@@ -228,6 +371,11 @@ class MapServerTest {
         try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
             Assertions.assertEquals(200, get("/", "X-Forwarded-For", "192.0.2.2").statusCode());
             Assertions.assertEquals(200, get("/view.js", "X-Forwarded-For", "192.0.2.2").statusCode());
+            // So are pictures that a page asks for only once
+            this.server.show(List.of(sample()));
+            Assertions.assertEquals(200, get("/icons/shop.png", "X-Forwarded-For", "192.0.2.1").statusCode());
+            Assertions.assertEquals("face", get("/data/parts/sample/0a1b.png", "X-Forwarded-For", "192.0.2.1").body());
+            Assertions.assertEquals(0, this.server.onTheWay().waiting());
         }
     }
 
