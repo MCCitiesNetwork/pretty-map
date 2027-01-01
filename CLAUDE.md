@@ -80,7 +80,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `rest` counts how many frames the screen allows while nothing is drawn. The page also sleeps then, and that time must not count, or a slow computer passes for a smooth one.
   That number falls when a browser gives fewer frames for a while, such as on battery or on a screen with 30. The page then takes on detail until it draws just as few, and must notice when there are more again: pictures that
   come quicker, also those where only people move (`stir`), raise the number and take back what was tried since. Before that a page stayed at half of its frames until somebody opened it again.
-  Right after the map has moved the last pictures still wait for the chip, so only the quickest frames count (`Pace`). Where they are few all the same (`BUSY`) there is no more detail.
+  Uneven frames must not cost detail, so the mean of a look counts (`Pace`), never its quickest frames, and only a few looks in a row (`SURE`) that show many more say that more are possible. Few frames (`BUSY`) allow no more detail.
+  Screens of 120 Hz count as 60 everywhere (`ENOUGH`).
 - Height counts as distance in `choose.js` only above the roofs of the land that the camera looks at (`Camera.land`). Counted from the sea, a whole mountain lost its real
   blocks as soon as somebody leaned a little. `Camera.y` is no help there: it is up in the air while the camera follows somebody who flies.
 - `PageFiles` names the scripts by a folder that changes with any of them, so browsers keep them for good. It finds them by

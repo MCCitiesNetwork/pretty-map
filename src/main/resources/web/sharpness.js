@@ -35,8 +35,6 @@ const ASLEEP = 200;
 const SLOW_LOOKS = 1, SMOOTH_LOOKS = 5;
 /** So many milliseconds after the last slow look more detail is tried again, once: maybe a game kept the graphics chip busy. */
 const AGAIN = 15_000;
-/** So many frames one after the other say how many the screen can show. */
-const IN_ONE_GO = 6;
 /** Until the first picture is complete, but no longer than this, a low frame rate says nothing. */
 const SETTLED = 10_000;
 /** Shares of the frames that the screen can show. */
@@ -45,6 +43,8 @@ const SMOOTH = .93, POOR = .75;
 const LEAPS = [[.15, 4], [.4, 2], [1, 1]];
 /** Below this share of the frames that were possible before, the screen or the battery has a new limit. */
 const CAPPED = .7;
+/** Many more frames than were possible at the last rest count after so many looks in a row: uneven frames look like that now and then. */
+const SURE = 4;
 /** Nobody needs more frames per second than this, even if the screen can show them. */
 const ENOUGH = 60;
 /** No screen and no battery allows fewer. With less than this at rest something else keeps the chip busy, such as a game. */
@@ -74,6 +74,8 @@ export class Sharpness {
 	#resting = new Pace();
 	/** The same while only people move in the picture, which takes time as well. */
 	#stirring = new Pace();
+	/** So many looks in a row had many more frames than are possible: while the city was drawn, and while only people moved. */
+	#more = { drawn: 0, stirred: 0 };
 	/** The step and the best one at the last rest, and whether a limit was known then. */
 	#rested;
 	#fixed = null;
@@ -156,6 +158,7 @@ export class Sharpness {
 			}
 		}
 		this.#possible = possible;
+		this.#more = { drawn: 0, stirred: 0 };
 		this.#noteRest();
 	}
 
@@ -165,8 +168,22 @@ export class Sharpness {
 		this.#resting.stop();
 		const possible = this.#stirring.tick(now);
 		if (!possible || possible < this.#possible * CAPPED) return;
-		this.#possible = Math.max(this.#possible, possible);
-		this.#noteRest();
+		if (!this.#allowsMore('stirred', possible)) this.#noteRest();
+	}
+
+	/**
+	 * At the last rest something else kept the chip busy, such as a game, or a battery allowed fewer frames. There may be no other rest for a
+	 * long time. Returns whether there are many more now.
+	 */
+	#allowsMore(how, frames) {
+		const isMore = frames * CAPPED > this.#possible;
+		this.#more[how] = isMore ? this.#more[how] + 1 : 0;
+		if (this.#more[how] < SURE) return isMore;
+		// What was tried since then only looked smooth
+		this.#at = Math.max(this.#at, this.#rested.at);
+		this.#possible = frames;
+		this.#more = { drawn: 0, stirred: 0 };
+		return isMore;
 	}
 
 	/** Something was drawn that says nothing about how fast the city is. */
@@ -188,12 +205,7 @@ export class Sharpness {
 		this.#frames++;
 		if (now - this.#since <= LOOK_EVERY || this.#frames < FEWEST) return;
 		this.framesPerSecond = Math.round(this.#frames * 1000 / (now - this.#since));
-		// At the last rest something else kept the chip busy, such as a game. There may be no other rest for a long time
-		if (this.framesPerSecond * SMOOTH > this.#possible) {
-			// So what was tried since then only looked smooth
-			if (this.framesPerSecond * CAPPED > this.#possible) this.#at = Math.max(this.#at, this.#rested.at);
-			this.#possible = Math.min(ENOUGH, this.framesPerSecond);
-		}
+		this.#allowsMore('drawn', Math.min(ENOUGH, this.framesPerSecond));
 		if (this.#isSettled && this.#fixed === null) this.#adapt(now, isLoading);
 		this.#frames = 0;
 		this.#since = now;
@@ -280,30 +292,21 @@ export class Sharpness {
 class Pace {
 	#since = 0;
 	#last = -Infinity;
-	#begun = 0;
 	#frames = 0;
-	#most = 0;
 
-	/**
-	 * There was a frame. Returns now and then how many there are in a second, at the quickest: right after the map has moved a
-	 * busy chip still draws the last pictures, and nothing comes for a while.
-	 */
+	/** There was a frame. Returns now and then how many there are in a second. */
 	tick(now) {
 		// The page slept, which says nothing about the screen: with that a slow computer would count as smooth
 		if (now - this.#last > ASLEEP) {
-			this.#since = this.#begun = now;
-			this.#frames = this.#most = 0;
-		} else if (++this.#frames === IN_ONE_GO) {
-			this.#most = Math.max(this.#most, IN_ONE_GO * 1000 / (now - this.#begun));
-			this.#begun = now;
+			this.#since = now;
 			this.#frames = 0;
-		}
+		} else this.#frames++;
 		this.#last = now;
-		if (!this.#most || now - this.#since < LOOK_EVERY) return null;
-		const most = Math.min(ENOUGH, this.#most);
+		if (now - this.#since < LOOK_EVERY) return null;
+		const possible = Math.min(ENOUGH, this.#frames * 1000 / (now - this.#since));
 		this.#since = now;
-		this.#most = 0;
-		return most;
+		this.#frames = 0;
+		return possible;
 	}
 
 	stop() {

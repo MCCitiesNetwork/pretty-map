@@ -300,8 +300,51 @@ test('while only people move in the picture it learns as well that more frames a
 	// A battery allowed 30, and at 30 more detail was smooth
 	let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30);
 	assert.equal(sharpness.detail.blocks, BEST);
-	for (const end = now + SECOND; now < end; now += FRAME) sharpness.stir(now);
+	for (const end = now + 3 * SECOND; now < end; now += FRAME) sharpness.stir(now);
 	assert.ok(goOn(sharpness, now, 60, OLD_CHIP.speed).slow < 5);
+});
+
+test('it learns that also when somebody moves the map again and again meanwhile', () => {
+	const sharpness = new Sharpness(undefined, OLD_CHIP.name);
+	let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30), slow;
+	for (let round = 0; round < 8; round++) {
+		for (const end = now + 1.3 * SECOND; now < end; now += FRAME) sharpness.stir(now);
+		({ now, slow } = goOn(sharpness, now, 5, OLD_CHIP.speed));
+	}
+	assert.equal(slow, 0);
+});
+
+test('uneven frames cost no detail', () => {
+	// One frame in a while comes too early, and the next one too late
+	for (const often of [7, 10, 20, 33]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		let now = SECOND, count = 0;
+		const next = () => now += FRAME * (++count % often === 0 ? 1 : count % often === 1 && count > 1 ? 3 : 2);
+		for (let round = 0; round < 12; round++) {
+			for (const end = now + SECOND; now < end;) sharpness.rest(next());
+			for (const end = now + 2 * SECOND; now < end;) sharpness.stir(next());
+			for (const end = now + 5 * SECOND; now < end;) sharpness.count(next(), false);
+		}
+		assert.equal(sharpness.detail.blocks, BEST, `one in ${often}`);
+	}
+});
+
+test('a few quick looks do not count as what the screen can show', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	let now = rest(sharpness, SECOND, 30);
+	// Now and then the frames come twice as quickly for a moment
+	for (let round = 0; round < 10; round++) now = move(sharpness, move(sharpness, now, 1, 60), 5, 30);
+	assert.equal(sharpness.detail.blocks, BEST);
+});
+
+test('screens with more than 60 frames a second get all detail, also without any rest', () => {
+	for (const frames of [75, 90, 120, 144, 240]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		move(sharpness, SECOND, 60, frames);
+		assert.equal(sharpness.detail.blocks, BEST, `${frames} Hz`);
+	}
 });
 
 test('few frames while people move say nothing about the screen', () => {
