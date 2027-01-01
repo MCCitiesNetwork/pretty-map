@@ -71,6 +71,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- Whoever takes a patch off `ledger.drawn()` also takes its view (`views.take`). Otherwise the next change there draws only itself, and the patch counts as drawn while the rest of it is lost.
 - `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
   has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first

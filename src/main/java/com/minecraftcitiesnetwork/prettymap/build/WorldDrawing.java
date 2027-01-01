@@ -230,8 +230,12 @@ final class WorldDrawing {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
             // The files of that land are written before the ledger is, so after a kill in between only this tells of it
             note(lost.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS + CHUNKS / 2, patch.z() * CHUNKS + CHUNKS / 2)).collect(Collectors.toSet()));
-            lost.forEach(this.ledger.drawn()::remove);
-            lost.forEach(this::touchAfar);
+            for (ChunkLedger.Place patch : lost) {
+                this.ledger.drawn().remove(patch);
+                // Or the next change there would only draw itself, and the patch would count as drawn
+                this.views.take(patch);
+                touchAfar(patch);
+            }
             this.isUnsaved = true;
         }
         this.ground.forgetLost();
@@ -1010,15 +1014,15 @@ final class WorldDrawing {
             if (this.light != null && !isChange) {
                 this.light.finish(place, this.ledger.drawn()::contains, System.currentTimeMillis());
             }
+            if (isChange) {
+                this.views.keep(place, view, System.currentTimeMillis());
+            }
             if (this.ground.hasLost()) {
                 drawLostLand();
             }
             this.failed.remove(place);
             this.broken.remove(place);
             this.isUnsaved = true;
-            if (isChange) {
-                this.views.keep(place, view, System.currentTimeMillis());
-            }
             return true;
         } catch (IOException ex) {
             fail(place);
