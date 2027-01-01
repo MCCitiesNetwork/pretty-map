@@ -314,6 +314,24 @@ test('it learns that also when somebody moves the map again and again meanwhile'
 	assert.equal(slow, 0);
 });
 
+test('it learns that also from a chip that is only a little too slow, with whole pictures among those of the people', () => {
+	// Browsers show some pictures of such a chip after one frame of the screen and some after two, here 40 or 48 in a second
+	for (const [drawn, stirred] of [[[1, 2], [1]], [[1, 1, 1, 2], [1, 1, 1, 2]]]) {
+		kept.clear();
+		const sharpness = new Sharpness(undefined, CHIP.name);
+		let now = move(sharpness, rest(sharpness, SECOND, 30), 60, 30), isSmooth, count = 0;
+		assert.equal(sharpness.detail.blocks, BEST);
+		const next = frames => now += FRAME * (sharpness.detail.blocks === BEST ? frames[count++ % frames.length] : 1);
+		for (let round = 0; round < 8; round++) {
+			let i = 0;
+			for (const end = now + 1.3 * SECOND; now < end; next(stirred)) i++ % 9 < 3 ? sharpness.count(now, false) : sharpness.stir(now);
+			isSmooth = sharpness.detail.blocks < BEST;
+			for (const end = now + 5 * SECOND; now < end; next(drawn)) sharpness.count(now, false);
+		}
+		assert.ok(isSmooth, `frames after ${drawn} of the screen`);
+	}
+});
+
 test('uneven frames cost no detail', () => {
 	// One frame in a while comes too early, and the next one too late
 	for (const often of [7, 10, 20, 33]) {

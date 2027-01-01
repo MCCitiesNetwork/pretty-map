@@ -74,6 +74,9 @@ export class Sharpness {
 	#resting = new Pace();
 	/** The same while only people move in the picture, which takes time as well. */
 	#stirring = new Pace();
+	/** The same while the city is drawn. */
+	#drawing = new Pace();
+	#stirredAt = -Infinity;
 	/** So many looks in a row had many more frames than are possible: while the city was drawn, and while only people moved. */
 	#more = { drawn: 0, stirred: 0 };
 	/** The step and the best one at the last rest, and whether a limit was known then. */
@@ -162,26 +165,33 @@ export class Sharpness {
 		this.#noteRest();
 	}
 
-	/** Only what moves in front of the city was drawn. That may take long, but there can be at least as many frames as it gets. */
+	/** Only what moves in front of the city was drawn. */
 	stir(now) {
 		this.#since = null;
 		this.#resting.stop();
+		this.#stirredAt = now;
+		this.#lookAtStirred(now);
+	}
+
+	/** Drawing people may take long as well, but there can be at least as many frames as they get. */
+	#lookAtStirred(now) {
 		const possible = this.#stirring.tick(now);
 		if (!possible || possible < this.#possible * CAPPED) return;
-		if (!this.#allowsMore('stirred', possible)) this.#noteRest();
+		if (!this.#allowsMore('stirred', possible, this.#stirring)) this.#noteRest();
 	}
 
 	/**
 	 * At the last rest something else kept the chip busy, such as a game, or a battery allowed fewer frames. There may be no other rest for a
 	 * long time. Returns whether there are many more now.
 	 */
-	#allowsMore(how, frames) {
+	#allowsMore(how, frames, { usual }) {
 		const isMore = frames * CAPPED > this.#possible;
 		this.#more[how] = isMore ? this.#more[how] + 1 : 0;
 		if (this.#more[how] < SURE) return isMore;
 		// What was tried since then only looked smooth
 		this.#at = Math.max(this.#at, this.#rested.at);
-		this.#possible = frames;
+		// A few long frames among them are the fault of the chip, and not of the screen
+		this.#possible = Math.max(frames, usual);
 		this.#more = { drawn: 0, stirred: 0 };
 		return isMore;
 	}
@@ -195,7 +205,11 @@ export class Sharpness {
 
 	count(now, isLoading) {
 		this.#resting.stop();
-		this.#stirring.stop();
+		// Among pictures where only people move there are whole ones now and then, and without those no look would ever be long enough
+		if (now - this.#stirredAt < ASLEEP) this.#lookAtStirred(now);
+		else this.#stirring.stop();
+		const possible = this.#drawing.tick(now);
+		if (possible) this.#allowsMore('drawn', possible, this.#drawing);
 		this.#isSettled ||= !isLoading || now > SETTLED;
 		if (this.#since === null) {
 			this.#since = now;
@@ -205,7 +219,6 @@ export class Sharpness {
 		this.#frames++;
 		if (now - this.#since <= LOOK_EVERY || this.#frames < FEWEST) return;
 		this.framesPerSecond = Math.round(this.#frames * 1000 / (now - this.#since));
-		this.#allowsMore('drawn', Math.min(ENOUGH, this.framesPerSecond));
 		if (this.#isSettled && this.#fixed === null) this.#adapt(now, isLoading);
 		this.#frames = 0;
 		this.#since = now;
@@ -288,24 +301,27 @@ export class Sharpness {
 	}
 }
 
-/** Counts the frames that a screen shows while little or nothing is drawn. */
+/** Counts the frames that a screen shows. */
 class Pace {
 	#since = 0;
 	#last = -Infinity;
-	#frames = 0;
+	#gaps = [];
+	/** How many frames a second there would be if all took as long as most of them did in the last look. */
+	usual = 0;
 
 	/** There was a frame. Returns now and then how many there are in a second. */
 	tick(now) {
 		// The page slept, which says nothing about the screen: with that a slow computer would count as smooth
 		if (now - this.#last > ASLEEP) {
 			this.#since = now;
-			this.#frames = 0;
-		} else this.#frames++;
+			this.#gaps = [];
+		} else this.#gaps.push(now - this.#last);
 		this.#last = now;
 		if (now - this.#since < LOOK_EVERY) return null;
-		const possible = Math.min(ENOUGH, this.#frames * 1000 / (now - this.#since));
+		const gaps = this.#gaps.sort((a, b) => a - b), possible = Math.min(ENOUGH, gaps.length * 1000 / (now - this.#since));
+		this.usual = Math.min(ENOUGH, 1000 / gaps[gaps.length >> 1]);
 		this.#since = now;
-		this.#frames = 0;
+		this.#gaps = [];
 		return possible;
 	}
 

@@ -420,6 +420,19 @@ Measured on an M4 in Chrome, in a city with 3,000 claims.
 | One copy of the tables of blocks for all workers | 8 MB | Browsers allow shared memory only to pages with two more headers, and those would shut out pictures and scripts from other websites that owners may have added. |
 | Giving the pictures of blocks back once they are on the graphics chip | 1.5 MB | When another resource pack comes while the first one is still being read, they would be missing. |
 
+### Seeing that the screen shows more frames again
+
+When a battery or a game allowed only 30 frames a second and then no longer does, the page has to notice, or it stays at 30 to 40 frames with more detail than the chip can draw. With people in the picture it may never rest, and only a rest shows for certain what the screen can do.
+Measured with made-up frames: 100 chips of different speed, which somebody uses for 40 seconds after the limit is gone, with people walking in the picture. Before, half of them stayed below 50 frames for more than 35 of these seconds. Now it is 7. In a real browser it needs somebody to look at the people for some four seconds: with pauses of 1.3 seconds it noticed once in three times.
+
+| Idea | Seconds below 50 frames | Why it was left out |
+| --- | --- | --- |
+| Taking the quickest six frames in a row as what the screen can show | 31 | Frames that come unevenly cost detail: with 30 frames a second and one pair of 20 uneven, only 22 of 40 visits ended with all detail. Before and now it is 40. |
+| Only the mean of each look, without whole pictures between those where only people move | 35 | Browsers mix both all the time, so a look was never long enough. Such a chip shows 35 to 40 frames a second, which is too few to tell from uneven ones. |
+| Counting how many frames come after a single one of the screen while the city is drawn | 35 | It helps only some chips, and screens that jump between 30 and 60 frames end with 1.8 instead of 3.0 blocks of detail. |
+| Believing a mean that is only a quarter higher, when most frames come after a single one of the screen | 7 | In a browser it noticed one time more out of three, but screens that jump between 30 and 60 frames end with 2.7 instead of 2.8 blocks. |
+| Three looks in a row instead of four | 7 | The same screens end with 2.8 instead of 2.9 blocks. |
+
 ### What the graphics chip needs while something moves
 
 On a Mac the browser's process for the graphics chip takes about 1 GB while somebody roams a city, and only 250 MB of that are the pieces. Chips that draw in tiles, as in all newer Macs, iPhones and most phones, first
@@ -431,5 +444,5 @@ write down every corner that is not cut away. That was 296 MB for 1.5 million fa
 
 What went in: a page that nobody looks at keeps only what is in its picture, and the rough city on all sides. After 30 seconds the process has 105 instead of 309 MB of textures, and 61 instead of 122 in the view of a phone.
 
-- Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and turned around at once saw sea in up to 39 percent of the picture, and after zooming out in all of it, for a tenth to a quarter of a second.
+- Letting go of the rough city as well: 18 MB less, 13 on a phone. Whoever came back and moved the map at once saw sea, often in the whole picture, until the files were there: 300 milliseconds with a network that takes as long.
 - Keeping the rough city without the pictures it wears: 8 MB less, 3 on a phone, but its pieces are drawn with them.
