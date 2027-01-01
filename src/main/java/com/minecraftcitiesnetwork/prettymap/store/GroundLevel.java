@@ -149,11 +149,11 @@ final class GroundLevel {
             this.files.put(place, empty);
             try {
                 this.broken.mend(areaOf(key));
-            } catch (IOException | UncheckedIOException other) {
+            } catch (IOException | UncheckedIOException failure) {
                 // Or it would pass for empty land the next time
                 this.files.remove(place);
                 forgetLast();
-                throw other;
+                throw failure;
             }
             return empty;
         }
