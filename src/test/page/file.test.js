@@ -25,3 +25,9 @@ test('what came only in part is no file, and neither is a page of a web server i
 	await assert.rejects(load('a', file.slice(0, 2)));
 	await assert.rejects(load('a', new TextEncoder().encode('<!DOCTYPE html><p>Please wait for a moment</p>').buffer));
 });
+
+test('a damaged file that seems to be far too long takes no memory', async () => {
+	const file = packed(bytes), length = 900_000_000;
+	new DataView(file).setUint32(file.byteLength - 4, length, true);
+	await assert.rejects(load('a', file), /damaged/);
+});

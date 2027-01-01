@@ -428,3 +428,11 @@ test('a slow computer that knows its limit does not try more after a minute', ()
 	const { slow } = visit(OLD_CHIP, 60), long = visit(OLD_CHIP, 600);
 	assert.ok(long.slow <= slow + 1, `${long.slow} seconds in ten minutes, and ${slow} in one`);
 });
+
+test('on a screen with 120 frames a second nobody loses detail for having only 70', () => {
+	const sharpness = new Sharpness(undefined, CHIP.name);
+	const now = move(sharpness, rest(sharpness, SECOND, 120), 60, 120);
+	assert.equal(sharpness.detail.blocks, BEST);
+	move(sharpness, now, 20, 70);
+	assert.equal(sharpness.detail.blocks, BEST);
+});

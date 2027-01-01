@@ -41,6 +41,17 @@ test('a picture with more labels than there is room for does not paint all of th
 	assert.ok(sheet.version - before <= 1);
 });
 
+test('names of two sizes that come and go by turns do not clear everything away in each picture', () => {
+	const sheet = new Sheet(gl, () => {}), groups = [labels(900, 30), labels(900, 60, 5000)];
+	sheet.setSizes(2);
+	// Long enough each time that what the others left behind is old
+	const drawOne = i => draw(sheet, groups[Math.floor(i / 3) % 2]);
+	for (let i = 0; i < 120; i++) drawOne(i);
+	const before = sheet.version;
+	for (let i = 0; i < 60; i++) drawOne(i);
+	assert.ok(sheet.version - before <= 1, `${sheet.version - before} times in 60 pictures`);
+});
+
 /** A graphics chip that notes what it gets, and refuses some canvases as WebGL does. `isOn` are the switches that were left on. */
 function strictChip(refuses) {
 	const taken = [], isOn = new Set();

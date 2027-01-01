@@ -84,3 +84,12 @@ test('while nobody looks only what is in the picture stays, and the rest can be 
 	assert.deepEqual([3, 4].map(x => pieces.find(LEVEL, x, 0)), shown);
 	assert.equal(pieces.get(LEVEL, 5, 0, 0, false).state, 'wanted');
 });
+
+test('a mast that is higher than the rough heights say counts for its place and all coarser ones', () => {
+	const pieces = new Pieces(gl, city, () => { }), places = [[LEVEL, 0, 0], [LEVEL + 1, 0, 0]], HIGH = 150;
+	for (const place of places) assert.ok(pieces.topOf(...place) < HIGH);
+	const piece = pieces.get(LEVEL, 0, 0, 0, false);
+	worker.onmessage({ data: { id: `0 ${piece.id}`, solid: new Uint32Array(2), clear: new Uint32Array(0), lo: 0, h: HIGH / 2, ms: 1, parts: [] } });
+	pieces.unpack();
+	for (const place of places) assert.equal(pieces.topOf(...place), HIGH);
+});
