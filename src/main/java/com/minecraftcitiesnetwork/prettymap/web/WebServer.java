@@ -43,6 +43,8 @@ final class WebServer implements AutoCloseable {
 
     private static final int MOST_THREADS = 16;
     private static final int LEAST_THREADS = 4;
+    /** So many requests are answered at once. What waits for its turn or for the visitor does not count. */
+    private static final int MOST_LIGHT_THREADS = 1000;
     /** The game needs files and connections too, so visitors may not take all that the system allows. */
     private static final int MOST_CONNECTIONS = 4000;
     private static final int WAITING_CONNECTIONS = 256;
@@ -97,7 +99,7 @@ final class WebServer implements AutoCloseable {
         threads.setName("PrettyMap web");
         threads.setDaemon(true);
         threads.setReservedThreads(0);
-        threads.setVirtualThreadsExecutor(VirtualThreads.getDefaultVirtualThreadsExecutor());
+        threads.setVirtualThreadsExecutor(new LightThreads(VirtualThreads.getDefaultVirtualThreadsExecutor(), MOST_LIGHT_THREADS));
         Server made = new Server(threads, null, new ArrayByteBufferPool(-1, -1, -1, Integer.MAX_VALUE, MOST_BUFFERS, MOST_BUFFERS));
         made.setStopTimeout(0);
         made.setHandler(new ToHttps(handler));

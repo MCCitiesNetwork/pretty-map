@@ -56,6 +56,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   2 to 3 kB. Only who waits for more than 25 seconds without taking anything hears 503, always without content, as refusals would wait as well. The files of the page itself have a
   part that is kept free of all else: browsers never ask again for a script that did not come. So whatever sends an answer goes through `MapServer.send`.
 - `Trouble` cuts off connections with HTTP/2 that ask and take back at once. Jetty counts two kinds of messages alike that browsers send for small files and that attackers send.
+- `LightThreads` limits how many requests are answered at once, before anything can count them. Jetty begins each on a thread of its own, and with thousands of connections these alone fill the memory.
 - `WebApi` answers other websites under `/api/v1/`, only while `web-api` is on. Its addresses and what they give are fixed: add to them, but
   change nothing (`docs/api.md`). It must not tell more than pages hear. A module answers there with `LiveFeed.answer`, which any thread may
   call, so it only promises the answer. `Proxies` says whose
