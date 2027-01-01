@@ -2,7 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +37,8 @@ class MountWatchTest {
 
     /** As many as the largest mount carries. For who may be seen the kind of mount makes no difference. */
     private static final int SEATS = 4;
+    /** More than all steps of one tick may take, in nanoseconds. */
+    private static final long LONG = 1_100_000;
 
     private final LiveFeed feed = new LiveFeed();
     private final FeedPage page = new FeedPage(this.feed);
@@ -47,6 +51,7 @@ class MountWatchTest {
     private MapChoices choices;
     private PlayerSettings settings;
     private PlayerWatch watch;
+    private boolean slow;
 
     @BeforeEach
     void start() {
@@ -66,8 +71,7 @@ class MountWatchTest {
         this.boat.putAll(Map.of("isInsideVehicle", false, "isInvisible", false, "isVisibleByDefault", true, "getEntityId", 7,
                 "getType", EntityType.OAK_BOAT, "getPassengers", List.copyOf(this.here), "getLocation", new Location(this.world, 1, 63, 2, 45, 0)));
         use(true, true);
-        this.watch = new PlayerWatch(this.world, (in, x, z) -> true, this.feed, new PlayerRules(this.choices, () -> this.settings),
-                new PlayerFaces(null), () -> this.settings);
+        this.watch = PlayerWatchTest.watch(this.world, this.feed, this.choices, () -> this.settings, (work, ticks) -> work.run());
         this.page.heard();
     }
 
@@ -88,9 +92,14 @@ class MountWatchTest {
                 "getGameMode", GameMode.SURVIVAL, "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes, "getPassengers", List.of()));
         answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false, "isInWater", false, "getPose", Pose.STANDING,
-                "getLocation", new Location(this.world, seat, 63, 2)));
+                "getLocation", new Location(this.world, seat, 63, 2), "isOnline", true));
         this.answers.add(answers);
-        return PlayerWatchTest.standIn(Player.class, name -> given -> answer(answers, name));
+        return PlayerWatchTest.standIn(Player.class, name -> given -> {
+            for (long end = System.nanoTime() + LONG; this.slow && System.nanoTime() < end;) {
+                Thread.onSpinWait();
+            }
+            return answer(answers, name);
+        });
     }
 
     private void use(boolean hasPeople, boolean hasMounts) {
@@ -208,5 +217,61 @@ class MountWatchTest {
         assertTold();
         use(false, true);
         assertUntold("people: false ");
+    }
+
+    /** On a server so slow that each tick has time for one step only. */
+    private void startSlowly(@NotNull Deque<Runnable> ticks) {
+        this.watch.close();
+        this.slow = true;
+        this.watch = PlayerWatchTest.watch(this.world, this.feed, this.choices, () -> this.settings, (work, after) -> ticks.add(work));
+        this.page.heard();
+        this.watch.run();
+    }
+
+    @Test
+    void manyPlayersAreReadOverSomeTicksAndToldTogether() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        int passed = 0;
+        String heard = "";
+        while (!ticks.isEmpty()) {
+            Assertions.assertEquals("", heard, "told before all were read");
+            // Another second passes meanwhile, and nothing begins twice
+            this.watch.run();
+            Assertions.assertEquals(1, ticks.size());
+            ticks.poll().run();
+            passed++;
+            heard = String.join("", this.page.heard());
+        }
+        Assertions.assertTrue(passed > SEATS, "ticks: " + passed);
+        Assertions.assertTrue(heard.contains("P0") && heard.contains("P3") && heard.contains(TOLD), heard);
+    }
+
+    /** The boat is read after the players, and whoever sits there by then may be somebody whom nobody may know of. */
+    @Test
+    void whoHidesWhileALookGoesOnIsNotGivenAwayByTheMount() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        ticks.poll().run();
+        this.choices.choose(this.here.get(2), Share.HIDDEN);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        String heard = String.join("", this.page.heard());
+        Assertions.assertTrue(heard.contains("P0") && !heard.contains("P2") && !heard.contains("mounts"), heard);
+    }
+
+    @Test
+    void nothingIsToldAfterTheEnd() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        ticks.poll().run();
+        this.watch.close();
+        this.feed.forget(PlayerNews.PART);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        Assertions.assertEquals("", String.join("", this.page.heard()));
+        Assertions.assertFalse(newPage().contains(PlayerNews.PART), newPage());
     }
 }

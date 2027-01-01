@@ -46,6 +46,9 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
         if (!player.hasPermission(SHOWN)) {
             return "permission";
         }
+        if (this.settings.get().hide().isEmpty()) {
+            return null;
+        }
         World world = player.getWorld();
         return this.settings.get().whyHidden(List.of(world.getName(), world.getKey().toString()),
                 player.getGameMode().name().toLowerCase(Locale.ROOT), player.isSneaking(), () -> isUnderground(player));

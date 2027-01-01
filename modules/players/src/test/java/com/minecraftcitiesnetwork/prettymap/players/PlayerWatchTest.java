@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.google.gson.JsonElement;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.lang.reflect.Proxy;
@@ -14,6 +15,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 import org.bukkit.GameMode;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
@@ -79,7 +82,7 @@ class PlayerWatchTest {
         });
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
                 "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
-                "getPersistentDataContainer", notes));
+                "getPersistentDataContainer", notes, "isOnline", true));
         this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING));
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
@@ -89,9 +92,15 @@ class PlayerWatchTest {
         this.here.add(this.player);
         this.choices = new MapChoices(standIn(Plugin.class, name -> given -> name.equals("namespace") ? "prettymap" : "PrettyMap"));
         use(Share.FULL, Share.FULL, Set.of(), 1);
-        this.watch = new PlayerWatch(world, (in, x, z) -> true, this.feed, new PlayerRules(this.choices, () -> this.settings),
-                new PlayerFaces(null), () -> this.settings);
+        this.watch = watch(world, this.feed, this.choices, () -> this.settings, (work, ticks) -> work.run());
         this.page.heard();
+    }
+
+    /** With a map of the whole world. @param later as {@link SmallSteps} wants it */
+    static @NotNull PlayerWatch watch(@NotNull World world, @NotNull LiveFeed feed, @NotNull MapChoices choices,
+                                      @NotNull Supplier<PlayerSettings> settings, @NotNull ObjIntConsumer<Runnable> later) {
+        SpotReader reader = new SpotReader(world, (in, x, z) -> true, new PlayerRules(choices, settings), new PlayerFaces(null));
+        return new PlayerWatch(world, reader, feed, settings, new SmallSteps(later), Runnable::run);
     }
 
     private void stand(World world, double x) {
@@ -220,6 +229,24 @@ class PlayerWatchTest {
         Assertions.assertTrue(hear().contains(FULL));
         this.here.clear();
         Assertions.assertTrue(hear().contains("{\"all\":[]"));
+    }
+
+    /** Whoever leaves while places are told seldom is still in the list of the last look, and may be anywhere. */
+    @Test
+    void whoIsInAnotherWorldIsForgottenWithinASecond() {
+        use(Share.FULL, Share.FULL, Set.of(), 10);
+        hear();
+        Assertions.assertEquals("", hear());
+        this.ann.put("getWorld", standIn(World.class, name -> given -> name));
+        Assertions.assertTrue(hear().contains("{\"all\":[]"));
+    }
+
+    @Test
+    void afterAMistakeTheNextSecondBeginsAnew() {
+        Object name = this.ann.remove("getName");
+        Assertions.assertThrows(AssertionError.class, this::hear);
+        this.ann.put("getName", name);
+        Assertions.assertTrue(hear().contains(FULL));
     }
 
     @Test
