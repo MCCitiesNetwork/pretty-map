@@ -8,6 +8,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,9 +31,13 @@ class WarpMarkersTest {
             0, 0, "&dCome here", false, false, true);
     private static final Place CLUB = new Place(3, "Club", "Club", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
             2.5, 0, null, true, true, false);
+    private static final Place WITH_PASSWORD = new Place(4, "Vault", "Vault", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
+            0, 0, null, true, false, false);
+    private static final Place WITH_INVITATION = new Place(5, "Party", "Party", STEVE, "Steve", List.of(), "", 5, 60, 5, 0, 0, 0, "", 0,
+            0, 0, null, false, true, false);
 
     /** The settings that come with the module, with these lines in place of theirs. */
-    private static WarpSettings settings(List<String> problems, String... lines) throws ConfigurateException {
+    static WarpSettings settings(List<String> problems, String... lines) throws ConfigurateException {
         ConfigurationNode bundled = YamlConfigurationLoader.builder().source(() -> new BufferedReader(new InputStreamReader(
                 Objects.requireNonNull(WarpMarkersTest.class.getResourceAsStream("/config.yml")),
                 StandardCharsets.UTF_8))).build().load();
@@ -43,8 +48,14 @@ class WarpMarkersTest {
 
     private static Map<String, Marker> show(String... lines) throws ConfigurateException {
         List<String> problems = new ArrayList<>();
-        Map<String, Marker> shown = new WarpMarkers(settings(problems, lines), Map.of("warp", "own:warp"), ZoneOffset.UTC, Messages.english())
-                .of(List.of("world", "minecraft:overworld"), List.of(BAKERY, SPAWN, CLUB));
+        WarpMarkers markers = new WarpMarkers(settings(problems, lines), Map.of("warp", "own:warp"), ZoneOffset.UTC, Messages.english());
+        Map<String, Marker> shown = new HashMap<>();
+        for (Place warp : List.of(BAKERY, SPAWN, CLUB, WITH_PASSWORD, WITH_INVITATION)) {
+            Marker marker = markers.of(List.of("world", "minecraft:overworld"), warp);
+            if (marker != null) {
+                shown.put(String.valueOf(warp.id()), marker);
+            }
+        }
         Assertions.assertEquals(List.of(), problems);
         return shown;
     }
@@ -84,6 +95,7 @@ class WarpMarkersTest {
     @Test
     void warpsThatNotEverybodyCanUseShowOnlyWhenAskedFor() throws ConfigurateException {
         Assertions.assertEquals(Set.of("1", "2"), show().keySet());
+        Assertions.assertEquals(Set.of("1", "2", "3", "4", "5"), show("restricted: true").keySet());
         Assertions.assertTrue(show("restricted: true").get("3").detail().contains("**Needs:** a password and an invitation"));
         Assertions.assertEquals(Set.of("1", "2"), show("restricted: true", "unsafe: false").keySet());
         Assertions.assertEquals(Set.of("1"), show("server-warps: false").keySet());
@@ -121,16 +133,11 @@ class WarpMarkersTest {
         Assertions.assertTrue(shown.get("1").importance() > shown.get("3").importance());
     }
 
+    /** Only then does a warp that nobody changed stay the same marker. */
     @Test
-    void onlyWarpsThatChangedAreMadeAnew() throws ConfigurateException {
-        WarpMarkers markers = new WarpMarkers(settings(new ArrayList<>()), Map.of(), ZoneOffset.UTC, Messages.english());
-        Marker bakery = markers.of(List.of("world"), List.of(BAKERY, SPAWN)).get("1");
-        Place read = new Place(1, BAKERY.name(), BAKERY.command(), STEVE, "Steve", BAKERY.categories(), BAKERY.description(), 10, 64, -20,
-                1234, 4.46, 12, BAKERY.stars(), 3, 1250, 86_400_000L, null, false, false, true);
-        Assertions.assertSame(bakery, markers.of(List.of("world"), List.of(read)).get("1"));
-        Place renamed = new Place(1, "New", BAKERY.command(), STEVE, "Steve", List.of(), "", 10, 64, -20, 1234, 0, 0, "", 3, 0, 0, null, false, false, true);
-        Assertions.assertEquals("New", markers.of(List.of("world"), List.of(renamed)).get("1").label());
-        Assertions.assertEquals(Set.of(), markers.of(List.of("other"), List.of()).keySet());
+    void theSameWarpReadTwiceIsEqual() {
+        Assertions.assertEquals(BAKERY, new Place(1, BAKERY.name(), BAKERY.command(), STEVE, "Steve", List.of(new Place.Category("food",
+                "&aFood & drink")), BAKERY.description(), 10, 64, -20, 1234, 4.46, 12, BAKERY.stars(), 3, 1250, 86_400_000L, null, false, false, true));
     }
 
     @Test

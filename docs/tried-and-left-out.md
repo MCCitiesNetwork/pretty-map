@@ -438,7 +438,16 @@ Measured on an M4.
 | Room for only those layers of a patch that light comes near | 21 % of the layers on average, in two made-up cities of 6 and 18 km | While new land is drawn, the room is made for the tallest patch, and there it saved 15 % and nothing: many patches have a hole down to the bottom of the world. |
 | Showing the land from afar less often while new land is drawn | About 1 of 112 ms of processor time for each patch, in a made-up city of 18 km at 400 % | Less than what other things on the computer changed from one turn to the next, and pages would see new land later. |
 | Drawing a patch again for its first head at once, and for the others after growing pauses | Nothing | The same skin stands in many patches, so nearly each skin was the first one somewhere: 472 drawings for 151 skins in 90 s, where there had been 269. Now each head is named from the start, and a skin that comes draws nothing. |
-| Reading claims in smaller steps | 3 to 8 ms on the main thread for 10,000 claims, at most once a second and only after a claim changed | There is little to gain. |
+
+## Less work on the server's main thread (January 2027)
+
+Measured on an M4, with stand-ins for a server and for what other plugins have. How modules share the main thread now stands in [how it works](how-it-works.md).
+
+| Idea | What it would save | Why it was left out |
+| --- | --- | --- |
+| Loading what modules need in the tick of the start ahead, on another thread. What they need later, such as when the first page opens, is loaded ahead (`ClassesAhead`) | About 5 ms of the one tick of 20 to 60 ms in which they start | Nobody can play in that tick yet, and the gain was smaller than the difference between two starts. |
+| Reading only those towns that an event of Towny names, as with claims and warps | 1.6 to 2.5 ms a second with 2,000 towns of which one changes each second, and 4 to 9 with 20,000 (on a Ryzen 5 5600). Ticks would not get shorter | Many changes touch two towns or a whole nation, and the event names one. What it does not name would show up to a minute later. |
+| Asking PlayerWarps for its warps bit by bit | 3 ms of one tick with 30,000 warps | It only gives a copy of all of them. |
 
 ## Smaller savings on the page (January 2027)
 

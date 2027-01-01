@@ -1,18 +1,14 @@
 package com.minecraftcitiesnetwork.prettymap.playerwarps;
 
-import com.olziedev.playerwarps.api.PlayerWarpsAPI;
+import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers.Found;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.olziedev.playerwarps.api.player.WPlayer;
 import com.olziedev.playerwarps.api.warp.WLocation;
 import com.olziedev.playerwarps.api.warp.WRate;
 import com.olziedev.playerwarps.api.warp.Warp;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -23,22 +19,21 @@ final class WarpReader {
     private WarpReader() {
     }
 
-    /** Worlds without a warp that shows are there as well, or the last warp of a world would stay on the map. */
-    static @NotNull Map<World, List<Place>> read(@NotNull PlayerWarpsAPI api, @NotNull List<World> worlds,
-                                                  @NotNull Predicate<World> mayShow) {
-        Map<World, List<Place>> warps = new HashMap<>();
-        worlds.forEach(world -> warps.put(world, new ArrayList<>()));
-        Set<World> open = worlds.stream().filter(mayShow).collect(Collectors.toSet());
-        UUID server = api.getConsoleUUID();
-        for (Warp warp : api.getPlayerWarps(false)) {
-            WLocation location = warp.getWarpLocation();
-            // Warps on other servers of the network have no world here
-            World world = location == null ? null : location.getBukkitWorld();
-            if (world != null && open.contains(world) && !warp.isWarpLocked()) {
-                warps.get(world).add(place(warp, location, server));
-            }
+    /**
+     * What the map needs of a warp, or null when it does not show here.
+     *
+     * @param open the worlds of this server whose warps show
+     */
+    static @Nullable Found<Place> read(@NotNull Warp warp, @Nullable UUID server, @NotNull Map<World, Where> open) {
+        WLocation location = warp.getWarpLocation();
+        // Warps on other servers of the network have no world here
+        World world = location == null ? null : location.getBukkitWorld();
+        Where where = world == null ? null : open.get(world);
+        if (where == null || warp.isWarpLocked()) {
+            return null;
         }
-        return warps;
+        String id = String.valueOf(warp.getID());
+        return new Found<>(id, where, id, place(warp, location, server));
     }
 
     private static @NotNull Place place(@NotNull Warp warp, @NotNull WLocation location, @Nullable UUID server) {

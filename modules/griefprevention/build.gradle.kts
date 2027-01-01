@@ -11,4 +11,5 @@ repositories {
 dependencies {
     // Alone, as it brings along an old Bukkit API that would hide Paper's
     compileOnly(libs.griefprevention) { isTransitive = false }
+    testImplementation(libs.griefprevention) { isTransitive = false }
 }

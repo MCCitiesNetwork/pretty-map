@@ -24,6 +24,7 @@ dependencies {
         exclude(group = "org.bukkit", module = "bukkit")
     }
     testImplementation(project(":"))
+    testImplementation(testFixtures(project(":")))
 }
 
 tasks {

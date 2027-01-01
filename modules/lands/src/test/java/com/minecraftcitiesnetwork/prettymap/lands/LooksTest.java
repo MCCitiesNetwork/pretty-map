@@ -11,7 +11,7 @@ class LooksTest {
 
     /** In which of the next ticks it is time to look. */
     private static List<Integer> dueIn(Looks looks, int ticks) {
-        return IntStream.range(0, ticks).filter(tick -> looks.isDue(SECONDS, 0, 0)).boxed().toList();
+        return IntStream.range(0, ticks).filter(tick -> looks.isDue(true, SECONDS, 0, 0)).boxed().toList();
     }
 
     @Test
@@ -32,7 +32,7 @@ class LooksTest {
         Looks looks = new Looks();
         long times = IntStream.range(0, 200).filter(tick -> {
             looks.change();
-            return looks.isDue(SECONDS, 0, 0);
+            return looks.isDue(true, SECONDS, 0, 0);
         }).count();
         Assertions.assertEquals(10, times);
     }

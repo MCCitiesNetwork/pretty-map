@@ -40,7 +40,7 @@ final class ShopMap implements AutoCloseable {
         this.layer = map.layer(plugin, "quickshop.shops", "Shops");
         // Thousands of them would cover the city for everybody who is not looking for one. The search finds them anyway
         this.layer.setShownAtFirst(false);
-        this.work = new ShopWork(shops, this.news, this.layer, this.pictures, plugin::looksOfItems, Goods::read, plugin.getServer(), this.worker, logger);
+        this.work = new ShopWork(shops, this.news, this.layer, this.pictures, plugin::looksOfItems, Goods::read, plugin.getServer(), plugin.smallSteps(), this.worker, logger);
         use(settings);
         this.ticks = plugin.getServer().getScheduler().runTaskTimer(plugin, this.work::tick, 0, 1);
     }
@@ -66,6 +66,7 @@ final class ShopMap implements AutoCloseable {
     @Override
     public void close() {
         this.ticks.cancel();
+        this.work.stop();
         HandlerList.unregisterAll(this.news);
         this.worker.shutdownNow();
         this.heads.close();

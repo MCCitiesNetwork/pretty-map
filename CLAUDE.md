@@ -204,6 +204,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
   New ones go to the end, as older pages know the numbers before. Websites were promised only the first four words, so they hear anything later as `pose` beside `on-foot`.
   `PlayerRules` says how much the map shows of a player right now (`Share`), from their own choice (`MapChoices`), the settings and what always hides them. Whatever is told of players asks it first.
+  `PlayerWatch` reads each player in a step of its own, so a look can take some ticks, and somebody may hide meanwhile. So `Scene.askAgain` asks for all who were read in an earlier tick once more, in the same tick in
+  which they are told. A look that does not end in the tick in which it begins asks at the end of it (`waitForNextTick`) for those whom pages know, and only takes over (`Scene.follow`) whom it has read in this very tick, as each question costs some microseconds. Never tell a `Scene` without that: `HidingTest` hides somebody at every tick of a second. `Rehearsal` loads what the first look needs.
   Showing less counts within a second, however seldom `every` tells places. The news carry `look` only when a setting of the page is not the usual one.
 - `figures.js` is how each little person stands and walks, and `figure-painter.js`, which loads once somebody is near, draws them. It
   also asks the graphics chip who is hidden; the answer comes with a later picture. `Skin` turns every skin into one kind.
@@ -288,7 +290,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   only once it is needed, draws all of one kind in one go. `ItemLook` is a line of `props.txt`, so its text must not change.
 - Placed heads of players are props with the highest bit set in their number (`Prop.head`), which `web/heads.js` draws over the Steve that the block itself shows, a hair larger.
   So a skin that is missing only leaves Steve, and no skin ever draws blocks anew. `WorldDetails` knows which heads and banners stand where: from the region files while there is nothing to draw, and for chunks
-  that change from `DetailReader`, on the main thread. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. In which chunk it stands says the region file, never the block: files that somebody has copied still name the old place, and the server does the same. `HeadSkins` gets each skin once, for all worlds.
+  that change from `DetailReader`, on the main thread, a third of a millisecond in each tick. It only takes the lines of signs there, and they are read beside it. Where one stands and looks comes from its block alone (`Looks.stand`), so hidden blocks show none. In which chunk it stands says the region file, never the block: files that somebody has copied still name the old place, and the server does the same. `HeadSkins` gets each skin once, for all worlds.
   The number of a skin is made from its name (`HeadBook.numberOf`): never change how, as browsers keep these files for good. `SkinDownload` is also what the module `lands` uses. It and the module `players` ask only whom `SkinWebsites` names, and never Mojang unless the owner writes that there.
 - New land is drawn with its heads, banners, signs and entities at once: whoever reads its chunks reads those as well (`WorldDetails.find`, `findIn`), or each patch would be drawn twice.
 - A piece names each head at once, whether its skin is here or not, as its number comes from the name of the skin alone. So a skin that comes never draws anything again. The answer to a page leaves the place of a skin that is not here empty, and must not
@@ -309,7 +311,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   kind needs a `BlockDetail.Kind` (at the end, as notes go by their order), a line in `EntityLooks.of` for files and one in `EntityReader.looks` for memory. Both must end in the same method and give the same text to the
   letter, or a place is drawn twice. `EntityDetails.calm` leaves out what moves each time somebody looks (`Kind.mayMove`), or the map would draw all day.
 - What maps in frames show (`maps-in-frames`) belongs to no world: `MapPictures` knows it for all, on the thread of `MapWorker`, and `MapBook` keeps each different picture once. The notes of a frame only
-  name the map (`Kind.MAP`), so a repaint reads no chunk again. The server's files of maps are looked at every minute; `ServerMaps` tells sooner what one shows that was just hung up. It reaches into the
+  name the map (`Kind.MAP`), so a repaint reads no chunk again. The server's files of maps are looked at every minute; `ServerMaps` tells sooner what one shows that was just hung up, but only of maps in memory: for any other the server reads a file in the middle of a tick. It reaches into the
   server, and without it (`-Dprettymap.api-only=true`) all comes from the files. The name of a picture is made from its colours and a number by chance. Browsers keep pictures by that name for good, so change
   neither how it is made nor what a file of `/data/maps/` holds. A prop has no room for so long a name: `Prop.map` spreads it over the turn, and `web/map-names.js` puts it together. Change both together.
 - `web/maps.js` draws them with `own-looks.js`, in a sheet that grows with what is in the picture. Whoever renders for one player only is not known to the server, so such maps stay blank.
@@ -334,10 +336,17 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   before reading a world from another plugin. `Currency` writes prices. The names of settings and their order are the same in all modules (`docs/settings.md`).
 - `ModuleSettings` holds the settings of a module and reads them again. A reload hands them to `use` of the class that owns the markers, which changes what differs
   and never closes a layer, so the map is never empty and layers keep their ids. The files that modules had in 0.1.4 are in their tests (`config-0.1.4.yml`), as old ones have to go on working.
-- The module `nexo` works at most about a millisecond in each tick (`FurnitureMap`). Nexo answers only questions about
+- `steps` is how modules read other plugins on the main thread: in steps of a few microseconds (`SmallSteps.Work`), and all of them together take a millisecond of each tick. Never give a
+  module a time of its own, and never make one step of a list that grows with the server: copying, sorting or comparing it counts, too. `beginFirst` is only for what must not wait, as players:
+  it goes before the others and leaves them half of the time. `PrettyMapPlugin.letGo` stops it, as each work holds on to its module.
+  `EachOnce` goes through a list of another plugin while it changes, `Sought` past those that nobody asked for, `MarkerGroups` and `KeptMarkers` change only markers that differ, and `Roofs` knows heights
+  without asking the server for a world, which only the main thread may. `ClassesAhead` loads what is needed later: a class takes up to a millisecond out of a jar.
+- `ToRead` says what to read next: what an event named, or all of it, and when: after a long look it rests for as long as that took, so milliseconds in a second say nothing without the number of looks. Whoever reads says `failed` or `succeeded` in the end, also on the thread that shows it. Without that, what
+  was asked for is lost until `read-again-after`, and nobody notices. When an event comes before the change, it has to be looked at twice, and a thing that is new may have no number yet: read all then.
+- The module `nexo` has a millisecond of its own (`FurnitureMap`), as it works in most ticks. A chunk can take several (`Looking`, `Placing`), and when one fails the map keeps what it has of it. Nexo answers only questions about
   entities in a world, so `FurnitureLooks` asks with a stand-in, and `Notes` leaves out what changes without being seen.
 - Ask other plugins only for what is shown: Realty's lists look up the names of all owners.
-- The module `towny` copies what it needs of towns on the main thread, about a millisecond in each tick (`TownReader.town`), and its land on a thread of its own
+- The module `towny` copies what it needs of towns on the main thread (`TownReader.town`, and people of large towns some at a time), and its land on a thread of its own
   (`TownReader.land`), where `TownMarkers` also makes the markers. Towny's events only say that something changed. Whatever hides something belongs into `Realm`: names, sums
   and allies come from there. Both layers of land hold all icons, so either can be looked at alone. 2,000 towns with 98,000 blocks took 4 to 17 ms in all on the main thread and about 0.4 s beside it.
 - The module `lands` works like `towny`, but copies the land on the main thread as well, as Lands promises other threads only to look up single places. 2,000 made-up lands with
@@ -346,9 +355,9 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `ItemIcons` draws the items that lands have as icons (`PrettyMapPlugin.drawItems`), on the thread that makes the markers, and only new ones: those asked for in vain
   while the markers are made are drawn afterwards, and the markers made again. `ItemHeads` gets skins, and never asks any address that an item names, only the id of the skin in it.
   With `show-changes-every` markers may only come from what `Held` gives, or something shows too early. `Looks` says which look may show all, always at a multiple of that time on the clock.
-- The module `plotsquared` copies the fields of plots on the main thread, about a millisecond in each tick (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
+- The module `plotsquared` copies the fields of plots on the main thread (`PlotReader`), and works out outlines and markers beside it. Never ask PlotSquared for connected
   plots, the base plot or names: that may wait, or even write into its database. `ApiTest` fails when the module names one of those. It is built against 7.7, and also compiles against 7.3. Its events come before the change, and there are none for aliases and some
-  commands, so `PlotNews` listens to both and `PlotMap` looks twice. A mistake there hides behind `read-again-after`: test with `3600`.
+  commands, so `PlotNews` listens to both and `PlotMap` looks twice, and five times after a command. A mistake there hides behind `read-again-after`: test with `3600`.
   Two plots are merged only when both say so. `PlotGroup` lays plots, roads and crossings on a finer grid, so `Piece` finds outlines with holes. What `hide-info` hides goes no further than `PlotCards` and `PlotColours`.
   `PlotMarkers` keeps the markers of plots that did not change: whatever a card or colour depends on has to be compared there. 50,000 plots took 8 to 47 ms in all on the main thread and 0.05 to 0.1 s beside it.
 - The module `quickshop` reads all shops of QuickShop-Hikari once and then only those of which an event tells. No timer looks for what was missed, so a new kind of change needs its event in `ShopNews`.
