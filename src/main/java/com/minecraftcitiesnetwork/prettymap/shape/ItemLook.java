@@ -17,6 +17,8 @@ public record ItemLook(@NotNull String item, @NotNull String place, float number
     /** What no item begins with. */
     public static final String BLOCK = "#block:";
     static final String PAINTING = "#painting:";
+    /** No item has this name. */
+    private static final String LOST = "#lost";
     private static final String NOT_HELD = "none";
 
     public ItemLook(@NotNull String item, @NotNull String place, float number, int dye) {
@@ -45,6 +47,15 @@ public record ItemLook(@NotNull String item, @NotNull String place, float number
     @Override
     public @NotNull String toString() {
         return this.item + " " + this.place + " " + this.number + " " + this.dye;
+    }
+
+    /** A line from the disk, where anything may have happened to it. One that nobody can read is of an item that nobody knows. */
+    static @NotNull ItemLook readKnown(@NotNull String line) {
+        try {
+            return read(line);
+        } catch (RuntimeException ex) {
+            return new ItemLook(LOST, NOT_HELD, 0, -1);
+        }
     }
 
     static @NotNull ItemLook read(@NotNull String line) {

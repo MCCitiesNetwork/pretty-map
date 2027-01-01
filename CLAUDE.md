@@ -41,7 +41,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   worth it, put the new numbers there. It says nothing about time.
 - `KnownCityTest` and `KnownShapesTest` compare with a map made by other means. They run only when `PRETTYMAP_KNOWN` and
   `PRETTYMAP_WORLD` name its folders.
-- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. Raise `ChunkLedger.FORMAT` when
+- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. `NameFile` reads that file and `props.txt`, and keeps the number of a name that was only half written. Raise `ChunkLedger.FORMAT` when
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
   Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
