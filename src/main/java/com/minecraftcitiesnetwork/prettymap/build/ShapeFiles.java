@@ -43,8 +43,7 @@ public final class ShapeFiles {
 
     /** The kinds of block met before, in the order of their numbers. */
     @NotNull List<String> known() throws IOException {
-        Path names = names(this.folder);
-        return Files.exists(names) ? Files.readAllLines(names) : List.of();
+        return NameFile.read(names(this.folder), number -> "prettymap:lost_" + number);
     }
 
     private static @NotNull Path names(@NotNull Path folder) {

@@ -7,6 +7,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.Random;
 import java.util.Set;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -21,6 +24,7 @@ class PieceStoreTest {
 
     private static final PieceStore.Key NEAR = new PieceStore.Key(0, 0, 0);
     private static final PieceStore.Key SHARED = new PieceStore.Key(2, 0, 0);
+    private static final PieceStore.Key FAR = new PieceStore.Key(3, 0, 0);
 
     @TempDir
     private Path folder;
@@ -60,6 +64,32 @@ class PieceStoreTest {
         Assertions.assertTrue(store.stateOf(NEAR).version() > version);
     }
 
+    /** After a power cut the end of the journal may be zeros, which must not pass for a note that the file in the middle of the map is gone. */
+    @Test
+    void zerosInTheJournalSayNothing() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        PieceStore.State before = store.stateOf(NEAR);
+        Files.write(this.folder.resolve("list.log"), new byte[2 * 5 * 4], StandardOpenOption.APPEND);
+        store = new PieceStore(this.folder);
+        Assertions.assertEquals(before, store.stateOf(NEAR));
+        Assertions.assertEquals(Set.of(NEAR, SHARED), store.unsure());
+    }
+
+    /** Then nobody knows which versions were given out, and browsers keep them. */
+    @Test
+    void afterAJournalOfNothingButZerosNoVersionIsUsedAgain() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        store.put(patch(0, 0, 1));
+        store.save();
+        store.put(patch(0, 0, 2));
+        Path notes = this.folder.resolve("list.log");
+        Files.write(notes, new byte[(int) Files.size(notes)]);
+        PieceStore again = new PieceStore(this.folder);
+        again.put(patch(0, 0, 3));
+        Assertions.assertTrue(again.stateOf(NEAR).version() > store.version());
+    }
+
     /** Nobody knows then what is on the disk. */
     @Test
     void afterAFailureTheSameIsWrittenAgain() throws IOException {
@@ -79,6 +109,44 @@ class PieceStoreTest {
         store.put(patch(0, 0, 1));
         store.put(patch(1, 1, 2));
         Assertions.assertEquals(0b1001, store.stateOf(SHARED).pieces());
+    }
+
+    private static boolean putWhole(@NotNull PieceStore store, int content) throws IOException {
+        ByteBuffer piece = ByteBuffer.wrap(new byte[] {1, 2, 3, (byte) content});
+        return store.put(FAR, new ByteBuffer[] {piece, null, piece, null});
+    }
+
+    @Test
+    void aBrokenFileIsReplacedByAWholeOne() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        putWhole(store, 1);
+        putWhole(store, 2);
+        int version = store.stateOf(FAR).version();
+        Files.write(this.folder.resolve("3/0_0.gz"), new byte[] {1, 2, 3});
+        // Also when it is the same as before, as somebody may have got the broken one
+        Assertions.assertTrue(putWhole(store, 2));
+        PieceStore.State now = store.stateOf(FAR);
+        Assertions.assertTrue(now.version() > version);
+        Assertions.assertEquals(2, Pack.unzip(Files.readAllBytes(this.folder.resolve("3/0_0.gz")))[16 + 3]);
+        Assertions.assertTrue(putWhole(store, 3));
+        Assertions.assertArrayEquals(Files.readAllBytes(this.folder.resolve("3/0_0.gz")),
+                store.read(FAR, store.stateOf(FAR).version(), version).packed(), "nobody knows what was different in between");
+    }
+
+    @Test
+    void aFileThatCannotBeOpenedRightNowStays() throws IOException {
+        PieceStore store = new PieceStore(this.folder);
+        putWhole(store, 1);
+        PieceStore.State before = store.stateOf(FAR);
+        Path file = this.folder.resolve("3/0_0.gz");
+        Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Files.setPosixFilePermissions(file, Set.of());
+        Assumptions.assumeFalse(Files.isReadable(file), "somebody who may read everything");
+        Assertions.assertThrows(IOException.class, () -> putWhole(store, 2));
+        Assertions.assertEquals(before, store.stateOf(FAR));
+        Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        Assertions.assertFalse(putWhole(store, 1));
+        Assertions.assertTrue(putWhole(store, 2));
     }
 
     private static @NotNull List<Piece> props(int x, int content) {
