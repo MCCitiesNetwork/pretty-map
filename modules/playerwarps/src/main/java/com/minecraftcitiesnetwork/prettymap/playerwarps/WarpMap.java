@@ -6,6 +6,7 @@ import com.minecraftcitiesnetwork.prettymap.api.PrettyMapApi;
 import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.steps.Sought;
+import com.minecraftcitiesnetwork.prettymap.steps.ToRead;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
 import com.olziedev.playerwarps.api.events.update.PlayerWarpUpdateEvent;
@@ -17,7 +18,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -49,7 +48,7 @@ import org.jetbrains.annotations.Nullable;
  */
 final class WarpMap implements AutoCloseable {
 
-    private static final long TICKS_BETWEEN_LOOKS = 20;
+    private static final int TICKS_BETWEEN_LOOKS = 20;
     /**
      * PlayerWarps tells of a change before it makes it, and may ask its database in between. When the first look comes too
      * early, the second sees it.
@@ -71,10 +70,8 @@ final class WarpMap implements AutoCloseable {
     private final Listener changes = new Listener() {
     };
     private final BukkitTask looks;
-    /** The warps to read again, and at how many looks. PlayerWarps tells of some changes on other threads. */
-    private final Map<Long, Integer> changed = new ConcurrentHashMap<>();
-    private volatile boolean isAllChanged;
-    private int looksSinceAll;
+    /** By the numbers of the warps. PlayerWarps tells of some changes on other threads. */
+    private final ToRead<Long> toRead = new ToRead<>(LOOKS_AFTER_CHANGE, TICKS_BETWEEN_LOOKS);
     private Reading reading;
     private String lastProblem = "";
 
@@ -82,8 +79,9 @@ final class WarpMap implements AutoCloseable {
     private final class Reading implements SmallSteps.Work {
 
         private final KeptMarkers.Look<Place> look = WarpMap.this.look;
-        /** In their order, or null for all. */
-        private final long[] asked;
+        private final ToRead.Look<Long> when;
+        /** Null for all. */
+        private final Set<Long> asked;
         private final UUID ofServer;
         private final PlayerWarpsAPI api;
         /** Null until the first step, as listing them all takes a while. */
@@ -92,8 +90,9 @@ final class WarpMap implements AutoCloseable {
         private final Map<World, Where> open = new HashMap<>();
         private final List<KeptMarkers.Found<Place>> found = new ArrayList<>();
 
-        private Reading(@NotNull PlayerWarpsAPI api, long @Nullable [] asked) {
-            this.asked = asked;
+        private Reading(@NotNull PlayerWarpsAPI api, @NotNull ToRead.Look<Long> when) {
+            this.when = when;
+            this.asked = when.asked();
             this.ofServer = api.getConsoleUUID();
             this.api = api;
             for (World world : WarpMap.this.server.getWorlds()) {
@@ -113,7 +112,7 @@ final class WarpMap implements AutoCloseable {
             try {
                 if (this.left == null) {
                     this.left = new Sought<>(new ArrayList<>(this.api.getPlayerWarps(false)),
-                            warp -> this.asked == null || Arrays.binarySearch(this.asked, warp.getID()) >= 0);
+                            warp -> this.asked == null || this.asked.contains(warp.getID()));
                     return true;
                 }
                 if (this.left.goOn(this::read)) {
@@ -122,6 +121,7 @@ final class WarpMap implements AutoCloseable {
                 WarpMap.this.worker.execute(this::show);
                 WarpMap.this.lastProblem = "";
             } catch (RuntimeException | LinkageError ex) {
+                WarpMap.this.toRead.failed();
                 tell(ex);
             }
             WarpMap.this.reading = null;
@@ -139,8 +139,10 @@ final class WarpMap implements AutoCloseable {
         private void show() {
             try {
                 WarpMap.this.shown.show(this.worlds, this.asked == null ? null
-                        : Arrays.stream(this.asked).mapToObj(String::valueOf).collect(Collectors.toSet()), this.found, this.look);
+                        : this.asked.stream().map(String::valueOf).collect(Collectors.toSet()), this.found, this.look);
+                WarpMap.this.toRead.succeeded(this.when);
             } catch (RuntimeException ex) {
+                WarpMap.this.toRead.failed();
                 WarpMap.this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
             }
         }
@@ -160,7 +162,7 @@ final class WarpMap implements AutoCloseable {
         use(settings);
         for (Class<? extends Event> kind : CHANGES) {
             this.server.getPluginManager().registerEvent(kind, this.changes, EventPriority.MONITOR,
-                    (ignored, event) -> hear(event), plugin);
+                    (ignored, event) -> hear(event, this.toRead), plugin);
         }
         this.looks = this.server.getScheduler().runTaskTimer(plugin, this::look, 0, TICKS_BETWEEN_LOOKS);
     }
@@ -190,48 +192,42 @@ final class WarpMap implements AutoCloseable {
         this.settings = settings;
         this.look = new WarpMarkers(settings, this.icons, ZoneId.systemDefault(), this.plugin.settings().messages())::of;
         this.reading = null;
-        this.isAllChanged = true;
+        this.toRead.readAll();
     }
 
     /** From any thread. */
-    private void hear(@NotNull Event event) {
+    static void hear(@NotNull Event event, @NotNull ToRead<Long> toRead) {
         Warp warp = switch (event) {
-            case PlayerWarpCreateEvent created -> created.getPlayerWarp();
             case PlayerWarpRemoveEvent removed -> removed.getPlayerWarp();
             case PlayerWarpUpdateEvent updated -> updated.getUpdatedValue();
+            // A new one may get its number only after PlayerWarps has told of it
             default -> null;
         };
         if (warp == null) {
-            this.isAllChanged = true;
+            toRead.changeAnything();
         } else {
-            this.changed.put(warp.getID(), LOOKS_AFTER_CHANGE);
+            toRead.change(warp.getID());
         }
     }
 
     /** Nothing is told when another server of the network changes a warp, or when a sponsored time ends. */
     private void look() {
-        this.looksSinceAll++;
-        boolean isAll = this.isAllChanged || this.looksSinceAll >= this.settings.secondsBetweenAll();
-        if (this.reading != null || !isAll && this.changed.isEmpty()) {
+        ToRead.Look<Long> next = this.toRead.next(this.reading == null, this.settings.secondsBetweenAll());
+        if (next == null) {
             return;
-        }
-        // Another one after each reload of PlayerWarps, and none while it is still starting
-        PlayerWarpsAPI api = PlayerWarpsAPI.getInstance();
-        if (api == null) {
-            return;
-        }
-        long[] asked = this.changed.keySet().stream().mapToLong(Long::longValue).sorted().toArray();
-        for (long id : asked) {
-            this.changed.computeIfPresent(id, (any, looks) -> looks == 1 ? null : looks - 1);
-        }
-        if (isAll) {
-            this.isAllChanged = false;
-            this.looksSinceAll = 0;
         }
         try {
-            this.reading = new Reading(api, isAll ? null : asked);
+            // Another one after each reload of PlayerWarps, and none while it is still starting
+            PlayerWarpsAPI api = PlayerWarpsAPI.getInstance();
+            if (api == null) {
+                this.toRead.readAll();
+                return;
+            }
+            this.reading = new Reading(api, next);
             this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
+            this.reading = null;
+            this.toRead.failed();
             tell(ex);
         }
     }

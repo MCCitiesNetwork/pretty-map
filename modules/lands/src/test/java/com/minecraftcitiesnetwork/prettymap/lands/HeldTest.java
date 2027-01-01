@@ -71,13 +71,16 @@ class HeldTest {
 
     private void look(boolean isShown) {
         if (this.doesLookFail) {
-            if (isShown) {
-                this.looks.showNext();
-            }
+            this.looks.failed(isShown);
             return;
         }
         Found found = this.held.next(new Found(List.copyOf(this.lands), List.of()), isShown);
-        if (found != null && !this.doesShowingFail) {
+        if (this.doesShowingFail) {
+            this.looks.failed(isShown);
+            return;
+        }
+        this.looks.succeeded();
+        if (found != null) {
             this.held.hasShown(found);
             this.markers.show(this.shown, new HashMap<>(this.layers), List.of(WORLD), found.lands(), found.nations());
             String all = this.layers.values().stream().map(layer -> new TreeMap<>(layer.in(WORLD.world())).toString()).collect(Collectors.joining());
@@ -208,7 +211,7 @@ class HeldTest {
         this.doesShowingFail = true;
         pass(A_MOMENT);
         this.doesShowingFail = false;
-        pass(Duration.ofSeconds(this.settings.secondsBetweenAll()));
+        pass(A_MOMENT);
         Assertions.assertFalse(this.told.getLast().contains("/lands spawn"));
     }
 
@@ -248,7 +251,7 @@ class HeldTest {
         this.doesLookFail = true;
         passUntil("12:10:05");
         this.doesLookFail = false;
-        passUntil("12:10:20");
+        passUntil("12:10:15");
         assertShows("New One");
     }
 }

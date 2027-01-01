@@ -8,6 +8,7 @@ import com.minecraftcitiesnetwork.prettymap.marker.ItemIcon;
 import com.minecraftcitiesnetwork.prettymap.marker.ItemIcons;
 import com.minecraftcitiesnetwork.prettymap.steps.EachOnce;
 import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.Roofs;
 import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.io.IOException;
@@ -34,7 +35,6 @@ import me.angeschossen.lands.api.LandsIntegration;
 import me.angeschossen.lands.api.land.Land;
 import me.angeschossen.lands.api.nation.Nation;
 import org.bukkit.Server;
-import org.bukkit.World;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -49,13 +49,11 @@ final class LandMap implements AutoCloseable {
 
     /** Lands works on other threads as well. When it changes something that is being read, the next look comes soon enough. */
     private static final int LOOKS_THAT_MAY_FAIL = 5;
-    /** Where the map knows no height yet. */
-    private static final double SEA = 63;
 
     private final PrettyMapPlugin plugin;
     private final Server server;
     private final Logger logger;
-    private final PrettyMapApi map;
+    private final Roofs roofs;
     private final LandsIntegration lands;
     private final NewerLands newer;
     private final ExecutorService worker;
@@ -113,13 +111,14 @@ final class LandMap implements AutoCloseable {
                 LandMap.this.worker.execute(() -> LandMap.this.show(this));
             } catch (ConcurrentModificationException ex) {
                 LandMap.this.hasToCopy = true;
-                dropReading();
-                LandMap.this.looks.change();
+                LandMap.this.reading = null;
+                LandMap.this.looks.failed(this.isShown);
                 if (++LandMap.this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
                     tell("Lands changes its lands whenever they are read. The map keeps those it has.", ex);
                 }
             } catch (RuntimeException | LinkageError ex) {
-                dropReading();
+                LandMap.this.reading = null;
+                LandMap.this.looks.failed(this.isShown);
                 tell("Could not read the lands of Lands. The map keeps those it has.", ex);
             }
             return false;
@@ -183,7 +182,7 @@ final class LandMap implements AutoCloseable {
         this.plugin = plugin;
         this.server = plugin.getServer();
         this.logger = plugin.getLogger();
-        this.map = map;
+        this.roofs = new Roofs(map);
         this.lands = lands;
         this.newer = newer;
         this.icons = icons;
@@ -229,7 +228,7 @@ final class LandMap implements AutoCloseable {
             this.layers.get(layer).setNamesShown(settings.areNamesShown());
         });
         this.reader = new LandReader(settings, this.newer, this.lands::getUnloadedArea);
-        this.markers = new LandMarkers(settings, this.icons, new Pictures(this.pictures), ZoneId.systemDefault(), this.plugin.settings().messages(), this::heightAt,
+        this.markers = new LandMarkers(settings, this.icons, new Pictures(this.pictures), ZoneId.systemDefault(), this.plugin.settings().messages(), this.roofs::at,
                 new Names(id -> this.server.getOfflinePlayer(id).getName()));
         this.reading = null;
         this.looks.showAtOnce();
@@ -243,11 +242,6 @@ final class LandMap implements AutoCloseable {
         return new EachOnce<>(() -> copy);
     }
 
-    private double heightAt(@NotNull String world, int x, int z) {
-        World at = this.server.getWorld(world);
-        return at == null ? SEA : this.map.heights(at, x, z).map(heights -> (double) heights.roof()).orElse(SEA);
-    }
-
     private void tick() {
         if (this.reading != null || this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
                 System.currentTimeMillis())) {
@@ -257,28 +251,22 @@ final class LandMap implements AutoCloseable {
         try {
             this.reader.forgetChunks();
             this.reading = new Reading();
+            this.roofs.use(this.reading.worlds);
             this.plugin.smallSteps().begin(this.reading);
         } catch (RuntimeException | LinkageError ex) {
-            dropReading();
+            this.reading = null;
+            this.looks.failed(this.isReadingShown);
             tell("Could not read the lands of Lands. The map keeps those it has.", ex);
-        }
-    }
-
-    private void dropReading() {
-        this.reading = null;
-        if (this.isReadingShown) {
-            this.looks.showNext();
         }
     }
 
     private void show(@NotNull Reading all) {
         try {
             all.show();
+            this.looks.succeeded();
             tell("", null);
         } catch (RuntimeException | LinkageError ex) {
-            if (all.isShown) {
-                this.looks.showNext();
-            }
+            this.looks.failed(all.isShown);
             tell("Could not show the lands of Lands. The map keeps those it has.", ex);
         } finally {
             this.isShowing = false;

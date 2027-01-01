@@ -1,28 +1,29 @@
 package com.minecraftcitiesnetwork.prettymap.lands;
 
+import com.minecraftcitiesnetwork.prettymap.steps.ToRead;
+
 /**
- * Knows when to read everything again, and which looks may show what they find. {@link #change}, {@link #showAtOnce} and
- * {@link #showNext} may be called on any thread, all else on one.
+ * Knows when to read everything again, and which looks may show what they find. {@link #isDue} and
+ * {@link #takeShown} are for one thread, all else for any.
  *
  * <p>When changes are held back, they show at whole multiples of that time on the clock. Counted from a change, or from the start,
  * the moment would tell something.
  */
 final class Looks {
 
-    private static final int TICKS_IN_SECOND = 20;
     private static final long MILLISECONDS = 1000;
     /** Lands tells of some changes before it makes them. When the first look comes too early, the second sees them. */
     private static final int LOOKS_AFTER_CHANGE = 2;
 
-    private volatile boolean isChanged;
+    private final ToRead<Object> toRead = new ToRead<>(LOOKS_AFTER_CHANGE, 1);
+    /** The last one. */
+    private volatile ToRead.Look<Object> look;
     private volatile boolean showsNext = true;
-    private int looksToTake = 1;
-    private int ticksSinceLook = TICKS_IN_SECOND;
     /** Which multiple of the time between was the last. */
     private long lastTime = Long.MIN_VALUE;
 
     void change() {
-        this.isChanged = true;
+        this.toRead.changeAnything();
     }
 
     /** For what must not wait: the first picture, and what the owner of the server has changed. */
@@ -31,9 +32,21 @@ final class Looks {
         change();
     }
 
-    /** For a look that was to show something and failed. */
-    void showNext() {
-        this.showsNext = true;
+    /**
+     * Everything is read again soon.
+     *
+     * @param wasShown whether the one that failed was to show what it found. Then that one does
+     */
+    void failed(boolean wasShown) {
+        if (wasShown) {
+            this.showsNext = true;
+        }
+        this.toRead.failed();
+    }
+
+    /** What the last look has found shows, or may not show yet. */
+    void succeeded() {
+        this.toRead.succeeded(this.look);
     }
 
     /**
@@ -49,20 +62,11 @@ final class Looks {
             // Looks then, not only with the next change, which would show at once
             showAtOnce();
         }
-        this.ticksSinceLook++;
-        if (this.ticksSinceLook < TICKS_IN_SECOND) {
-            return false;
+        ToRead.Look<Object> next = this.toRead.next(true, secondsBetween);
+        if (next != null) {
+            this.look = next;
         }
-        if (this.isChanged) {
-            this.isChanged = false;
-            this.looksToTake = LOOKS_AFTER_CHANGE;
-        }
-        if (this.looksToTake == 0 && this.ticksSinceLook < secondsBetween * TICKS_IN_SECOND) {
-            return false;
-        }
-        this.looksToTake = Math.max(0, this.looksToTake - 1);
-        this.ticksSinceLook = 0;
-        return true;
+        return next != null;
     }
 
     /** Whether all that the look finds may show. Ask once before each look: the one after it may not. */
