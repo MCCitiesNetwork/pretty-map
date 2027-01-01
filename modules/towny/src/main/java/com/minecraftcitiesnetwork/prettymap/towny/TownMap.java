@@ -105,7 +105,7 @@ final class TownMap implements AutoCloseable {
                 }
                 TownMap.this.isShowing = true;
                 TownMap.this.worker.execute(this::showAll);
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 TownMap.this.isShowing = false;
                 TownMap.this.toRead.failed();
                 tell("Could not read the towns of Towny. The map keeps those it has.", ex);
@@ -116,15 +116,16 @@ final class TownMap implements AutoCloseable {
 
         /** Returns whether there were any. */
         private boolean readTowns() {
-            Town town = this.townsLeft.next();
-            for (int i = 1; town != null; i++) {
-                this.towns.put(town, this.reader.town(town));
-                if (i == TOWNS_AT_ONCE) {
-                    return true;
+            int read = 0;
+            for (; read < TOWNS_AT_ONCE; read++) {
+                Town town = this.townsLeft.next();
+                if (town == null) {
+                    break;
                 }
-                town = this.townsLeft.next();
+                this.towns.put(town, this.reader.town(town));
             }
-            return false;
+            // Also after the last ones, as those may have residents who are still to be read
+            return read > 0;
         }
 
         /** Not on the main thread. */
@@ -136,7 +137,7 @@ final class TownMap implements AutoCloseable {
                 this.markers.show(TownMap.this.shown, TownMap.this.layers, this.worlds, all, this.nations, this.blockSize);
                 TownMap.this.toRead.succeeded(this.look);
                 tell("", null);
-            } catch (RuntimeException | LinkageError ex) {
+            } catch (RuntimeException | Error ex) {
                 TownMap.this.toRead.failed();
                 tell("Could not show the towns of Towny. The map keeps those it has.", ex);
             } finally {
@@ -201,7 +202,7 @@ final class TownMap implements AutoCloseable {
             this.reading = new Reading(look);
             this.roofs.use(this.reading.worlds);
             this.plugin.smallSteps().begin(this.reading);
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
             tell("Could not read the towns of Towny. The map keeps those it has.", ex);

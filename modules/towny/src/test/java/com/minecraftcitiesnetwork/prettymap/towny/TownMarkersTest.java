@@ -83,7 +83,7 @@ class TownMarkersTest {
             new NationFacts(facts(EMPIRE, "Empire", 0x010101, "Caesar", true, List.of(), List.of()), new UUID(6, 6)));
 
     /** The settings that come with the module, with these lines in place of theirs. */
-    private static TownSettings settings(List<String> problems, String... lines) throws ConfigurateException {
+    static TownSettings settings(List<String> problems, String... lines) throws ConfigurateException {
         ConfigurationNode bundled = YamlConfigurationLoader.builder().source(() -> new BufferedReader(new InputStreamReader(
                 Objects.requireNonNull(TownMarkersTest.class.getResourceAsStream("/config.yml")), StandardCharsets.UTF_8))).build().load();
         ConfigurationNode own = YamlConfigurationLoader.builder().source(() -> new BufferedReader(new StringReader(
@@ -223,6 +223,9 @@ class TownMarkersTest {
         Map<String, Marker> towns = layer(TownLayer.TOWNS);
         Marker nation = towns.get(ISLES.toString());
         Assertions.assertEquals("none", nation.icon());
+        Assertions.assertEquals(towns.get(OAKFORD.toString()).shape(), nation.shape(), "where its capital is");
+        Assertions.assertEquals(new Shape.Point(56, 81, 8), show(List.of(HIDDEN_SPAWN)).get("world").get(TownLayer.TOWNS).get(ISLES.toString()).shape(),
+                "the middle of its land while its capital is nowhere on the map");
         Assertions.assertEquals(3000, nation.nearest());
         Assertions.assertTrue(nation.importance() > towns.values().stream().filter(marker -> !marker.icon().equals("none"))
                 .mapToInt(Marker::importance).max().orElseThrow());
@@ -317,6 +320,19 @@ class TownMarkersTest {
         Assertions.assertTrue(after.get(OAKFORD.toString()).detail().contains("Alex"));
         Assertions.assertSame(((Shape.Ground) before.get("world").get(TownLayer.TOWNS).get(OAKFORD + "/0,0").shape()).corners(),
                 ((Shape.Ground) after.get(OAKFORD + "/0,0").shape()).corners());
+    }
+
+    /** What the owner does not want to show any more has to go, although no town has changed. */
+    @Test
+    void withOtherSettingsAllIsMadeAnew() throws ConfigurateException {
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<TownLayer, ShownLayer> layers = layers();
+        List<TownFacts> towns = List.of(CAPITAL, HIDDEN_SPAWN, RUINED, ENEMY);
+        show(new TownMarkers(settings(new ArrayList<>(), "residents: true", "texts: {town-details: ['{names}']}"), Map.of(), ZoneOffset.UTC,
+                Messages.english(), (world, x, z) -> 80), on, layers, towns, NATIONS);
+        Assertions.assertTrue(shown(layers).toString().contains("Zoe"));
+        show(new TownMarkers(settings(new ArrayList<>()), Map.of(), ZoneOffset.UTC, Messages.english(), (world, x, z) -> 80), on, layers, towns, NATIONS);
+        Assertions.assertFalse(shown(layers).toString().contains("Zoe"));
     }
 
     /** Towns and nations are founded, renamed, moved, joined and removed, become allies and sell plots. */
