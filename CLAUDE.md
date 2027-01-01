@@ -41,7 +41,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   worth it, put the new numbers there. It says nothing about time.
 - `KnownCityTest` and `KnownShapesTest` compare with a map made by other means. They run only when `PRETTYMAP_KNOWN` and
   `PRETTYMAP_WORLD` name its folders.
-- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. Raise `ChunkLedger.FORMAT` when
+- Kinds of block keep their numbers for good (`blocks.txt`): pieces on disk use them. `NameFile` reads that file and `props.txt`, and keeps the number of a name that was only half written. Raise `ChunkLedger.FORMAT` when
   the format of pieces changes, and `ShapeFiles.STYLE` when the same blocks are drawn in another way. Both draw every
   map anew, the second while the old one stays on show.
   Each world says itself how blocks looked when it was drawn (`DrawnLooks`), in the same file as what is drawn: a note for all worlds would be wrong after a kill.
@@ -71,11 +71,22 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   `X-Forwarded-For` to believe, for `VisitorLimit` and `Visits`. `api-hide` works on the first word of a path, so it also hides what modules answer.
 - `GroundMap.heightsAt` is what plugins and websites hear of heights. Close to land that is not drawn it works out the ground itself, as
   the files in `tops/` have 0 there.
-- After a start `GroundMap` reads the land from afar out of the files of level 3 and works out levels 4 to 6 from them, whatever size the map had
-  before. So level 3 has to hold all it knows, and is written before the others. Only some of level 3 is in memory (`GroundLevel.Source`): the rest comes back from its files, and what was changed
-  stays until these are written. A file that breaks while the map runs is lost land (`hasLost`), never empty land. One that only cannot be opened right now makes `put` and `draw` fail before anything has changed.
+- Only the drawing thread needs the land from afar (levels 3 to 6), so `GroundLevel` has just the files in memory that are being drawn, as `GroundPiece`s, and none while there is nothing to do
+  (`relax`). What was changed stays until its file is written. A drawing brings all that it needs before it changes anything, so one file that cannot be opened right now makes `put` and `draw` fail with nothing done.
+  A file of level 3 that is broken is lost land (`hasLost`), never empty land: `GroundMap.draw` then ends before it writes anything, and goes on once the journal knows which patches are drawn again (`forgetLost`).
+  One of level 4 to 6 is made again from the level before, with all that are broken beside it, one after the other from a list (`GroundLevel.mend`): calls within calls overflow the stack. So level 3 has to hold all there is, and is written before the others:
+  after a kill `start` draws around the files that were written since the last save, and a patch that is drawn as a whole is `touch`ed, as files from afar may be behind it.
+  What is only `touch`ed waits for the next save (`drawChanged` leaves it out), as each file is then read once for many patches. `save` has to draw it, or nobody would know of it after that.
+- After a power cut a file may have its full length and end in zeros. Whatever reads files has to count that as broken, with an `IOException`: `Packer.unzip` looks whether the packed part ends where the file says, as
+  zeros also say that there is nothing in it.
+- Pieces hold a row of what lies beside them. `GroundLevel.set` leaves that row behind, and `spread` brings it up to date before anything is written. A piece that is new knows nothing of its neighbours yet (`fresh`).
+  A large drawing goes in steps, and a file that a later step still changes waits for that one (`isLater`), or it would go out of memory and nobody would know any more which of its pieces are new.
+- How high all is stays in memory for good, as `PrettyMapApi.heights` promises never to read or wait. `PackedTops` packs it to about 0.7 bytes for each 8 x 8 blocks, and finds each height within some nanoseconds. What is packed is never
+  changed but replaced, so any thread may look. A start reads all of level 3 once for it, column by column.
+- `HeightNews` collects changed heights for pages and forgets them once there are too many to tell: new land has thousands in each patch.
 - `ChunkLedger` keeps only some of its chunks in memory as well, 2 x 2 region files at a time, which are one gzip part of `chunks.gz` (`PackedParts`). What was changed must reach the disk
   only with the list of drawn patches, in `save`: any sooner, and a kill leaves patches that count as drawn with old blocks. Go through chunks with neighbours together, or each part is read many times.
+- Whoever takes a patch off `ledger.drawn()` also takes its view (`views.take`). Otherwise the next change there draws only itself, and the patch counts as drawn while the rest of it is lost.
 - `WorldDrawing.open` is a sorted list of the patches that are still to be drawn, so that picking one does not go through all of a large world. `countOpen` says how many there have to be, and when the list
   has another length, it is made anew. Whoever changes what counts as drawn, broken or under way need not tell it, as long as that number changes.
 - `WorldDrawing.trim` deletes what was drawn of land outside the map, once it is smaller or has another middle. The order matters for a kill: first

@@ -67,9 +67,6 @@ public final class PrettyMap implements AutoCloseable {
 
     /** It takes a fraction of a second. This is for a disk that does not answer. */
     private static final long STOP_WITHIN = 20_000;
-    /** Pages load whole places of heights rather than hear of more changes than this, or all heights when that is too many. */
-    private static final int MOST_TOPS = 1000;
-    private static final int MOST_PLACES = 16;
     private static final Pattern PIECE = Pattern.compile("(\\d|1[01])/(-?\\d{1,7})_(-?\\d{1,7})\\.gz");
     private static final Pattern TEXTS = Pattern.compile("texts/(-?\\d+)_(-?\\d+),([\\d,]+)\\.gz");
     private static final Pattern SIGNS = Pattern.compile("signs/(-?\\d+)_(-?\\d+),(\\d+)\\.gz");
@@ -657,21 +654,12 @@ public final class PrettyMap implements AutoCloseable {
         json.add("files", files);
         json.addProperty("version", change.version());
         // Without either of these the page loads all heights again
-        if (change.tops().size() <= MOST_TOPS) {
-            json.add("tops", new Gson().toJsonTree(change.tops().stream().flatMapToInt(IntStream::of).toArray()));
-        } else {
-            List<GroundMap.Place> places = placesOf(change);
-            if (!places.isEmpty() && places.size() <= MOST_PLACES) {
-                json.add("places", new Gson().toJsonTree(places.stream().map(place -> place.x() + "_" + place.z()).toList()));
-            }
+        if (change.tops().areFew()) {
+            json.add("tops", new Gson().toJsonTree(change.tops().heights().stream().flatMapToInt(IntStream::of).toArray()));
+        } else if (!change.tops().places().isEmpty()) {
+            json.add("places", new Gson().toJsonTree(change.tops().places().stream().map(place -> place.x() + "_" + place.z()).toList()));
         }
         return json.toString();
-    }
-
-    private @NotNull List<GroundMap.Place> placesOf(@NotNull MapWorker.Change change) {
-        Shown shown = this.worlds.get(change.world());
-        Opened files = shown == null ? null : shown.files.get();
-        return files == null ? List.of() : files.ground.placesOf(change.tops());
     }
 
     public @NotNull MapWorker worker() {

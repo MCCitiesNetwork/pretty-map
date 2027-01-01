@@ -391,6 +391,40 @@ Tried and left out:
 
 What would change this: nothing cheap for the first two, as looking at smaller cubes means unpacking what is left packed now.
 
+## Less of the land from afar in memory (January 2027)
+
+The view from afar (levels 3 to 6) and all heights stayed in memory: 68 MB in a world of 20,000 x 20,000 blocks full of land, and 468 MB with 80,000 x 80,000. Only the thread that draws needs these levels,
+so by now they come from their files while something is drawn, a few at a time. The heights have to stay, as plugins may ask for thousands of them in one tick and must never wait for the disk.
+They are packed: 4 x 4 spots have a head with the lowest of them, and then each spot has a number of just as many bits as those 16 need. That takes 5 MB and 72 MB. Where most of the land is sea, 80,000 x 80,000 blocks take 7 MB instead of 459.
+
+Measured on an M4 with the hills, woods and seas of a real map laid side by side, 20,000 x 20,000 blocks. Heights of 64 x 64 spots, roofs and ground, take 8,192 bytes as they are:
+
+| | Bytes | One height, side by side | Far apart |
+| --- | --- | --- | --- |
+| As they are | 8,192 | 3.8 ns | 9.4 ns, and 16.0 with 40,000 x 40,000 blocks |
+| Packed, as it is now | 2,800 | 6.9 ns | 12.5 ns, and 13.2 |
+| Heads for 8 x 8 spots, and smaller ones for each quarter of these | 2,400 | 10.3 ns | 17.5 ns, and 19.5 |
+| gzip | 2,190 | has to be unpacked as a whole | |
+| The least that any code of single numbers could take | 1,640 | the same | |
+
+Left out:
+
+- Working out the ground from the roofs around it when somebody asks. It would save a third of what is left, but looks at 81 heights each time, so by our estimate one answer takes 0.3 to 0.6 thousandths of a millisecond.
+- Heads for 8 x 8 spots. They take a seventh less memory, and half as long again for each height.
+- Codes whose numbers have no fixed length. They save up to 40 percent, but nobody can look up one height without unpacking many.
+- Heights in a file that the system maps into memory. The map on disk must not grow, and a height that is not in memory right then waits for the disk.
+- Bringing heights back from the files when somebody asks. The first question for each place would wait.
+
+What it costs: a patch that is drawn again and comes out the same, such as after a new pack that changes nothing, took 0.02 ms here while all was in memory. Now it takes about 0.3 ms, measured on a Ryzen 5 5600.
+Before two changes it was 0.62 ms: files from afar are now drawn with the next save instead of after every few patches, and nobody looks up heights again that cannot have changed.
+With twelve threads at work that save then drew for about 1,100 patches at once, which held up the drawing for 0.1 to 0.3 seconds. Left out for the rest:
+
+- Keeping more files in memory. Patches are drawn in rings around the middle, and a ring 40,000 blocks away from it crosses about 320 files of level 3, by our estimate 29 MB. It would save a tenth of a millisecond.
+- A number for each patch that tells whether it is the same. It would have to be read or worked out at each start.
+- Not looking at files from afar at all when a patch stays the same. After a kill they may be behind, and a whole drawing is what puts them right. To leave that out, each old map would need all its files checked once, and a note that says so.
+
+What would change this: nothing that is known. The heights are less than 3 bytes for each chunk of 16 x 16 blocks.
+
 ## Smaller savings that were not worth it (December 2026)
 
 Measured on an M4.
@@ -400,7 +434,6 @@ Measured on an M4.
 | Ending the workers of the page while it sleeps | 60 to 95 MB in the browser | The first move afterwards would wait for new ones. |
 | Packing the lamps seen from afar, `light/1`, as small as the others | 12 to 16 kB of a map of 49 to 79 MB | In Chrome these files took 2 to 7 % longer to unpack on average, which is up to 8 millionths of a second. |
 | Packing `blocks.txt` | 0.9 of the city's 49 MB, once | When this file is lost, every piece of level 0 shows wrong blocks. Plain lines are the safest. |
-| Keeping heights and levels 4 to 6 of the land from afar out of memory as well | About 230 MB in a world of 66,000 blocks, 20 MB with 20,000 | Pages and plugins ask for heights at any moment, and each patch that is drawn changes all of these levels. |
 | Comparing markers less often | 1.6 ms a minute for 5,000 shops, off the main thread | There is nothing to gain. |
 | Room for only those layers of a patch that light comes near | 21 % of the layers on average, in two made-up cities of 6 and 18 km | While new land is drawn, the room is made for the tallest patch, and there it saved 15 % and nothing: many patches have a hole down to the bottom of the world. |
 | Showing the land from afar less often while new land is drawn | About 1 of 112 ms of processor time for each patch, in a made-up city of 18 km at 400 % | Less than what other things on the computer changed from one turn to the next, and pages would see new land later. |

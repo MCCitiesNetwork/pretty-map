@@ -370,6 +370,7 @@ eighth bit says that more follow.
 ## Files only the plugin reads
 
 - `blocks.txt`: the kinds of block by number. New ones are added at the end, before any piece uses them.
+  A name that was only half written when the server was killed or the power failed gets another that nobody knows, such as `prettymap:lost_812` or `#lost`, so its number stays taken.
 - `props.txt`: the looks of props by number, as `blocks.txt` for blocks.
   The name of an item stands first in a line. `#block:` with the name and properties of a block is that block, and `#painting:` a painting: how many blocks it is wide and high, and the name of its picture.
 - `heads.bin`, only in `map/` itself: the skins of heads for all worlds. It is a list of notes, as `light/saved.log` is, with the number of the skin instead of x, and 0 instead of z.
@@ -405,7 +406,7 @@ eighth bit says that more follow.
   A file stays as it was when the plugin's own gzip would make it larger, and so does each file in `light/` of up to 4 kB
   or of levels 1 and 2.
 - `list.log` and `chunks.log`: what changed since `list.gz` and `chunks.gz` were written. After the server was killed,
-  the plugin goes on from there. It draws again what may show blocks that the server has lost.
+  the plugin goes on from there. It draws again what may show blocks that the server has lost. Zeros at the end of `list.log`, as a power cut can leave them, count for nothing.
 
 ## Markers
 

@@ -19,6 +19,7 @@ import com.minecraftcitiesnetwork.prettymap.store.DetailNotes;
 import com.minecraftcitiesnetwork.prettymap.store.FarPictures;
 import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.HeadBook;
+import com.minecraftcitiesnetwork.prettymap.store.HeightNews;
 import com.minecraftcitiesnetwork.prettymap.store.Journal;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import java.io.IOException;
@@ -119,7 +120,7 @@ final class WorldDrawing {
     private final Set<ChunkLedger.Place> broken = new HashSet<>();
     private final Set<PieceStore.Key> unsent = new HashSet<>();
     /** Heights that pages have not heard of yet. */
-    private final List<int[]> unsentTops = new ArrayList<>();
+    private HeightNews unsentTops = new HeightNews();
     /** All that are on the map. */
     private final List<ChunkLedger.Place> patches;
     /** Those that still have to be drawn, in their order. Large maps have so many that nobody should go through all of them in each turn. */
@@ -229,8 +230,12 @@ final class WorldDrawing {
             this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
             // The files of that land are written before the ledger is, so after a kill in between only this tells of it
             note(lost.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS + CHUNKS / 2, patch.z() * CHUNKS + CHUNKS / 2)).collect(Collectors.toSet()));
-            lost.forEach(this.ledger.drawn()::remove);
-            lost.forEach(this::touchAfar);
+            for (ChunkLedger.Place patch : lost) {
+                this.ledger.drawn().remove(patch);
+                // Or the next change there would only draw itself, and the patch would count as drawn
+                this.views.take(patch);
+                touchAfar(patch);
+            }
             this.isUnsaved = true;
         }
         this.ground.forgetLost();
@@ -1001,9 +1006,16 @@ final class WorldDrawing {
             for (Patch.Ground ground : patch.ground()) {
                 this.ground.put(place.x(), place.z(), ground);
             }
+            if (!isChange) {
+                // Up to version 0.1.4 files from afar lost land when the map became larger, and all that is not touched stays as it is in them
+                this.ground.touch(place.x(), place.z());
+            }
             this.ledger.drawn().add(place);
             if (this.light != null && !isChange) {
                 this.light.finish(place, this.ledger.drawn()::contains, System.currentTimeMillis());
+            }
+            if (isChange) {
+                this.views.keep(place, view, System.currentTimeMillis());
             }
             if (this.ground.hasLost()) {
                 drawLostLand();
@@ -1011,9 +1023,6 @@ final class WorldDrawing {
             this.failed.remove(place);
             this.broken.remove(place);
             this.isUnsaved = true;
-            if (isChange) {
-                this.views.keep(place, view, System.currentTimeMillis());
-            }
             return true;
         } catch (IOException ex) {
             fail(place);
@@ -1081,6 +1090,7 @@ final class WorldDrawing {
         this.details.relax();
         this.entities.relax();
         this.store.relax();
+        this.ground.relax();
         if (this.light != null) {
             this.light.relax();
         }
@@ -1138,7 +1148,7 @@ final class WorldDrawing {
         try {
             if (isChangedAfar() && now >= this.lastGround + SHOW_GROUND_EVERY) {
                 this.lastGround = now;
-                drawFromAfar();
+                drawFromAfar(false);
             }
         } catch (IOException ex) {
             this.logger.log(Level.WARNING, "Could not write the map from afar. Trying again later.", ex);
@@ -1148,21 +1158,25 @@ final class WorldDrawing {
         }
         this.lastShown = now;
         listener.accept(new MapWorker.Change(this.world.id(),
-                this.unsent.stream().map(this.store::stateOf).toList(), List.copyOf(this.unsentTops),
+                this.unsent.stream().map(this.store::stateOf).toList(), this.unsentTops,
                 this.store.version()));
         this.unsent.clear();
-        this.unsentTops.clear();
+        this.unsentTops = new HeightNews();
         this.isChangeUnsent = false;
         this.areLooksUnsent = false;
     }
 
-    private void drawFromAfar() throws IOException {
-        GroundMap.Drawn drawn = this.ground.draw();
-        if (this.ground.hasLost()) {
-            drawLostLand();
-        }
-        this.unsent.addAll(drawn.files());
-        this.unsentTops.addAll(drawn.tops());
+    /** @param isAll whether also what did not change, but may be behind in its files. Needed before anything is saved */
+    private void drawFromAfar(boolean isAll) throws IOException {
+        do {
+            if (this.ground.hasLost()) {
+                // Before its files are written without that land, or a kill in between would leave it empty for good
+                drawLostLand();
+            }
+            GroundMap.Drawn drawn = isAll ? this.ground.draw() : this.ground.drawChanged();
+            this.unsent.addAll(drawn.files());
+            this.unsentTops.addAll(drawn.tops());
+        } while (this.ground.hasLost());
         this.unsent.addAll(this.pictures.draw(this.store));
     }
 
@@ -1233,7 +1247,7 @@ final class WorldDrawing {
         if (!files.isEmpty()) {
             // Before those files go, as after a kill they alone tell what has to be taken off
             this.isUnsaved = true;
-            drawFromAfar();
+            drawFromAfar(true);
         }
         return files;
     }
@@ -1270,7 +1284,7 @@ final class WorldDrawing {
         }
         try {
             // Nobody would know after a restart which of the files from afar are behind
-            drawFromAfar();
+            drawFromAfar(true);
             this.store.save();
             // A start without them would draw patches again that show them
             this.details.save(now);

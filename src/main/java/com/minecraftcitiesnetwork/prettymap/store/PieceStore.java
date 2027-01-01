@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -177,6 +178,9 @@ public final class PieceStore {
             this.entries.keySet().forEach(key -> this.loose.add(key, 0));
         }
         List<int[]> notes = this.journal.read();
+        boolean wasKilled = !notes.isEmpty();
+        // Versions begin at 1. A power cut can leave zeros, which would say that the file in the middle of the map is gone
+        notes.removeIf(note -> note[4] <= 0);
         for (int[] note : notes) {
             Key key = new Key(note[0], note[1], note[2]);
             this.version = Math.max(this.version, note[4]);
@@ -188,7 +192,7 @@ public final class PieceStore {
                 this.entries.put(key, new Entry(note[3], note[4], true, true));
             }
         }
-        if (!notes.isEmpty()) {
+        if (wasKilled) {
             this.version += LEAP;
         }
         if (this.version == 0) {
@@ -446,7 +450,19 @@ public final class PieceStore {
 
     /** Returns whether anything is different now. */
     public boolean put(@NotNull Key key, @Nullable ByteBuffer @NotNull [] parts) throws IOException {
-        return put(key, load(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new), null);
+        return put(key, loadIfWhole(key), Arrays.stream(parts).map(Part::of).toArray(Part[]::new), null);
+    }
+
+    /** As {@link #load}, for whoever can do without what was there. A broken file counts as none, or nobody could ever write it again. */
+    private boolean loadIfWhole(@NotNull Key key) throws IOException {
+        try {
+            return load(key);
+        } catch (FileSystemException ex) {
+            // It may be a whole one that only cannot be opened right now
+            throw ex;
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     /**
@@ -580,6 +596,10 @@ public final class PieceStore {
             return true;
         }
         this.unzipped = tools().packer.unzip(file, this.unzipped);
+        if (!this.unzipped.hasRemaining()) {
+            // Nobody writes such a file, but older versions packed one again like this that ended in zeros
+            throw new IOException("A file of the map is broken");
+        }
         this.old = Dense.isFor(key.level) ? tools().dense.widen(this.unzipped) : this.unzipped;
         return true;
     }
