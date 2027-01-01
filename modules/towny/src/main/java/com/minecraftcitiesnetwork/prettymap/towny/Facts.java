@@ -17,13 +17,14 @@ import org.jetbrains.annotations.Nullable;
  * @param isPublic  whether everybody may know where its spawn is
  * @param canVisit  whether everybody may go there with a command
  * @param spawn     only when that is public
+ * @param board     as Towny has it, with colours, or null
  * @param money     null when it is not told
  * @param names     of its residents, or empty when they are not told
  * @param ranks     who has each rank, or empty when they are not told
  */
 record Facts(@NotNull UUID id, @NotNull String name, @Nullable Integer colour, @Nullable String leader, int residents,
              long founded, boolean isOpen, boolean isPublic, boolean isPeaceful, boolean canVisit, @Nullable Spot spawn,
-             @NotNull String board, @Nullable Money money, @NotNull List<String> names,
+             @Nullable String board, @Nullable Money money, @NotNull List<String> names,
              @NotNull Map<String, List<String>> ranks, @NotNull List<UUID> allies, @NotNull List<UUID> enemies) {
 
     /** @param world its name on the server */

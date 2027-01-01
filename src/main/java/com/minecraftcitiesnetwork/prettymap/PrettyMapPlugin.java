@@ -20,6 +20,7 @@ import com.minecraftcitiesnetwork.prettymap.settings.WorldSettings;
 import com.minecraftcitiesnetwork.prettymap.shape.ClientJar;
 import com.minecraftcitiesnetwork.prettymap.shape.ItemPictures;
 import com.minecraftcitiesnetwork.prettymap.shape.PackCopies;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.PagePart;
 import com.minecraftcitiesnetwork.prettymap.web.WorldClock;
@@ -115,6 +116,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     /** The worlds that are on the map. Main thread only. */
     private final Map<World, LiveFeed> feeds = new LinkedHashMap<>();
     private final Map<World, WorldClock> clocks = new HashMap<>();
+    private final SmallSteps smallSteps = new SmallSteps((work, ticks) -> getServer().getScheduler().runTaskLater(this, work, ticks));
     /** Resource packs of modules, by the names of those. Main thread only. */
     private final Map<String, Path> packs = new TreeMap<>();
 
@@ -187,6 +189,11 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         this.defaults = BlockDefaults.ofServer();
         // Before the map, so that it knows from the beginning what modules want
         this.modules.start();
+    }
+
+    /** Where modules do what takes many steps on the main thread, so that all of them together take little of a tick. */
+    public @NotNull SmallSteps smallSteps() {
+        return this.smallSteps;
     }
 
     /** What lies where in the folder of this plugin. */
@@ -816,6 +823,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
 
     private void letGo() {
         this.modules = null;
+        this.smallSteps.stop();
         this.shown.values().forEach(world -> world.watch.stop());
         List.of(this.shown, this.doubts, this.lands, this.props, this.parts, this.partWorlds, this.feeds, this.clocks, this.packs)
                 .forEach(Map::clear);

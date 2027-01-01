@@ -126,13 +126,14 @@ public final class PlayersModule extends SimplePluginModule<PrettyMapPlugin> {
 
     @Override
     public void shutdown(@NotNull PrettyMapPlugin plugin) {
-        plugin.removePart(PlayerNews.PART);
-        plugin.getServer().getPluginManager().removePermission(HIDE);
-        plugin.getServer().getPluginManager().removePermission(PlayerRules.SHOWN);
+        // Before the part goes, or a look that still goes on would bring it back
         if (this.shown != null) {
             this.shown.close();
             this.shown = null;
         }
+        plugin.removePart(PlayerNews.PART);
+        plugin.getServer().getPluginManager().removePermission(HIDE);
+        plugin.getServer().getPluginManager().removePermission(PlayerRules.SHOWN);
         super.shutdown(plugin);
     }
 }

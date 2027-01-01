@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.google.gson.JsonElement;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.lang.reflect.Proxy;
@@ -14,6 +15,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 import org.bukkit.GameMode;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
@@ -38,6 +41,8 @@ class PlayerWatchTest {
     private static final UUID ANN = new UUID(0, 1);
     /** What the player and the world answer, by the names of the methods. */
     private final Map<String, Object> ann = new HashMap<>();
+    /** How often the player was asked each of these. */
+    private final Map<String, Integer> questions = new HashMap<>();
     private final Set<Object> marks = new HashSet<>();
     private final List<Player> here = new ArrayList<>();
     private final LiveFeed feed = new LiveFeed();
@@ -64,7 +69,7 @@ class PlayerWatchTest {
         World world = standIn(World.class, name -> given -> switch (name) {
             case "getName" -> "world";
             case "getKey" -> NamespacedKey.minecraft("overworld");
-            case "getPlayers" -> this.here;
+            case "getPlayers" -> List.copyOf(this.here);
             case "hasCeiling" -> false;
             // A tree of ten blocks
             case "getHighestBlockYAt" -> given.length > 2 && given[2] == HeightMap.MOTION_BLOCKING_NO_LEAVES ? 70 : 80;
@@ -80,18 +85,26 @@ class PlayerWatchTest {
         this.ann.putAll(Map.of("getUniqueId", ANN, "getName", "Ann", "getWorld", world, "getGameMode", GameMode.SURVIVAL,
                 "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes));
-        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING));
+        this.ann.putAll(Map.of("isInsideVehicle", false, "isGliding", false, "isFlying", true, "isInWater", true, "getPose", Pose.STANDING,
+                "isOnline", true, "isConnected", true));
         stand(world, 1);
         this.player = standIn(Player.class, name -> given -> {
             Assertions.assertTrue(this.ann.containsKey(name), name);
+            this.questions.merge(name, 1, Integer::sum);
             return this.ann.get(name);
         });
         this.here.add(this.player);
         this.choices = new MapChoices(standIn(Plugin.class, name -> given -> name.equals("namespace") ? "prettymap" : "PrettyMap"));
         use(Share.FULL, Share.FULL, Set.of(), 1);
-        this.watch = new PlayerWatch(world, (in, x, z) -> true, this.feed, new PlayerRules(this.choices, () -> this.settings),
-                new PlayerFaces(null), () -> this.settings);
+        this.watch = watch(world, this.feed, this.choices, () -> this.settings, (work, ticks) -> work.run());
         this.page.heard();
+    }
+
+    /** With a map of the whole world. @param later as {@link SmallSteps} wants it */
+    static @NotNull PlayerWatch watch(@NotNull World world, @NotNull LiveFeed feed, @NotNull MapChoices choices,
+                                      @NotNull Supplier<PlayerSettings> settings, @NotNull ObjIntConsumer<Runnable> later) {
+        SpotReader reader = new SpotReader(world, (in, x, z) -> true, new PlayerRules(choices, settings), new PlayerFaces(null));
+        return new PlayerWatch(world, reader, feed, settings, new SmallSteps(later), Runnable::run);
     }
 
     private void stand(World world, double x) {
@@ -220,6 +233,56 @@ class PlayerWatchTest {
         Assertions.assertTrue(hear().contains(FULL));
         this.here.clear();
         Assertions.assertTrue(hear().contains("{\"all\":[]"));
+    }
+
+    /** Whoever leaves while places are told seldom is still in the list of the last look, and may be anywhere. */
+    @Test
+    void whoIsInAnotherWorldIsForgottenWithinASecond() {
+        use(Share.FULL, Share.FULL, Set.of(), 10);
+        hear();
+        Assertions.assertEquals("", hear());
+        this.ann.put("getWorld", standIn(World.class, name -> given -> name));
+        Assertions.assertTrue(hear().contains("{\"all\":[]"));
+    }
+
+    @Test
+    void afterAMistakeTheNextSecondBeginsAnew() {
+        use(Share.FULL, Share.FULL, Set.of(), 10);
+        Object name = this.ann.remove("getName");
+        Assertions.assertThrows(IllegalStateException.class, this::hear);
+        this.ann.put("getName", name);
+        Assertions.assertTrue(hear().contains(FULL));
+    }
+
+    /** The page would not draw them there, but whoever reads along would know where they are. */
+    @Test
+    void whoIsWhereNothingIsDrawnIsNotTold() {
+        World world = (World) this.ann.get("getWorld");
+        SpotReader reader = new SpotReader(world, (in, x, z) -> x < 100, new PlayerRules(this.choices, () -> this.settings), new PlayerFaces(null));
+        this.watch = new PlayerWatch(world, reader, this.feed, () -> this.settings, new SmallSteps((work, ticks) -> work.run()), Runnable::run);
+        Assertions.assertTrue(hear().contains(FULL));
+        stand(world, 100);
+        Assertions.assertTrue(hear().contains("{\"all\":[]}"));
+    }
+
+    @Test
+    void whoHidesIsGoneAlsoWhenTheLookFails() {
+        Assertions.assertTrue(hear().contains(FULL));
+        this.here.addFirst(standIn(Player.class, name -> given -> switch (name) {
+            case "getUniqueId" -> new UUID(0, 2);
+            default -> throw new IllegalStateException("Nobody can read this one");
+        }));
+        this.choices.choose(this.player, Share.HIDDEN);
+        Assertions.assertThrows(IllegalStateException.class, this::hear);
+        Assertions.assertTrue(String.join("", this.page.heard()).contains("{\"all\":[]"));
+    }
+
+    @Test
+    void nobodyIsAskedTwiceWhenALookEndsInItsTick() {
+        hear();
+        this.questions.clear();
+        hear();
+        Assertions.assertEquals(1, this.questions.get("hasPermission"));
     }
 
     @Test

@@ -29,9 +29,11 @@ import org.jetbrains.annotations.Nullable;
 final class FurnitureLooks {
 
     private final Map<Piece.Values, Optional<Look>> known = new HashMap<>();
+    private final Notes notes;
     private final Logger logger;
 
-    FurnitureLooks(@NotNull Logger logger) {
+    FurnitureLooks(@NotNull Notes notes, @NotNull Logger logger) {
+        this.notes = notes;
         this.logger = logger;
     }
 
@@ -55,17 +57,12 @@ final class FurnitureLooks {
         return look.orElse(null);
     }
 
-    /** Whether {@link #of} takes no time. */
-    boolean knows(@NotNull Piece.Values values) {
-        return this.known.containsKey(values);
-    }
-
     private @Nullable Look find(@NotNull Piece.Values values, @NotNull World world) {
         try {
             ItemDisplay stranger = world.createEntity(new Location(world, 0, 0, 0), ItemDisplay.class);
             stranger.getPersistentDataContainer().readFromBytes(values.bytes(), true);
             // Files hold all notes, also those that make no difference
-            return this.known.computeIfAbsent(Notes.of(stranger.getPersistentDataContainer()),
+            return this.known.computeIfAbsent(this.notes.of(stranger.getPersistentDataContainer()),
                     key -> Optional.ofNullable(ask(asIfInWorld(stranger)))).orElse(null);
         } catch (IOException | RuntimeException ex) {
             this.logger.log(Level.WARNING, "Left out a piece of furniture whose notes cannot be read.", ex);
@@ -92,6 +89,11 @@ final class FurnitureLooks {
             this.logger.log(Level.WARNING, "Left out a kind of furniture that Nexo could not describe.", ex);
             return null;
         }
+    }
+
+    /** Has Java make the class for {@link #asIfInWorld}, which takes several milliseconds the first time. For any thread but the main one. */
+    static void prepare() {
+        Proxy.newProxyInstance(ItemDisplay.class.getClassLoader(), new Class<?>[] {ItemDisplay.class}, (proxy, method, arguments) -> null);
     }
 
     /** Nexo pays no attention to entities that are not in a world. */

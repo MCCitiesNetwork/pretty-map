@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.function.Predicate;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -70,10 +70,10 @@ final class MountReader {
      * What a player sits on, or null when the map does not tell that. A mount tells who else sits on it: an empty seat in front of
      * somebody, or that it turns without them, means a rider whom nobody may know of. So all players on it have to show in full.
      *
-     * @param shown how much the map shows of everybody in that world
+     * @param isInFull whether the map shows all of this player right now
      */
-    @Nullable Mount read(@NotNull Entity mount, @NotNull Map<UUID, Share> shown) {
-        if (mount.isInsideVehicle() || mount.isInvisible() || !mount.isVisibleByDefault() || !areAllShown(mount, shown)
+    @Nullable Mount read(@NotNull Entity mount, @NotNull Predicate<Player> isInFull) {
+        if (mount.isInsideVehicle() || mount.isInvisible() || !mount.isVisibleByDefault() || !playersOn(mount).stream().allMatch(isInFull)
                 || mount instanceof LivingEntity animal && !isOfUsualSize(animal)) {
             return null;
         }
@@ -102,13 +102,20 @@ final class MountReader {
                 rail == null ? Math.floorMod(Math.round(at.getYaw()), CIRCLE) : turn(rail, at.getYaw()), rail == null ? 0 : tilt(rail), riders);
     }
 
-    private static boolean areAllShown(@NotNull Entity on, @NotNull Map<UUID, Share> shown) {
+    /** Also those who sit on each other. */
+    static @NotNull List<Player> playersOn(@NotNull Entity mount) {
+        List<Player> all = new ArrayList<>();
+        addPlayersOn(mount, all);
+        return all;
+    }
+
+    private static void addPlayersOn(@NotNull Entity on, @NotNull List<Player> all) {
         for (Entity rider : on.getPassengers()) {
-            if (rider instanceof Player && shown.get(rider.getUniqueId()) != Share.FULL || !areAllShown(rider, shown)) {
-                return false;
+            if (rider instanceof Player player) {
+                all.add(player);
             }
+            addPlayersOn(rider, all);
         }
-        return true;
     }
 
     /** Others would have their seats elsewhere. */

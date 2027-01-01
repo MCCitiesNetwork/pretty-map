@@ -1,17 +1,25 @@
 package com.minecraftcitiesnetwork.prettymap.plotsquared;
 
 import com.minecraftcitiesnetwork.prettymap.api.Marker;
+import com.minecraftcitiesnetwork.prettymap.api.MarkerLayer;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.settings.CardText;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups.Made;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.kyori.adventure.key.Key;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-/** Turns plots into markers. For one thread only. */
+/** Turns plots into markers, and shows them. Most plots stay as they are for long, and then nothing is made anew. For one thread only. */
 final class PlotMarkers {
 
     /** Tells the height of the roofs at a place. */
@@ -28,15 +36,25 @@ final class PlotMarkers {
     private final Names names;
     private final PlotCards cards;
     private final Heights heights;
-    /** What the last look at each world showed, by the first plot of each group. Most plots stay as they are for long. */
-    private final Map<String, Map<String, Shown>> last = new HashMap<>();
+    /** Groups that were joined before. */
+    private Map<Here, PlotGroup> known = new HashMap<>();
+    private Map<Here, PlotGroup> knownNext = new HashMap<>();
+    private boolean isNew = true;
 
-    /**
-     * @param markers all that a group of plots looks like, by their ids. Empty when it must not be shown
-     * @param forSale the same for the layer of plots for sale. Empty when nobody can buy it
-     */
-    private record Shown(@NotNull List<PlotFacts> plots, @NotNull Shape.Corner middle, double height, @NotNull Map<String, Marker> markers,
-                         @NotNull Map<String, Marker> forSale) {
+    /** The areas of a world. @param map where the map can have land, or null when it has none of this world */
+    record InWorld(@NotNull Where where, @NotNull List<AreaFacts> areas, @Nullable Rectangle map) {
+    }
+
+    /** What tells one group of markers from another. @param key that of the first plot */
+    private record Here(@NotNull Key world, @NotNull String key, boolean isFree) {
+    }
+
+    /** All that the markers of plots depend on. */
+    private record Basis(@NotNull List<PlotFacts> plots, double height) {
+    }
+
+    /** The same for a free plot. */
+    private record FreeBasis(@NotNull Rectangle land, double price) {
     }
 
     PlotMarkers(@NotNull PlotSettings settings, @NotNull Names names, @NotNull Messages messages, @NotNull ZoneId zone, @NotNull Heights heights) {
@@ -47,32 +65,54 @@ final class PlotMarkers {
     }
 
     /**
-     * All plots and those for sale.
+     * Shows all there is.
      *
-     * @param worlds all names of the world that the areas are in, the usual one first
+     * @param on     the groups of these layers. Other markers than these must not have them at the same time
+     * @param worlds those that are loaded
+     * @param drawn  knows which land is on the map
      */
-    @NotNull Map<PlotLayer, Map<String, Marker>> plots(@NotNull List<String> worlds, @NotNull List<AreaFacts> areas) {
-        if (this.names.refresh()) {
-            this.last.clear();
-        }
-        Map<String, Shown> before = this.last.getOrDefault(worlds.getFirst(), Map.of());
-        Map<String, Shown> now = new HashMap<>();
-        Map<String, Marker> markers = new HashMap<>();
-        Map<String, Marker> forSale = new HashMap<>();
-        for (AreaFacts area : areas) {
-            for (List<PlotFacts> plots : PlotGroup.join(area.plots())) {
-                String key = area.key(plots.getFirst().id());
-                Shown shown = before.get(key);
-                if (shown == null || !shown.plots.equals(plots) || shown.height != heightAt(area, shown.middle)) {
-                    shown = show(worlds, area, PlotGroup.of(plots));
+    void show(@NotNull MarkerGroups<Object> on, @NotNull Map<PlotLayer, MarkerLayer> layers, @NotNull List<InWorld> worlds, @NotNull FreePlots.Drawn drawn) {
+        on.begin(this.names.refresh() || this.isNew);
+        for (InWorld world : worlds) {
+            for (AreaFacts area : world.areas) {
+                for (List<PlotFacts> plots : PlotGroup.join(area.plots())) {
+                    showPlots(on, layers, world.where, area, plots);
                 }
-                now.put(key, shown);
-                markers.putAll(shown.markers);
-                forSale.putAll(shown.forSale);
+                if (world.map != null) {
+                    showFree(on, layers.get(PlotLayer.FREE), world.where, area, world.map, drawn);
+                }
             }
         }
-        this.last.put(worlds.getFirst(), now);
-        return Map.of(PlotLayer.PLOTS, markers, PlotLayer.FOR_SALE, forSale);
+        on.end(worlds.stream().map(world -> world.where.world()).collect(Collectors.toSet()), null);
+        this.isNew = false;
+        this.known = this.knownNext;
+        this.knownNext = new HashMap<>();
+    }
+
+    private void showPlots(@NotNull MarkerGroups<Object> on, @NotNull Map<PlotLayer, MarkerLayer> layers, @NotNull Where world, @NotNull AreaFacts area,
+                           @NotNull List<PlotFacts> plots) {
+        Here here = new Here(world.world(), area.key(plots.getFirst().id()), false);
+        PlotGroup group = this.known.get(here);
+        if (group == null || !group.plots().equals(plots)) {
+            group = PlotGroup.of(plots);
+        }
+        this.knownNext.put(here, group);
+        double height = heightAt(area, group.middle());
+        Basis basis = new Basis(plots, height);
+        if (on.isSame(here, basis)) {
+            return;
+        }
+        List<Made> made = new ArrayList<>();
+        if (isShown(world.names(), area, group)) {
+            boolean mayTell = !group.is(PlotFacts::hidesInfo);
+            PlotColours colours = this.settings.colours();
+            markers(area, group, height, colours.of(world.names(), area, group, this.names, mayTell))
+                    .forEach((id, marker) -> made.add(new Made(layers.get(PlotLayer.PLOTS), id, marker)));
+            if (mayTell && group.first().price() > 0) {
+                markers(area, group, height, colours.forSale()).forEach((id, marker) -> made.add(new Made(layers.get(PlotLayer.FOR_SALE), id, marker)));
+            }
+        }
+        on.show(here, world.world(), basis, made);
     }
 
     private boolean isShown(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
@@ -86,17 +126,6 @@ final class PlotMarkers {
     /** Where no names are wanted, heights change nothing. */
     private double heightAt(@NotNull AreaFacts area, @NotNull Shape.Corner middle) {
         return this.settings.farthestNames() > 0 ? this.heights.at(area.world(), (int) middle.x(), (int) middle.z()) : 0;
-    }
-
-    private @NotNull Shown show(@NotNull List<String> worlds, @NotNull AreaFacts area, @NotNull PlotGroup group) {
-        double height = heightAt(area, group.middle());
-        if (!isShown(worlds, area, group)) {
-            return new Shown(group.plots(), group.middle(), height, Map.of(), Map.of());
-        }
-        boolean mayTell = !group.is(PlotFacts::hidesInfo);
-        PlotColours colours = this.settings.colours();
-        return new Shown(group.plots(), group.middle(), height, markers(area, group, height, colours.of(worlds, area, group, this.names, mayTell)),
-                mayTell && group.first().price() > 0 ? markers(area, group, height, colours.forSale()) : Map.of());
     }
 
     private @NotNull Map<String, Marker> markers(@NotNull AreaFacts area, @NotNull PlotGroup group, double height, int colour) {
@@ -129,19 +158,19 @@ final class PlotMarkers {
         return this.settings.hidesFromAfar() ? land.distance(0, this.settings.farthest()).build() : land.build();
     }
 
-    /** @param map where the map of this world can have land */
-    @NotNull Map<String, Marker> free(@NotNull List<AreaFacts> areas, @NotNull Rectangle map, @NotNull FreePlots.Drawn drawn) {
-        Map<String, Marker> markers = new HashMap<>();
-        for (AreaFacts area : areas) {
-            for (int[] plot : FreePlots.of(area, map, drawn, this.settings.mostFree())) {
-                String id = plot[0] + ";" + plot[1];
-                Rectangle land = area.grid().of(plot[0], plot[1]);
+    private void showFree(@NotNull MarkerGroups<Object> on, @NotNull MarkerLayer layer, @NotNull Where world, @NotNull AreaFacts area, @NotNull Rectangle map,
+                          @NotNull FreePlots.Drawn drawn) {
+        for (int[] plot : FreePlots.of(area, map, drawn, this.settings.mostFree())) {
+            String id = plot[0] + ";" + plot[1];
+            Here here = new Here(world.world(), area.key(id), true);
+            Rectangle land = area.grid().of(plot[0], plot[1]);
+            FreeBasis basis = new FreeBasis(land, area.price());
+            if (!on.isSame(here, basis)) {
                 Map<String, String> words = this.cards.free(area, id, land);
                 CardText text = this.settings.texts().free();
-                markers.put(area.key(id), look(Marker.ground(land.corners()), text.title(words), text.details(words, Marker::plain),
-                        this.settings.colours().free()));
+                on.show(here, world.world(), basis, List.of(new Made(layer, here.key, look(Marker.ground(land.corners()), text.title(words),
+                        text.details(words, Marker::plain), this.settings.colours().free()))));
             }
         }
-        return markers;
     }
 }

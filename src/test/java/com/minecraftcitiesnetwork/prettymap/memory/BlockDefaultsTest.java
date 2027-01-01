@@ -1,5 +1,7 @@
 package com.minecraftcitiesnetwork.prettymap.memory;
 
+import com.minecraftcitiesnetwork.prettymap.build.EntityLooks;
+import com.minecraftcitiesnetwork.prettymap.shape.ItemLook;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assertions;
@@ -26,6 +28,15 @@ class BlockDefaultsTest {
     @Test
     void aBlockThatNobodyKnowsHasNone() {
         Assertions.assertEquals(Map.of(), this.defaults.apply("minecraft:gone"));
+    }
+
+    /** With the properties in the order of files, which is not always that of the server. */
+    @Test
+    void displaysOfBlocksThatSayNothingShowTheUsualOnes() {
+        String lever = "minecraft:lever[powered=false,face=wall,facing=north]";
+        Assertions.assertEquals(Map.of(ItemLook.BLOCK + "minecraft:stone", "minecraft:stone", ItemLook.BLOCK + "minecraft:lever", EntityLooks.state(lever)),
+                BlockDefaults.of(Stream.of("minecraft:stone", lever)).states());
+        Assertions.assertEquals("minecraft:lever[face=wall,facing=north,powered=false]", EntityLooks.state(lever));
     }
 
     @Test

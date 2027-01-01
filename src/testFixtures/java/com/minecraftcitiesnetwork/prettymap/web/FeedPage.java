@@ -8,10 +8,16 @@ import org.jetbrains.annotations.NotNull;
 /** An open page, for tests. */
 public final class FeedPage {
 
+    private final LiveFeed feed;
     private final BlockingQueue<News> queue;
 
     public FeedPage(@NotNull LiveFeed feed) {
+        this.feed = feed;
         this.queue = feed.open();
+    }
+
+    public void close() {
+        this.feed.leave(this.queue);
     }
 
     /** What came since the last time, each as "kind data", but for the version of the map. */

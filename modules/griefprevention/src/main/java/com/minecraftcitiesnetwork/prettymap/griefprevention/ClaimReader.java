@@ -1,16 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.griefprevention;
 
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
+import com.minecraftcitiesnetwork.prettymap.steps.KeptMarkers.Found;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import me.ryanhamshire.GriefPrevention.Claim;
-import me.ryanhamshire.GriefPrevention.GriefPrevention;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
 /** Copies what is shown out of GriefPrevention, which changes its claims on the main thread. For that thread only. */
@@ -23,33 +19,26 @@ final class ClaimReader {
         this.settings = settings;
     }
 
-    /** Worlds without a claim that shows are there as well, or the last claim of a world would stay on the map. */
-    @NotNull Map<World, List<Land>> read(@NotNull List<World> worlds) {
-        Map<World, List<Land>> claims = new HashMap<>();
-        worlds.forEach(world -> claims.put(world, new ArrayList<>()));
-        Set<World> hidden = worlds.stream().filter(world -> !this.settings.filter().mayShow(ClaimMap.names(world)))
-                .collect(Collectors.toSet());
-        for (Claim claim : GriefPrevention.instance.dataStore.getClaims()) {
-            World world = claim.getLesserBoundaryCorner().getWorld();
-            List<Land> ofWorld = claims.get(world);
-            if (ofWorld == null || hidden.contains(world)) {
-                continue;
-            }
-            String key = String.valueOf(claim.getID());
-            ofWorld.add(land(claim, key, false));
-            if (this.settings.showsSubdivisions()) {
-                addParts(ofWorld, claim, key);
-            }
+    /** Whether claims in this world may show at all. */
+    boolean mayShow(@NotNull Where world) {
+        return this.settings.filter().mayShow(world.names());
+    }
+
+    /** Adds a claim and its parts, as far as they show. */
+    void read(@NotNull List<Found<Land>> to, @NotNull Claim claim, @NotNull Where where) {
+        String key = String.valueOf(claim.getID());
+        to.add(new Found<>(key, where, key, land(claim, key, false)));
+        if (this.settings.showsSubdivisions()) {
+            addParts(to, claim, where, key, key);
         }
-        return claims;
     }
 
     /** Parts of parts are there with GriefPrevention3D only. */
-    private void addParts(@NotNull List<Land> to, @NotNull Claim of, @NotNull String key) {
+    private void addParts(@NotNull List<Found<Land>> to, @NotNull Claim of, @NotNull Where where, @NotNull String whole, @NotNull String key) {
         for (Claim part : of.children) {
             String keyOfPart = key + "/" + part.getID();
-            to.add(land(part, keyOfPart, true));
-            addParts(to, part, keyOfPart);
+            to.add(new Found<>(whole, where, keyOfPart, land(part, keyOfPart, true)));
+            addParts(to, part, where, whole, keyOfPart);
         }
     }
 

@@ -2,7 +2,9 @@ package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.minecraftcitiesnetwork.prettymap.web.FeedPage;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +37,8 @@ class MountWatchTest {
 
     /** As many as the largest mount carries. For who may be seen the kind of mount makes no difference. */
     private static final int SEATS = 4;
+    /** More than all steps of one tick may take, in nanoseconds. */
+    private static final long LONG = 1_100_000;
 
     private final LiveFeed feed = new LiveFeed();
     private final FeedPage page = new FeedPage(this.feed);
@@ -47,13 +51,14 @@ class MountWatchTest {
     private MapChoices choices;
     private PlayerSettings settings;
     private PlayerWatch watch;
+    private boolean slow;
 
     @BeforeEach
     void start() {
         this.world = PlayerWatchTest.standIn(World.class, name -> given -> switch (name) {
             case "getName" -> "world";
             case "getKey" -> NamespacedKey.minecraft("overworld");
-            case "getPlayers" -> this.here;
+            case "getPlayers" -> List.copyOf(this.here);
             case "hasCeiling" -> false;
             case "getHighestBlockYAt" -> 70;
             default -> throw new AssertionError(name);
@@ -66,8 +71,7 @@ class MountWatchTest {
         this.boat.putAll(Map.of("isInsideVehicle", false, "isInvisible", false, "isVisibleByDefault", true, "getEntityId", 7,
                 "getType", EntityType.OAK_BOAT, "getPassengers", List.copyOf(this.here), "getLocation", new Location(this.world, 1, 63, 2, 45, 0)));
         use(true, true);
-        this.watch = new PlayerWatch(this.world, (in, x, z) -> true, this.feed, new PlayerRules(this.choices, () -> this.settings),
-                new PlayerFaces(null), () -> this.settings);
+        this.watch = PlayerWatchTest.watch(this.world, this.feed, this.choices, () -> this.settings, (work, ticks) -> work.run());
         this.page.heard();
     }
 
@@ -88,13 +92,22 @@ class MountWatchTest {
                 "getGameMode", GameMode.SURVIVAL, "isInvisible", false, "getMetadata", List.of(), "hasPermission", true, "isSneaking", false,
                 "getPersistentDataContainer", notes, "getPassengers", List.of()));
         answers.putAll(Map.of("isInsideVehicle", true, "getVehicle", this.mount, "isGliding", false, "isFlying", false, "isInWater", false, "getPose", Pose.STANDING,
-                "getLocation", new Location(this.world, seat, 63, 2)));
+                "getLocation", new Location(this.world, seat, 63, 2), "isOnline", true, "isConnected", true));
         this.answers.add(answers);
-        return PlayerWatchTest.standIn(Player.class, name -> given -> answer(answers, name));
+        return PlayerWatchTest.standIn(Player.class, name -> given -> {
+            for (long end = System.nanoTime() + LONG; this.slow && System.nanoTime() < end;) {
+                Thread.onSpinWait();
+            }
+            return answer(answers, name);
+        });
     }
 
     private void use(boolean hasPeople, boolean hasMounts) {
         this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, hasPeople, false, hasMounts, 1);
+    }
+
+    private void useSeldom() {
+        this.settings = new PlayerSettings(false, "", Share.FULL, Share.FULL, Set.of(), false, true, false, true, 10);
     }
 
     /** What open pages hear after a second. */
@@ -208,5 +221,179 @@ class MountWatchTest {
         assertTold();
         use(false, true);
         assertUntold("people: false ");
+    }
+
+    /** On a server so slow that each tick has time for one step only. */
+    private void startSlowly(@NotNull Deque<Runnable> ticks) {
+        this.watch.close();
+        this.slow = true;
+        this.watch = PlayerWatchTest.watch(this.world, this.feed, this.choices, () -> this.settings, (work, after) -> ticks.add(work));
+        this.page.heard();
+        this.watch.run();
+    }
+
+    @Test
+    void manyPlayersAreReadOverSomeTicksAndToldTogether() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        int passed = 0;
+        String heard = "";
+        while (!ticks.isEmpty()) {
+            Assertions.assertEquals("", heard, "told before all were read");
+            // Another second passes meanwhile, and nothing begins twice
+            this.watch.run();
+            Assertions.assertEquals(1, ticks.size());
+            ticks.poll().run();
+            passed++;
+            heard = String.join("", this.page.heard());
+        }
+        Assertions.assertTrue(passed > SEATS, "ticks: " + passed);
+        Assertions.assertTrue(heard.contains("P0") && heard.contains("P3") && heard.contains(TOLD), heard);
+    }
+
+    /** The boat is read after the players, and whoever sits there by then may be somebody whom nobody may know of. */
+    @Test
+    void whoHidesWhileALookGoesOnIsNotGivenAwayByTheMount() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        ticks.poll().run();
+        this.choices.choose(this.here.get(2), Share.HIDDEN);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        String heard = String.join("", this.page.heard());
+        Assertions.assertTrue(heard.contains("P0") && !heard.contains("P2") && !heard.contains("mounts"), heard);
+    }
+
+    /** Early in the look the map may show them, and also at its end. What was read in between tells where they went meanwhile. */
+    @Test
+    void whoHidesForAMomentWhileALookGoesOnIsNotGivenAwayByTheMount() {
+        int ends = 2;
+        for (int hides = 1; hides < ends; hides++) {
+            for (int shows = hides + 1; shows <= ends; shows++) {
+                Deque<Runnable> ticks = new ArrayDeque<>();
+                startSlowly(ticks);
+                int passed = 1;
+                for (; !ticks.isEmpty(); passed++) {
+                    if (passed == hides || passed == shows) {
+                        boolean isHidden = passed == hides;
+                        this.choices.choose(this.here.get(2), isHidden ? Share.HIDDEN : Share.FULL);
+                        this.boat.put("getLocation", new Location(this.world, isHidden ? 999 : 1, 63, 2));
+                    }
+                    ticks.poll().run();
+                    Assertions.assertFalse(newPage().contains("9990"), "hidden before tick " + hides + " and back before tick " + shows + ": " + newPage());
+                }
+                ends = passed - 1;
+                this.choices.choose(this.here.get(2), Share.FULL);
+                this.boat.put("getLocation", new Location(this.world, 1, 63, 2));
+            }
+        }
+        Assertions.assertTrue(ends > 2 * SEATS, "ticks: " + ends);
+    }
+
+    /** The server goes by the id, so it says that the one from before is online, too. That one still knows where they left. */
+    @Test
+    void whoQuitsAndIsBackHiddenWhileALookGoesOnIsNotTold() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        ticks.poll().run();
+        ticks.poll().run();
+        ticks.poll().run();
+        this.boat.put("getPassengers", List.of(this.here.get(0), this.here.get(1), this.here.get(3)));
+        this.answers.get(2).putAll(Map.of("isConnected", false, "isInsideVehicle", false));
+        this.here.set(2, player(2));
+        this.answers.getLast().put("getGameMode", GameMode.SPECTATOR);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        String heard = String.join("", this.page.heard());
+        Assertions.assertTrue(heard.contains("P0") && !heard.contains("P2"), heard);
+    }
+
+    /** Nobody is told of it then, and whoever opens the map before the next look ends would hear what the last page knew. */
+    @Test
+    void whoHidesWhileNoPageIsOpenIsUnknownToTheNextOne() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        Assertions.assertTrue(String.join("", this.page.heard()).contains("P2"));
+        this.watch.run();
+        ticks.poll().run();
+        this.page.close();
+        this.choices.choose(this.here.get(2), Share.HIDDEN);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        String heard = newPage();
+        Assertions.assertFalse(heard.contains("P2") || heard.contains("mounts"), heard);
+    }
+
+    @Test
+    void whoHidesIsGoneWithTheMountAlsoWhenAskingSomebodyElseFails() {
+        useSeldom();
+        hear();
+        Assertions.assertTrue(newPage().contains(TOLD), newPage());
+        this.choices.choose(this.here.getFirst(), Share.HIDDEN);
+        this.answers.get(1).remove("getGameMode");
+        this.choices.choose(this.here.getLast(), Share.HIDDEN);
+        Assertions.assertThrows(IllegalStateException.class, this.watch::run);
+        String heard = String.join("", this.page.heard());
+        // Nobody knows whether the second one may still be shown
+        Assertions.assertTrue(heard.contains("\"all\"") && heard.contains("P2") && !heard.contains("mounts"), heard);
+        Assertions.assertFalse(heard.contains("P0") || heard.contains("P1") || heard.contains("P3"), heard);
+    }
+
+    @Test
+    void onePlayerWhoCannotBeReadHoldsUpNobodyElse() {
+        hear();
+        Object mode = this.answers.get(1).remove("getGameMode");
+        this.answers.get(2).put("getLocation", new Location(this.world, 50, 63, 2));
+        Assertions.assertThrows(IllegalStateException.class, this.watch::run);
+        String told = newPage();
+        Assertions.assertTrue(told.contains("\"P0\"") && told.contains("\"P2\",500,") && !told.contains("P1") && !told.contains("mounts"), told);
+        this.answers.get(1).put("getGameMode", mode);
+        hear();
+        Assertions.assertTrue(newPage().contains("P1") && newPage().contains("mounts"), newPage());
+    }
+
+    /** Nobody would hear of it otherwise, as the next question may be answered. */
+    @Test
+    void whatFailsWhilePagesWaitComesToTheLog() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        this.watch.run();
+        ticks.poll().run();
+        this.watch.run();
+        Object mode = this.answers.getLast().remove("getGameMode");
+        ticks.poll().run();
+        this.answers.getLast().put("getGameMode", mode);
+        Assertions.assertFalse(newPage().contains("P3"), newPage());
+        Assertions.assertThrows(IllegalStateException.class, () -> {
+            while (!ticks.isEmpty()) {
+                ticks.poll().run();
+            }
+        });
+        Assertions.assertTrue(newPage().contains("P3"), newPage());
+    }
+
+    @Test
+    void nothingIsToldAfterTheEnd() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        ticks.poll().run();
+        this.watch.close();
+        this.feed.forget(PlayerNews.PART);
+        // Nobody is even asked any more
+        this.answers.forEach(Map::clear);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        Assertions.assertEquals("", String.join("", this.page.heard()));
+        Assertions.assertFalse(newPage().contains(PlayerNews.PART), newPage());
     }
 }

@@ -33,21 +33,34 @@ import org.jetbrains.annotations.Nullable;
  */
 record PlotGroup(@NotNull List<PlotFacts> plots, @NotNull List<Outline> pieces, @NotNull Rectangle box, long area, @NotNull Shape.Corner middle) {
 
+    /** Any large odd number. */
+    private static final long MIX = 0x9E37_79B9_7F4A_7C15L;
+
     /** @param holes what of the land inside belongs to others */
     record Outline(@NotNull List<Shape.Corner> corners, @NotNull List<List<Shape.Corner>> holes) {
     }
 
+    /** Another number for each plot. Java adds both halves of it up, and without mixing them most plots of a square would be the same to a map. */
+    private static long key(int x, int y) {
+        return Blocks.at(x, y) * MIX;
+    }
+
     /** Which plots of an area are merged. In each list the one comes first that PlotSquared takes for the first. */
     static @NotNull List<List<PlotFacts>> join(@NotNull Collection<PlotFacts> plots) {
-        Map<Long, PlotFacts> all = new HashMap<>();
-        plots.forEach(plot -> all.put(Blocks.at(plot.x(), plot.y()), plot));
+        Map<Long, PlotFacts> merged = new HashMap<>();
+        for (PlotFacts plot : plots) {
+            // Most are not, and there can be many thousands
+            if (plot.merged() != 0) {
+                merged.put(key(plot.x(), plot.y()), plot);
+            }
+        }
         Set<PlotFacts> taken = Collections.newSetFromMap(new IdentityHashMap<>());
         List<List<PlotFacts>> groups = new ArrayList<>();
         for (PlotFacts plot : plots) {
             if (plot.merged() == 0) {
                 groups.add(List.of(plot));
             } else if (!taken.contains(plot)) {
-                List<PlotFacts> joined = joinedWith(plot, all);
+                List<PlotFacts> joined = joinedWith(plot, merged);
                 taken.addAll(joined);
                 groups.add(joined);
             }
@@ -83,10 +96,10 @@ record PlotGroup(@NotNull List<PlotFacts> plots, @NotNull List<Outline> pieces, 
             return null;
         }
         PlotFacts next = switch (side) {
-            case PlotFacts.NORTH -> all.get(Blocks.at(plot.x(), plot.y() - 1));
-            case PlotFacts.EAST -> all.get(Blocks.at(plot.x() + 1, plot.y()));
-            case PlotFacts.SOUTH -> all.get(Blocks.at(plot.x(), plot.y() + 1));
-            default -> all.get(Blocks.at(plot.x() - 1, plot.y()));
+            case PlotFacts.NORTH -> all.get(key(plot.x(), plot.y() - 1));
+            case PlotFacts.EAST -> all.get(key(plot.x() + 1, plot.y()));
+            case PlotFacts.SOUTH -> all.get(key(plot.x(), plot.y() + 1));
+            default -> all.get(key(plot.x() - 1, plot.y()));
         };
         int back = switch (side) {
             case PlotFacts.NORTH -> PlotFacts.SOUTH;
@@ -104,7 +117,7 @@ record PlotGroup(@NotNull List<PlotFacts> plots, @NotNull List<Outline> pieces, 
         Map<Long, PlotFacts> all = new HashMap<>();
         Edges edges = new Edges(new HashMap<>(), new HashMap<>());
         for (PlotFacts plot : plots) {
-            all.put(Blocks.at(plot.x(), plot.y()), plot);
+            all.put(key(plot.x(), plot.y()), plot);
             edges.x.put(2 * plot.x(), plot.land().west());
             edges.x.put(2 * plot.x() + 1, plot.land().east());
             edges.z.put(2 * plot.y(), plot.land().north());

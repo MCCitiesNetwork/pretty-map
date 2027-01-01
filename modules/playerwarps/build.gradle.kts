@@ -10,4 +10,6 @@ repositories {
 
 dependencies {
     compileOnly(libs.playerwarps) { isTransitive = false }
+    testImplementation(testFixtures(project(":")))
+    testImplementation(libs.playerwarps) { isTransitive = false }
 }

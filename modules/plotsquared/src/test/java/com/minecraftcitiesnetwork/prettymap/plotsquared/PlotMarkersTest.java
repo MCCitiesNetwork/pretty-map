@@ -4,12 +4,16 @@ import com.minecraftcitiesnetwork.prettymap.api.Marker;
 import com.minecraftcitiesnetwork.prettymap.api.Shape;
 import com.minecraftcitiesnetwork.prettymap.claims.OwnColour;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.ShownLayer;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.configurate.BasicConfigurationNode;
@@ -26,7 +31,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 class PlotMarkersTest {
 
-    private static final List<String> WORLD = List.of("plots", "minecraft:plots");
+    private static final Where WORLD = new Where(Key.key("plots"), "plots");
     private static final Map<UUID, String> NAMES = Map.of(Plots.STEVE, "Steve", Plots.ALEX, "Alex", new UUID(4, 4), "Mallory");
     private static final PlotFacts OAK = Plots.full(1, 1, Plots.STEVE, "Oak House", false, true);
     private static final PlotFacts SECRET = Plots.full(5, 5, Plots.STEVE, "Lair", true, true);
@@ -51,7 +56,21 @@ class PlotMarkersTest {
     }
 
     private static Map<PlotLayer, Map<String, Marker>> all(PlotMarkers markers, AreaFacts... areas) {
-        return markers.plots(WORLD, List.of(areas));
+        return all(markers, null, areas);
+    }
+
+    private static Map<PlotLayer, Map<String, Marker>> all(PlotMarkers markers, Rectangle map, AreaFacts... areas) {
+        Map<PlotLayer, ShownLayer> layers = Arrays.stream(PlotLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+        show(markers, new MarkerGroups<>(), layers, map, areas);
+        return shown(layers);
+    }
+
+    private static void show(PlotMarkers markers, MarkerGroups<Object> on, Map<PlotLayer, ShownLayer> layers, Rectangle map, AreaFacts... areas) {
+        markers.show(on, new HashMap<>(layers), List.of(new PlotMarkers.InWorld(WORLD, List.of(areas), map)), (world, x, z) -> true);
+    }
+
+    private static Map<PlotLayer, Map<String, Marker>> shown(Map<PlotLayer, ShownLayer> layers) {
+        return layers.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, layer -> Map.copyOf(layer.getValue().in(WORLD.world()))));
     }
 
     private static Map<String, Marker> forSale(String... lines) throws ConfigurateException {
@@ -225,7 +244,7 @@ class PlotMarkersTest {
     @Test
     void freePlotsSayWhatTheyCost() throws ConfigurateException {
         AreaFacts area = new AreaFacts("plots", "", List.of(OAK), Plots.GRID, Plots.ENDLESS, 100);
-        Map<String, Marker> free = markers("most-free-plots: 3").free(List.of(area), new Rectangle(-500, -500, 500, 500), (world, x, z) -> true);
+        Map<String, Marker> free = all(markers("most-free-plots: 3"), new Rectangle(-500, -500, 500, 500), area).get(PlotLayer.FREE);
         Assertions.assertEquals(3, free.size());
         Marker middle = free.get("0;0");
         Assertions.assertEquals("Free plot 0;0", middle.label());
@@ -286,17 +305,46 @@ class PlotMarkersTest {
         double[] height = {80};
         PlotMarkers markers = new PlotMarkers(settings(new ArrayList<>()), new Names(memory::get, id -> null), Messages.english(), ZoneOffset.UTC,
                 (world, x, z) -> height[0]);
-        Map<String, Marker> before = all(markers, Plots.area(OAK, PLAIN)).get(PlotLayer.PLOTS);
-        Map<String, Marker> after = all(markers, Plots.area(Plots.of(OAK, Plots.STEVE, "Elm"), PLAIN, TOWN_HALL)).get(PlotLayer.PLOTS);
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<PlotLayer, ShownLayer> layers = Arrays.stream(PlotLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+        Rectangle map = new Rectangle(0, 0, 500, 500);
+        show(markers, on, layers, map, Plots.area(OAK, PLAIN));
+        Map<String, Marker> before = shown(layers).get(PlotLayer.PLOTS);
+        layers.values().forEach(ShownLayer::takeChanges);
+        show(markers, on, layers, map, Plots.area(OAK, PLAIN));
+        Assertions.assertEquals(0, layers.values().stream().mapToInt(ShownLayer::takeChanges).sum());
+        show(markers, on, layers, map, Plots.area(Plots.of(OAK, Plots.STEVE, "Elm"), PLAIN, TOWN_HALL));
+        Map<String, Marker> after = shown(layers).get(PlotLayer.PLOTS);
         Assertions.assertSame(before.get("3;4"), after.get("3;4"), "nobody makes it again");
         Assertions.assertEquals("Elm", after.get("1;1").label());
         Assertions.assertTrue(after.containsKey("3;1"));
+        Assertions.assertFalse(shown(layers).get(PlotLayer.FREE).containsKey("3;1"));
         height[0] = 90;
-        Assertions.assertEquals(new Shape.Point(123, 90, 172), all(markers, Plots.area(PLAIN)).get(PlotLayer.PLOTS).get("name:3;4").shape());
+        show(markers, on, layers, map, Plots.area(PLAIN));
+        Assertions.assertEquals(new Shape.Point(123, 90, 172), shown(layers).get(PlotLayer.PLOTS).get("name:3;4").shape());
+        Assertions.assertTrue(shown(layers).get(PlotLayer.FREE).containsKey("3;1"));
         memory.put(Plots.ALEX, "Alexandra");
-        Map<String, Marker> renamed = all(markers, Plots.area(PLAIN)).get(PlotLayer.PLOTS);
+        show(markers, on, layers, map, Plots.area(PLAIN));
+        Map<String, Marker> renamed = shown(layers).get(PlotLayer.PLOTS);
         Assertions.assertEquals(Set.of("3;4", "name:3;4"), renamed.keySet());
         Assertions.assertTrue(renamed.get("3;4").detail().contains("**Owner:** Alexandra"));
+    }
+
+    @Test
+    void mergedPlotsAreMadeAnewWhenAnyOfThemChangesAndFreeOnesWithAnotherPrice() throws ConfigurateException {
+        PlotMarkers markers = markers();
+        MarkerGroups<Object> on = new MarkerGroups<>();
+        Map<PlotLayer, ShownLayer> layers = Arrays.stream(PlotLayer.values()).collect(Collectors.toMap(layer -> layer, layer -> new ShownLayer()));
+        Rectangle map = new Rectangle(0, 0, 500, 500);
+        List<PlotFacts> plots = new ArrayList<>(Plots.merged(Plots.GRID, "1;1", "1;2"));
+        show(markers, on, layers, map, new AreaFacts("plots", "", List.copyOf(plots), Plots.GRID, Plots.ENDLESS, 100));
+        Assertions.assertTrue(shown(layers).get(PlotLayer.PLOTS).get("1;1").detail().contains("**Owner:** Steve\n"));
+        plots.set(1, Plots.of(plots.get(1), Plots.ALEX, ""));
+        show(markers, on, layers, map, new AreaFacts("plots", "", List.copyOf(plots), Plots.GRID, Plots.ENDLESS, 200));
+        Assertions.assertTrue(shown(layers).get(PlotLayer.PLOTS).get("1;1").detail().contains("**Owner:** Alex, Steve\n"));
+        for (Marker free : shown(layers).get(PlotLayer.FREE).values()) {
+            Assertions.assertTrue(free.detail().contains("**Price:** $200\n"), free.detail());
+        }
     }
 
     @Test

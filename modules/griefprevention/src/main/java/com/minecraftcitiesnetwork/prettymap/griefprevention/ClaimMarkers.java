@@ -27,12 +27,6 @@ final class ClaimMarkers {
     private final ClaimSettings settings;
     private final Names names;
     private final Messages messages;
-    /** What the last look at each world showed. Most claims stay as they are for long, and nobody gets another name. */
-    private final Map<String, Map<String, Shown>> last = new HashMap<>();
-
-    /** @param marker null when it must not be shown */
-    private record Shown(@NotNull Land claim, @Nullable Marker marker) {
-    }
 
     ClaimMarkers(@NotNull ClaimSettings settings, @NotNull Names names, @NotNull Messages messages) {
         this.settings = settings;
@@ -40,23 +34,13 @@ final class ClaimMarkers {
         this.messages = messages;
     }
 
-    /** @param worlds all names of the world that the claims are in, the usual one first */
-    @NotNull Map<String, Marker> of(@NotNull List<String> worlds, @NotNull List<Land> claims) {
-        Map<String, Shown> before = this.last.getOrDefault(worlds.getFirst(), Map.of());
-        Map<String, Shown> now = new HashMap<>();
-        Map<String, Marker> markers = new HashMap<>();
-        for (Land claim : claims) {
-            Shown shown = before.get(claim.key());
-            if (shown == null || !shown.claim.equals(claim)) {
-                shown = new Shown(claim, isShown(worlds, claim.owner()) ? marker(worlds.getFirst(), claim) : null);
-            }
-            now.put(claim.key(), shown);
-            if (shown.marker != null) {
-                markers.put(claim.key(), shown.marker);
-            }
-        }
-        this.last.put(worlds.getFirst(), now);
-        return markers;
+    /**
+     * Null when the claim must not be shown.
+     *
+     * @param worlds all names of the world that the claim is in, the usual one first
+     */
+    @Nullable Marker of(@NotNull List<String> worlds, @NotNull Land claim) {
+        return isShown(worlds, claim.owner()) ? marker(worlds.getFirst(), claim) : null;
     }
 
     private boolean isShown(@NotNull List<String> worlds, @Nullable UUID owner) {

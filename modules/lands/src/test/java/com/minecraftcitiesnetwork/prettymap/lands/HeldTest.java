@@ -2,13 +2,21 @@ package com.minecraftcitiesnetwork.prettymap.lands;
 
 import com.minecraftcitiesnetwork.prettymap.claims.Blocks;
 import com.minecraftcitiesnetwork.prettymap.settings.Messages;
+import com.minecraftcitiesnetwork.prettymap.steps.MarkerGroups;
+import com.minecraftcitiesnetwork.prettymap.steps.ShownLayer;
+import com.minecraftcitiesnetwork.prettymap.steps.Where;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.configurate.ConfigurateException;
@@ -17,6 +25,7 @@ import org.spongepowered.configurate.ConfigurateException;
 class HeldTest {
 
     private static final long TICK = 50;
+    private static final Where WORLD = new Where(Key.key("overworld"), "world");
     private static final String EVERY_TEN_MINUTES = "show-changes-every: 600";
     private static final Duration A_MOMENT = Duration.ofSeconds(3);
 
@@ -25,6 +34,8 @@ class HeldTest {
     private long now = Instant.parse("2026-01-01T12:03:20Z").toEpochMilli();
     private LandSettings settings;
     private LandMarkers markers;
+    private final MarkerGroups<Object> shown = new MarkerGroups<>();
+    private final Map<LandLayer, ShownLayer> layers = new EnumMap<>(Map.of(LandLayer.LANDS, new ShownLayer(), LandLayer.NATIONS, new ShownLayer()));
     /** What there is in Lands. */
     private List<LandFacts> lands = new ArrayList<>(List.of(land("Oakford", 0, true), land("Pine Hill", 10, false)));
     /** All that the layers were told, one after the other. */
@@ -38,7 +49,7 @@ class HeldTest {
 
     private static LandFacts land(String name, int x, boolean isPublic, LandFacts.Kind kind, boolean isListed) {
         return new LandFacts(new Facts(name, name, "", 1, null, 1, 0, "", null, List.of(), List.of(), List.of()), kind, isListed, null,
-                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", "", null, null, Map.of("world", new long[] {Blocks.at(x, 0)}));
+                isPublic ? new LandFacts.Spot("world", x * 16 + 3, 70, 3) : null, "", "", null, null, Map.of("world", Blocks.of(Blocks.at(x, 0))));
     }
 
     private void use(String... lines) throws ConfigurateException {
@@ -52,7 +63,7 @@ class HeldTest {
         long end = this.now + time.toMillis();
         while (this.now < end) {
             this.now += TICK;
-            if (this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(), this.now)) {
+            if (this.looks.isDue(true, this.settings.secondsBetweenAll(), this.settings.secondsHeld(), this.now)) {
                 look(this.looks.takeShown(this.settings.secondsHeld()));
             }
         }
@@ -60,15 +71,19 @@ class HeldTest {
 
     private void look(boolean isShown) {
         if (this.doesLookFail) {
-            if (isShown) {
-                this.looks.showNext();
-            }
+            this.looks.failed(isShown);
             return;
         }
         Found found = this.held.next(new Found(List.copyOf(this.lands), List.of()), isShown);
-        if (found != null && !this.doesShowingFail) {
+        if (this.doesShowingFail) {
+            this.looks.failed(isShown);
+            return;
+        }
+        this.looks.succeeded();
+        if (found != null) {
             this.held.hasShown(found);
-            String all = this.markers.of(List.of(List.of("world")), found.lands(), found.nations()).toString();
+            this.markers.show(this.shown, new HashMap<>(this.layers), List.of(WORLD), found.lands(), found.nations());
+            String all = this.layers.values().stream().map(layer -> new TreeMap<>(layer.in(WORLD.world())).toString()).collect(Collectors.joining());
             if (this.told.isEmpty() || !this.told.getLast().equals(all)) {
                 this.told.add(all);
             }
@@ -196,7 +211,7 @@ class HeldTest {
         this.doesShowingFail = true;
         pass(A_MOMENT);
         this.doesShowingFail = false;
-        pass(Duration.ofSeconds(this.settings.secondsBetweenAll()));
+        pass(A_MOMENT);
         Assertions.assertFalse(this.told.getLast().contains("/lands spawn"));
     }
 
@@ -236,7 +251,7 @@ class HeldTest {
         this.doesLookFail = true;
         passUntil("12:10:05");
         this.doesLookFail = false;
-        passUntil("12:10:20");
+        passUntil("12:10:15");
         assertShows("New One");
     }
 }

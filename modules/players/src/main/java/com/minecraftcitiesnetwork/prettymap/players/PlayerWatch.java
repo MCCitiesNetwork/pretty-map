@@ -1,59 +1,63 @@
 package com.minecraftcitiesnetwork.prettymap.players;
 
 import com.google.gson.JsonElement;
+import com.minecraftcitiesnetwork.prettymap.steps.SmallSteps;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.bukkit.HeightMap;
-import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
-/** Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only while somebody looks. */
-final class PlayerWatch implements Runnable {
-
-    /** Which places of the world are on the map. */
-    @FunctionalInterface
-    interface Ground {
-        boolean holds(@NotNull World world, int x, int z);
-    }
+/**
+ * Tells open pages and websites that ask where players are, once a second or as seldom as the settings say. Runs on the main thread, and only
+ * while somebody looks. Each player is a step of its own, so a full server spreads a look over some ticks.
+ *
+ * <p>Whoever hides must be gone within a second, and nobody may hear where they went since. So nothing leaves before everybody in it was
+ * asked once more in the same tick, and each second those are asked whom pages know, whatever else the server has to do.
+ */
+final class PlayerWatch implements Runnable, AutoCloseable {
 
     private final World world;
-    private final Ground ground;
+    private final SpotReader reader;
     private final LiveFeed feed;
-    private final PlayerRules rules;
-    private final PlayerFaces faces;
     private final Supplier<PlayerSettings> settings;
+    private final SmallSteps steps;
+    private final Executor beside;
     private final PlayerNews news;
     private final PlayerAnswers answers = new PlayerAnswers();
     /** What was seen at the last look, how long ago that was, and with which settings. */
-    private Map<UUID, Share> shown = Map.of();
-    private List<Spot> spots = List.of();
-    private List<Mount> mounts = List.of();
-    private final MountReader reader = new MountReader();
+    private Scene scene = new Scene();
+    private final MountReader mountReader = new MountReader();
     private int seconds;
     private PlayerSettings used;
+    /** Whether open pages know what was seen then. */
+    private boolean isTold;
+    /** Whether it is a second since everybody whom pages know was asked. */
+    private boolean isQuestionDue;
+    /** The one that goes on right now. Null when none does, or something went wrong. */
+    private Look current;
+    private boolean isClosed;
 
-    /** @param settings may change at any time */
-    PlayerWatch(@NotNull World world, @NotNull Ground ground, @NotNull LiveFeed feed, @NotNull PlayerRules rules,
-                @NotNull PlayerFaces faces, @NotNull Supplier<PlayerSettings> settings) {
+    /**
+     * @param settings may change at any time
+     * @param beside writes what pages hear, one after the other. It may be another thread
+     */
+    PlayerWatch(@NotNull World world, @NotNull SpotReader reader, @NotNull LiveFeed feed, @NotNull Supplier<PlayerSettings> settings,
+                @NotNull SmallSteps steps, @NotNull Executor beside) {
         this.world = world;
-        this.ground = ground;
+        this.reader = reader;
         this.feed = feed;
-        this.rules = rules;
-        this.faces = faces;
         this.settings = settings;
+        this.steps = steps;
+        this.beside = beside;
         this.news = new PlayerNews(feed);
         feed.answer(PlayerNews.PART, this::ask);
     }
@@ -68,97 +72,192 @@ final class PlayerWatch implements Runnable {
         this.seconds++;
         PlayerSettings now = this.settings.get();
         this.news.look(now.look());
-        boolean isWatched = this.feed.isWatched();
-        if (!isWatched) {
-            this.news.forget();
+        if (!this.feed.isWatched()) {
+            letPagesForget();
             if (!this.answers.isAsked()) {
                 return;
             }
         }
-        if (this.seconds >= now.every() || now != this.used || isAnybodyShownTooMuch()) {
-            this.used = now;
-            this.seconds = 0;
-            look(now);
+        // There may be so many players that the last look still goes on
+        if (this.current != null || this.seconds >= now.every() || now != this.used) {
+            this.isQuestionDue = true;
+            if (this.current == null) {
+                begin(new Look(now));
+            }
+        } else {
+            List<Player> players = this.world.getPlayers();
+            this.scene.keepOnly(players);
+            this.scene.askAgain(players, this.reader, now.hasFaces());
+            tell();
+            this.scene.throwProblem();
         }
-        if (isWatched) {
-            this.news.tell(this.spots, this.mounts);
+    }
+
+    private void begin(@NotNull Look look) {
+        this.current = look;
+        this.steps.beginFirst(look);
+    }
+
+    /** Only what was asked for again in this tick. */
+    private void tell() {
+        if (this.feed.isWatched()) {
+            tellPages();
+        } else {
+            // Or a page that opens before the next second would hear of those who have hidden since the last one went
+            letPagesForget();
         }
         // Websites hear no more than pages do, so also the same places for a while
-        this.answers.tell(this.spots, this.mounts);
+        this.answers.tell(this.scene.spots(), this.scene.mounts());
     }
 
-    private void look(@NotNull PlayerSettings now) {
-        Map<UUID, Share> shown = new HashMap<>();
-        List<Spot> spots = new ArrayList<>();
-        for (Player player : this.world.getPlayers()) {
-            Share share = shareOf(player);
-            if (share != Share.HIDDEN) {
-                shown.put(player.getUniqueId(), share);
-                spots.add(spot(player, share, now));
+    private void letPagesForget() {
+        this.news.forget();
+        this.isTold = false;
+    }
+
+    private void tellPages() {
+        List<Spot> spots = this.scene.spots();
+        List<Mount> mounts = this.scene.mounts();
+        this.isTold = true;
+        this.beside.execute(() -> this.news.tell(spots, mounts));
+    }
+
+    /** Pages hear nothing more of this world. */
+    @Override
+    public void close() {
+        this.isClosed = true;
+        this.news.close();
+    }
+
+    /** First all players, then what they ride, as a mount shows only when all who sit on it do. */
+    private final class Look implements SmallSteps.Work {
+
+        private final PlayerSettings now;
+        private final List<Player> players = PlayerWatch.this.world.getPlayers();
+        private final Scene scene = new Scene();
+        private final Set<Entity> seen = new HashSet<>();
+        private final List<Player> riders = new ArrayList<>();
+        private int nextPlayer;
+        private int nextRider;
+        private int go = PlayerWatch.this.steps.goes();
+        /** So many players were looked at in earlier ticks, and may have hidden since. */
+        private int early;
+
+        private Look(@NotNull PlayerSettings now) {
+            this.now = now;
+            PlayerWatch.this.seconds = 0;
+            PlayerWatch.this.mountReader.begin(now.every());
+        }
+
+        @Override
+        public boolean goOn() {
+            if (PlayerWatch.this.isClosed) {
+                return false;
+            }
+            boolean isLeft = false;
+            boolean hasFailed = true;
+            try {
+                isLeft = doStep();
+                hasFailed = false;
+            } finally {
+                if (!isLeft) {
+                    PlayerWatch.this.current = null;
+                    // The next second begins anew after a failure
+                    PlayerWatch.this.used = hasFailed ? null : this.now;
+                    askWhilePagesWait();
+                }
+            }
+            return isLeft;
+        }
+
+        @Override
+        public void waitForNextTick() {
+            noteTick();
+            askWhilePagesWait();
+        }
+
+        private void noteTick() {
+            if (this.go != PlayerWatch.this.steps.goes()) {
+                this.go = PlayerWatch.this.steps.goes();
+                this.early = this.nextPlayer;
             }
         }
-        this.shown = shown;
-        this.spots = spots;
-        this.mounts = now.hasMounts() && now.hasPeople() ? mounts(shown) : List.of();
-    }
 
-    /** Each only once, however many sit on it. */
-    private @NotNull List<Mount> mounts(@NotNull Map<UUID, Share> shown) {
-        this.reader.begin(this.settings.get().every());
-        Set<Entity> seen = new HashSet<>();
-        List<Mount> mounts = new ArrayList<>();
-        for (Player player : this.world.getPlayers()) {
-            Entity on = shown.get(player.getUniqueId()) == Share.FULL && player.isInsideVehicle() ? player.getVehicle() : null;
-            Mount mount = on != null && seen.add(on) ? this.reader.read(on, shown) : null;
+        /**
+         * Whoever hides or leaves does so within a second, also when this takes longer. Most looks end in the tick in which they begin, and
+         * have asked everybody then. So this is only for those that do not.
+         */
+        private void askWhilePagesWait() {
+            if (!PlayerWatch.this.isQuestionDue || PlayerWatch.this.isClosed) {
+                return;
+            }
+            PlayerWatch.this.isQuestionDue = false;
+            Scene known = PlayerWatch.this.scene;
+            boolean isLess = known.keepOnly(this.players);
+            isLess |= known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            isLess |= known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
+            isLess |= known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
+            if (isLess && PlayerWatch.this.isTold) {
+                tellPages();
+            }
+        }
+
+        private boolean doStep() {
+            noteTick();
+            if (this.nextPlayer < this.players.size()) {
+                look(this.players.get(this.nextPlayer++), this::look);
+                return true;
+            }
+            if (this.nextRider < this.riders.size()) {
+                look(this.riders.get(this.nextRider++), this::lookBelow);
+                return true;
+            }
+            this.scene.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            Scene before = PlayerWatch.this.scene;
+            PlayerWatch.this.scene = this.scene;
+            PlayerWatch.this.isQuestionDue = false;
+            tell();
+            this.scene.throwProblem();
+            // Of those asked while pages waited
+            before.throwProblem();
+            return false;
+        }
+
+        /** The map shows all others also when one cannot be read. */
+        private void look(@NotNull Player player, @NotNull Consumer<Player> how) {
+            try {
+                how.accept(player);
+            } catch (RuntimeException | Error ex) {
+                this.scene.cannotAsk(player, ex);
+            }
+        }
+
+        private void look(@NotNull Player player) {
+            Spot spot = PlayerWatch.this.reader.isHere(player) ? PlayerWatch.this.reader.read(player, this.now.hasFaces()) : null;
+            if (spot == null) {
+                return;
+            }
+            this.scene.add(spot);
+            if (this.now.hasMounts() && this.now.hasPeople() && this.scene.hasInFull(spot.id()) && player.isInsideVehicle()) {
+                this.riders.add(player);
+            }
+        }
+
+        /** Each mount only once, however many sit on it. */
+        private void lookBelow(@NotNull Player player) {
+            Entity on = PlayerWatch.this.reader.isHere(player) ? player.getVehicle() : null;
+            Mount mount = on != null && this.seen.add(on) ? PlayerWatch.this.mountReader.read(on, this::isInFull) : null;
             if (mount != null) {
-                mounts.add(mount);
+                this.scene.add(mount, MountReader.playersOn(on));
             }
         }
-        return mounts;
-    }
 
-    /** Whoever hides or leaves does so at once, however long the next look is away. */
-    private boolean isAnybodyShownTooMuch() {
-        Map<UUID, Share> now = new HashMap<>();
-        this.world.getPlayers().forEach(player -> now.put(player.getUniqueId(), shareOf(player)));
-        return this.shown.entrySet().stream()
-                .anyMatch(each -> now.getOrDefault(each.getKey(), Share.HIDDEN).compareTo(each.getValue()) < 0);
-    }
-
-    private @NotNull Share shareOf(@NotNull Player player) {
-        // The page would not draw them, but whoever reads along would know where they are
-        return this.ground.holds(this.world, player.getLocation().getBlockX(), player.getLocation().getBlockZ())
-                ? this.rules.of(player) : Share.HIDDEN;
-    }
-
-    private @NotNull Spot spot(@NotNull Player player, @NotNull Share share, @NotNull PlayerSettings now) {
-        Location at = player.getLocation();
-        String face = now.hasFaces() ? this.faces.of(player) : null;
-        if (share == Share.PIN) {
-            return Spot.pin(player.getUniqueId(), player.getName(), face, at.getX(), top(at), at.getZ());
+        /**
+         * Right now, and not only when they were read. Somebody can hide and show again before the look ends, so the last question would not
+         * find that this mount was read meanwhile.
+         */
+        private boolean isInFull(@NotNull Player rider) {
+            return this.scene.hasInFull(rider.getUniqueId()) && (this.early == 0 || PlayerWatch.this.reader.shareOf(rider) == Share.FULL);
         }
-        Doing doing = Doing.of(player.isInsideVehicle(), player.isGliding(), player.isFlying(), player.isInWater(),
-                player.getPose());
-        Spot spot = Spot.of(player.getUniqueId(), player.getName(), face, at.getX(), at.getY(), at.getZ(), at.getYaw(), doing);
-        return doing == Doing.SLEEPING && at.getBlock().getBlockData() instanceof Bed bed ? spot.lying(towardsFeet(bed)) : spot;
-    }
-
-    private static float towardsFeet(@NotNull Bed bed) {
-        Vector way = bed.getFacing().getOppositeFace().getDirection();
-        return new Location(null, 0, 0, 0).setDirection(way).getYaw();
-    }
-
-    /** The height of the ground or roof there, and under a ceiling that of the floor below. Not of trees, or whoever follows them goes up and down with each. */
-    private int top(@NotNull Location at) {
-        int x = at.getBlockX();
-        int z = at.getBlockZ();
-        if (!this.world.hasCeiling()) {
-            return this.world.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES) + 1;
-        }
-        int y = Math.min(at.getBlockY(), this.world.getMaxHeight());
-        while (y > this.world.getMinHeight() && this.world.getBlockAt(x, y - 1, z).isPassable()) {
-            y--;
-        }
-        return y;
     }
 }

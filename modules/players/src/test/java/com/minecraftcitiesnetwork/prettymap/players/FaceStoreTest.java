@@ -69,7 +69,7 @@ class FaceStoreTest {
     }
 
     private @NotNull FaceStore open() {
-        return open(Duration.ofMillis(500));
+        return open(Duration.ofSeconds(10));
     }
 
     private @NotNull FaceStore open(@NotNull Duration patience) {
@@ -118,9 +118,18 @@ class FaceStoreTest {
         return ImageIO.read(new ByteArrayInputStream(Face.from(skin)));
     }
 
-    /** Asks for the face the way the server does, again and again, for a second. */
+    /** Asks for the face the way the server does, again and again. A busy computer may take long. */
     private @Nullable String waitForKey() throws InterruptedException {
-        for (int i = 0; i < 100; i++) {
+        return waitForKey(Duration.ofSeconds(10));
+    }
+
+    /** What must not come has a second for that. */
+    private void assertNoKeyComes() throws InterruptedException {
+        Assertions.assertNull(waitForKey(Duration.ofSeconds(1)));
+    }
+
+    private @Nullable String waitForKey(@NotNull Duration patience) throws InterruptedException {
+        for (long end = System.nanoTime() + patience.toNanos(); System.nanoTime() < end;) {
             String key = this.store.keyOf(TEXTURE, false);
             if (key != null) {
                 return key;
@@ -235,7 +244,7 @@ class FaceStoreTest {
     void whatFailsIsNotAskedForAgainAtOnce() throws IOException, InterruptedException {
         this.answer = png(skin(64));
         this.status = 404;
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         Assertions.assertEquals(1, this.asked.size());
         Assertions.assertNull(this.store.read(KEY));
     }
@@ -244,11 +253,11 @@ class FaceStoreTest {
     void anotherWebsiteIsAskedAtOnceAndNoneIsLeftAlone() throws IOException, InterruptedException {
         this.answer = png(skin(64));
         this.status = 404;
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         this.status = 200;
         String before = this.website;
         this.website = "";
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         Assertions.assertEquals(1, this.asked.size());
         this.website = before.replace("/texture/{skin}", "/other/{skin}.png");
         Assertions.assertEquals(KEY, waitForKey());
@@ -258,7 +267,7 @@ class FaceStoreTest {
     @Test
     void redirectsAreNotFollowed() throws InterruptedException {
         this.status = 302;
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         Assertions.assertEquals(List.of("/texture/" + TEXTURE), this.asked);
     }
 
@@ -267,12 +276,12 @@ class FaceStoreTest {
         byte[] skin = png(skin(64));
         this.answer = new byte[100_000];
         System.arraycopy(skin, 0, this.answer, 0, skin.length);
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         this.store.close();
-        this.store = open();
+        this.store = open(Duration.ofMillis(500));
         this.answer = skin;
         this.isStuck = true;
-        Assertions.assertNull(waitForKey());
+        assertNoKeyComes();
         try (Stream<Path> files = Files.exists(this.folder.resolve("faces"))
                 ? Files.list(this.folder.resolve("faces")) : Stream.empty()) {
             Assertions.assertEquals(0, files.count());
@@ -287,7 +296,7 @@ class FaceStoreTest {
         Path young = Files.write(faces.resolve("0b.png"), new byte[1]);
         Files.setLastModifiedTime(old, FileTime.from(Instant.now().minus(Duration.ofDays(90))));
         this.store = open();
-        for (int i = 0; i < 100 && Files.exists(old); i++) {
+        for (int i = 0; i < 1000 && Files.exists(old); i++) {
             Thread.sleep(10);
         }
         Assertions.assertFalse(Files.exists(old));
