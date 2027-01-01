@@ -3,7 +3,7 @@
 // can be seen: the colour of every single block.
 import { giveBack } from './aside.js';
 import { discard, uploadSkin } from './graphics.js';
-import { LAST_CELLS, nameOf, PICTURES } from './levels.js';
+import { LAST_CELLS, nameOf, PICTURES, SIZE_OF_PIECE, widthOf } from './levels.js';
 import { touch } from './redraw.js';
 
 /** So many are on their way at the same time, and so many are only loaded ahead. */
@@ -75,6 +75,7 @@ export class Pictures {
 		this.#wearFine(chosen, frame, camera);
 		if (this.#isSaving) return;
 		for (const { piece } of nearest(chosen)) {
+			if (!piece.picture && isTooFar(piece, camera)) continue;
 			if (!piece.picture && this.coming >= AT_ONCE) break;
 			piece.picture = this.of(piece, frame);
 			if (!piece.picture?.texture || piece.picture.shown === 1) continue;
@@ -99,9 +100,9 @@ export class Pictures {
 	}
 
 	/** The same for what lies around the picture, once nothing in it is missing. */
-	wearAhead(chosen, frame) {
+	wearAhead(chosen, frame, camera) {
 		if (this.#isSaving || this.coming) return;
-		for (const { piece } of nearest(chosen).filter(({ piece }) => !piece.picture).slice(0, AHEAD)) piece.picture = this.of(piece, frame);
+		for (const { piece } of nearest(chosen).filter(({ piece }) => !piece.picture && !isTooFar(piece, camera)).slice(0, AHEAD)) piece.picture = this.of(piece, frame);
 	}
 
 	/** Takes one from a worker. Returns the meshes that waited for it: without it they would have no colours. */
@@ -164,5 +165,8 @@ export class Pictures {
 		return this.#all.size * BYTES;
 	}
 }
+
+/** Whether its columns are smaller than a pixel, so that nobody would see a picture. All of a planet would need a thousand of them. */
+const isTooFar = ({ level }, { blocksPerPixel }) => blocksPerPixel > widthOf(level) / SIZE_OF_PIECE;
 
 const nearest = chosen => chosen.filter(({ piece, isRest }) => piece.level > LAST_CELLS && !isRest).sort((a, b) => a.distance - b.distance);

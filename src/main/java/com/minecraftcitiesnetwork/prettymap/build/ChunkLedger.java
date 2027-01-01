@@ -146,6 +146,11 @@ final class ChunkLedger {
         return true;
     }
 
+    /** How large the file is that each {@link #save} writes as a whole, or 0 when nobody knows. */
+    long bytes() {
+        return this.file.toFile().length();
+    }
+
     /** Whether the file is as another version wrote it, and should be written anew soon. */
     boolean isOld() {
         return this.isOld;
@@ -358,6 +363,10 @@ final class ChunkLedger {
 
     /** Returns whether the blocks are others than when the chunk was last looked at, or whether it was not there then. */
     boolean look(int chunkX, int chunkZ, int savedAt, int fingerprint) throws IOException {
+        if (savedAt == 0 && !this.groups.containsKey(groupOf(chunkX >> 5, chunkZ >> 5))) {
+            // Nobody has ever been there, and that needs no note
+            return false;
+        }
         Region region = regionToChange(chunkX >> 5, chunkZ >> 5);
         int i = index(chunkX, chunkZ);
         boolean isChanged = region.savedAt[i] == 0 ? savedAt != 0 : region.fingerprints[i] != fingerprint
@@ -366,6 +375,12 @@ final class ChunkLedger {
         region.savedAt[i] = savedAt;
         region.fingerprints[i] = fingerprint;
         return isChanged;
+    }
+
+    /** Whether any chunk of the region was there when somebody last looked. */
+    boolean hasChunks(int regionX, int regionZ) throws IOException {
+        Region region = region(regionX, regionZ);
+        return region != null && Arrays.stream(region.savedAt).anyMatch(savedAt -> savedAt != 0);
     }
 
     private static int index(int chunkX, int chunkZ) {
@@ -387,6 +402,10 @@ final class ChunkLedger {
     /** The chunks that had something standing in them. */
     @NotNull Set<Place> withProps() {
         return Set.copyOf(this.props.keySet());
+    }
+
+    boolean hasProps(@NotNull Place chunk) {
+        return this.props.containsKey(chunk);
     }
 
     /** Returns whether something else stands there than before. @param number 0 for nothing */

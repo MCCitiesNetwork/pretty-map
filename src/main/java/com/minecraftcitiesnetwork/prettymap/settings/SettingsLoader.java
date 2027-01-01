@@ -45,8 +45,8 @@ public final class SettingsLoader {
         return SettingsFile.of(this.folder, name, this.logger);
     }
 
-    /** Begins with this world when there is no file yet, so that a new map shows something without any change to it. */
-    public void writeFirst(@NotNull String world, int middleX, int middleZ, int radius) throws IOException {
+    /** Begins with this world when there is no file yet, so that a new map shows something without any change to it. Returns whether that was so. */
+    public boolean writeFirst(@NotNull String world, int middleX, int middleZ, int radius) throws IOException {
         ConfigurationNode values = BasicConfigurationNode.root();
         ConfigurationNode first = values.node(WORLDS).appendListNode();
         first.node("world").set(world);
@@ -54,7 +54,7 @@ public final class SettingsLoader {
         first.node("middle-x").set(middleX);
         first.node("middle-z").set(middleZ);
         first.node("radius").set(radius);
-        file(WORLDS).writeFirst(values);
+        return file(WORLDS).writeFirst(values);
     }
 
     /** Reads all files. When there is a mistake in any of them it fails, and says in which one. */

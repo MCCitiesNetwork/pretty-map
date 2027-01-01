@@ -480,7 +480,7 @@ public final class GroundMap {
         }
         repeatEdge(near, around);
         byte[] ground = LowGround.of(near, around.wide(), NEAR, LOW);
-        int cells = this.size * this.size;
+        long cells = (long) this.size * this.size;
         boolean isOther = false;
         byte[] heights = new byte[GroundTops.BYTES];
         Box tiles = place.onMultiplesOf(GroundTops.WIDE).dividedBy(GroundTops.WIDE);
@@ -500,12 +500,12 @@ public final class GroundMap {
                 if (heights[at] != highest) {
                     heights[at] = highest;
                     isTileOther = true;
-                    different.add(z * this.size + x, highest & 255, name);
+                    different.add((long) z * this.size + x, highest & 255, name);
                 }
                 if (heights[PackedTops.SPOTS + at] != lowest) {
                     heights[PackedTops.SPOTS + at] = lowest;
                     isTileOther = true;
-                    different.add(cells + z * this.size + x, lowest & 255, name);
+                    different.add(cells + (long) z * this.size + x, lowest & 255, name);
                 }
             }
             if (isTileOther) {

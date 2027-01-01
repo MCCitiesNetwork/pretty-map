@@ -14,7 +14,22 @@ For the pictures, set `link` in `web.yml` to the address of the map, which chats
 
 ## Large worlds
 
-Up to 40,000 blocks from the middle to each side. Such worlds need memory for how high the land is everywhere: about 25 MB for 66,000 x 33,000 blocks full of land, and far less where most of it is sea. That comes from measuring made-up land of 80,000 x 80,000 blocks: we have not run a server with a world that large.
+A map can reach up to a million blocks from its middle, if the server has the memory for that: say so with `radius` and `radius-z` in `worlds.yml`. A new map begins with all within the border of the world. When the border is over 40,000 blocks away, the map begins with 3,000 blocks around the spawn, and the console says so and where to change it.
+
+Land where nobody has been costs next to no time and no space. What is there takes about as much space as its [pictures need](comparison.md), and drawing goes on where it was after a stop, a restart or `/prettymap pause`.
+
+Measured for an area of 196,608 x 98,304 blocks, of which a third is land and the rest sea, as on the Earth:
+
+- About 160 MB of memory, added up from its parts. Were all of it land, it would be about 300 MB by our estimate, or 1,000 bytes for each 256 x 256 blocks. When an area could need more than half of the memory that the server has, the map of that world stays away and the console says why.
+- About 20 s of processor time at each start before the map opens.
+- While nothing is left to draw, the list of what was drawn is written at most every 25 minutes instead of every 5. What changes still shows within seconds, and nothing is lost when the server is killed.
+
+A long and narrow area takes more than its land, as the server and each open page keep rough heights for a square on its longer side: 20 MB for 200,000 blocks, 80 MB for 400,000 and 2 GB for 2 million.
+
+Versions before 0.1.6 ended every map 40,000 blocks from its middle, also when `radius` was larger, and told nobody. Such a map stays as it is after the update. The console says how much more it would become, and `/prettymap reload`, twice within five minutes, lets it grow.
+When `radius` needs more memory than there is, the map stays as it was drawn as well.
+
+That comes from made-up notes and heights, and from a server with a map of this size, where only some places had land. We have not drawn all of such a world yet.
 
 ## As an app
 

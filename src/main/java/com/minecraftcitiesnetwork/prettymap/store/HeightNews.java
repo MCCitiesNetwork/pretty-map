@@ -16,13 +16,13 @@ public final class HeightNews {
     private static final int MOST_HEIGHTS = 1000;
     private static final int MOST_PLACES = 16;
 
-    private final List<int[]> heights = new ArrayList<>();
+    private final List<long[]> heights = new ArrayList<>();
     private final Set<GroundMap.Place> places = new LinkedHashSet<>();
     private boolean areTooMany;
 
-    void add(int at, int height, @NotNull GroundMap.Place place) {
+    void add(long at, int height, @NotNull GroundMap.Place place) {
         if (this.heights.size() < MOST_HEIGHTS) {
-            this.heights.add(new int[] {at, height});
+            this.heights.add(new long[] {at, height});
         } else {
             this.areTooMany = true;
         }
@@ -57,7 +57,7 @@ public final class HeightNews {
      * When there are few: for each height that is another one now its place, row by row through all roofs and then all ground, and the
      * new number.
      */
-    public @NotNull List<int[]> heights() {
+    public @NotNull List<long[]> heights() {
         return this.areTooMany ? List.of() : List.copyOf(this.heights);
     }
 

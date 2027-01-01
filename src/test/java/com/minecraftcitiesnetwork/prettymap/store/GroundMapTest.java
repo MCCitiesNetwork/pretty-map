@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap.store;
 import com.minecraftcitiesnetwork.prettymap.api.Heights;
 import com.minecraftcitiesnetwork.prettymap.city.Floating;
 import com.minecraftcitiesnetwork.prettymap.city.Patch;
+import com.minecraftcitiesnetwork.prettymap.city.PatchBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -235,6 +236,20 @@ class GroundMapTest {
             }
         }
         Assertions.assertEquals(places.size(), Set.copyOf(places).size(), "each once");
+    }
+
+    /** There are more heights in such a square than an int can count. */
+    @Test
+    void newsOfAHugeWorldSayWhereTheHeightIs() throws IOException {
+        GroundMap ground = open(40);
+        int last = 20 * GroundMap.STEP / Patch.SIZE - 1;
+        short[] height = {HIGH};
+        ground.put(last, last, new Patch.Ground(Patch.Ground.SPOTS - 1, Patch.Ground.SPOTS - 1, 1, height, new int[1], new long[1]));
+        long size = ground.size();
+        long[] roof = ground.draw().tops().heights().getFirst();
+        Assertions.assertArrayEquals(new long[] {size * size - 1, HIGH / 2}, roof);
+        Assertions.assertTrue(2 * size * size > Integer.MAX_VALUE);
+        Assertions.assertEquals(HIGH + PatchBuilder.BOTTOM, ground.heightsAt(20 * GroundMap.STEP - 1, 20 * GroundMap.STEP - 1).roof());
     }
 
     @Test
