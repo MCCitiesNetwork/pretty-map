@@ -63,7 +63,7 @@ class HeldTest {
         long end = this.now + time.toMillis();
         while (this.now < end) {
             this.now += TICK;
-            if (this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(), this.now)) {
+            if (this.looks.isDue(true, this.settings.secondsBetweenAll(), this.settings.secondsHeld(), this.now)) {
                 look(this.looks.takeShown(this.settings.secondsHeld()));
             }
         }

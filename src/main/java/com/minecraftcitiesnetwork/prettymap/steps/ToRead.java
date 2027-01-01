@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Knows when to read again what another plugin has: what it names after a change, at most once a second, and all of it now and then.
+ * Where a look takes longer than half a second, what comes after it waits as long as it took, so nobody is busy more than half of the time.
  * After a look that failed everything is read again, at first after a second and then less and less often, so nothing that was asked
  * for is lost. {@link #next} is for one thread, all else for any.
  *
@@ -43,6 +44,8 @@ public final class ToRead<T> {
     /** At how many looks everything is still to be read. */
     private int looksAtAll = 1;
     private int ticksSinceLook = TICKS_IN_SECOND;
+    /** For how many of these nobody was free, because of that look. */
+    private int ticksOfLook;
     private int ticksSinceAll;
     private int failures;
     private int rest;
@@ -76,10 +79,15 @@ public final class ToRead<T> {
         changeAnything(1);
     }
 
-    /** Call it in the same rhythm also while nobody can look. Null when there is nothing to do. */
+    /**
+     * Call it in the same rhythm also while nobody can look. Null when there is nothing to do.
+     *
+     * @param isFree whether the last look has ended, with all that others do for it
+     */
     public synchronized @Nullable Look<T> next(boolean isFree, int secondsBetweenAll) {
         this.ticksSinceLook += this.ticksBetweenCalls;
         this.ticksSinceAll += this.ticksBetweenCalls;
+        this.ticksOfLook += isFree ? 0 : this.ticksBetweenCalls;
         if (this.restLeft > 0) {
             this.restLeft -= this.ticksBetweenCalls;
             if (this.restLeft <= 0) {
@@ -87,13 +95,14 @@ public final class ToRead<T> {
             }
         }
         boolean isAll = this.looksAtAll > 0 || this.ticksSinceAll >= secondsBetweenAll * TICKS_IN_SECOND;
-        if (!isFree || this.ticksSinceLook < TICKS_IN_SECOND || !isAll && this.named.isEmpty()) {
+        if (!isFree || this.ticksSinceLook < Math.max(TICKS_IN_SECOND, 2 * this.ticksOfLook) || !isAll && this.named.isEmpty()) {
             return null;
         }
         Set<T> asked = isAll ? null : new HashSet<>(this.named.keySet());
         this.named.replaceAll((any, looks) -> looks - 1);
         this.named.values().removeIf(looks -> looks == 0);
         this.ticksSinceLook = 0;
+        this.ticksOfLook = 0;
         if (isAll) {
             this.looksAtAll = Math.max(0, this.looksAtAll - 1);
             this.ticksSinceAll = 0;

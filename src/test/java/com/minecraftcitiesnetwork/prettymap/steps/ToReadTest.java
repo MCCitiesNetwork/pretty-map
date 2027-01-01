@@ -105,4 +105,20 @@ class ToReadTest {
         }
         Assertions.assertEquals(List.of(0, 50, 70, 90), ticks);
     }
+
+    /** Or a plugin that has very much and changes all the time would keep the server busy without an end. */
+    @Test
+    void afterALongLookItRestsForAsLong() {
+        this.toRead = new ToRead<>(1, 1);
+        List<Integer> ticks = new ArrayList<>();
+        int busyUntil = 0;
+        for (int tick = 0; tick < 200; tick++) {
+            this.toRead.changeAnything();
+            if (this.toRead.next(tick >= busyUntil, SECONDS_BETWEEN) != null) {
+                ticks.add(tick);
+                busyUntil = tick + (tick < 100 ? 31 : 6);
+            }
+        }
+        Assertions.assertEquals(List.of(0, 60, 120, 140, 160, 180), ticks);
+    }
 }

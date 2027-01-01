@@ -52,17 +52,18 @@ final class Looks {
     /**
      * Ask once in each tick, and look when this says so. That is at most once a second.
      *
+     * @param isFree         whether the last look has ended and what it found shows
      * @param secondsBetween how often to look when nothing changes
      * @param secondsHeld    how long changes are held back, or 0
      * @param now            the time in milliseconds
      */
-    boolean isDue(int secondsBetween, int secondsHeld, long now) {
+    boolean isDue(boolean isFree, int secondsBetween, int secondsHeld, long now) {
         if (secondsHeld > 0 && now / (secondsHeld * MILLISECONDS) != this.lastTime) {
             this.lastTime = now / (secondsHeld * MILLISECONDS);
             // Looks then, not only with the next change, which would show at once
             showAtOnce();
         }
-        ToRead.Look<Object> next = this.toRead.next(true, secondsBetween);
+        ToRead.Look<Object> next = this.toRead.next(isFree, secondsBetween);
         if (next != null) {
             this.look = next;
         }

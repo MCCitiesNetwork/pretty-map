@@ -243,7 +243,7 @@ final class LandMap implements AutoCloseable {
     }
 
     private void tick() {
-        if (this.reading != null || this.isShowing || !this.looks.isDue(this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
+        if (!this.looks.isDue(this.reading == null && !this.isShowing, this.settings.secondsBetweenAll(), this.settings.secondsHeld(),
                 System.currentTimeMillis())) {
             return;
         }
