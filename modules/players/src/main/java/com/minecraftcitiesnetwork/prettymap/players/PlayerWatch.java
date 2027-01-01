@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
@@ -85,32 +86,16 @@ final class PlayerWatch implements Runnable, AutoCloseable {
             }
         } else {
             List<Player> players = this.world.getPlayers();
-            takeOut(() -> {
-                this.scene.keepOnly(players);
-                this.scene.askAgain(players, this.reader, now.hasFaces());
-            });
+            this.scene.keepOnly(players);
+            this.scene.askAgain(players, this.reader, now.hasFaces());
             tell();
+            this.scene.throwProblem();
         }
     }
 
     private void begin(@NotNull Look look) {
         this.current = look;
         this.steps.beginFirst(look);
-    }
-
-    /**
-     * Pages hear at once of those who hide. When asking somebody fails they hear of those before, and keep what they know of all others.
-     *
-     * @param ask asks again about those whom pages know
-     */
-    private void takeOut(@NotNull Runnable ask) {
-        try {
-            ask.run();
-        } finally {
-            if (this.scene.takeLess() && this.isTold) {
-                tellPages();
-            }
-        }
     }
 
     /** Only what was asked for again in this tick. */
@@ -131,8 +116,6 @@ final class PlayerWatch implements Runnable, AutoCloseable {
     }
 
     private void tellPages() {
-        // All of that they hear now
-        this.scene.takeLess();
         List<Spot> spots = this.scene.spots();
         List<Mount> mounts = this.scene.mounts();
         this.isTold = true;
@@ -210,29 +193,43 @@ final class PlayerWatch implements Runnable, AutoCloseable {
             }
             PlayerWatch.this.isQuestionDue = false;
             Scene known = PlayerWatch.this.scene;
-            takeOut(() -> {
-                known.keepOnly(this.players);
-                known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
-                known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
-                known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
-            });
+            boolean isLess = known.keepOnly(this.players);
+            isLess |= known.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            isLess |= known.follow(this.players.subList(this.early, this.nextPlayer), this.scene);
+            isLess |= known.askAgain(this.players.subList(this.nextPlayer, this.players.size()), PlayerWatch.this.reader, this.now.hasFaces());
+            if (isLess && PlayerWatch.this.isTold) {
+                tellPages();
+            }
         }
 
         private boolean doStep() {
             noteTick();
             if (this.nextPlayer < this.players.size()) {
-                look(this.players.get(this.nextPlayer++));
+                look(this.players.get(this.nextPlayer++), this::look);
                 return true;
             }
             if (this.nextRider < this.riders.size()) {
-                lookBelow(this.riders.get(this.nextRider++));
+                look(this.riders.get(this.nextRider++), this::lookBelow);
                 return true;
             }
             this.scene.askAgain(this.players.subList(0, this.early), PlayerWatch.this.reader, this.now.hasFaces());
+            Scene before = PlayerWatch.this.scene;
             PlayerWatch.this.scene = this.scene;
             PlayerWatch.this.isQuestionDue = false;
             tell();
+            this.scene.throwProblem();
+            // Of those asked while pages waited
+            before.throwProblem();
             return false;
+        }
+
+        /** The map shows all others also when one cannot be read. */
+        private void look(@NotNull Player player, @NotNull Consumer<Player> how) {
+            try {
+                how.accept(player);
+            } catch (RuntimeException | Error ex) {
+                this.scene.cannotAsk(player, ex);
+            }
         }
 
         private void look(@NotNull Player player) {

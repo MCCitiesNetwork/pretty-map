@@ -27,7 +27,7 @@ final class Scene {
     /** In the order in which they were seen, as pages know them by their place in the list. */
     private final Map<UUID, Spot> spots = new LinkedHashMap<>();
     private final List<Ridden> mounts = new ArrayList<>();
-    private boolean isLess;
+    private @Nullable IllegalStateException problem;
 
     void add(@NotNull Spot spot) {
         this.spots.put(spot.id(), spot);
@@ -48,72 +48,85 @@ final class Scene {
 
     /**
      * Takes out whoever may not be shown any more, and makes a pin of who only wants to be one by now. All others stay where they were.
+     *
+     * @return whether there was anybody like that
      */
-    void askAgain(@NotNull Collection<Player> players, @NotNull SpotReader reader, boolean hasFaces) {
-        lower(players, reader::shareOf, player -> reader.read(player, hasFaces));
+    boolean askAgain(@NotNull Collection<Player> players, @NotNull SpotReader reader, boolean hasFaces) {
+        return lower(players, reader::shareOf, player -> reader.read(player, hasFaces));
     }
 
     /** The same for players whom a newer one has seen in this very tick, without asking the server again. */
-    void follow(@NotNull Collection<Player> players, @NotNull Scene newer) {
-        lower(players, player -> {
+    boolean follow(@NotNull Collection<Player> players, @NotNull Scene newer) {
+        return lower(players, player -> {
             Spot spot = newer.spots.get(player.getUniqueId());
             return spot == null ? Share.HIDDEN : share(spot);
         }, player -> newer.spots.get(player.getUniqueId()));
     }
 
-    private void lower(@NotNull Collection<Player> players, @NotNull Function<Player, Share> shareOf,
-                       @NotNull Function<Player, @Nullable Spot> pinOf) {
+    private boolean lower(@NotNull Collection<Player> players, @NotNull Function<Player, Share> shareOf,
+                          @NotNull Function<Player, @Nullable Spot> pinOf) {
         Set<UUID> less = new HashSet<>();
-        try {
-            for (Player player : players) {
-                Spot spot = this.spots.get(player.getUniqueId());
-                if (spot == null) {
+        for (Player player : players) {
+            Spot spot = this.spots.get(player.getUniqueId());
+            if (spot == null) {
+                continue;
+            }
+            Spot pin = null;
+            try {
+                Share share = shareOf.apply(player);
+                if (share.compareTo(share(spot)) >= 0) {
                     continue;
                 }
-                Share share = shareOf.apply(player);
-                if (share.compareTo(share(spot)) < 0) {
-                    less.add(spot.id());
-                    Spot pin = share == Share.HIDDEN ? null : pinOf.apply(player);
-                    if (pin == null) {
-                        this.spots.remove(spot.id());
-                    } else {
-                        this.spots.put(pin.id(), pin);
-                    }
-                }
+                pin = share == Share.HIDDEN ? null : pinOf.apply(player);
+            } catch (RuntimeException | Error ex) {
+                // Nobody knows now whether the map may still show them
+                cannotAsk(player, ex);
             }
-        } finally {
-            // Also when asking one of them fails: nobody asks again about those before
-            forgetMounts(less);
+            less.add(spot.id());
+            if (pin == null) {
+                this.spots.remove(spot.id());
+            } else {
+                this.spots.put(pin.id(), pin);
+            }
         }
+        return forgetMounts(less);
     }
 
-    /** Takes out everybody else. */
-    void keepOnly(@NotNull Collection<Player> players) {
+    /** Takes out everybody else. Returns whether there was anybody. */
+    boolean keepOnly(@NotNull Collection<Player> players) {
         int known = 0;
         for (Player player : players) {
             known += this.spots.containsKey(player.getUniqueId()) ? 1 : 0;
         }
         if (known == this.spots.size()) {
-            return;
+            return false;
         }
         Set<UUID> gone = new HashSet<>(this.spots.keySet());
         players.forEach(player -> gone.remove(player.getUniqueId()));
         this.spots.keySet().removeAll(gone);
-        forgetMounts(gone);
+        return forgetMounts(gone);
     }
 
-    private void forgetMounts(@NotNull Set<UUID> less) {
-        if (!less.isEmpty()) {
-            this.isLess = true;
-            this.mounts.removeIf(ridden -> ridden.all.stream().anyMatch(less::contains));
+    private boolean forgetMounts(@NotNull Set<UUID> less) {
+        if (less.isEmpty()) {
+            return false;
         }
+        this.mounts.removeIf(ridden -> ridden.all.stream().anyMatch(less::contains));
+        return true;
     }
 
-    /** Whether somebody or something was taken out since this was last asked. */
-    boolean takeLess() {
-        boolean was = this.isLess;
-        this.isLess = false;
-        return was;
+    /** Nobody else has to wait for that. {@link #throwProblem} tells of it later. */
+    void cannotAsk(@NotNull Player player, @NotNull Throwable problem) {
+        this.problem = new IllegalStateException("Could not look at the player " + player.getUniqueId(), problem);
+    }
+
+    /** Fails when asking somebody has failed, for the log. */
+    void throwProblem() {
+        IllegalStateException thrown = this.problem;
+        this.problem = null;
+        if (thrown != null) {
+            throw thrown;
+        }
     }
 
     /** A copy for any thread. */

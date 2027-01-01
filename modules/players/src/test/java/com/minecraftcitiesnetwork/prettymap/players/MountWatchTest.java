@@ -58,7 +58,7 @@ class MountWatchTest {
         this.world = PlayerWatchTest.standIn(World.class, name -> given -> switch (name) {
             case "getName" -> "world";
             case "getKey" -> NamespacedKey.minecraft("overworld");
-            case "getPlayers" -> this.here;
+            case "getPlayers" -> List.copyOf(this.here);
             case "hasCeiling" -> false;
             case "getHighestBlockYAt" -> 70;
             default -> throw new AssertionError(name);
@@ -337,9 +337,48 @@ class MountWatchTest {
         Assertions.assertTrue(newPage().contains(TOLD), newPage());
         this.choices.choose(this.here.getFirst(), Share.HIDDEN);
         this.answers.get(1).remove("getGameMode");
-        Assertions.assertThrows(AssertionError.class, this.watch::run);
+        this.choices.choose(this.here.getLast(), Share.HIDDEN);
+        Assertions.assertThrows(IllegalStateException.class, this.watch::run);
         String heard = String.join("", this.page.heard());
-        Assertions.assertTrue(heard.contains("\"all\"") && heard.contains("P1") && !heard.contains("P0") && !heard.contains("mounts"), heard);
+        // Nobody knows whether the second one may still be shown
+        Assertions.assertTrue(heard.contains("\"all\"") && heard.contains("P2") && !heard.contains("mounts"), heard);
+        Assertions.assertFalse(heard.contains("P0") || heard.contains("P1") || heard.contains("P3"), heard);
+    }
+
+    @Test
+    void onePlayerWhoCannotBeReadHoldsUpNobodyElse() {
+        hear();
+        Object mode = this.answers.get(1).remove("getGameMode");
+        this.answers.get(2).put("getLocation", new Location(this.world, 50, 63, 2));
+        Assertions.assertThrows(IllegalStateException.class, this.watch::run);
+        String told = newPage();
+        Assertions.assertTrue(told.contains("\"P0\"") && told.contains("\"P2\",500,") && !told.contains("P1") && !told.contains("mounts"), told);
+        this.answers.get(1).put("getGameMode", mode);
+        hear();
+        Assertions.assertTrue(newPage().contains("P1") && newPage().contains("mounts"), newPage());
+    }
+
+    /** Nobody would hear of it otherwise, as the next question may be answered. */
+    @Test
+    void whatFailsWhilePagesWaitComesToTheLog() {
+        Deque<Runnable> ticks = new ArrayDeque<>();
+        startSlowly(ticks);
+        while (!ticks.isEmpty()) {
+            ticks.poll().run();
+        }
+        this.watch.run();
+        ticks.poll().run();
+        this.watch.run();
+        Object mode = this.answers.getLast().remove("getGameMode");
+        ticks.poll().run();
+        this.answers.getLast().put("getGameMode", mode);
+        Assertions.assertFalse(newPage().contains("P3"), newPage());
+        Assertions.assertThrows(IllegalStateException.class, () -> {
+            while (!ticks.isEmpty()) {
+                ticks.poll().run();
+            }
+        });
+        Assertions.assertTrue(newPage().contains("P3"), newPage());
     }
 
     @Test

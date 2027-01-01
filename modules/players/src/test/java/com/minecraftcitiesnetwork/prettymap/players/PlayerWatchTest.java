@@ -69,7 +69,7 @@ class PlayerWatchTest {
         World world = standIn(World.class, name -> given -> switch (name) {
             case "getName" -> "world";
             case "getKey" -> NamespacedKey.minecraft("overworld");
-            case "getPlayers" -> this.here;
+            case "getPlayers" -> List.copyOf(this.here);
             case "hasCeiling" -> false;
             // A tree of ten blocks
             case "getHighestBlockYAt" -> given.length > 2 && given[2] == HeightMap.MOTION_BLOCKING_NO_LEAVES ? 70 : 80;
@@ -249,7 +249,7 @@ class PlayerWatchTest {
     void afterAMistakeTheNextSecondBeginsAnew() {
         use(Share.FULL, Share.FULL, Set.of(), 10);
         Object name = this.ann.remove("getName");
-        Assertions.assertThrows(AssertionError.class, this::hear);
+        Assertions.assertThrows(IllegalStateException.class, this::hear);
         this.ann.put("getName", name);
         Assertions.assertTrue(hear().contains(FULL));
     }
