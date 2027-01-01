@@ -60,6 +60,15 @@ class RegionFolderTest {
         Assertions.assertEquals(7, times[1023]);
     }
 
+    /** Programs that make worlds often leave the time empty. */
+    @Test
+    void aChunkWithoutATimeIsStillThere() throws IOException {
+        TestWorld.write(this.folder, 0, "a", "b");
+        int[] times = new RegionFolder(this.folder).savedAt(0, 0);
+        Assertions.assertNotNull(times);
+        Assertions.assertEquals(1, times[1023]);
+    }
+
     @Test
     void aDamagedChunkIsAnErrorAndNotAnEmptyPlace() throws IOException {
         TestWorld.write(this.folder, 7, "a", "b");
