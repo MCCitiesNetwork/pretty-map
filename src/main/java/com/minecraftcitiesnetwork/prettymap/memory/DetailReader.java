@@ -5,6 +5,7 @@ import com.minecraftcitiesnetwork.prettymap.anvil.BannerPattern;
 import com.minecraftcitiesnetwork.prettymap.anvil.BlockDetail;
 import com.minecraftcitiesnetwork.prettymap.anvil.ChunkPlace;
 import com.minecraftcitiesnetwork.prettymap.anvil.SignText;
+import com.minecraftcitiesnetwork.prettymap.steps.ClassesAhead;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
@@ -85,6 +86,8 @@ final class DetailReader implements Listener {
         this.plugin = plugin;
         this.world = world;
         this.entities = new EntityReader(plugin, world, defaults, maps);
+        // Whoever asks for the first state has the server list all kinds of blocks, which takes 7 ms. Here nobody plays yet
+        Material.OAK_SIGN.createBlockData().createBlockState();
     }
 
     /** The same for what is no block. */
@@ -94,6 +97,7 @@ final class DetailReader implements Listener {
 
     /** Which kinds of blocks to look at. From the thread of the map. */
     void seek(@NotNull Set<BlockDetail.Kind> kinds) {
+        ClassesAhead.load(DetailReader.class, EntityReader.class, DisplayReader.class);
         this.sought = kinds;
         this.entities.seek(kinds);
     }
