@@ -75,7 +75,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   it has 1.7 million files, 74,000 region files and heights whose number does not fit into 31 bits. Whatever goes through all files, patches or regions may do so once at the start, and otherwise only a part at a time, as
   `WorldDrawing.look` does. `FileBook` holds what is known of each file in about 10 bytes: never keep an object for each.
 - `WorldDrawing.passEmpty` counts patches as drawn at once when neither the world nor the map has anything there, as most of an area is that reaches farther than anybody has been. What makes a patch look different has to
-  stand in `isEmpty`: region files also around its edge, the memory of the server, props, and what the map had drawn there. The ledger must go on saying that there was no chunk, or nobody notices when one comes.
+  stand in `isEmpty`: region files also around its edge, the memory of the server, props, and what the map had drawn there. The ledger must go on saying that there was no chunk, or nobody notices when one comes. `EmptyLandTest` has a place for each that looks empty and is not.
 - Pages get all of `list.gz` only up to 100,000 files (`PieceStore.listForPages`). In larger worlds `City.knows` says whether the files of the finer levels are known at a place, and sends for that part of the list.
   Until it is here, `choose.js` keeps the rough city and `pieces.read` waits. A part that does not come, whatever the answer, is asked for again and never taken for empty, or the page shows open sea.
   `-Dprettymap.files-at-once=1` gives any map its list in parts: `picture.test.js` runs like that. A new address below `data/` has to stand in `MapServer.DATA` as well, so test it through the web server.
