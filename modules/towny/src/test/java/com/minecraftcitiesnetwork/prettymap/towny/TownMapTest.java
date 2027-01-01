@@ -60,7 +60,7 @@ class TownMapTest {
         // An empty one, so all is as usual
         StandIn.set(TownySettings.class, null, "config", new CommentedConfiguration(Path.of("nowhere")));
         this.towns.put("oakford", town("Oakford", 3));
-        this.map = TownMap.start(this.server.plugin(), TownMarkersTest.settings(new ArrayList<>(), "read-again-after: 100000", "residents: true",
+        this.map = TownMap.start(this.server.plugin(), TownMarkersTest.settings(new ArrayList<>(), "read-again-after: 100000000", "residents: true",
                 "texts: {town-details: ['{names}']}"));
         this.server.tickUntil("the town shows", () -> details().equals("Steve0, Steve1, Steve2"));
     }

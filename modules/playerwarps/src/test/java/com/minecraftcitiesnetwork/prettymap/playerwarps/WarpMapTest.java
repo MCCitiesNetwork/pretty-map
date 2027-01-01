@@ -43,7 +43,7 @@ class WarpMapTest {
     void start() throws ConfigurateException {
         usePlayerWarps(this.warps);
         this.warps.add(warp(1, "Bakery", false));
-        this.map = WarpMap.start(this.server.plugin(), WarpMarkersTest.settings(new ArrayList<>(), "read-again-after: 100000"));
+        this.map = WarpMap.start(this.server.plugin(), WarpMarkersTest.settings(new ArrayList<>(), "read-again-after: 100000000"));
         this.server.tickUntil("the first warp shows", () -> shown().equals(Set.of("Bakery")));
         this.server.tick(100);
         Assertions.assertEquals(1, this.readings, "nothing more to read until something changes");

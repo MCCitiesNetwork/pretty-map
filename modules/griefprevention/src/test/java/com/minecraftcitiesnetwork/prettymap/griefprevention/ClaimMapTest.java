@@ -30,7 +30,7 @@ import org.spongepowered.configurate.ConfigurateException;
 @Timeout(60)
 class ClaimMapTest {
 
-    private static final String SELDOM = "read-again-after: 100000";
+    private static final String SELDOM = "read-again-after: 100000000";
     /** Whatever the file of the module says, as parts are left out there. */
     private static final String WITH_PARTS = "subdivisions: true";
     private static final UUID STEVE = new UUID(1, 2);
