@@ -11,8 +11,10 @@ const AT_ONCE = 32;
 /** Farther away, in blocks, nobody could read them. They fade out before that. */
 export const REACH = 48;
 const FADES_FROM = 32;
-/** The nearest signs are looked for again after so many blocks, and after a turn by about a tenth of a right angle. */
-const STRIDE = 1, TURNS = 6;
+/** The signs around the eye are looked for again after so many blocks. Those that come into reach until then have a picture already. */
+const STRIDE = 3;
+/** Where not all of them have room, those in the picture come first: then again after one block, and after a turn by about a tenth of a right angle. */
+const TURNS = 6;
 /** So much more than the window counts as in the picture, as the camera may turn a little before that. */
 const AROUND = 1.4;
 /** In dots, and how many there are for each block: signs that hang have larger letters. */
@@ -171,10 +173,22 @@ async function bring(names) {
 	}), all: [...files.values()] };
 }
 
+/** Another text after a block, and after a turn. */
+function viewOf({ eye, back, right }) {
+	return `${eye.map(Math.round)} ${[...back, ...right].map(part => Math.round(part * TURNS))}`;
+}
+
+/** How often signs were looked for. Each time has its number, as own-looks.js compares those. */
+let picks = 0;
+
 class Signs {
 	#looks;
 	#key;
 	#part;
+	/** Where the eye was when the signs around it were looked for. */
+	#eye = [];
+	/** What tells whether others have a picture once not all have room. */
+	#view;
 	/** Of all that have a picture. Used again, as whoever flies needs others in each picture. */
 	#numbers = new Float64Array(ACROSS * ACROSS * NUMBERS);
 	/** What was read out of the bytes of each piece. */
@@ -191,10 +205,11 @@ class Signs {
 
 	/** @param parts as {@link nearest} takes them, but with bytes for `signs`, and with an id each. The others are as in own-looks.js */
 	draw(parts, camera, use, origin, version) {
-		const { eye, matrix } = camera, turn = [...camera.back, ...camera.right].map(part => Math.round(part * TURNS));
-		const key = `${version} ${eye.map(at => Math.round(at / STRIDE))} ${turn} ${parts.map(part => part.id).join()}`;
-		if (key !== this.#key) {
+		const { eye, matrix } = camera, key = `${version} ${parts.map(part => part.id).join()}`, isFull = this.#part?.own.length === ACROSS * ACROSS;
+		const view = isFull ? viewOf(camera) : this.#view;
+		if (key !== this.#key || view !== this.#view || (eye[0] - this.#eye[0]) ** 2 + (eye[1] - this.#eye[1]) ** 2 + (eye[2] - this.#eye[2]) ** 2 > STRIDE ** 2) {
 			this.#key = key;
+			this.#eye = [...eye];
 			// The place 3, the way its east goes, and light. The others stay 0
 			const numbers = this.#numbers, all = parts.map(part => ({ ...part, signs: this.#signsOf(part.signs) }));
 			const own = nearest(all, eye, version, inPicture(matrix)).map(({ at, place, light, name }, i) => {
@@ -205,7 +220,8 @@ class Signs {
 				numbers[from + 13] = light;
 				return { at: from, name };
 			});
-			this.#part = { id: key, x: 0, z: 0, amount: 1, numbers, own, end: numbers.length };
+			this.#part = { id: picks++, x: 0, z: 0, amount: 1, numbers, own, end: numbers.length };
+			this.#view = own.length === ACROSS * ACROSS ? viewOf(camera) : null;
 		}
 		return this.#looks.draw([this.#part], camera, use, origin);
 	}

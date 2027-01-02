@@ -44,6 +44,26 @@ test('a sign stands where the server says, turned and lit as it is', async () =>
 	assert.deepEqual(handed, [...Float32Array.from([X + x, Y + y, Z + z, LIGHT, east, south, 0, 1])]);
 });
 
+test('signs are looked for again only when others may have a picture', async () => {
+	workers[0].postMessage = () => {};
+	// So many in a square of 20 x 20 blocks, as SeenSigns.java writes them
+	const piece = count => Uint8Array.from([count & 255, count >> 8, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, ...[i => i % 20, i => Math.floor(i / 20), () => 70, () => 0, () => 16, () => 6]
+		.flatMap(part => Array.from({ length: count }, (_, i) => part(i)))]);
+	for (const [count, steps] of [[100, [0, 0, 0, 1]], [400, [0, 1, 1, 1]]]) {
+		const drawn = await makeSigns(gl), parts = [{ id: count, x: 0, z: 0, areRoomsSeen: false, signs: piece(count), folder: '' }];
+		const look = (x, back = [0, 0, 1]) => {
+			handed = null;
+			const matrix = Float32Array.from({ length: 16 }, (_, i) => i % 5 ? 0 : 1);
+			drawn.draw(parts, { eye: [x, 70, 0], matrix, back, right: [1, 0, 0] }, () => ({ at: {} }), [0, 0], 1);
+			return handed ? 1 : 0;
+		};
+		assert.equal(look(0), 1);
+		assert.deepEqual([look(.2), look(2), look(2, [1, 0, 0]), look(6, [1, 0, 0])], steps, `${count} signs`);
+		parts.push({ ...parts[0], id: `${count} more`, x: 1 });
+		assert.equal(look(6, [1, 0, 0]), 1, 'another piece came');
+	}
+});
+
 /** Draws pictures with these numbers, all in one piece, and says which of them stand on the sheet. */
 function looksOf(bring) {
 	const names = new Map(), numbers = new Float32Array(16 * 8);

@@ -62,7 +62,7 @@ test('only the nearest have a picture, and rooms only once they are seen', () =>
 	near(all[0].at, [-127.5, 70 + 5 / 6, 67.5], 'its place in the world');
 	assert.equal(all[0].name, 'data/signs/-2_1,0.gz?v=107#0');
 	assert.equal(all[33].name, 'data/signs/-2_1,1.gz?v=107#1');
-	assert.equal(nearest([{ ...part, areRoomsSeen: true }], eye, 7).length, 49, `not those more than ${REACH} blocks away`);
+	assert.equal(nearest([{ ...part, areRoomsSeen: true }], [-130, 71, 67], 7).length, 49, `not those much more than ${REACH} blocks away`);
 	assert.deepEqual(nearest([part], [-128 + 39.4, 71, 67], 7, undefined, 3).map(sign => sign.name.split('#')[1]), ['7', '6', '5']);
 	assert.equal(nearest([{ ...part, signs: { ...signs, texts: 2 ** 52 - 1 } }], eye, 7)[0].name.split('v=')[1], '6#0', 'as a number that browsers know exactly');
 	assert.equal(nearest([part], [-128, 71 + REACH + 5, 67], 7).length, 0);
