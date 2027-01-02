@@ -273,7 +273,9 @@ These were tried on 368 files of the city of 6 km and did not go in. Times are s
 | Giving up early on places for parts that look bad | as before | 0 |
 | Starting with the prices of the file before | not looked at further | +0.7 to 0.9 % |
 
-None of these changes how many blocks of the disk the map takes by more than one. Fewer rounds are there to be had if time ever counts more than some kB.
+None of these changes how many blocks of the disk the map takes by more than one. Ending early went in a little later (`Squeezer.WORTH_IT`), where a round saves less than one of 2000 bits.
+On its own that search took 17 % less time for 0.02 % more bytes. All of the packing took 12 % less for every fourth file of the city of 6 km and 9 % less for every sixteenth of the one of 18 km, with 0.04 and 0.01 % fewer
+bytes, as another choice between two ways of packing made up for it.
 
 Not tried: phones, Firefox, Safari itself.
 
