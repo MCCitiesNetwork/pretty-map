@@ -252,7 +252,28 @@ What did not work:
 
 - Laying out all columns while reading: a page took 55 MB more. Only this row and the one before are laid out now.
 - A program of its own for reading: each worker had the memory of both.
-- Looking for the smallest gzip of every file first: that takes ten times as long as guessing, and is not needed where guessing is far ahead (`SMALLEST` in `PieceStore`).
+- Looking for the smallest gzip of every file first: that takes far longer than guessing, and is not needed where guessing is ahead (`SMALLEST` in `PieceStore`).
+
+### Packing files tighter in less time (January 2027)
+
+Making files small after a drawing took one thread about 185 s for the city of 6 km, four fifths of it in `Squeezer`. Two changes went in, which cost no bytes: `findParts` only looks at the codes that each
+stretch has, and files of level 0 stay guessed without a look for a smaller gzip from 90 % of the blocks that the gzip of Java takes, not from 80. Every second file of the city of 6 km took 50 s instead of 69 and every eighth of one of
+18 km 99 instead of 134. Of these 3,949 files one is another than before, and 63 bytes smaller.
+
+These were tried on 368 files of the city of 6 km and did not go in. Times are shares of that before, bytes what all files take more:
+
+| | Time | Bytes |
+| --- | --- | --- |
+| Only the quicker `findParts`, as it went in | 75 % | 0 |
+| 6 rounds instead of 8 | 67 % | +0.017 % |
+| 4 rounds, parts looked for every third | 59 % | +0.056 % |
+| Ending once a round saves next to nothing, in three steps | 63, 58 and 55 % | +0.017, +0.030 and +0.046 % |
+| Looking for parts in each round | 90 % | -0.011 % |
+| The same, with only 6 rounds | 77 % | +0.019 % |
+| Giving up early on places for parts that look bad | as before | 0 |
+| Starting with the prices of the file before | not looked at further | +0.7 to 0.9 % |
+
+None of these changes how many blocks of the disk the map takes by more than one. Fewer rounds are there to be had if time ever counts more than some kB.
 
 Not tried: phones, Firefox, Safari itself.
 

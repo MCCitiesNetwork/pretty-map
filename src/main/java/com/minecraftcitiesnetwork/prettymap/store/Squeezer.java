@@ -1,11 +1,12 @@
 package com.minecraftcitiesnetwork.prettymap.store;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.zip.CRC32;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Packs a file as small as gzip can be, which takes about ten times as long as {@link java.util.zip.Deflater}. Any reader of gzip reads
+ * Packs a file as small as gzip can be, which takes many times as long as {@link java.util.zip.Deflater}. Any reader of gzip reads
  * it, about as quickly as before. Like Zopfli it finds the cheapest way through the whole file for the codes it has, then better codes for
  * that way, and so on. Only that idea is from there, and none of the code. It works in short steps, so that whoever has something
  * better to do can stop in between. Keeps its memory, so use one per thread.
@@ -98,6 +99,11 @@ final class Squeezer {
     /** How often each code comes in each stretch between two places where a part may begin. */
     private final int[] stretches = new int[MOST_PARTS * ALL];
     private final int[] joined = new int[ALL];
+    /** Which codes each stretch has, one stretch after the other, and where those of each begin. */
+    private final char[] found = new char[MOST_PARTS * ALL];
+    private final int[] foundFrom = new int[MOST_PARTS + 1];
+    /** The codes that are in the joined ones. */
+    private final BitSet known = new BitSet(ALL);
     private final double[] differences = new double[ALL];
 
     /** All symbols, and where each part begins in them. A repeat is as in {@link Repeats}, and a byte is a 1. */
@@ -454,24 +460,22 @@ final class Squeezer {
         int step = Math.max(LEAST_SYMBOLS, Math.ceilDiv(way.size, MOST_PARTS));
         int size = Math.max(1, Math.ceilDiv(way.size, step));
         Arrays.fill(this.stretches, 0, size * ALL, 0);
+        int all = 0;
         for (int i = 0, at = 0; i < size; i++) {
             at = count(i * step, Math.min(way.size, (i + 1) * step), at, this.stretches, i * ALL);
+            this.foundFrom[i] = all;
+            for (int code = 0; code < ALL; code++) {
+                if (this.stretches[i * ALL + code] > 0) {
+                    this.found[all++] = (char) code;
+                }
+            }
         }
+        this.foundFrom[size] = all;
         double[] least = new double[size + 1];
         Arrays.fill(least, 1, size + 1, Double.MAX_VALUE);
         int[] before = new int[size + 1];
         for (int from = 0; from < size; from++) {
-            Arrays.fill(this.joined, 0);
-            for (int to = from; to < size; to++) {
-                for (int i = 0; i < ALL; i++) {
-                    this.joined[i] += this.stretches[to * ALL + i];
-                }
-                double bits = least[from] + guessBits(this.joined);
-                if (bits < least[to + 1]) {
-                    least[to + 1] = bits;
-                    before[to + 1] = from;
-                }
-            }
+            tryPartsFrom(from, size, least, before);
         }
         way.parts = 0;
         for (int i = size; i > 0; i = before[i]) {
@@ -482,27 +486,48 @@ final class Squeezer {
         }
     }
 
-    /** About how many bits a part takes with codes of its own. Finding those codes would take far longer. */
-    private static double guessBits(int @NotNull [] counts) {
-        double bits = 60 + PART_TIME;
-        int all = 0;
-        int zeros = 0;
-        for (int i = 0; i < ALL; i++) {
-            int count = counts[i];
-            if (i == PartCodes.NEAR) {
-                bits += all * log(all);
-                all = 0;
+    /**
+     * About how many bits all parts take with codes of their own that begin at one place. Finding those codes would take far longer. Each
+     * stretch only changes what the codes take that are in it, which are few of all.
+     */
+    private void tryPartsFrom(int from, int size, double @NotNull [] least, int @NotNull [] before) {
+        Arrays.fill(this.joined, 0);
+        this.known.clear();
+        double bits = least[from] + 60 + PART_TIME;
+        int near = 0;
+        int far = 0;
+        for (int to = from; to < size; to++) {
+            for (int i = this.foundFrom[to]; i < this.foundFrom[to + 1]; i++) {
+                int code = this.found[i];
+                int more = this.stretches[to * ALL + code];
+                int had = this.joined[code];
+                this.joined[code] = had + more;
+                near += code < PartCodes.NEAR ? more : 0;
+                far += code < PartCodes.NEAR ? 0 : more;
+                bits += timesLog(had) - timesLog(had + more) + (had == 0 ? headBitsOf(code) : 0);
             }
-            if (count == 0) {
-                zeros++;
-            } else {
-                // The head says how many codes in a row there are not, and how long each other one is
-                bits += 3 + (zeros < 3 ? 2.5 * zeros : zeros < 11 ? 5.5 : 9) - count * log(count);
-                all += count;
-                zeros = 0;
+            double all = bits + timesLog(near) + timesLog(far);
+            if (all < least[to + 1]) {
+                least[to + 1] = all;
+                before[to + 1] = from;
             }
         }
-        return bits + all * log(all);
+    }
+
+    private static double timesLog(int count) {
+        return count * log(Math.max(1, count));
+    }
+
+    /** Adds a code, and returns how many bits longer that makes the head: it says how long each code is, and how many in a row there are not. */
+    private double headBitsOf(int code) {
+        int last = this.known.previousSetBit(code);
+        int next = this.known.nextSetBit(code);
+        this.known.set(code);
+        return 3 + gapBits(code - last - 1) + (next < 0 ? 0 : gapBits(next - code - 1) - gapBits(next - last - 1));
+    }
+
+    private static double gapBits(int codes) {
+        return codes < 3 ? 2.5 * codes : codes < 11 ? 5.5 : 9;
     }
 
     /** Moves each border between two parts to where it is best for the codes of both. */
