@@ -120,11 +120,9 @@ class EmptyLandTest {
         map.look(0);
         map.notice(0);
         this.drawn = 0;
-        for (WorldDrawing.Task task = map.next(LATER); task != null || map.isPassing(); task = map.next(LATER)) {
-            if (task != null) {
-                Assertions.assertTrue(map.draw(task, this.builder, NO_NAMES, false));
-                this.drawn++;
-            }
+        for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null; task = NextTask.of(map, LATER)) {
+            Assertions.assertTrue(map.draw(task, this.builder, NO_NAMES, false));
+            this.drawn++;
         }
         // What lies far away is written only some time after the last time
         map.show(this.clock += 100_000, change -> { });

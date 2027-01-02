@@ -156,9 +156,9 @@ class WorldDrawingTest {
         MapArea small = new MapArea(128, 128, 60, 63);
         WorldDrawing map = map(small, WITHOUT, LiveChunks.NONE);
         Assertions.assertFalse(noted().contains(beside), "nobody would look at land outside the map again");
-        Assertions.assertTrue(draw(map, map.next(LATER)));
+        Assertions.assertTrue(draw(map, NextTask.of(map, LATER)));
         map.save(LATER + 1);
-        Assertions.assertNull(map(small, WITHOUT, LiveChunks.NONE).next(LATER * 2), "it does not have to be drawn again");
+        Assertions.assertNull(NextTask.of(map(small, WITHOUT, LiveChunks.NONE), LATER * 2), "it does not have to be drawn again");
         Assertions.assertEquals(List.of(), DetailNotes.ofBlocks(this.folder.resolve("map")).read(LOG).values().stream().flatMap(note -> note.details().stream()).toList());
     }
 
@@ -170,7 +170,7 @@ class WorldDrawingTest {
         Path notes = this.folder.resolve("map/details.log");
         // Nothing can be written there
         Files.createDirectories(notes.resolve("inside"));
-        Assertions.assertTrue(draw(map, map.next(LATER)));
+        Assertions.assertTrue(draw(map, NextTask.of(map, LATER)));
         map.save(LATER + 1);
         Files.delete(notes.resolve("inside"));
         Files.delete(notes);
@@ -186,7 +186,7 @@ class WorldDrawingTest {
         save(List.of());
         WorldDrawing map = map(new MapArea(256, 128, 140, 63), WITHOUT, this.memory);
         long now = LATER;
-        for (WorldDrawing.Task task = map.next(now); task != null; task = map.next(now)) {
+        for (WorldDrawing.Task task = NextTask.of(map, now); task != null; task = NextTask.of(map, now)) {
             Assertions.assertTrue(draw(map, task));
         }
         // In the middle of the patch 0, 0, so nobody else looks at them
@@ -195,21 +195,21 @@ class WorldDrawingTest {
         this.memory.build(one, chunk("minecraft:dirt", 5));
         map.notice(System.currentTimeMillis());
         now += STEP;
-        Assertions.assertTrue(draw(map, map.next(now)));
+        Assertions.assertTrue(draw(map, NextTask.of(map, now)));
         // Both change, and the map hears of the second while it draws the first
         this.memory.build(one, chunk("minecraft:dirt", 7));
         map.notice(System.currentTimeMillis());
         this.memory.chunks.put(other, chunk("minecraft:dirt", 9));
         now += STEP;
-        Assertions.assertFalse(map.draw(map.next(now), this.builder, () -> {
+        Assertions.assertFalse(map.draw(NextTask.of(map, now), this.builder, () -> {
             throw new IllegalStateException("something is wrong with a pack");
         }, false));
         now += STEP;
-        Assertions.assertTrue(draw(map, map.next(now)), "something in it is another one by now, so it is tried again");
+        Assertions.assertTrue(draw(map, NextTask.of(map, now)), "something in it is another one by now, so it is tried again");
         now += STEP;
-        Assertions.assertNull(map.next(now));
+        Assertions.assertNull(NextTask.of(map, now));
         map.showOnly((x, z) -> x < 400 || z < 64 || z >= 192);
-        Assertions.assertNotNull(map.next(now + STEP), "a patch with other land is drawn again");
+        Assertions.assertNotNull(NextTask.of(map, now + STEP), "a patch with other land is drawn again");
     }
 
     @Test
@@ -231,7 +231,7 @@ class WorldDrawingTest {
             WorldDrawing map = map(new MapArea(128, 128, 60, 63), WITHOUT, LiveChunks.NONE);
             assets.relax();
             Files.move(zip, this.folder.resolve("away.zip"));
-            Assertions.assertTrue(draw(map, map.next(LATER)));
+            Assertions.assertTrue(draw(map, NextTask.of(map, LATER)));
         }
     }
 
@@ -247,7 +247,7 @@ class WorldDrawingTest {
             looks++;
         }
         Assertions.assertTrue(looks > 4, "the area has many regions: " + looks);
-        for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
+        for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null; task = NextTask.of(map, LATER)) {
             Assertions.assertTrue(draw(map, task));
         }
         Files.delete(this.folder.resolve("region/r.0.0.mca"));
@@ -257,11 +257,11 @@ class WorldDrawingTest {
         }
         TestWorld.writeWithDetails(this.folder.resolve("region"), chunk -> 200, chunks, Map.of());
         Files.setLastModifiedTime(far, FileTime.fromMillis(Files.getLastModifiedTime(far).toMillis() + 5_000));
-        Assertions.assertNull(map.next(LATER * 2));
+        Assertions.assertNull(NextTask.of(map, LATER * 2));
         for (int i = 0; i < looks; i++) {
             map.look(LATER, 0);
         }
-        WorldDrawing.Task built = map.next(LATER * 2);
+        WorldDrawing.Task built = NextTask.of(map, LATER * 2);
         Assertions.assertNotNull(built, "what changed in the last region is found");
         Assertions.assertTrue(draw(map, built));
     }

@@ -104,7 +104,7 @@ class DrawingCostTest {
     private static void draw(@NotNull WorldDrawing map, @NotNull PatchBuilder builder) throws IOException {
         map.look(0);
         map.notice(0);
-        for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
+        for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null; task = NextTask.of(map, LATER)) {
             map.draw(task, builder, NO_NAMES, false);
         }
         map.show(LATER, change -> { });

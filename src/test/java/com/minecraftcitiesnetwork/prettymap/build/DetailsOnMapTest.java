@@ -265,7 +265,7 @@ class DetailsOnMapTest {
         this.clock += 100_000;
         map.look(this.clock);
         map.notice(this.clock);
-        for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
+        for (WorldDrawing.Task task = NextTask.of(map, LATER * 2); task != null; task = NextTask.of(map, LATER * 2)) {
             Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
             isBusy = true;
         }
@@ -344,7 +344,7 @@ class DetailsOnMapTest {
         this.skins.close();
         openSkins();
         map = map(LiveChunks.NONE);
-        Assertions.assertNull(map.next(LATER * 2), "nothing has to be drawn again");
+        Assertions.assertNull(NextTask.of(map, LATER * 2), "nothing has to be drawn again");
         settle(map);
         Assertions.assertEquals(before, shown(map));
         Assertions.assertEquals(Set.of(), this.asked);
@@ -379,7 +379,7 @@ class DetailsOnMapTest {
         Assertions.assertEquals(before, shown(map));
         map.close(this.clock);
         map = map(LiveChunks.NONE);
-        Assertions.assertNull(map.next(LATER * 2), "that was all");
+        Assertions.assertNull(NextTask.of(map, LATER * 2), "that was all");
     }
 
     /** Writes down which chunks somebody asked for. */
@@ -661,10 +661,10 @@ class DetailsOnMapTest {
         WorldDrawing map = map(LiveChunks.NONE);
         map.look(this.clock);
         map.notice(this.clock);
-        Assertions.assertTrue(map.draw(map.next(LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
+        Assertions.assertTrue(map.draw(NextTask.of(map, LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
         Assertions.assertEquals(1, shown(map).size());
         map.notice(this.clock += 100_000);
-        Assertions.assertNull(map.next(LATER * 2), "nothing is drawn twice");
+        Assertions.assertNull(NextTask.of(map, LATER * 2), "nothing is drawn twice");
         // Nobody has looked through the file yet, and only what was saved after the drawing is news
         save((int) (System.currentTimeMillis() / 1000) + 10, "minecraft:white_banner[rotation=4]", new BlockDetail(X, Y, Z, BlockDetail.BANNER + "red=creeper"));
         boolean isLooking = true;
@@ -806,7 +806,7 @@ class DetailsOnMapTest {
                 other, List.of(new BlockDetail(X + 16, Y, Z, PATTERNS))));
         this.rules = DrawingRules.USUAL;
         map = map(LiveChunks.NONE);
-        Assertions.assertNull(map.next(LATER * 2), "the head has not gone meanwhile");
+        Assertions.assertNull(NextTask.of(map, LATER * 2), "the head has not gone meanwhile");
         settle(map);
         Assertions.assertEquals(2, shown(map).size());
         Assertions.assertArrayEquals(versions, map.store().filesOf(0).stream().mapToLong(PieceStore.State::version).sorted().toArray());
@@ -870,7 +870,7 @@ class DetailsOnMapTest {
         WorldDrawing map = map(LiveChunks.NONE);
         map.look(this.clock);
         map.notice(this.clock);
-        Assertions.assertTrue(map.draw(map.next(LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
+        Assertions.assertTrue(map.draw(NextTask.of(map, LATER * 2), this.builder, () -> DrawnLooks.of(this.shapes, 0), isReadAhead));
         map.follow(WITH_SIGNS, 0);
         settle(map);
         Assertions.assertNotNull(signs(map));
