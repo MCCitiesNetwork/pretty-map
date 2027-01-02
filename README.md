@@ -8,7 +8,7 @@ A fast 3D web map of your Minecraft world, for Paper
 
 **[Open the live demo](https://map.democracycraft.net)** · [Download](https://github.com/MCCitiesNetwork/pretty-map/releases) · [Compare](#compared-with-other-maps)
 
-<a href="https://map.democracycraft.net"><img src="docs/images/flight.avif" alt="A flight from high above a city, over a bridge and between its buildings" width="100%"></a>
+<a href="https://map.democracycraft.net"><img src="docs/images/flight.avif" alt="A flight over a city, through a market street and a house, and back past lit towers at night" width="100%"></a>
 
 </div>
 
