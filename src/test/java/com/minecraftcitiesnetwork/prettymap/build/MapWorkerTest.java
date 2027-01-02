@@ -678,7 +678,7 @@ class MapWorkerTest {
             waitFor(() -> worker.done() > 5);
             worker.remove("one");
             worker.add(small, out, live, () -> true, (store, ground) -> { }, () -> { });
-            waitFor(() -> outside(out, small) == 0 && this.log.count("Deleted what the map of one had") > 0);
+            waitFor(() -> outside(out, small) == 0 && this.log.count("Deleted everything outside the new area of the map of one") > 0);
             Assertions.assertEquals(small.area(), DrawnArea.of(out, 63));
             waitFor(() -> worker.left() == 0);
             this.changes.clear();
