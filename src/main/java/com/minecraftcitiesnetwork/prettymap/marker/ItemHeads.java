@@ -92,7 +92,7 @@ public final class ItemHeads implements AutoCloseable {
         } catch (IOException | IllegalArgumentException ex) {
             this.notBefore.put(wanted, Instant.now().plus(RETRY));
             this.logger.log(this.hasWarned ? Level.FINE : Level.WARNING,
-                    "Could not get the skin of a head, so it keeps the usual icon: " + ex.getMessage());
+                    "Could not get the skin of a head, so it keeps the default icon: " + ex.getMessage());
             this.hasWarned = true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -144,7 +144,7 @@ public final class ItemHeads implements AutoCloseable {
                 }
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not tidy the skins of heads.", ex);
+            this.logger.log(Level.WARNING, "Could not delete old skins of heads.", ex);
         }
     }
 

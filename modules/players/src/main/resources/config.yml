@@ -1,24 +1,25 @@
-# Skins and faces. Your server gets them, so visitors never ask anybody else.
+# Show skins and faces. Your server downloads them, not the visitor's browser.
 faces: true
-# Who has the pictures of skins. It is sent the id of the skin, and not whose it is. With none, all players look plain.
+# Website that has the skin images. It is sent the id of the skin, not the player. With none, no skins show.
 skins-from: "https://crafthead.net/skin/{skin}"
 
-# What the map shows of players who never chose, and the most it shows of anybody: full, pin or hidden.
+# at-first is for players who have not chosen themselves: full, pin or hidden.
+# at-most is the most the map shows of anyone: full or pin. To show nobody, remove the module.
 at-first: full
 at-most: full
 
-# Never shows players there or then: world:world_nether, sneaking, creative, adventure, survival, underground.
+# Hide players by world or state: world:world_nether, sneaking, creative, adventure, survival, underground.
 hide: []
 
-# With true players also show while they are invisible, such as by a potion. Spectators and whoever a vanish plugin hides never show.
+# true also shows players who are invisible, for example from a potion. Spectators and vanished players never show.
 invisible: false
 
-# With people: false all are pins, also up close. Names of pins show under the mouse only (hover) or always.
+# With people: false players are pins even up close. names shows pin names under the mouse only (hover) or always.
 people: true
 names: hover
 
-# Draws what the little people ride, while the map shows all who sit on it in full.
+# Show what players ride. It is hidden while anyone on it is hidden or only a pin.
 mounts: true
 
-# Tells where players are every so many seconds, from 1 to 10.
+# How often positions are updated, in seconds. 1 to 10.
 every: 1

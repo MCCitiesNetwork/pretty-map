@@ -63,7 +63,7 @@ public final class Choices {
         // In one step, or a crash could leave half of it
         Path next = this.file.resolveSibling(FILE + ".new");
         try (Writer out = Files.newBufferedWriter(next)) {
-            this.chosen.store(out, "What was chosen with /prettymap accept, link and pause. A link in web.yml counts more.");
+            this.chosen.store(out, "Written by /prettymap accept, link and pause. A link in web.yml overrides the one here.");
         }
         Files.move(next, this.file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }

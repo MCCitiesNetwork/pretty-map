@@ -115,7 +115,7 @@ final class PlotMap implements AutoCloseable {
             } catch (RuntimeException | Error ex) {
                 PlotMap.this.isShowing = false;
                 PlotMap.this.toRead.failed();
-                tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
+                tell("Could not read the plots of PlotSquared. The old ones stay on the map.", ex);
             }
             PlotMap.this.reading = null;
             return false;
@@ -141,7 +141,7 @@ final class PlotMap implements AutoCloseable {
                 tell("", null);
             } catch (RuntimeException | Error ex) {
                 PlotMap.this.toRead.failed();
-                tell("Could not show the plots of PlotSquared. The map keeps those it has.", ex);
+                tell("Could not show the plots of PlotSquared. The old ones stay on the map.", ex);
             } finally {
                 PlotMap.this.isShowing = false;
             }
@@ -169,7 +169,7 @@ final class PlotMap implements AutoCloseable {
         Plugin running = Objects.requireNonNull(plugin.getServer().getPluginManager().getPlugin("PlotSquared"));
         if (running.getClass().getClassLoader() != PlotSquared.class.getClassLoader()) {
             // Somebody loaded it anew, and the one from before would show plots that never change again
-            throw new IllegalStateException("PrettyMap still knows the PlotSquared from before");
+            throw new IllegalStateException("PlotSquared was reloaded");
         }
         Objects.requireNonNull(PlotSquared.get().getPlotAreaManager(), "PlotSquared has not read its plots");
         return new PlotMap(plugin, map, settings);
@@ -207,7 +207,7 @@ final class PlotMap implements AutoCloseable {
         } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
-            tell("Could not read the plots of PlotSquared. The map keeps those it has.", ex);
+            tell("Could not read the plots of PlotSquared. The old ones stay on the map.", ex);
         }
     }
 

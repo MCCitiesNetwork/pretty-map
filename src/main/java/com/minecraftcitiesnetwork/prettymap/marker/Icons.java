@@ -53,7 +53,7 @@ public final class Icons {
                 String name = file.getFileName().toString();
                 try {
                     if (!name.endsWith(ENDING)) {
-                        throw new IllegalArgumentException("Icons have to be PNG files");
+                        throw new IllegalArgumentException("Icons must be PNG files");
                     }
                     String icon = name.substring(0, name.length() - ENDING.length());
                     found.put(checkName(icon), checkPicture(Files.size(file) > LARGEST_FILE ? new byte[0]
@@ -82,7 +82,7 @@ public final class Icons {
                 return png;
             }
         }
-        problems.add(APP + ": It has to be a square PNG of up to " + LARGEST_APP_FILE / 1024 + " KB, "
+        problems.add(APP + ": it must be a square PNG of up to " + LARGEST_APP_FILE / 1024 + " KB, "
                 + SMALLEST_APP_SIDE + " to " + LARGEST_APP_SIDE + " pixels wide");
         return null;
     }
@@ -114,8 +114,8 @@ public final class Icons {
 
     private static @NotNull String checkName(@NotNull String name) {
         if (!NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("An icon's name has lowercase letters, digits, dashes and underscores"
-                    + " only: " + name);
+            throw new IllegalArgumentException("The name of an icon can only have lowercase letters, digits, dashes"
+                    + " and underscores: " + name);
         }
         return name;
     }
@@ -124,7 +124,7 @@ public final class Icons {
         ByteBuffer file = ByteBuffer.wrap(png);
         if (!isPng(png) || png.length > LARGEST_FILE
                 || !isSide(file.getInt(SIZE_AT)) || !isSide(file.getInt(SIZE_AT + 4))) {
-            throw new IllegalArgumentException("An icon has to be a PNG of up to " + LARGEST_FILE / 1024 + " KB and "
+            throw new IllegalArgumentException("An icon must be a PNG of up to " + LARGEST_FILE / 1024 + " KB and "
                     + LARGEST_SIDE + " x " + LARGEST_SIDE + " pixels");
         }
         return png;

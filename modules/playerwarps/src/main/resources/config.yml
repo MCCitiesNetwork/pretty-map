@@ -1,18 +1,18 @@
-# The name of the layer, and whether people see it before they switch it on.
+# Name of the layer, and whether it is on when the map opens.
 name: Warps
 shown-at-first: true
 
-# Whose each warp is, and which kinds are there: of the server, with a password or invitation, and unsafe ones.
+# Show warp owners, server warps, warps that need a password or invitation, and unsafe warps.
 owners: true
 server-warps: true
 restricted: false
 unsafe: true
 
-# Which warps are on the map: Steve, server, warp:shop, category:food or world:world_nether. An empty "only" means all.
+# Filter warps by Steve, server, warp:shop, category:food or world:world_nether. An empty "only" shows all.
 only: []
 hide: []
 
-# A picture of the module (warp, server-warp, sponsored-warp) or of your folder "icons", dot, none, or a colour for a dot.
+# warp, server-warp, sponsored-warp, the name of a picture in settings/icons, dot, none, or a colour for a coloured dot.
 icons:
   warps: warp
   server-warps: server-warp
@@ -20,11 +20,11 @@ icons:
   of-categories: {}
   of-warps: {}
 
-# How large the pictures are, from 0.5 to 3, and from how near they show, in blocks.
+# Icon size from 0.5 to 3, and the distance in blocks up to which warps show.
 size: 1
 farthest: 10000
 
-# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+# Lines with a placeholder that is empty or hidden are left out. docs/settings.md lists all placeholders.
 texts:
   title: "{name}"
   details:
@@ -40,8 +40,8 @@ texts:
     - "**Needs:** {needs}"
     - "**Go there:** /pw {warp}"
 
-# How prices look, such as "${amount}".
+# Price format, such as "${amount}".
 currency: "{amount}"
 
-# Most changes show at once. For the others all warps are read again after so many seconds.
+# Most changes show at once. All warps are read again this often to catch the rest, in seconds.
 read-again-after: 30

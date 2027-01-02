@@ -48,7 +48,7 @@ final class Plots {
             } catch (RuntimeException ex) {
                 // The other worlds are still to come
                 this.logger.log(Level.WARNING, "Could not read the plots of " + world.getName()
-                        + " from Realty. The map keeps those it has.", ex);
+                        + " from Realty. The old ones stay on the map.", ex);
             }
         }
     }

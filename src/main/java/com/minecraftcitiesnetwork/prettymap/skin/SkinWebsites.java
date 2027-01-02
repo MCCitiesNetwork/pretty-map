@@ -49,7 +49,7 @@ public record SkinWebsites(@NotNull String players, @NotNull String skins) {
         } catch (IllegalArgumentException ex) {
             // Told below
         }
-        problems.accept(setting + " has to be an address with " + place + " in it, or none");
+        problems.accept(setting + " must be an address with " + place + " in it, or none");
         return usual;
     }
 

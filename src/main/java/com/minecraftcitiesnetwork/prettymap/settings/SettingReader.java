@@ -22,7 +22,7 @@ public record SettingReader(@NotNull Consumer<String> problems) {
         try {
             return List.copyOf(from.getList(String.class, usual));
         } catch (SerializationException ex) {
-            this.problems.accept(from.key() + " has to be a list");
+            this.problems.accept(from.key() + " must be a list");
             return usual;
         }
     }
@@ -34,7 +34,7 @@ public record SettingReader(@NotNull Consumer<String> problems) {
         }
         Integer colour = colour(from.getString(""));
         if (colour == null) {
-            this.problems.accept("the colour of " + from.key() + " has to look like \"#2b8a3e\", in quotes");
+            this.problems.accept("the colour of " + from.key() + " must look like \"#2b8a3e\", in quotes");
             return usual;
         }
         return colour;

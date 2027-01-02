@@ -49,8 +49,8 @@ public final class QuickShopModule extends SimplePluginModule<PrettyMapPlugin> i
             this.shown = ShopMap.start(this.plugin, this.settings.now(), this.heads);
         } catch (LinkageError | RuntimeException problem) {
             // Another version, or one that came only after the start of the server, so that PrettyMap cannot see its classes
-            this.plugin.getLogger().log(Level.WARNING, "The module quickshop cannot use this QuickShop-Hikari. It needs 6.3 or newer."
-                    + " If it was added while the server ran, a restart helps.", problem);
+            this.plugin.getLogger().log(Level.WARNING, "The module quickshop cannot use this version of QuickShop-Hikari. It needs 6.3 or newer."
+                    + " If you added QuickShop-Hikari while the server was running, restart the server.", problem);
         }
     }
 

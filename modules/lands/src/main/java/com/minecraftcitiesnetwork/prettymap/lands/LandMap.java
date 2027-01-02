@@ -114,12 +114,12 @@ final class LandMap implements AutoCloseable {
                 LandMap.this.reading = null;
                 LandMap.this.looks.failed(this.isShown);
                 if (++LandMap.this.failedLooks >= LOOKS_THAT_MAY_FAIL) {
-                    tell("Lands changes its lands whenever they are read. The map keeps those it has.", ex);
+                    tell("Lands kept changing its lands while they were read. The old ones stay on the map.", ex);
                 }
             } catch (RuntimeException | Error ex) {
                 LandMap.this.reading = null;
                 LandMap.this.looks.failed(this.isShown);
-                tell("Could not read the lands of Lands. The map keeps those it has.", ex);
+                tell("Could not read the lands of Lands. The old ones stay on the map.", ex);
             }
             return false;
         }
@@ -256,7 +256,7 @@ final class LandMap implements AutoCloseable {
         } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.looks.failed(this.isReadingShown);
-            tell("Could not read the lands of Lands. The map keeps those it has.", ex);
+            tell("Could not read the lands of Lands. The old ones stay on the map.", ex);
         }
     }
 
@@ -267,7 +267,7 @@ final class LandMap implements AutoCloseable {
             tell("", null);
         } catch (RuntimeException | Error ex) {
             this.looks.failed(all.isShown);
-            tell("Could not show the lands of Lands. The map keeps those it has.", ex);
+            tell("Could not show the lands of Lands. The old ones stay on the map.", ex);
         } finally {
             this.isShowing = false;
         }

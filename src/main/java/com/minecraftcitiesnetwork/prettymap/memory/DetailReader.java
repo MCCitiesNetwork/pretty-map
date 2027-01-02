@@ -181,8 +181,8 @@ final class DetailReader implements Listener {
                     now.found.add(new Seen(block.getX(), block.getY(), block.getZ(), look));
                 }
             } catch (RuntimeException | Error ex) {
-                this.plugin.getLogger().log(Level.WARNING, "Could not look at the block at " + block.getX() + ", " + block.getY() + ", " + block.getZ()
-                        + " in " + this.world.getName() + ". The map leaves it out.", ex);
+                this.plugin.getLogger().log(Level.WARNING, "Could not read the block at " + block.getX() + ", " + block.getY() + ", " + block.getZ()
+                        + " in " + this.world.getName() + ", so the map leaves it out.", ex);
             }
             if (System.nanoTime() >= end && now.left.hasNext()) {
                 return;

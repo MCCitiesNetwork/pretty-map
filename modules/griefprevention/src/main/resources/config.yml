@@ -1,21 +1,21 @@
-# The name of the layer, and whether people see it before they switch it on.
+# Name of the layer, and whether it is on when the map opens.
 name: Claims
 shown-at-first: false
 
-# Whose each claim is, and who may do what in it. Everybody who opens the map can see what you switch on here.
+# Show claim owners and trusted players. Everyone who can open the map sees them.
 owners: false
 trusted: false
 
-# Claims that belong to no player, the parts of claims, and walls up to the sky instead of areas on the ground.
+# Show administrative claims and subdivisions. walls draws walls up to the sky instead of areas on the ground.
 admin-claims: true
 subdivisions: false
 walls: false
 
-# Which claims are on the map: Steve, world:world_nether, world_nether/Steve or administrator. An empty "only" means all.
+# Filter claims by Steve, world:world_nether, world_nether/Steve or administrator. An empty "only" shows all.
 only: []
 hide: []
 
-# one-for-each-owner works only with "owners: true". Your own choices look like  Steve: "#2b8a3e"  or  "42": "#2b8a3e"
+# one-for-each-owner needs "owners: true". of-owners takes  Steve: "#2b8a3e"  and of-claims takes  "42": "#2b8a3e"
 colours:
   claims: "#fab005"
   admin-claims: "#9c36b5"
@@ -24,15 +24,15 @@ colours:
   of-owners: {}
   of-claims: {}
 
-# The outline in pixels, and how much the colour covers from 0 to 1.
+# Outline width in pixels, and fill opacity from 0 to 1.
 width: 2
 opacity: 0.25
 
-# Claims show from any distance. With "hide-from-afar: true" they show only from as near as "farthest" says, in blocks.
+# true hides claims that are more than "farthest" blocks away.
 hide-from-afar: false
 farthest: 2500
 
-# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+# Lines with a placeholder that is empty or hidden are left out. docs/settings.md lists all placeholders.
 texts:
   claim: "Claim of {owner}, {size}"
   admin-claim: "Administrative claim, {size}"
@@ -47,5 +47,5 @@ texts:
     - "**May enter:** {accessors}"
     - "**Trusted:** {nobody}"
 
-# Most changes show at once. For the others all claims are read again after so many seconds.
+# Most changes show at once. All claims are read again this often to catch the rest, in seconds.
 read-again-after: 30

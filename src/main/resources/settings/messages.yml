@@ -1,7 +1,7 @@
-# What visitors and players read, for your own words or another language. A text that is missing here stays English.
-# Titles of markers are in the files in modules/, and names of layers can also be changed in page.yml.
+# Texts that visitors and players read. Change or translate them. A missing text is shown in English.
+# Titles of markers are in the files in modules/. Names of layers can also be changed in page.yml.
 
-# How numbers are written: en for 1,250, de for 1.250, fr for 1 250. The clock shows 24 or 12 hours.
+# How numbers are written: en for 1,250, de for 1.250, fr for 1 250. The clock can be 24 or 12.
 language: en
 clock: 24
 
@@ -28,7 +28,7 @@ page:
   list-in-view: List what is in view
   in-view: In view
   show-all: All {count}
-  nothing-here: Nothing here. Move the map, or switch on more layers.
+  nothing-here: Nothing here. Move the map or switch on more layers.
   this-place: This place
   height: Height {height}
   look-closer: Look closer
@@ -72,27 +72,27 @@ page:
   block: block
   blocks: blocks
   not-started: The map could not start.
-  no-graphics: This browser does not let the map use 3D graphics (WebGL 2). Switch on graphics acceleration in its settings, and allow WebGL for this page, or try another browser.
+  no-graphics: This browser cannot show the map because WebGL 2 is not available. Switch on graphics acceleration in its settings, or try another browser.
   try-again: Try again
   copy-details: Copy details
-  own-files: 'The owner of this page has changed it with files of their own:'
+  own-files: 'The owner of this server has changed this page with these files:'
   without-own-files: Open it without them
 
-# In chats such as Discord, below a link to the whole map
+# In chats such as Discord, below a link to the map
 chats:
   open: Open the map
 
-# In the game, where <red>, <bold> and the like work as well
+# In the game. MiniMessage tags such as <red> and <bold> work here.
 game:
   map: 'Map: <link>'
-  no-link: This server has not said where its map is.
-  not-allowed: You may not do this.
-  not-here: The map does not show this place.
-  hidden: You are off the web map until you use /prettymap show.
-  shown: You are on the web map, also when you fly, glide or ride. To be only a pin, use /prettymap show pin.
-  only-pin: You are only a pin on the web map. It does not show your height, which way you look or what you do.
-  all-pins: You are on the web map as a pin, as everybody on this server. It does not show your height, which way you look or what you do.
-  not-shown: Your choice is kept, but the web map does not show you <why>.
+  no-link: This server has not set a link to its map.
+  not-allowed: You don't have permission to do this.
+  not-here: This place is not on the map.
+  hidden: You are now hidden on the web map.
+  shown: You are now visible on the web map.
+  only-pin: You are now only a pin on the web map, so it doesn't show your height, where you look or what you do.
+  all-pins: You are now visible on the web map as a pin, like everybody on this server.
+  not-shown: Your choice is saved, but the web map doesn't show you <why>.
   why-spectator: as a spectator
   why-invisible: while you are invisible
   why-permission: without the permission prettymap.shown
@@ -101,7 +101,7 @@ game:
   why-sneaking: while you sneak
   why-underground: while you are underground
 
-# Words that the plugin puts into texts about claims, plots, warps and shops
+# Words used in texts about claims, plots, warps and shops
 cards:
   size: '{width} x {height} blocks'
   up-to: up to {size}

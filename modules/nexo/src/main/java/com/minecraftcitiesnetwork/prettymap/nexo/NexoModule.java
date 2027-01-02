@@ -31,7 +31,7 @@ public final class NexoModule extends SimplePluginModule<PrettyMapPlugin> {
         try {
             this.shown = FurnitureMap.start(plugin, dataFolder, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of Nexo does not fit the module", error);
+            throw new IllegalStateException("The module nexo does not support this version of Nexo", error);
         }
     }
 

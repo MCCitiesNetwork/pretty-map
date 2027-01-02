@@ -221,7 +221,7 @@ final class FaceStore implements AutoCloseable {
                 }
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not tidy the faces of players.", ex);
+            this.logger.log(Level.WARNING, "Could not delete old faces of players.", ex);
         }
     }
 

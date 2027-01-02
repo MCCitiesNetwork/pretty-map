@@ -139,7 +139,7 @@ public final class MarkerService implements PrettyMapApi, MapServer.Extras, List
     @Override
     public @NotNull MarkerLayer layer(@NotNull Plugin owner, @NotNull String id, @NotNull String name) {
         if (!ID.matcher(id).matches()) {
-            throw new IllegalArgumentException("The id of a layer has up to 64 lowercase letters, digits, dots, dashes"
+            throw new IllegalArgumentException("The id of a layer can only have up to 64 lowercase letters, digits, dots, dashes"
                     + " and underscores: " + id);
         }
         if (!owner.isEnabled()) {

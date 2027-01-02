@@ -1,22 +1,22 @@
-# Where the map can be opened. With a web server in front of it on the same computer, use 127.0.0.1.
+# Address and port the web server listens on. Use 127.0.0.1 behind a reverse proxy on the same machine.
 address: 0.0.0.0
 port: 8110
 
-# The address that players type into their browser, such as https://map.example.com. /prettymap link sets it as well.
+# Address that players open, such as https://map.example.com. /prettymap link also sets it.
 link: ''
 
-# Whether chats such as Discord show a picture of the place below a link. They need the link above.
+# Show a picture of the place below links in Discord and other chats. Set the link above for this.
 link-previews: true
 
-# For https without a web server in front: the files of your certificate, from the server's folder. See docs/https.md.
+# Certificate files for https without a reverse proxy, relative to the server folder. See docs/https.md.
 certificate: ''
 certificate-key: ''
 
-# Lets other websites and programs ask for worlds, heights, markers and players. See docs/api.md.
+# Let other websites and programs read worlds, heights, markers and players. See docs/api.md.
 web-api: false
 
-# With false Google and other search engines leave the map out.
+# false asks Google and other search engines to leave the map out.
 search-engines: true
 
-# Websites that may show the map inside their pages, such as https://forum.example.com. With none here, every website may.
+# Websites that can embed the map, such as https://forum.example.com. Empty: every website can.
 embed-on: []

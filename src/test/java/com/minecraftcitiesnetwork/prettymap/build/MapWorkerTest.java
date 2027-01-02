@@ -196,6 +196,7 @@ class MapWorkerTest {
                     (store, ground) -> { }, () -> counted.add(worker.hasCounted()));
             waitFor(() -> !counted.isEmpty() && worker.hasCounted() && worker.left() == 0);
             Assertions.assertEquals(List.of(false), counted);
+            waitFor(() -> worker.progress().worlds().stream().filter(world -> world.hasCounted() && world.all() > 0 && world.left() == 0 && world.broken() == 0).count() == 2);
             Assertions.assertEquals(2, worker.done());
         });
     }
@@ -677,7 +678,7 @@ class MapWorkerTest {
             waitFor(() -> worker.done() > 5);
             worker.remove("one");
             worker.add(small, out, live, () -> true, (store, ground) -> { }, () -> { });
-            waitFor(() -> outside(out, small) == 0 && this.log.count("Deleted what the map of one had") > 0);
+            waitFor(() -> outside(out, small) == 0 && this.log.count("Deleted everything outside the new area of the map of one") > 0);
             Assertions.assertEquals(small.area(), DrawnArea.of(out, 63));
             waitFor(() -> worker.left() == 0);
             this.changes.clear();

@@ -1,22 +1,22 @@
-# Whose each shop is, and whether shops of the server and those that are sold out or full are there.
+# Show shop owners, admin shops, and shops that are sold out or full.
 owners: true
 admin-shops: true
 sold-out: true
 
-# Which shops are on the map: Steve, server, item:diamond, world:world_nether or world_nether/Steve. An empty "only" means all.
+# Filter shops by Steve, server, item:diamond, world:world_nether or world_nether/Steve. An empty "only" shows all.
 only: []
 hide: []
 
-# A picture of your folder "icons" by its name, dot, none, or a colour for a dot.
+# The name of a picture in settings/icons, dot, none, or a colour for a coloured dot.
 icons:
   shops: "#d9730d"
   sold-out: "#868e96"
 
-# How large they are, from 0.5 to 3, and from how near they show, in blocks. From far away, thousands would cover the city.
+# Icon size from 0.5 to 3, and the distance in blocks up to which shops show. Zoomed out, thousands of shops would cover the map.
 size: 1
 farthest: 250
 
-# The title has to begin with {item}, as the search sorts by it. docs/settings.md lists all words in braces.
+# The title must start with {item}. docs/settings.md lists all placeholders.
 texts:
   title: "{item} {price}"
   details:
@@ -24,5 +24,5 @@ texts:
     - "**Sell** {sell}"
     - "{owner}"
 
-# All shops are read again after so many seconds, at least 30.
+# How often shops are updated, in seconds. At least 30.
 read-again-after: 60

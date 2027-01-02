@@ -32,7 +32,7 @@ public final class GriefPreventionModule extends SimplePluginModule<PrettyMapPlu
         try {
             this.shown = ClaimMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of GriefPrevention does not fit the module", error);
+            throw new IllegalStateException("The module griefprevention does not support this version of GriefPrevention", error);
         }
     }
 

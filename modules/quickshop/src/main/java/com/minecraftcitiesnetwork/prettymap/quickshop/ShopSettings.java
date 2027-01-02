@@ -35,7 +35,7 @@ record ShopSettings(boolean showsOwners, boolean showsAdminShops, boolean showsU
         SettingReader reader = new SettingReader(problems);
         String title = file.node("texts", "title").getString(TITLE);
         if (!title.startsWith(FIRST)) {
-            problems.accept("the title has to begin with " + FIRST + ", or the search could not sort shops");
+            problems.accept("the title must begin with " + FIRST + ", so that the search can sort shops");
             title = TITLE;
         }
         ConfigurationNode colours = file.node("colours");

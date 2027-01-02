@@ -122,7 +122,8 @@ public final class MapWorker implements Runnable {
     private volatile int left;
     private volatile boolean hasCounted;
     private volatile int done;
-    private volatile int missed;
+    private volatile Progress progress = Progress.NONE;
+    private final Forecast forecast = new Forecast();
     private volatile boolean hasEnded;
     private long lastLook;
     private long lastNotice;
@@ -250,9 +251,9 @@ public final class MapWorker implements Runnable {
         return this.troubles.isRecent(System.currentTimeMillis());
     }
 
-    /** Changes that were only found after the server had saved them. */
-    public int missed() {
-        return this.missed;
+    /** How far each world is, and how long the rest will probably take. Any thread may ask. */
+    public @NotNull Progress progress() {
+        return this.progress;
     }
 
     /** Patches drawn since the start. */
@@ -268,7 +269,7 @@ public final class MapWorker implements Runnable {
                 try {
                     turn();
                 } catch (RuntimeException ex) {
-                    this.troubles.note("The map could not go on.", ex, System.currentTimeMillis());
+                    this.troubles.note("Could not continue drawing.", ex, System.currentTimeMillis());
                     rest(TRY_AGAIN);
                 }
             }
@@ -276,7 +277,7 @@ public final class MapWorker implements Runnable {
             // Not marked again, as that would keep the last files from being written. The thread ends here anyway
             this.logger.log(Level.FINE, "The map was interrupted", ex);
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.SEVERE, "The map stopped updating.", ex);
+            this.logger.log(Level.SEVERE, "The map stopped updating. Restart the server to start it again.", ex);
         } finally {
             this.hasEnded = true;
             saveWorlds();
@@ -328,7 +329,7 @@ public final class MapWorker implements Runnable {
         try {
             readPacks();
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Could not read the new resource pack. Drawing with the old one.", ex);
+            this.logger.log(Level.WARNING, "Could not read the new resource pack, so the old one stays.", ex);
         }
     }
 
@@ -460,7 +461,11 @@ public final class MapWorker implements Runnable {
                 .min(Comparator.comparingDouble(WorldDrawing.Task::rank)).orElse(null);
         this.left = this.worlds.stream().mapToInt(WorldDrawing::left).sum();
         this.hasCounted = this.orders.isEmpty() && this.worlds.stream().allMatch(WorldDrawing::hasCounted);
-        this.missed = this.worlds.stream().mapToInt(WorldDrawing::missed).sum();
+        if (this.isPaused || !this.hasCounted) {
+            this.forecast.forget();
+        }
+        this.progress = new Progress(this.worlds.stream().map(WorldDrawing::progress).toList(),
+                this.isPaused || !this.hasCounted ? Forecast.UNKNOWN : this.forecast.after(now, this.left));
         return next;
     }
 
@@ -535,6 +540,7 @@ public final class MapWorker implements Runnable {
     private void followOrders() throws InterruptedException {
         for (Order next = this.orders.poll(); next != null; next = this.orders.poll()) {
             this.hasCounted = false;
+            this.forecast.forget();
             switch (next) {
                 case Added added -> open(added);
                 case Removed removed -> close(removed.id);
@@ -573,7 +579,7 @@ public final class MapWorker implements Runnable {
             next.whenOpen.accept(drawing.store(), drawing.ground());
             this.lastLook = 0;
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.SEVERE, "The map of " + next.world.id() + " cannot be read and stays as it is.", ex);
+            this.logger.log(Level.SEVERE, "Could not read the map of " + next.world.id() + ", so it is no longer updated.", ex);
         } finally {
             next.whenTried.run();
         }
@@ -593,7 +599,7 @@ public final class MapWorker implements Runnable {
         try {
             this.shapeFiles.showIfGrown();
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Could not get the shapes of blocks ready for pages. Trying again later.", ex);
+            this.logger.log(Level.WARNING, "Could not write the shapes of blocks for the page. Trying again later.", ex);
         }
         each("save the map of", world -> {
             if (world.isSaveDue(now)) {

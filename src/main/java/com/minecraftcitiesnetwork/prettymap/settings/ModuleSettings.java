@@ -43,7 +43,7 @@ public final class ModuleSettings<S> {
         try {
             ConfigurationNode written = this.file.read();
             if (!written.isMap() && !written.empty()) {
-                throw new IOException("There is a mistake in " + this.file.live() + ": it has no settings with names");
+                throw new IOException("There is a mistake in " + this.file.live() + ": it does not contain any settings");
             }
             return this.reading.read(written, problem -> this.file.logger()
                     .warning("In settings/modules/" + this.file.live().getFileName() + ", " + problem + "."));
@@ -71,10 +71,10 @@ public final class ModuleSettings<S> {
     public static @NotNull String explain(@NotNull String module, @NotNull Throwable problem) {
         for (Throwable cause = problem; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException && cause.getMessage() != null) {
-                return cause.getMessage() + "\nSo the module " + module + " keeps its old settings.";
+                return cause.getMessage() + "\nThe module " + module + " keeps its old settings.";
             }
         }
         return "Could not use settings/modules/" + module + ".yml, so the module " + module
-                + " keeps its old settings. The server's log says why.";
+                + " keeps its old settings. See the server log.";
     }
 }

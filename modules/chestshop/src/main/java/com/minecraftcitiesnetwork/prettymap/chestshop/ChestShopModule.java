@@ -34,7 +34,7 @@ public final class ChestShopModule extends SimplePluginModule<PrettyMapPlugin> {
         try {
             this.shown = ShopMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of Treasury does not fit the module", error);
+            throw new IllegalStateException("The module chestshop does not support this version of Treasury", error);
         }
     }
 

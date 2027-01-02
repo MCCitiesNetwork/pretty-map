@@ -141,7 +141,7 @@ final class ClaimMap implements AutoCloseable {
                 ClaimMap.this.toRead.succeeded(this.when);
             } catch (RuntimeException | Error ex) {
                 ClaimMap.this.toRead.failed();
-                ClaimMap.this.logger.log(Level.WARNING, "Could not show the claims of GriefPrevention. The map keeps those it has.", ex);
+                ClaimMap.this.logger.log(Level.WARNING, "Could not show the claims of GriefPrevention. The old ones stay on the map.", ex);
             }
         }
     }
@@ -234,7 +234,7 @@ final class ClaimMap implements AutoCloseable {
     private void tell(@NotNull Throwable problem) {
         if (!this.lastProblem.equals(problem.toString())) {
             this.lastProblem = problem.toString();
-            this.logger.log(Level.WARNING, "Could not read the claims of GriefPrevention. The map keeps those it has.", problem);
+            this.logger.log(Level.WARNING, "Could not read the claims of GriefPrevention. The old ones stay on the map.", problem);
         }
     }
 

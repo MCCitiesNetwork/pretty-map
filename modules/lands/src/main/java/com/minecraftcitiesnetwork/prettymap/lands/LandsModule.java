@@ -31,7 +31,7 @@ public final class LandsModule extends SimplePluginModule<PrettyMapPlugin> {
         try {
             this.shown = LandMap.start(plugin, this.settings.now(), dataFolder.resolve("heads"));
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of Lands does not fit the module", error);
+            throw new IllegalStateException("The module lands does not support this version of Lands", error);
         }
     }
 

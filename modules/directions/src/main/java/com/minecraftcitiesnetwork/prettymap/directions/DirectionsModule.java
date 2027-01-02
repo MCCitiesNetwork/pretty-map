@@ -34,7 +34,7 @@ public final class DirectionsModule extends SimplePluginModule<PrettyMapPlugin> 
         try {
             this.shown = DirectionsMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of WorldGuard does not fit the module", error);
+            throw new IllegalStateException("The module directions does not support this version of WorldGuard", error);
         }
     }
 

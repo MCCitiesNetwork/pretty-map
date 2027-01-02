@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -105,6 +106,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private BlockDefaults defaults;
     private MarkerService markers;
     private Modules modules;
+    /** The last time somebody asked for it, which may still go on. Main thread only. */
+    private @Nullable CompletableFuture<Long> diskUse;
     /** The worlds that are on the map or on their way, by their ids. Main thread only. */
     private final Map<String, Shown> shown = new HashMap<>();
     /** Areas that would delete land, by the ids of their worlds, until somebody says so once more. */
@@ -139,7 +142,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             this.isPaused = this.choices.isPaused();
             this.packCopies = new PackCopies(this.folder.packs(), getLogger());
         } catch (IOException ex) {
-            getLogger().log(Level.SEVERE, "Could not read the settings; disabling.", ex);
+            getLogger().log(Level.SEVERE, "Could not read the settings, so PrettyMap is disabled.", ex);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -159,7 +162,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         if (this.settings.get().server().acceptMojangDownload()) {
             begin(isRunning -> { });
         } else {
-            getServer().getConsoleSender().sendMessage(PrettyMapCommand.askToAccept(this.settings.get().web().port()));
+            PrettyMapCommand.tell(getServer().getConsoleSender(), PrettyMapCommand.askToAccept(this.settings.get().web().port()));
         }
     }
 
@@ -249,10 +252,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             boolean isAddress = isAddress(link);
             boolean isKept = isAddress && keep(choices -> choices.chooseLink(link));
             String now = this.settings.get().web().link();
-            onMainThread(() -> answer.accept(!isAddress ? "That is no address. It looks like https://map.example.com."
-                    : isKept && now.contains(link) ? "Players get this address with /prettymap now: " + now
-                    : isKept ? "Players still get " + now + ", as that is the link in web.yml."
-                    : "Could not keep that. The server's log says why."));
+            onMainThread(() -> answer.accept(!isAddress ? "That is not an address. Use one like https://map.example.com."
+                    : isKept && now.contains(link) ? "/prettymap now links to " + now + "."
+                    : isKept ? "/prettymap still links to " + now + ", because that is the link in web.yml."
+                    : "Could not save the link. See the server log."));
         });
     }
 
@@ -265,8 +268,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         }
         getServer().getScheduler().runTaskAsynchronously(this, () -> {
             boolean isKept = keepPause();
-            onMainThread(() -> answer.accept((isPaused ? "Nothing is drawn until /prettymap resume. The map stays open, and what is built meanwhile"
-                    + " is drawn then." : "Drawing goes on.") + (isKept ? "" : " But the next restart will not know of it. The server's log says why.")));
+            onMainThread(() -> answer.accept((isPaused ? "Drawing is paused. Use /prettymap resume to continue." : "Drawing continues.")
+                    + (isKept ? "" : " This could not be saved, so the next restart undoes it. See the server log.")));
         });
     }
 
@@ -276,7 +279,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             this.choices.pause(this.isPaused);
             return true;
         } catch (IOException ex) {
-            getLogger().log(Level.WARNING, "Could not keep whether drawing is paused.", ex);
+            getLogger().log(Level.WARNING, "Could not save whether drawing is paused.", ex);
             return false;
         }
     }
@@ -285,20 +288,20 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     public void copyPageFile(@NotNull String name, @NotNull Consumer<String> answer) {
         PrettyMap running = this.map;
         if (running == null) {
-            answer.accept("The map has to run for that.");
+            answer.accept("The map is not running.");
             return;
         }
         getServer().getScheduler().runTaskAsynchronously(this, () -> {
             String said;
             try {
                 Path copy = running.server().copyFile(name, this.folder.settings(), getPluginMeta().getVersion());
-                said = copy != null ? "Here is your copy: " + copy + "\nChange it, and use /prettymap reload to see it on the map."
-                        : "The page has no file " + name + ". The names that there are show up while you type.";
+                said = copy != null ? "Copied to " + copy + "\nEdit it, then use /prettymap reload."
+                        : "The page has no file named " + name + ".";
             } catch (FileAlreadyExistsException ex) {
-                said = "You have one already: " + ex.getFile() + "\nTo get a new one, rename it first.";
+                said = "You already have a copy: " + ex.getFile() + "\nRename it to get a new one.";
             } catch (IOException ex) {
                 getLogger().log(Level.WARNING, "Could not copy " + name + ".", ex);
-                said = "Could not copy it. The server's log says why.";
+                said = "Could not copy it. See the server log.";
             }
             String result = said;
             onMainThread(() -> answer.accept(result));
@@ -311,6 +314,32 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             List<String> changed = this.loader.changedFiles();
             onMainThread(() -> answer.accept(changed));
         });
+    }
+
+    @Override
+    public @NotNull Map<String, Boolean> modules() {
+        return this.modules.states();
+    }
+
+    @Override
+    public void measure(@NotNull Consumer<@Nullable Long> answer) {
+        PrettyMap measured = this.map;
+        if (measured == null) {
+            answer.accept(null);
+            return;
+        }
+        if (this.diskUse == null || this.diskUse.isDone()) {
+            this.diskUse = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return measured.diskUse();
+                } catch (IOException ex) {
+                    getLogger().log(Level.WARNING, "Could not find out how much room the map takes on the disk.", ex);
+                    return null;
+                }
+            }, task -> getServer().getScheduler().runTaskAsynchronously(this, task));
+        }
+        // With a million files on a slow disk it takes many seconds, and everything else is known at once
+        this.diskUse.copy().completeOnTimeout(null, 1, TimeUnit.SECONDS).whenComplete((bytes, problem) -> onMainThread(() -> answer.accept(bytes)));
     }
 
     @Override
@@ -346,7 +375,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             this.settings.set((this.map == null ? this.loader.loadToFollow() : this.loader.load()).with(this.choices));
             return true;
         } catch (IOException ex) {
-            getLogger().log(Level.SEVERE, "Could not keep what was chosen.", ex);
+            getLogger().log(Level.SEVERE, "Could not save what was chosen by command.", ex);
             return false;
         }
     }
@@ -378,7 +407,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private void register(@NotNull Commands registrar, @NotNull LiteralArgumentBuilder<CommandSourceStack> root) {
         this.modules.addCommands(registrar, root);
         PrettyMapCommand.hideFromOthers(root);
-        registrar.register(root.build(), "Looks after the web map", this.settings.get().server().aliases());
+        registrar.register(root.build(), "Link to the web map and commands to manage it", this.settings.get().server().aliases());
     }
 
     /**
@@ -545,13 +574,13 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 this.map = started;
             }
             if (started.port() >= 0) {
-                getLogger().info(this.settings.get().web().webAddress().toOpen());
+                getLogger().info(this.settings.get().web().webAddress().describe(started.port()));
             }
             // The server runs this after all plugins have started, so the worlds they make are there by then
             getServer().getScheduler().runTask(this, () -> {
                 started.worker().pause(this.isPaused);
                 if (this.isPaused) {
-                    getLogger().info("Nothing is drawn until /prettymap resume.");
+                    getLogger().info("Drawing is paused. Use /prettymap resume to continue.");
                 }
                 this.lands.forEach(started.worker()::showOnly);
                 this.props.forEach(started.worker()::showProps);
@@ -582,9 +611,9 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         Path usual = this.folder.map();
         Path wanted = this.folder.map(this.settings.get().server().mapFolder()).toAbsolutePath();
         if (!wanted.equals(usual.toAbsolutePath())) {
-            getLogger().info("The map lies in " + wanted + ".");
+            getLogger().info("The map is stored in " + wanted + ".");
             if (Files.isDirectory(usual) && !PrettyMap.isMap(wanted)) {
-                getLogger().warning("There is no map in it, so all is drawn anew. To keep the one you have, stop the server and move what is in "
+                getLogger().warning("There is no map in that folder, so the whole map is drawn again. To keep your old map, stop the server and move the contents of "
                         + usual + " there.");
             }
         }
@@ -621,7 +650,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             names.add(wanted.world());
             World world = Worlds.find(getServer(), wanted.world());
             if (world == null) {
-                answer.accept("There is no world named " + wanted.world() + " yet. If that stays so, change it in worlds.yml.");
+                answer.accept("There is no world named " + wanted.world() + ". Change it in worlds.yml, unless a plugin loads that world later.");
                 continue;
             }
             MapWorld next = asLargeAsPossible(running, Worlds.describe(world, wanted), i, wanted.title(), answer);
@@ -630,7 +659,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             }
             PrettyMap.Wish wish = new PrettyMap.Wish(i, wanted);
             if (wishes.putIfAbsent(next.id(), wish) != null) {
-                answer.accept(wanted.world() + " stands in worlds.yml more than once. Only the first counts.");
+                answer.accept(wanted.world() + " is in worlds.yml more than once. Only the first entry is used.");
                 continue;
             }
             Shown before = this.shown.get(next.id());
@@ -641,7 +670,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             } else {
                 MapWorld drawn = running.world(next.id());
                 if (drawn == null) {
-                    answer.accept("The map of " + wanted.title() + " is still opening. If you changed its area, reload again in a moment.");
+                    answer.accept("The map of " + wanted.title() + " is still loading. If you changed its area, use /prettymap reload again in a moment.");
                 } else if (isAsked && !drawn.equals(next)) {
                     getServer().getScheduler().runTaskAsynchronously(this, () -> change(running, next, wish, before, answer));
                 }
@@ -672,13 +701,13 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         try {
             before = running.areaBefore(next, place);
         } catch (IOException ex) {
-            getLogger().log(Level.WARNING, "Could not find out how far " + next.id() + " was drawn.", ex);
+            getLogger().log(Level.WARNING, "Could not read the old area of the map of " + next.id() + ".", ex);
         }
         if (before == null || Worlds.tooLarge(title, before, memory) != null) {
             answer.accept(tooLarge);
             return null;
         }
-        answer.accept(tooLarge + " Until then the map stays as it was drawn.");
+        answer.accept(tooLarge + " Until then it keeps its old area.");
         return new MapWorld(next.id(), next.regions(), before, next.sight());
     }
 
@@ -698,7 +727,7 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 }
             });
         } catch (IOException ex) {
-            getLogger().log(Level.SEVERE, "Could not put " + next.id() + " on the map.", ex);
+            getLogger().log(Level.SEVERE, "Could not open the map of " + next.id() + ".", ex);
         }
     }
 
@@ -714,9 +743,9 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
             boolean isSure = before != null && before.next.equals(next) && now - before.since < SURE_WITHIN;
             if ((lost > 0 || growth != null) && !isSure) {
                 this.doubts.put(next.id(), new Doubt(next, now));
-                onMainThread(() -> answer.accept(lost > 0 ? "The new area of " + wish.settings().title() + " leaves out " + PrettyMap.inWords(lost)
-                        + " that are drawn. To delete them from the map, use /prettymap reload again within five minutes."
-                        : "The map of " + wish.settings().title() + " would become larger. " + growth + " To let it grow, use /prettymap reload again within five minutes."));
+                onMainThread(() -> answer.accept(lost > 0 ? "The new area of " + wish.settings().title() + " would delete " + PrettyMap.inWords(lost)
+                        + " from the map. Use /prettymap reload again within five minutes to confirm."
+                        : "The map of " + wish.settings().title() + " would become larger. " + growth + " Use /prettymap reload again within five minutes to confirm."));
                 return;
             }
             onMainThread(() -> {
@@ -731,10 +760,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                         getLogger().log(Level.SEVERE, "Could not change the map of " + next.id() + ".", ex);
                     }
                 });
-                answer.accept("The map of " + wish.settings().title() + " follows its new settings now.");
+                answer.accept("The map of " + wish.settings().title() + " now uses its new settings.");
             });
         } catch (IOException ex) {
-            getLogger().log(Level.SEVERE, "Could not find out what is drawn of " + next.id() + ". Its area stays as it was.", ex);
+            getLogger().log(Level.SEVERE, "Could not read the old area of the map of " + next.id() + ", so it stays as it is.", ex);
         }
     }
 
@@ -753,10 +782,10 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
                 said.forEach(answer);
                 if (this.map == null) {
                     if (isAgreed && !this.isStarting) {
-                        begin(isRunning -> answer.accept(isRunning ? "The map runs now."
-                                : "The map could not start. The server's log says why."));
+                        begin(isRunning -> answer.accept(isRunning ? "The map is running."
+                                : "The map could not start. See the server log."));
                     }
-                    answer.accept(isAgreed ? "The map is starting." : "The map waits for you to agree with /prettymap accept.");
+                    answer.accept(isAgreed ? "The map is starting." : "Use /prettymap accept to start the map.");
                     return;
                 }
                 if (isRead) {
@@ -773,28 +802,28 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         try {
             this.settings.set(this.loader.loadToFollow().with(this.choices));
         } catch (IOException ex) {
-            getLogger().log(Level.WARNING, "Could not read the settings; keeping the old ones.", ex);
-            said.add(ex.getMessage() + "\nSo all settings and markers stay as they were.");
+            getLogger().log(Level.WARNING, "Could not read the settings, so the old ones stay.", ex);
+            said.add(ex.getMessage() + "\nAll settings and markers stay as they were.");
             return false;
         }
         PrettyMap running = this.map;
         if (running == null) {
-            said.add("Read the settings again.");
+            said.add("Reloaded the settings.");
             return true;
         }
-        said.add("Read the settings again.");
+        said.add("Reloaded the settings.");
         readPacksAgain(running, said);
         running.readOwnFiles();
         logOwnFiles(running);
         said.addAll(running.aboutOwnFiles());
         try {
             if (running.moveToSettings()) {
-                said.add(this.settings.get().web().webAddress().toOpen());
+                said.add(this.settings.get().web().webAddress().describe(running.port()));
             }
         } catch (IOException ex) {
             getLogger().log(Level.WARNING, "Could not open the map at its new address.", ex);
-            said.add("Could not open the map at " + this.settings.get().web().webAddress() + ": " + ex.getMessage() + ". "
-                    + (running.port() < 0 ? "Nobody can open it now." : "It stays on port " + running.port() + "."));
+            said.add(this.settings.get().web().webAddress().explain(ex)
+                    + (running.port() < 0 ? "" : " Until then it stays on port " + running.port() + "."));
         }
         return true;
     }
@@ -804,25 +833,25 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
         try {
             packs = this.packCopies.renew(this.settings.get().server().resourcePacks());
             if (packs != null) {
-                said.add("Read the resource packs again. If blocks look different, all is drawn anew.");
+                said.add("Reloaded the resource packs. If blocks look different, the whole map is drawn again.");
             }
         } catch (IOException ex) {
-            getLogger().log(Level.WARNING, "Could not read the resource packs; keeping the old ones.", ex);
-            said.add(ex.getMessage() + " So the old resource packs stay.");
+            getLogger().log(Level.WARNING, "Could not read the resource packs, so the old ones stay.", ex);
+            said.add(ex.getMessage() + " The old resource packs stay.");
         }
         running.showLooks(packs == null ? null : aboveGame(packs));
     }
 
     private static @NotNull String aboutMarkers(@Nullable List<String> problems) {
         if (problems == null) {
-            return "Could not read markers.yml or the icons, so the old ones stay. The server's log says why.";
+            return "Could not read markers.yml or the icons, so the old ones stay. See the server log.";
         }
         if (problems.isEmpty()) {
-            return "Read the markers and icons again.";
+            return "Reloaded the markers and icons.";
         }
-        return "Read the markers and icons again, but left out " + problems.size() + ":\n"
+        return "Reloaded the markers and icons, but left out " + problems.size() + ":\n"
                 + String.join("\n", problems.subList(0, Math.min(problems.size(), MOST_PROBLEMS)))
-                + (problems.size() > MOST_PROBLEMS ? "\nThe server's log names the others." : "");
+                + (problems.size() > MOST_PROBLEMS ? "\nThe others are in the server log." : "");
     }
 
     /**

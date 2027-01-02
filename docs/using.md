@@ -1,56 +1,78 @@
 # Using PrettyMap
 
+## Opening the map
+
+The map starts once you have run `/prettymap accept`. Then open it in a browser:
+
+- On the same computer as the server: `http://localhost:8110`
+- From anywhere else: the address of your server with the port, such as `http://play.example.com:8110`
+
+The port must be open in your firewall. On a rented server, your host must assign you a port for the map. Set it as `port` in `plugins/PrettyMap/settings/web.yml` and run `/prettymap reload`. `/prettymap status` tells you whether somebody from outside has opened the map.
+
+Everybody who can reach the port can see the map. For your own address, see [Https and reverse proxies](https.md).
+
 ## How the map opens
 
-In `plugins/PrettyMap/settings/worlds.yml` each world can have a `start`: the place in the middle, how many blocks the window shows, and whether the view is flat, angled, 3D, which looks along the streets, or [free flight](#free-flight). Without it the whole world is shown from above, or what is there of a new one. `icon-names` in `page.yml` says whether the names of icons always show, or only under the mouse, and `icon-names-side` on which side of the icon. A theme, your own colours, a link to your website and more are in [Settings](settings.md#pageyml).
+Each world in `plugins/PrettyMap/settings/worlds.yml` can have a `start`. It sets the place in the middle, how many blocks fit in the window, and the view: flat, angled, 3D or [free flight](#free-flight). Without it, the map opens from above and shows the whole world, or the drawn part while the map is new.
+
+In `page.yml`, `icon-names` sets whether icon names show always or on hover, and `icon-names-side` on which side of the icon. For themes, colours, a link to your website and more, see [Settings](settings.md#pageyml).
 
 ## Links to a place
 
-The address in the browser follows the map: `?at=2989,2893,350,48,30` is x, z, the distance of the camera, how far it is tilted and which way it is turned. For a world other than the first, its name comes before that: `?at=world_nether/120,-40,350`. In [free flight](#free-flight) x and z are where the camera itself is, and a sixth number is its height. Copy the address to show somebody the place, or press "Copy link" about anything that was clicked: such a link also opens what the panel says about it. Older links with a `#` still work.
+The address in the browser follows the map. `?at=2989,2893,350,48,30` is x, z, the distance of the camera, its tilt and its direction. Worlds other than the first have their name in front: `?at=world_nether/120,-40,350`. In [free flight](#free-flight), x and z are the position of the camera itself, and a sixth number is its height.
 
-Discord and other chats show a picture of the place from above below such a link. The plugin draws it when a chat asks for it, from the files of the map, and never saves it: it stays in memory for a minute. The game comes first: a thread that gives way to all others draws at most 20 a minute, one at a time, and none while a tick takes more than 45 ms, or what `pause-above-mspt` in `server.yml` says. A chat then shows the link without a picture. Links with a `#` only show the whole map, as servers do not hear what comes after it.
+To share a place, copy the address. Or click something and press "Copy link", which also opens its details in the panel. Older links with a `#` still work.
 
-For the pictures, set `link` in `web.yml` to the address of the map, which chats have to be able to open without logging in, and run `/prettymap reload`. With `link-previews: false` there are none.
+Discord and other chats show a picture of the place below the link. To get these pictures:
+
+1. Set `link` in `web.yml` to the address of the map. Chats must be able to open it without logging in.
+2. Run `/prettymap reload`.
+
+To turn them off, set `link-previews: false`.
+
+The plugin draws at most 20 pictures a minute, and none while a tick takes more than 45 ms (`pause-above-mspt` in `server.yml`). The chat then shows the link without a picture. Links with a `#` only show the whole map.
 
 ## Large worlds
 
-A map can reach up to a million blocks from its middle, if the server has the memory for that: say so with `radius` and `radius-z` in `worlds.yml`. A new map begins with all within the border of the world. When the border is over 40,000 blocks away, the map begins with 3,000 blocks around the spawn, and the console says so and where to change it.
+A map can reach up to a million blocks from its middle if the server has enough memory. Set `radius` and `radius-z` in `worlds.yml`. A new map covers everything inside the world border. If the border is over 40,000 blocks away, the map starts with 3,000 blocks around the spawn, and the console tells you so.
 
-Land where nobody has been costs next to no time and no space. What is there takes about as much space as its [pictures need](comparison.md), and drawing goes on where it was after a stop, a restart or `/prettymap pause`.
+Land where nobody has been costs almost no time or space. [Compared with other maps](comparison.md) shows how much a city takes. After a stop, a restart or `/prettymap pause`, drawing continues where it was.
 
-Measured for an area of 196,608 x 98,304 blocks, of which a third is land and the rest sea, as on the Earth:
+An area of 196,608 x 98,304 blocks, one third land and the rest sea like on Earth, needs:
 
-- About 160 MB of memory, added up from its parts. Were all of it land, it would be about 300 MB by our estimate, or 1,000 bytes for each 256 x 256 blocks. When an area could need more than half of the memory that the server has, the map of that world stays away and the console says why.
+- About 160 MB of memory. If it were all land, we estimate 300 MB, or 1,000 bytes for each 256 x 256 blocks.
 - About 20 s of processor time at each start before the map opens.
-- While nothing is left to draw, the list of what was drawn is written at most every 25 minutes instead of every 5. What changes still shows within seconds, and nothing is lost when the server is killed.
 
-A long and narrow area takes more than its land, as the server and each open page keep rough heights for a square on its longer side: 20 MB for 200,000 blocks, 80 MB for 400,000 and 2 GB for 2 million.
+These figures come from generated test data.
 
-Versions before 0.1.6 ended every map 40,000 blocks from its middle, also when `radius` was larger, and told nobody. Such a map stays as it is after the update. The console says how much more it would become, and `/prettymap reload`, twice within five minutes, lets it grow.
-When `radius` needs more memory than there is, the map stays as it was drawn as well.
+A long, narrow area needs more memory, because the server and each open page keep rough heights for a square as wide as the longer side: 20 MB for 200,000 blocks, 80 MB for 400,000 and 2 GB for 2 million.
 
-That comes from made-up notes and heights, and from a server with a map of this size, where only some places had land. We have not drawn all of such a world yet.
+If an area could need more than half of the server's memory, the map of that world does not open, and the console says why. If that world already has a map, it keeps its old area instead.
+
+Versions before 0.1.6 ended every map 40,000 blocks from its middle, even with a larger `radius`. Such a map keeps its size after the update. To let it grow, run `/prettymap reload` twice within five minutes. The first time tells you how much larger it would become.
 
 ## As an app
 
-People can install the map as an app, with its own icon and window: on an iPhone with Share and "Add to Home Screen", in Chrome and Edge with "Install". Chrome and Edge offer that only over [https](https.md). The map still needs a connection.
+Visitors can install the map as an app with its own icon and window: on an iPhone with Share and "Add to Home Screen", in Chrome and Edge with "Install", which needs [https](https.md). The app needs a connection.
 
-The app has the name in `title` of `page.yml`. For your own icon, put a square PNG file, best 512 pixels wide, into `plugins/PrettyMap/settings/app-icon.png` and run `/prettymap reload`. Use one without transparent parts, as an iPhone makes them black.
+The app is named after `title` in `page.yml`. For your own icon, save a square PNG, ideally 512 pixels wide, as `plugins/PrettyMap/settings/app-icon.png` and run `/prettymap reload`. Avoid transparent parts: an iPhone turns them black.
 
 ## Several worlds
 
-`worlds.yml` lists what is on the map. The name of the open world then stands beside the search, with the others behind it. The page opens with the first one. The Nether is drawn without its roof.
+List the worlds in `worlds.yml`. The page opens with the first one, and visitors switch worlds next to the search. The Nether is drawn without its roof.
 
-A file from before there was a list still works, and its map stays as it is. When you change to the list, put the world you already have first.
+An old file without a list still works, and its map stays as it is. If you change it to a list, put your existing world first.
 
-Give a world a smaller `radius` or another middle and run `/prettymap reload`. It says how much drawn land lies outside then, and with a second reload the map deletes that, a little at a time while there is nothing to draw. This never touches the world itself. If you make the map larger again, it draws that land anew.
+To shrink or move the map of a world, change its `radius` or its middle and run `/prettymap reload`. It tells you how much drawn land is outside the new area. **A second reload within five minutes deletes that land from the map.** The world itself is never touched. If you make the map larger again, that land is drawn again.
 
 ## As a globe
 
-A world can curve into a ball when somebody zooms far out, with everything on it: names, lines, areas and players. While all of the ball is in view it only spins, with north on top. Closer up one can move, tilt and turn it freely, and up close it is as flat as ever. It is off until you set `globe` for a world in `worlds.yml`:
+A world can curve into a ball when visitors zoom far out, with its names, lines, areas and players on it. While the whole ball is in view, it only spins, with north at the top. Closer up, visitors can move, tilt and turn it freely. Up close the map is flat.
+
+It is off by default. Set `globe` for a world in `worlds.yml`:
 
 - `part` puts the land on one side of the ball, with sea all around. This suits any world.
-- `whole` wraps the map right around the ball, west to east and pole to pole. This is for maps of the whole Earth or another planet. Give those `radius` and `radius-z`, which make the map a rectangle, best twice as wide as long.
+- `whole` wraps the map around the whole ball, west to east and pole to pole. This is for maps of the whole Earth or another planet. Set `radius` and `radius-z` too, which make the map a rectangle. It should be twice as wide as it is long.
 
 ```yaml
 worlds:
@@ -63,104 +85,138 @@ worlds:
     globe: whole
 ```
 
-With `whole`, everything runs together in one point at the top and bottom of the ball. A round patch in the colour of the land or sea around it covers that, and hides what is built there until one zooms in.
+With `whole`, a round patch in the colour of its surroundings covers each pole. It hides what is built there until you zoom in.
 
-Visitors who prefer a flat map can switch the globe off under "Map look", the upper button at the right. Their browser remembers it.
+Visitors can turn the globe off under "Map look", the upper button on the right. Their browser remembers it.
 
 ## Free flight
 
-In 2D and 3D the camera looks at a place on the land and stays above roofs and trees. "Free flight" under "Map look" lets go of that: people fly the camera itself, into houses, under bridges and airships, and look in any direction, also up. Nothing stands in the way, as it goes through walls.
+With "Free flight" under "Map look", visitors fly the camera itself: into houses, under bridges and airships, through walls, and looking in any direction, including up. In 2D and 3D it stays above roofs and trees.
 
 | | |
 |---|---|
-| W, A, S, D or the arrows | Fly ahead, back and to the sides, always level |
+| W, A, S, D or the arrows | Fly forwards, backwards and sideways, always level |
 | Space and Shift | Up and down |
 | Drag with the mouse | Look around |
-| Wheel, + and − | Ahead and back: with the wheel towards the pointer, otherwise the middle of the picture |
+| Wheel, + and − | Forwards and backwards. The wheel goes towards the pointer, the keys towards the middle of the picture |
 | One finger | Look around |
-| Two fingers | Apart and together: ahead and back. Moved together: sideways, up and down |
+| Two fingers | Spread or pinch: forwards and backwards. Move together: sideways, up and down |
 
-Close to the ground it goes slowly, and high up fast. It ends 1000 blocks beside the world and a little below the ground. Rooms and halls that no daylight reaches are not on the map, so there one sees through the walls.
+Flight is slow near the ground and fast high up. It ends 1000 blocks outside the world and a little below the ground. Rooms and halls that no daylight reaches are not on the map, so you can see through the walls there.
 
-"Leave flight" at the top, 2D and 3D bring people back to the land they look at. A search, typed coordinates and following a player end free flight as well. A link made in it opens the very same picture.
+"Leave flight" at the top, or 2D and 3D, go back to the land you are looking at. A search, typed coordinates and following a player also end free flight. Links copied in free flight open the same view.
 
-With `start.view: free-flight` in `worlds.yml` a world opens that way. `hide: [free-flight]` in `page.yml` takes the button away, and links made in free flight then open in 3D. There is no free flight with `only-flat: true` either, nor in a world with `nearest` or where `steepest` is set, as it would lead past those limits.
+- To open a world in free flight, set `start.view: free-flight` in `worlds.yml`.
+- To remove the button, set `hide: [free-flight]` in `page.yml`. Links made in free flight then open in 3D.
+- There is no free flight with `only-flat: true` or `steepest`, or in worlds with `nearest`.
 
 ## Only from above
 
-With `only-flat: true` in `page.yml` nobody can tilt or turn the map, and its buttons for 2D and 3D are gone.
+With `only-flat: true` in `page.yml`, nobody can tilt or turn the map, and the 2D and 3D buttons are gone.
 
 ## Search
 
-People can search for players, for the names of markers in all layers of the open world, also in those that are switched off, and for coordinates such as `120 -40`. From three letters on they also find icons by what the panel says about them, such as a town by its mayor. Coordinates can also be pasted as the map copies them, `2814 ~ 4152`.
+Visitors can search for:
+
+- players
+- markers by name, in all layers of the open world, including layers that are turned off
+- coordinates, such as `120 -40` or, as the map copies them, `2814 ~ 4152`
+
+From three letters on, the search also finds icons by their details, such as a town by its mayor.
 
 ## What the panel tells
 
-A click on anything opens what the map knows about it, in place of what the panel shows otherwise: markers and players, and also bare ground, with its height. "Look closer" flies there, "Copy link" copies a link that opens the same again, and a click on the coordinates copies them as `2814 ~ 4152`, which can be pasted into commands such as `/tp`. With `copy-coordinates-as: '{x} {z}'` in `page.yml` it is the numbers alone. Commands in the text of a marker are copied by a click as well. The arrow, Escape and the browser's own way back lead out of it.
+Click a marker, a player or bare ground to see its details in the panel. For bare ground, the panel shows the height.
 
-"List what is in view" lists the markers and players in the picture by kind, with how many blocks each is from the middle. Below the mouse each one is marked on the map.
+- "Look closer" flies there.
+- "Copy link" copies a link that opens the same details.
+- A click on the coordinates copies them as `2814 ~ 4152`, ready for commands such as `/tp`. To copy only the numbers, set `copy-coordinates-as: '{x} {z}'` in `page.yml`.
+- A click on a command in a marker's text copies the command.
+- The arrow, Escape and the browser's back button go back.
 
-At the bottom right stand the coordinates under the mouse, x, height and z, and the time in the world: a day there lasts 20 minutes, and begins at 06:00. A right-click offers the coordinates of a place without opening the panel. On a phone the panel is at the bottom and can be pulled up, and there is no room for the coordinates and the clock.
+"List what is in view" lists the markers and players in the picture by kind, with their distance from the middle in blocks. Hover over one to mark it on the map.
+
+The bottom right shows the coordinates under the mouse (x, height, z) and the time in the world. A day there lasts 20 minutes and starts at 06:00. Right-click to copy the coordinates of a place without opening the panel. On a phone the panel is at the bottom and can be pulled up, and the coordinates and clock are left out.
 
 ## Measuring
 
-"Measure" under "Map look" starts it, or beside "Copy link" after a click on bare ground, with that place as the first point. Each click or tap on the map adds a point, and a click on the first point closes the line. The panel shows how long the line is, the height difference between its ends or the area it goes around, the steepest slope, and how high the ground is along it. With the keyboard, move the map and press Enter for a point in the middle. Escape ends it; the points are still there when it is opened again, until Clear, another world, or "Measure" on another place.
+Press "Measure" under "Map look". Or click bare ground and press "Measure" next to "Copy link" to start from there.
 
-Heights are not exact: the map knows one for each 8 x 8 blocks, in steps of 2 blocks. In a test on one world the height was within 5 blocks for 9 of 10 places with grass or a road, but on steep rock it was often 10 blocks off, and sometimes 30. Slopes are measured over 16 blocks. A line longer than 16,000 blocks shows no slope and no heights along the way. On a map of a whole planet a line never crosses the edge in the west or east, so it can go the long way round.
+- Click or tap the map to add a point. Click the first point to close the line.
+- With the keyboard, move the map and press Enter to add a point in the middle.
+- Escape ends measuring. The points are kept until you press Clear, switch worlds, or press "Measure" on another place.
+
+The panel shows the length, the height difference between the ends (or the area, if the line is closed), the steepest slope, and the height of the ground along the line.
+
+Heights are not exact. There is one for each 8 x 8 blocks, in steps of 2 blocks. In a test on one world, 9 of 10 places with grass or a road were within 5 blocks. Steep rock was often 10 blocks off, and sometimes 30. Slopes are measured over 16 blocks. Lines longer than 16,000 blocks show no slope and no heights along the way. On a map of a whole planet, a line never crosses the west or east edge, so it can go the long way round.
 
 ## Night, heights and the sea
 
-"Map look", the upper button at the right, has what paints over the map.
+These are all under "Map look", the upper button on the right.
 
-- **Day**, **Night** and **World time** say how light the map is. Night makes the world dark, with the light of its lamps on streets and walls. With World time it gets dark and light again as in the game, also when players sleep or somebody sets the time; the sun and the shadows stay where they are. Maps open by day, or as `time-of-day` in `page.yml` says: `day`, `night` or `world`. Up close lamps also light what lies under roofs and bridges, and windows glow where a lamp shines behind them. New lamps show once the server has saved the land around them, which takes some minutes. The Nether and the End have no night, and with `night: false` in `server.yml` no world has one. On a map with `globe: whole`, close to the line where west and east meet, lamps shine only on the side you are on, and pictures of links end there.
-- **Height colours** go from violet for low land over green to yellow for what is high. The sea keeps its own colour.
-- **Contour lines** run at every 5 blocks of height, also around buildings, and at every 10, 20 or more the farther away you are. `contour-step` in [`page.yml`](settings.md#pageyml) sets another step.
-- **Grid of in-game maps** shows in yellow where the maps that players hold in the game begin and end, which helps with map art. Each square is 128 x 128 blocks, what a new map shows, and 0, 0 is in the middle of one. From far away only every second line is left, then every fourth: those are the borders of larger maps.
-- **Sea level** has a slider that raises the sea by up to 100 blocks and shows what would be under water: the deeper, the darker. It says which land lies lower than that, also behind a dam, and not how water would flow there.
+- **Day**, **Night** and **World time** set how light the map is.
+  - Night makes the world dark, with lamplight on streets and walls. Up close, lamps also light the space under roofs and bridges, and windows glow if a lamp shines behind them.
+  - World time follows the time in the game, including when players sleep or somebody sets the time. The sun and the shadows do not move.
+  - `time-of-day` in `page.yml` sets how the map opens: `day` (the default), `night` or `world`.
+  - New lamps take some minutes to show, until the server has saved the land around them.
+  - The Nether and the End have no night. To turn it off everywhere, set `night: false` in `server.yml`.
+  - On a map with `globe: whole`, near the line where west and east meet, lamps only shine on your side, and pictures below links end at that line.
+- **Height colours** go from violet for low land through green to yellow for high land. The sea keeps its own colour.
+- **Contour lines** are drawn at every 5 blocks of height, also around buildings, and at every 10, 20 or more as you zoom out. `contour-step` in [`page.yml`](settings.md#pageyml) changes the step.
+- **Grid of in-game maps** shows the edges of the maps that players hold, in yellow, which helps with map art. Each square is 128 x 128 blocks, like a new map, and 0, 0 is in the middle of one. From far away only every second line shows, then every fourth. Those are the edges of larger maps.
+- **Sea level** has a slider that raises the sea by up to 100 blocks and shows what would be under water. Deeper water is darker. It shows all land below that height, even behind a dam, and not how water would really flow.
 
-Close up heights are exact to the block. From far away the map is drawn in cells of several blocks, which count as high as their top, and on the globe heights are rougher still. The Nether and the End have no sea to raise. The lines of the grid run over whatever is on top, also over roofs, trees and the sea.
+Up close, heights are exact to the block. They get rougher from far away, and more so on the globe. The Nether and the End have no sea to raise. Grid lines are drawn over whatever is on top, including roofs, trees and the sea.
 
 ## Players
 
-With the module players, players are on the map of the world they are in. Near the camera they are little people with their own skin, who walk through the streets and disappear behind houses and trees. Who sneaks stoops, who swims, crawls or sleeps lies flat, who flies leans forward, who glides lies in the air with wings, and who rides sits on their horse, donkey, mule, camel, llama, pig, strider or happy ghast, in their boat or minecart, or on their cushion, with the saddle, harness, armour, carpet or chests that it has. None of these is drawn while somebody sits on it whom the map does not show, or only as a pin. Farther away, from straight above, and where something stands before them, each is a face on a pin. Close up everybody has their name, and otherwise it shows under the mouse. Where many stand in one spot, not all pins have room: come closer, or use the list. Spectators, invisible players, players hidden by a vanish plugin and those who used `/prettymap hide` are not on the map. Without the module nobody is.
+Players only show with the [module](modules.md) `prettymap-players`.
 
-[Its settings](settings.md#players) say how much the map shows of players at first and at most, and can leave out worlds, sneaking players or those underground, or show invisible ones. Whoever has the permission `prettymap.shown` set to `false` never shows.
+- **Near the camera** they are little people with their own skins, who walk through the streets and disappear behind houses and trees. They sneak, swim, crawl, sleep, fly and glide as in the game, and their name is above them.
+- **Farther away**, from straight above, and when something is in front of them, they are faces on pins, with their name on hover. In a crowd not all pins fit. Zoom in or use the list.
+- **Riding:** the map draws horses, donkeys, mules, camels, llamas, pigs, striders, happy ghasts, boats, minecarts and cushions, with their saddle, harness, armour, carpet or chests. It leaves them out if one of the riders is hidden or shown only as a pin.
+- **Never on the map:** spectators, players hidden by a vanish plugin, players who used `/prettymap hide`, and players whose permission `prettymap.shown` is `false`.
+- **Invisible players** are hidden unless you change that in the settings.
 
-The panel shows who is on the map. A click on somebody there or on the map follows them, and "Following" and their name stand at the top until the cross beside it is pressed. Whoever moves the map meanwhile lets go, and "Follow again" goes back. People can switch the players off for themselves in the panel. A player they follow stays on the map. While somebody is followed, the camera also goes under what floats above them. It goes up only when something other than their own roof hides them.
+[The settings](settings.md#players) control how much the map shows of players by default and at most. They can also hide players in certain worlds, sneaking players or those underground.
 
-For this your server gets the skins of players on the map from `crafthead.net`, or from the website in `skins-from`, once for each skin, and keeps them in `plugins/PrettyMap/generated/players/faces/`. The browsers of visitors only ever ask your server. With `faces: false` in the module's settings all look the same: plain grey people and white pins.
+The panel lists who is on the map. Click a player there or on the map to follow them. "Following" and their name then show at the top. Press the cross to stop. Moving the map also stops it, and "Follow again" resumes. While following, the camera also goes under things that float above the player, and only moves up when something other than the player's own roof hides them.
+
+Visitors can turn players off in the panel. A player they follow stays visible.
+
+Your server downloads each skin once from `crafthead.net`, or from the website in `skins-from`, and keeps it in `plugins/PrettyMap/generated/players/faces/`. Visitors' browsers only contact your server. With `faces: false` in the module's settings, all players are plain grey people and white pins.
 
 ## Finding the map
 
-Once the map has a link, `/map` gives it to everybody. It also stands in the game's pause menu, for players who join from then on. `game-menu` in `server.yml` gives it another name there, or takes it out.
+Once the map has a link, `/map` gives it to everybody. The link is also in the game's pause menu for players who join after that. `game-menu` in `server.yml` renames or removes that entry.
 
-A link in a chat such as Discord shows the `title` of `page.yml` and a picture of [the place](#links-to-a-place). Put a picture named `preview.png` into `plugins/PrettyMap/settings/`, and links to the whole map show that instead. The browser's tab has the `server-icon.png` of your server.
+A link in a chat such as Discord shows the `title` from `page.yml` and a picture of [the place](#links-to-a-place). To use your own picture for links to the whole map, save it as `preview.png` in `plugins/PrettyMap/settings/`. This needs `link` in `web.yml`. The browser tab shows your server's `server-icon.png`.
 
 ## Commands
 
 | Command | What it does | Permission |
 | --- | --- | --- |
 | `/prettymap` | Gives a link to the map | `prettymap.use` |
-| `/prettymap here` | Gives a link to the place where you stand. Only you see it | `prettymap.here` |
-| `/prettymap accept` | Agrees to the download of Minecraft's textures and starts the map; tries again when that went wrong | `prettymap.admin` |
-| `/prettymap link <address>` | Says where players can open the map | `prettymap.admin` |
-| `/prettymap status` | Says how much is left to draw, how many pages are open, and whether somebody from outside could open the map. Admins also hear which settings wait for a reload | `prettymap.moderate` |
-| `/prettymap redraw` | Draws everything again; the old map stays on show | `prettymap.moderate` |
-| `/prettymap pause` | Stops drawing, also after a restart. The map stays open | `prettymap.moderate` |
-| `/prettymap resume` | Goes on, and draws what was built meanwhile | `prettymap.moderate` |
+| `/prettymap here` | Gives a link to where you stand. Only you see it | `prettymap.here` |
+| `/prettymap accept` | Agrees to the download of Minecraft's textures and starts the map. Also tries again after a failed start | `prettymap.admin` |
+| `/prettymap link <address>` | Sets the address that players get | `prettymap.admin` |
+| `/prettymap status` | Shows how much of each world is drawn and about how long the rest takes, the port, how many pages are open, whether somebody from outside has opened the map, which modules run, and how much disk space the map takes. Admins also see which settings files wait for a reload | `prettymap.moderate` |
+| `/prettymap redraw` | Draws everything again. The old map stays visible meanwhile | `prettymap.moderate` |
+| `/prettymap pause` | Stops drawing, even after a restart. The map stays open | `prettymap.moderate` |
+| `/prettymap resume` | Continues drawing, including what was built during the pause | `prettymap.moderate` |
 | `/prettymap layers` | Lists the ids and names of all layers | `prettymap.moderate` |
-| `/prettymap page <file>` | Copies a file of the page for you to [change](own-page.md#changing-a-file-of-the-page). Without a file it says which ones of yours the page has | `prettymap.admin` |
-| `/prettymap reload` | Reads all [settings](settings.md) again, also for pages that are open | `prettymap.admin` |
-| `/prettymap hide` | Takes you off the map, also after a restart. Needs the module players | `prettymap.hide` |
-| `/prettymap show` | Shows you on the map, also when you fly, glide or ride. This is how everybody begins, unless the module's settings say otherwise. When they allow less, the answer says so. Needs the module players | `prettymap.hide` |
-| `/prettymap show pin` | Shows you only as a pin with your face and name, not your height, which way you look or whether you fly, glide or ride. Needs the module players | `prettymap.hide` |
+| `/prettymap page <file>` | Copies a file of the page for you to [change](own-page.md#changing-a-file-of-the-page). Without a file, lists which files of yours the page uses | `prettymap.admin` |
+| `/prettymap reload` | Reads all [settings](settings.md) again. Open pages update too | `prettymap.admin` |
+| `/prettymap hide` | Hides you from the map, even after a restart. Needs the players module | `prettymap.hide` |
+| `/prettymap show` | Shows you on the map, including when you fly, glide or ride. This is the default, unless the module's settings say otherwise. If they allow less, the command tells you. Needs the players module | `prettymap.hide` |
+| `/prettymap show pin` | Shows you only as a pin with your face and name. It does not show your height, where you look, or whether you fly, glide or ride. Needs the players module | `prettymap.hide` |
 
-`/map` does the same as `/prettymap`. `aliases` in `server.yml` changes that name or adds more.
+`/map` is the same as `/prettymap`. Change or add names with `aliases` in `server.yml`.
 
-What you choose with `accept`, `link` and `pause` is kept in `plugins/PrettyMap/settings/by-command.properties`. Your own files are never changed, and a link in `web.yml` counts more.
+`accept`, `link` and `pause` are saved in `plugins/PrettyMap/settings/by-command.properties`. Commands never change your own files. A `link` in `web.yml` overrides the one set by command.
 
-Everybody has `prettymap.use`, `prettymap.here` and `prettymap.hide`. Operators have `prettymap.moderate` and `prettymap.admin`, which includes `moderate`, `use` and `here`. Without operators, give it with your permissions plugin, such as `/lp group admin permission set prettymap.admin true` in LuckPerms. The console may use every command except `here`, `hide` and `show`.
+Everybody has `prettymap.use`, `prettymap.here` and `prettymap.hide`. Operators have `prettymap.moderate` and `prettymap.admin`, which includes `moderate`, `use` and `here`. Without operators, use your permissions plugin, such as `/lp group admin permission set prettymap.admin true` in LuckPerms. The console can use everything except `here`, `hide` and `show`.
 
 ## Your own resource packs
 
-`resource-packs` in `server.yml` takes your own packs, and `/prettymap reload` shows what is new in them. For Nexo, take the [module](modules.md) `prettymap-nexo`, which follows its pack by itself. Check that you may show their textures on a website.
+List your packs under `resource-packs` in `server.yml`. After changing a pack, run `/prettymap reload`. For Nexo, use the [module](modules.md) `prettymap-nexo`, which picks up pack changes by itself. Check that you are allowed to show a pack's textures on a website.

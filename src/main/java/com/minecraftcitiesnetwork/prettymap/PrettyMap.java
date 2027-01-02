@@ -28,15 +28,16 @@ import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.LightFiles;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.MapFolders;
+import com.minecraftcitiesnetwork.prettymap.store.DiskUse;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.MapServer;
 import com.minecraftcitiesnetwork.prettymap.web.PagePart;
+import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.minecraftcitiesnetwork.prettymap.web.WebApi;
 import com.minecraftcitiesnetwork.prettymap.web.WebRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.BindException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -192,12 +193,7 @@ public final class PrettyMap implements AutoCloseable {
             this.server.moveTo(now.web().webAddress());
         } catch (IOException ex) {
             // It can draw all the same, and be opened as soon as the settings are right
-            boolean isTaken = ex instanceof BindException || ex.getCause() instanceof BindException;
-            logger.log(Level.SEVERE, isTaken ? "Nobody can open the map: port " + now.web().webAddress().port() + " on "
-                    + now.web().webAddress().host() + " cannot be used. Mostly another program has it. Set another port in"
-                    + " web.yml and use /prettymap reload."
-                    : "Nobody can open the map: " + ex.getMessage() + ". Change web.yml and use /prettymap reload.",
-                    isTaken ? null : ex);
+            logger.log(Level.SEVERE, now.web().webAddress().explain(ex), WebAddress.isInTheWay(ex) ? null : ex);
         }
         this.thread = Thread.ofPlatform().name("PrettyMap").priority(Thread.MIN_PRIORITY).daemon()
                 .unstarted(this.worker);
@@ -246,7 +242,7 @@ public final class PrettyMap implements AutoCloseable {
     public @NotNull List<String> aboutOwnFiles() {
         List<String> said = new ArrayList<>();
         if (!this.server.ownFiles().isEmpty()) {
-            said.add("The page has these files of yours: " + String.join(", ", this.server.ownFiles()) + ".");
+            said.add("The page uses your files: " + String.join(", ", this.server.ownFiles()) + ".");
         }
         said.addAll(this.server.ownProblems());
         return said;
@@ -359,10 +355,10 @@ public final class PrettyMap implements AutoCloseable {
         }
         int lost = DrawnArea.outside(this.folder.resolve(this.folders.of(world.id(), place == 0)), world.area());
         if (lost > 0) {
-            this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. The one in worlds.yml leaves out "
-                    + inWords(lost) + " of it, which would be deleted. If you want that, use /prettymap reload.");
+            this.logger.warning("The map of " + world.id() + " keeps its old area, because the one in worlds.yml would delete "
+                    + inWords(lost) + " that are already drawn. To use the new area, use /prettymap reload.");
         } else if (DrawnArea.wasCut(before, world.area())) {
-            this.logger.warning("The map of " + world.id() + " keeps the area that it was drawn for. " + aboutGrowth(before, world.area()) + " If you want that, use /prettymap reload.");
+            this.logger.warning("The map of " + world.id() + " keeps its old area. " + aboutGrowth(before, world.area()) + " To use the new area, use /prettymap reload.");
         } else {
             return world;
         }
@@ -376,7 +372,7 @@ public final class PrettyMap implements AutoCloseable {
 
     /** What an owner should know before a map reaches as far as the settings have long said, when older versions did not let it. */
     public static @NotNull String aboutGrowth(@NotNull MapArea before, @NotNull MapArea next) {
-        return String.format(Locale.ROOT, "Older versions ended it %,d blocks from the middle, and worlds.yml says %,d. That would take up to about %,.0f GB more on the disk, once players have been everywhere there, and long to draw.",
+        return String.format(Locale.ROOT, "It was drawn with a radius of %,d blocks, and worlds.yml says %,d. The larger map takes a long time to draw and can need up to about %,.0f GB more disk space.",
                 before.reach(), next.reach(), Math.ceil((next.patches() - before.patches()) * DISK_OF_PATCH / 1e9));
     }
 
@@ -634,7 +630,7 @@ public final class PrettyMap implements AutoCloseable {
                 }
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "The page has to ask for the first files of the map by itself.", ex);
+            this.logger.log(Level.WARNING, "Could not read the first files of the map, so the page opens a little slower.", ex);
             return Map.of();
         }
         return files.values().stream().mapToInt(file -> file.length).sum() > MOST_BROUGHT ? Map.of() : files;
@@ -691,14 +687,25 @@ public final class PrettyMap implements AutoCloseable {
         return this.worker;
     }
 
+    /** The name of a world for people. */
+    public @NotNull String titleOf(@NotNull String worldId) {
+        Shown shown = this.worlds.get(worldId);
+        return shown == null ? worldId : shown.wish.get().settings.title();
+    }
+
+    /** How many bytes all worlds take on the disk, roughly. Reads folders, so not for the main thread. */
+    public long diskUse() throws IOException {
+        return DiskUse.of(this.folder);
+    }
+
     /** How many pages are open. */
     public int pages() {
         return this.worlds.values().stream().mapToInt(shown -> shown.feed.pages()).sum();
     }
 
-    /** Who could open the page so far, in words. */
-    public @NotNull String visits() {
-        return this.server.visits().describe();
+    /** Whether anybody from outside the owner's network has opened the page since the start. */
+    public boolean wasOpenedFromOutside() {
+        return this.server.visits().fromOutside();
     }
 
     /** Whether this place of a world is on the map. */

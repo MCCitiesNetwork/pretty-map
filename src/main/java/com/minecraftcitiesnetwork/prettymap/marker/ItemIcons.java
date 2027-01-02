@@ -127,7 +127,7 @@ public final class ItemIcons {
                 return false;
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not draw items as icons. The usual ones show instead.", ex);
+            this.logger.log(Level.WARNING, "Could not draw items as icons, so the default icons are used.", ex);
             return false;
         }
         items.values().forEach(this.wanted::removeAll);

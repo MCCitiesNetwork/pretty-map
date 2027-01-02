@@ -14,6 +14,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -24,6 +25,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -38,6 +40,7 @@ public final class PrettyMapCommand {
     private static final String ACCEPT = "/prettymap accept";
     private static final String LINK = "/prettymap link ";
     private static final String RELOAD = "/prettymap reload";
+    private static final String PREFIX = "[PrettyMap] ";
     /** So many blocks from the ground the map opens at the place of a player, seen from above. */
     private static final int DISTANCE = 300;
 
@@ -66,8 +69,16 @@ public final class PrettyMapCommand {
                                 })))
                 .then(Commands.literal("status").requires(PrettyMapCommand::isModerator)
                         .executes(context -> {
-                            say(context.getSource(), status());
-                            return sayWhatChanged(context.getSource());
+                            if (this.owner.map() == null) {
+                                say(context.getSource(), status());
+                                return sayWhatChanged(context.getSource());
+                            }
+                            this.owner.measure(bytes -> {
+                                PrettyMap map = this.owner.map();
+                                say(context.getSource(), map == null ? status() : status(map, bytes));
+                                sayWhatChanged(context.getSource());
+                            });
+                            return 1;
                         }))
                 .then(Commands.literal("redraw").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), redraw())))
@@ -104,8 +115,14 @@ public final class PrettyMapCommand {
 
     /** What an owner has to know before the map can start. */
     public static @NotNull Component askToAccept(int port) {
-        return Component.text("The map needs Minecraft's textures. They belong to Mojang, so your server downloads its own copy."
-                + " Everybody who can reach port " + port + " will see the map. To agree and start it, use ").append(toRun(ACCEPT));
+        return Component.text("The map needs Minecraft's textures, which belong to Mojang, so your server downloads its own copy."
+                + " Anybody who can reach port " + port + " can see the map. To agree and start it, use ").append(toRun(ACCEPT));
+    }
+
+    /** Answers somebody. The console hears many plugins at once, and only what a plugin logs has its name in front by itself, so there each line gets it. */
+    public static void tell(@NotNull CommandSender who, @NotNull Component text) {
+        who.sendMessage(who instanceof Player ? text : Component.text(PREFIX)
+                .append(text.replaceText(line -> line.matchLiteral("\n").replacement("\n" + PREFIX))));
     }
 
     private static @NotNull Component toRun(@NotNull String command) {
@@ -114,7 +131,7 @@ public final class PrettyMapCommand {
 
     private int accept(@NotNull CommandSourceStack source) {
         if (this.owner.state() == MapOwner.State.NOT_ACCEPTED || this.owner.state() == MapOwner.State.FAILED) {
-            say(source, "Starting the map. The first time, your server downloads the textures, which can take a minute.");
+            say(source, "Starting the map. The first time, this can take a minute.");
             this.owner.accept(isRunning -> say(source, isRunning ? running().appendNewline().append(open(source)) : status()));
             return 1;
         }
@@ -123,7 +140,7 @@ public final class PrettyMapCommand {
 
     private @NotNull Component running() {
         PrettyMap map = this.owner.map();
-        return map == null || map.port() < 0 ? status() : Component.text("The map runs, and fills up from the middle outwards.");
+        return map == null || map.port() < 0 ? status() : Component.text("The map is running. It is drawn from the middle outwards.");
     }
 
     private @NotNull Component said(@NotNull String name, @NotNull TagResolver... words) {
@@ -143,11 +160,10 @@ public final class PrettyMapCommand {
         }
         String guess = source.getSender() instanceof Player player ? guess(player.getVirtualHost(), this.owner.settings().web().webAddress()) : null;
         if (guess == null) {
-            return Component.text("Say where people can open your map with " + LINK + "<address>. Then this command gives players"
-                    + " a link to it.");
+            return Component.text("Set the address of your map with " + LINK + "<address>.");
         }
         return said("map", Placeholder.component("link", toOpen(guess))).appendNewline()
-                .append(Component.text("This is a guess, from the name you joined with and the map's port. If it opens, save it, and /prettymap gives players this link: "))
+                .append(Component.text("This address is a guess. If it opens, set it for players with "))
                 .append(toRun(LINK + guess));
     }
 
@@ -204,7 +220,7 @@ public final class PrettyMapCommand {
     }
 
     private static int say(@NotNull CommandSourceStack source, @NotNull Component text) {
-        source.getSender().sendMessage(text);
+        tell(source.getSender(), text);
         return 1;
     }
 
@@ -217,9 +233,7 @@ public final class PrettyMapCommand {
         if (isAdmin(source)) {
             this.owner.findChangedFiles(names -> {
                 if (!names.isEmpty()) {
-                    say(source, Component.text(String.join(", ", names) + (names.size() == 1 ? " has" : " have")
-                            + " changed since the last start or reload. For the map to follow " + (names.size() == 1 ? "it" : "them") + ", use ")
-                            .append(toRun(RELOAD)));
+                    say(source, Component.text(String.join(", ", names) + " changed since the last start or reload. To apply that, use ").append(toRun(RELOAD)));
                 }
             });
         }
@@ -232,7 +246,7 @@ public final class PrettyMapCommand {
             return status();
         }
         map.worker().redrawAll();
-        return Component.text("Drawing the whole map again. The old one stays on show until then.");
+        return Component.text("Drawing the whole map again. The old one stays visible until then.");
     }
 
     private int pause(@NotNull CommandSourceStack source, boolean isPaused) {
@@ -247,7 +261,7 @@ public final class PrettyMapCommand {
     /** The ids are for the settings of the page, and a click copies one. */
     private @NotNull Component layers() {
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.text("The layers of the map, by their ids:"));
+        lines.add(Component.text("Layers of the map:"));
         this.owner.layers().forEach((id, name) -> lines.add(Component.text(id, NamedTextColor.AQUA)
                 .clickEvent(ClickEvent.copyToClipboard(id)).append(Component.text("  " + name, NamedTextColor.WHITE))));
         return Component.join(JoinConfiguration.newlines(), lines);
@@ -268,39 +282,36 @@ public final class PrettyMapCommand {
             return status();
         }
         List<String> about = map.aboutOwnFiles();
-        return Component.text((about.isEmpty() ? "The page has no files of yours." : String.join("\n", about))
-                + "\nTo change one of its files, get a copy with /prettymap page <file>.");
+        return Component.text((about.isEmpty() ? "The page uses none of your files." : String.join("\n", about))
+                + "\nTo change a file of the page, copy it with /prettymap page <file>.");
     }
 
     private @NotNull Component status() {
         PrettyMap map = this.owner.map();
         if (map != null) {
-            return Component.text(status(map));
+            return status(map, null);
         }
         return switch (this.owner.state()) {
             case NOT_ACCEPTED -> askToAccept(this.owner.settings().web().port());
-            case FAILED -> Component.text("The map could not start. The server's log says why. To try again, use ").append(toRun(ACCEPT));
+            case FAILED -> Component.text("The map could not start. See the server log. To try again, use ").append(toRun(ACCEPT));
             default -> Component.text("The map is starting.");
         };
     }
 
-    private static @NotNull String status(@NotNull PrettyMap map) {
+    private @NotNull Component status(@NotNull PrettyMap map, @Nullable Long bytes) {
         MapWorker worker = map.worker();
-        return progress(worker) + " Drawn since the start: " + worker.done() + ". Open pages: " + map.pages() + ". "
-                + (map.port() < 0 ? "Nobody can open it: the server's log says why." : "Port: " + map.port() + ". " + map.visits())
-                + (worker.missed() == 0 ? "" : " Changes that only the saved files showed: " + worker.missed() + ".");
+        List<Component> lines = new ArrayList<>();
+        lines.add(line("Map", Status.map(new Status.Drawing(worker.hasEnded(), worker.isPaused(), worker.isWaiting(), worker.isInTrouble(),
+                worker.hasCounted(), worker.progress(), this.owner.settings().server().pauseAboveMspt()), map::titleOf, bytes)));
+        lines.add(line("Web server", Status.web(map.port(), map.pages(), map.wasOpenedFromOutside())));
+        Map<String, Boolean> modules = this.owner.modules();
+        if (!modules.isEmpty()) {
+            lines.add(line("Modules", Status.modules(modules)));
+        }
+        return Component.join(JoinConfiguration.newlines(), lines);
     }
 
-    private static @NotNull String progress(@NotNull MapWorker worker) {
-        if (worker.hasEnded()) {
-            return "The map does not change any more until the server restarts. The server's log says why.";
-        }
-        if (!worker.hasCounted()) {
-            return "The map is finding out what is left to draw.";
-        }
-        return (worker.isPaused() ? "Drawing is paused until /prettymap resume: " + worker.left() + " patches left, and what was built since."
-                : worker.left() == 0 ? "The map is up to date."
-                : (worker.isWaiting() ? "New land waits, as the server is busy: " : "Drawing: ") + worker.left() + " patches left.")
-                + (worker.isInTrouble() ? " Something keeps going wrong. The server's log says what." : "");
+    private static @NotNull Component line(@NotNull String name, @NotNull String text) {
+        return Component.text().append(Component.text(name + ": ", NamedTextColor.GRAY)).append(Component.text(text)).build();
     }
 }

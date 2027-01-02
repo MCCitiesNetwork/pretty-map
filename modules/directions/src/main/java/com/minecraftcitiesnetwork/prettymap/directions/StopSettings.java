@@ -37,7 +37,7 @@ record StopSettings(@NotNull Map<String, String> icons, @NotNull Map<String, Dou
             if (node.raw() instanceof Number number) {
                 numbers.put(String.valueOf(key).toLowerCase(Locale.ROOT), number.doubleValue());
             } else {
-                problems.accept(from.key() + " of " + key + " has to be a number");
+                problems.accept(from.key() + " of " + key + " must be a number");
             }
         });
         return Map.copyOf(numbers);

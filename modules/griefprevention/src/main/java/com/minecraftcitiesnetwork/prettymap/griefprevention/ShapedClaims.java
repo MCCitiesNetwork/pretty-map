@@ -62,7 +62,7 @@ final class ShapedClaims {
             Object answer = method.invoke(of);
             return answer == null ? List.of() : answer;
         } catch (ReflectiveOperationException ex) {
-            throw new IllegalStateException("This version of GriefPrevention3D does not fit the module", ex);
+            throw new IllegalStateException("The module griefprevention does not support this version of GriefPrevention3D", ex);
         }
     }
 }

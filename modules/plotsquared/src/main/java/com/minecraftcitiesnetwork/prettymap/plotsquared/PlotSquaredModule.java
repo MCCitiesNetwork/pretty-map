@@ -47,8 +47,8 @@ public final class PlotSquaredModule extends SimplePluginModule<PrettyMapPlugin>
             this.shown = PlotMap.start(this.plugin, this.settings.now());
         } catch (LinkageError | RuntimeException problem) {
             // Another version, or one that came only after the start of the server, so that PrettyMap cannot see its classes
-            this.plugin.getLogger().log(Level.WARNING, "The module plotsquared cannot use this PlotSquared. If it was added while the"
-                    + " server ran, a restart helps.", problem);
+            this.plugin.getLogger().log(Level.WARNING, "The module plotsquared cannot use this version of PlotSquared. If you added PlotSquared while the"
+                    + " server was running, restart the server.", problem);
         }
     }
 

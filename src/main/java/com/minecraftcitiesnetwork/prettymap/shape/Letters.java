@@ -63,7 +63,7 @@ final class Letters {
                 try {
                     provide(one.getAsJsonObject(), known);
                 } catch (RuntimeException ex) {
-                    this.logger.warning("Left out some letters of the font " + font + ", which cannot be read: " + ex.getMessage());
+                    this.logger.warning("Could not read some letters of the font " + font + ", so they are left out: " + ex.getMessage());
                 }
             }
         }

@@ -31,7 +31,7 @@ public final class TownyModule extends SimplePluginModule<PrettyMapPlugin> {
         try {
             this.shown = TownMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of Towny does not fit the module", error);
+            throw new IllegalStateException("The module towny does not support this version of Towny", error);
         }
     }
 

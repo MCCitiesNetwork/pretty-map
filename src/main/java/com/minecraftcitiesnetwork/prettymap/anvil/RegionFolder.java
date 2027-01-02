@@ -277,7 +277,7 @@ public final class RegionFolder implements DetailSource {
             case 2 -> inflate(body);
             case 3 -> body;
             case 4 -> unpack(LZ4BlockInputStream.newBuilder().build(streamOf(body)));
-            default -> throw new IOException("Chunks packed in way " + packing + " cannot be read. Set"
+            default -> throw new IOException("Chunks with compression type " + packing + " cannot be read. Set"
                     + " region-file-compression in server.properties to deflate");
         };
     }

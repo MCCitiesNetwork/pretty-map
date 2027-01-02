@@ -48,11 +48,11 @@ final class Worlds {
         double side = 2 * ((double) area.reach() + GroundMap.STEP);
         double rough = 2 * Math.pow(side / ROUGH, 2);
         if (rough > Integer.MAX_VALUE) {
-            return String.format(Locale.ROOT, "The map cannot reach %,d blocks from the middle of %s. At most about a million are possible. Choose a smaller radius in worlds.yml.", area.reach(), title);
+            return String.format(Locale.ROOT, "The map of %s cannot have a radius of %,d blocks. The most is about a million. Choose a smaller radius in worlds.yml.", title, area.reach());
         }
         double needed = area.patches() * BYTES_OF_PATCH + Math.pow(side / PLACE, 2) * BYTES_OF_PLACE + rough;
-        return needed < memory / 2.0 ? null : String.format(Locale.ROOT, "The map cannot reach %,d blocks from the middle of %s. It would need about %,.1f GB of memory for that, and the server has %,.1f GB."
-                + " Choose a smaller radius in worlds.yml, or give the server more memory.", area.reach(), title, needed / 1e9, memory / 1e9);
+        return needed < memory / 2.0 ? null : String.format(Locale.ROOT, "The map of %s cannot have a radius of %,d blocks. That needs about %,.1f GB of memory, and the server has %,.1f GB."
+                + " Choose a smaller radius in worlds.yml, or give the server more memory.", title, area.reach(), needed / 1e9, memory / 1e9);
     }
 
     static @NotNull MapWorld describe(@NotNull World world, @NotNull WorldSettings settings) {
@@ -70,8 +70,8 @@ final class Worlds {
 
         /** What the owner should know when the map could not tell how much they want, or null. */
         @Nullable String describe(@NotNull String world) {
-            return this.border == 0 ? null : String.format(Locale.ROOT, "The border of %s is %,d blocks from its middle, so the map did not take all of that. It begins with %,d blocks around the spawn"
-                    + " at %d, %d. For more or less, change radius in worlds.yml and use /prettymap reload. It can reach up to a million blocks.", world, this.border, this.radius, this.middleX, this.middleZ);
+            return this.border == 0 ? null : String.format(Locale.ROOT, "The world border of %s is %,d blocks out, so the map covers only %,d blocks around the spawn"
+                    + " at %d, %d. To change that, set radius in worlds.yml, then use /prettymap reload.", world, this.border, this.radius, this.middleX, this.middleZ);
         }
     }
 

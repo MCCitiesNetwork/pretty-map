@@ -82,7 +82,7 @@ final class RealtyMap implements AutoCloseable {
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         RealtyBackend realty = plugin.getServer().getServicesManager().load(RealtyBackend.class);
         if (realty == null) {
-            throw new IllegalStateException("Realty runs, but does not let others ask for its plots");
+            throw new IllegalStateException("Realty is running, but does not share its plots with other plugins");
         }
         return new RealtyMap(plugin, map, realty, WorldGuard.getInstance().getPlatform().getRegionContainer(), settings);
     }

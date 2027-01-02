@@ -278,8 +278,8 @@ final class EntityReader implements Listener {
                 }
             } catch (RuntimeException | Error ex) {
                 // It would fail again each time, and nobody would ever come to the next
-                this.plugin.getLogger().log(Level.WARNING, "Could not look at the entity " + entity.getUniqueId() + " in " + this.world.getName()
-                        + ". The map leaves it out.", ex);
+                this.plugin.getLogger().log(Level.WARNING, "Could not read the entity " + entity.getUniqueId() + " in " + this.world.getName()
+                        + ", so the map leaves it out.", ex);
             }
         }
         if (now != null && now.chunk.isLoaded()) {

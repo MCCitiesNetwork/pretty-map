@@ -35,8 +35,8 @@ public final class ServerBiomes {
             }
             return all;
         } catch (ReflectiveOperationException | RuntimeException ex) {
-            logger.log(Level.INFO, "This server keeps its biomes in a way that the map does not know. Those of data packs"
-                    + " look like plains.", ex);
+            logger.log(Level.INFO, "Biomes of data packs will look like plains, because this server version stores its"
+                    + " biomes differently.", ex);
             return Map.of();
         }
     }

@@ -32,7 +32,7 @@ public final class PlayerWarpsModule extends SimplePluginModule<PrettyMapPlugin>
         try {
             this.shown = WarpMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of PlayerWarps does not fit the module", error);
+            throw new IllegalStateException("The module playerwarps does not support this version of PlayerWarps", error);
         }
     }
 

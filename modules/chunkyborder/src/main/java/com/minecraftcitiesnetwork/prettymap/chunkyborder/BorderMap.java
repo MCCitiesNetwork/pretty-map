@@ -50,7 +50,7 @@ final class BorderMap implements Listener, AutoCloseable {
         PrettyMapApi map = Objects.requireNonNull(plugin.getServer().getServicesManager().load(PrettyMapApi.class));
         ChunkyBorder borders = plugin.getServer().getServicesManager().load(ChunkyBorder.class);
         if (borders == null) {
-            throw new IllegalStateException("ChunkyBorder runs, but does not let others ask for its borders");
+            throw new IllegalStateException("ChunkyBorder is running, but does not share its borders with other plugins");
         }
         return new BorderMap(plugin, map, borders, settings);
     }

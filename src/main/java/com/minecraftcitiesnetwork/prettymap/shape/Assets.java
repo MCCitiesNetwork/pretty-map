@@ -75,7 +75,7 @@ public final class Assets implements AutoCloseable {
         try {
             return PackLayers.of(json(pack, "pack.mcmeta"), game);
         } catch (RuntimeException ex) {
-            this.logger.warning("Left out the layers of a resource pack, which cannot be read: " + ex.getMessage());
+            this.logger.warning("Could not read the overlays of a resource pack, so they are left out: " + ex.getMessage());
             return List.of(PackLayers.ASSETS);
         }
     }
@@ -115,7 +115,7 @@ public final class Assets implements AutoCloseable {
                 try {
                     return Climate.read(found);
                 } catch (RuntimeException ex) {
-                    this.logger.warning("The biome " + biome + " cannot be read and looks like plains: " + ex.getMessage());
+                    this.logger.warning("Could not read the biome " + biome + ", so it looks like plains: " + ex.getMessage());
                 }
             }
         }
@@ -180,7 +180,7 @@ public final class Assets implements AutoCloseable {
         try {
             return Sprites.recolour(picture, from, to);
         } catch (IllegalArgumentException ex) {
-            this.logger.warning("The texture " + id + " cannot be made and stays empty: " + ex.getMessage());
+            this.logger.warning("Could not make the texture " + id + ", so it stays empty: " + ex.getMessage());
             return null;
         }
     }
@@ -206,7 +206,7 @@ public final class Assets implements AutoCloseable {
         try {
             return new Sprites(atlases);
         } catch (RuntimeException ex) {
-            this.logger.warning("Left out textures with other names, as a list of them cannot be read: " + ex.getMessage());
+            this.logger.warning("Could not read a list of textures (atlas), so its textures are left out: " + ex.getMessage());
             return new Sprites(List.of());
         }
     }
@@ -221,7 +221,7 @@ public final class Assets implements AutoCloseable {
             try {
                 return Texture.picture(file, moves);
             } catch (IOException | RuntimeException ex) {
-                this.logger.warning("The texture " + id + " cannot be read and stays empty: " + ex.getMessage());
+                this.logger.warning("Could not read the texture " + id + ", so it stays empty: " + ex.getMessage());
             }
         }
         return null;
@@ -237,7 +237,7 @@ public final class Assets implements AutoCloseable {
         try {
             return pack.read(name);
         } catch (IOException ex) {
-            this.logger.warning("Left out " + name + " of a resource pack, which cannot be read: " + ex.getMessage());
+            this.logger.warning("Could not read " + name + " in a resource pack, so it is left out: " + ex.getMessage());
             return null;
         }
     }
@@ -254,7 +254,7 @@ public final class Assets implements AutoCloseable {
         try {
             return JsonParser.parseString(new String(file, StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (JsonParseException | IllegalStateException ex) {
-            this.logger.warning("Left out " + name + " of a resource pack, which cannot be read: " + ex.getMessage());
+            this.logger.warning("Could not read " + name + " in a resource pack, so it is left out: " + ex.getMessage());
             return null;
         }
     }
