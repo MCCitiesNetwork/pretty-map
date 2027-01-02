@@ -358,7 +358,7 @@ final class FurnitureMap implements Listener, AutoCloseable {
             this.looking = null;
             if (!this.lastProblem.equals(ex.toString())) {
                 this.lastProblem = ex.toString();
-                this.plugin.getLogger().log(Level.WARNING, "Could not look at the furniture of Nexo in a chunk. The map keeps what it has.", ex);
+                this.plugin.getLogger().log(Level.WARNING, "Could not look at the furniture of Nexo in a chunk. The old ones stay on the map.", ex);
             }
         }
     }

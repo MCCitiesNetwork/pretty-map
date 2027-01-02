@@ -253,11 +253,11 @@ final class WebServer implements AutoCloseable {
             try {
                 synchronized (this) {
                     if (this.door != null && renew(this.door)) {
-                        this.logger.info("The map uses the renewed certificate now.");
+                        this.logger.info("Now using the renewed certificate.");
                     }
                 }
             } catch (IOException ex) {
-                this.logger.log(Level.WARNING, "Could not read the map's certificate again. The old one stays.", ex);
+                this.logger.log(Level.WARNING, "Could not read the renewed certificate, so the old one stays.", ex);
             }
             if (this.server.isRunning()) {
                 lookAgain();

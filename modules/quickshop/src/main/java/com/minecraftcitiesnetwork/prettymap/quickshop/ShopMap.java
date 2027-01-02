@@ -54,7 +54,7 @@ final class ShopMap implements AutoCloseable {
         Plugin running = Objects.requireNonNull(plugin.getServer().getPluginManager().getPlugin("QuickShop-Hikari"));
         if (running.getClass().getClassLoader() != QuickShopAPI.class.getClassLoader()) {
             // Somebody loaded it anew, and the one from before would show shops that never change again
-            throw new IllegalStateException("PrettyMap still knows the QuickShop-Hikari from before");
+            throw new IllegalStateException("QuickShop-Hikari was reloaded");
         }
         return new ShopMap(plugin, map, Objects.requireNonNull(QuickShopAPI.getInstance().getShopManager()), settings, heads);
     }

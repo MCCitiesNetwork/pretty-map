@@ -3,6 +3,7 @@ package com.minecraftcitiesnetwork.prettymap;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.LoadedModule;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleLifecycleManager;
 import com.minecraftcitiesnetwork.pluginInfrastructure.modules.ModuleLoader;
+import com.minecraftcitiesnetwork.prettymap.command.PrettyMapCommand;
 import com.minecraftcitiesnetwork.prettymap.settings.ModuleSettings;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -47,7 +48,7 @@ final class Modules {
             this.manager.load();
         } catch (IOException | LinkageError ex) {
             // The map is worth more than what a module adds to it
-            this.plugin.getLogger().log(Level.SEVERE, "Could not read the modules.", ex);
+            this.plugin.getLogger().log(Level.SEVERE, "Could not load the modules.", ex);
         }
     }
 
@@ -64,8 +65,8 @@ final class Modules {
 
     /** Adds what modules have for the command. */
     void addCommands(@NotNull Commands registrar, @NotNull LiteralArgumentBuilder<CommandSourceStack> root) {
-        this.manager.declareCommands(registrar, root, (source, name) -> source.getSender().sendMessage(
-                Component.text("The module " + name + " is not running. The server's log says why.")));
+        this.manager.declareCommands(registrar, root, (source, name) -> PrettyMapCommand.tell(source.getSender(),
+                Component.text("The module " + name + " is not running. See the server log.")));
     }
 
     /** @param answer hears how it went for each module that has settings, on the main thread */
@@ -77,7 +78,7 @@ final class Modules {
             String name = module.manifest().moduleName();
             this.manager.reloadAsync(name).whenCompleteAsync((nothing, problem) -> {
                 if (problem == null) {
-                    answer.accept("Read the settings of the module " + name + " again.");
+                    answer.accept("Reloaded the module " + name + ".");
                 } else {
                     this.plugin.getLogger().log(Level.WARNING, "Could not reload the module " + name + ".", problem);
                     answer.accept(ModuleSettings.explain(name, problem));

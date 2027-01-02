@@ -101,7 +101,9 @@ class WebServerTest {
     void theAddressChangesOnTheSamePort() throws IOException, InterruptedException {
         int port = freePort();
         this.server.moveTo(new WebAddress(HERE, port, null));
-        Assertions.assertTrue(this.server.moveTo(new WebAddress("0.0.0.0", port, null)));
+        WebAddress everywhere = new WebAddress("0.0.0.0", port, null);
+        Assertions.assertTrue(this.server.moveTo(everywhere));
+        Assertions.assertEquals("Web server listening on port " + port + ".", everywhere.describe(this.server.port()));
         Assertions.assertEquals(201, get("http://127.0.0.1:" + port + "/", null).statusCode());
     }
 
@@ -110,11 +112,16 @@ class WebServerTest {
         int port = freePort();
         this.server.moveTo(new WebAddress(HERE, port, null));
         try (ServerSocket other = new ServerSocket(0, 1, InetAddress.getByName(HERE))) {
-            Assertions.assertThrows(IOException.class,
-                    () -> this.server.moveTo(new WebAddress(HERE, other.getLocalPort(), null)));
+            WebAddress taken = new WebAddress(HERE, other.getLocalPort(), null);
+            IOException problem = Assertions.assertThrows(IOException.class, () -> this.server.moveTo(taken));
+            Assertions.assertEquals("The map could not be opened because something else on this computer is already using port " + other.getLocalPort()
+                    + ". Choose a different port in web.yml, then use /prettymap reload.", taken.explain(problem));
         }
         // An address that this computer does not have, so the old one has to be opened again
-        Assertions.assertThrows(IOException.class, () -> this.server.moveTo(new WebAddress("192.0.2.1", port, null)));
+        WebAddress elsewhere = new WebAddress("192.0.2.1", port, null);
+        IOException problem = Assertions.assertThrows(IOException.class, () -> this.server.moveTo(elsewhere));
+        Assertions.assertEquals("The map could not be opened because this computer does not have the address 192.0.2.1. Change host in web.yml, then use /prettymap reload.",
+                elsewhere.explain(problem));
         Assertions.assertEquals(port, this.server.port());
         Assertions.assertEquals(201, get("http://127.0.0.1:" + port + "/", null).statusCode());
     }

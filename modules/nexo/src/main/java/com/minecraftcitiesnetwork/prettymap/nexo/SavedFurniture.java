@@ -34,9 +34,9 @@ final class SavedFurniture {
                 if (!pieces.isEmpty()) {
                     all.put(chunk, pieces);
                 }
-            }, trouble -> logger.log(Level.WARNING, "Some furniture is missing on the map until somebody comes near it.", trouble));
+            }, trouble -> logger.log(Level.WARNING, "Could not read some furniture, so it is missing on the map until a player comes near it.", trouble));
         } catch (IOException ex) {
-            logger.log(Level.WARNING, "Furniture is missing on the map until somebody comes near it.", ex);
+            logger.log(Level.WARNING, "Could not read the furniture, so it is missing on the map until a player comes near it.", ex);
         }
         return all;
     }

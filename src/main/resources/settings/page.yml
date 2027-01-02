@@ -1,31 +1,31 @@
-# The name of the map: in the browser's tab, in chats, in the game's pause menu, and as an app.
+# Name of the map in the browser tab, in chat previews, in the game's pause menu and as an app.
 title: Map
 
-# A small link to your website. logo is the name of a picture in icons/, and without one the link is text.
+# Link to your website. logo is the name of a PNG in icons/ to show instead of text.
 website: ''
 logo: ''
 
-# The colours of the page: device for what each visitor's device wants, light or dark. The accent is on buttons and links.
+# device (follows the visitor's device), light or dark. The accent colour is for buttons and links.
 theme: device
 accent-colour: '#0063c0'
 
-# Parts to leave out: search, worlds, layers, coordinates, clock, ruler, globe, zoom, time-of-day, free-flight.
+# Parts of the page to hide: search, worlds, layers, coordinates, clock, ruler, globe, zoom, time-of-day, free-flight.
 hide: []
 
-# With true nobody can tilt or turn the map.
+# true stops visitors from tilting or turning the map.
 only-flat: false
 
-# How light the map is at first: day, night, or world for the time in the game. Visitors can choose another one.
+# Light when the map opens: day, night, or world for the time in the game. Visitors can change it.
 time-of-day: day
 
-# Names of icons show under the mouse only (hover) or always, and stand above, below, left or right of them.
+# Show icon names under the mouse only (hover) or always. They go above, below, left or right of the icon.
 icon-names: hover
 icon-names-side: above
 
-# How coordinates are copied after a right-click. ~ is the player's height in commands such as /tp.
+# Format for coordinates copied with a right-click. In commands such as /tp, ~ is the player's own height.
 copy-coordinates-as: '{x} ~ {z}'
 
-# Any layer can get another name and place in the list. show is at-first, on-click or never.
+# Rename, reorder or hide any layer. show is at-first, on-click or never.
 #layers:
 #  prettymap:playerwarps.warps:
 #    name: Shops

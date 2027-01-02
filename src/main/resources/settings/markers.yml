@@ -1,29 +1,29 @@
-# Markers of your own, for which no plugin is needed. /prettymap reload reads this file again, and open pages follow.
+# Your own markers. Run /prettymap reload after a change.
 #
-# A layer is what people switch on and off on the page. This example has one of each kind of marker:
+# Visitors can switch each layer on and off. This example has one marker of each kind:
 #
 # layers:
 #   places:
-#     name: Places          # what the page calls it
-#     order: 0              # lower numbers stand first
-#     shown: true           # false: people have to switch it on
+#     name: Places          # name on the page
+#     order: 0              # lower numbers come first
+#     shown: true           # false: off until visitors switch it on
 #     markers:
 #       spawn:
 #         world: world
 #         point: [0.5, 70, 0.5]        # x, y, z
 #         label: Spawn
 #         detail: "**Welcome!** Read [the rules](https://example.com/rules) first."
-#         icon: house                  # the file icons/house.png beside this one; without it, a dot
-#         importance: 5                # goes first where there is no room for all
+#         icon: house                  # icons/house.png next to this file. A dot if left out
+#         importance: 5                # higher numbers win where there is no room for all
 #         size: 1.5
 #       harbour:
 #         world: world
 #         point: [400, 80, 900]
 #         label: Harbour
-#         icon: none                   # only the name
+#         icon: none                   # name only
 #         size: 2
 #         importance: 20
-#         nearest: 700                 # the name goes when people come this near
+#         nearest: 700                 # hidden when closer than this, in blocks
 #       railway:
 #         world: world
 #         line: [[0, 72, 0], [100, 72, 0], [100, 80, 200]]
@@ -32,12 +32,12 @@
 #       park:
 #         world: world
 #         area: [[20, 20], [80, 20], [80, 60], [20, 60]]      # corners: x, z
-#         heights: 71                  # flat, at this height. Without it, the area lies on the ground
+#         heights: 71                  # flat, at this height. On the ground if left out
 #         colour: "#2b8a3e"
-#         opacity: 0.3                 # how much the area covers, from 0 to 1
+#         opacity: 0.3                 # 0 to 1
 #       town:
 #         world: world
 #         circle: [0, 0, 150]          # x, z, radius
-#         heights: [60, 120]           # with a wall, from here to there
-#         farthest: 2000               # shown only from this near, in blocks; "nearest" is the other way round
+#         heights: [60, 120]           # walls from this height to that one
+#         farthest: 2000               # hidden when farther away than this, in blocks
 layers: {}

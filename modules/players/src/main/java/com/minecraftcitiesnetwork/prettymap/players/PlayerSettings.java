@@ -40,7 +40,7 @@ record PlayerSettings(boolean hasFaces, @NotNull String skinsFrom, @NotNull Shar
         Set<String> hide = new SettingReader(problems).list(file.node("hide"), List.of()).stream()
                 .map(PlayerSettings::word).filter(entry -> !entry.isEmpty()).collect(Collectors.toUnmodifiableSet());
         hide.stream().filter(entry -> !entry.startsWith(WORLD) && !STATES.contains(entry))
-                .forEach(entry -> problems.accept("hide knows no \"" + entry + "\", so it hides nobody"));
+                .forEach(entry -> problems.accept("hide has the unknown entry \"" + entry + "\", which hides nobody"));
         return new PlayerSettings(file.node("faces").getBoolean(true),
                 SkinWebsites.of(null, file.node("skins-from").getString(), problems).skins(), share(file.node("at-first"), Share.HIDDEN, problems),
                 // Hiding everybody is what removing the module is for
@@ -65,7 +65,7 @@ record PlayerSettings(boolean hasFaces, @NotNull String skinsFrom, @NotNull Shar
             }
         }
         // Whoever wrote something wanted to show less than everything
-        problems.accept(from.key() + " knows no \"" + written + "\", so it counts as pin");
+        problems.accept(from.key() + " has the unknown value \"" + written + "\", so pin is used");
         return Share.PIN;
     }
 

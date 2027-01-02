@@ -35,7 +35,7 @@ public final class RealtyModule extends SimplePluginModule<PrettyMapPlugin> {
         try {
             this.shown = RealtyMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of Realty or WorldGuard does not fit the module", error);
+            throw new IllegalStateException("The module realty does not support this version of Realty or WorldGuard", error);
         }
     }
 

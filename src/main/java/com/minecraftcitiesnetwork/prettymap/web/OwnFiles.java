@@ -106,7 +106,7 @@ record OwnFiles(@NotNull Map<String, OwnFile> files, @NotNull List<String> probl
             long left = LARGEST_ALL;
             for (Map.Entry<String, Long> file : this.found.entrySet()) {
                 if (this.files.size() == MOST || file.getValue() > left) {
-                    leaveOut(file.getKey(), "All files together may have " + LARGEST_ALL / 1024 / 1024 + " MB, and there may be " + MOST + " of them.");
+                    leaveOut(file.getKey(), "There are too many files, or they are too large together. The limits are " + MOST + " files and " + LARGEST_ALL / 1024 / 1024 + " MB.");
                     continue;
                 }
                 try (InputStream in = Files.newInputStream(this.folder.resolve(file.getKey()), LinkOption.NOFOLLOW_LINKS)) {
@@ -142,9 +142,9 @@ record OwnFiles(@NotNull Map<String, OwnFile> files, @NotNull List<String> probl
                 return FileVisitResult.SKIP_SUBTREE;
             }
             String why = about.isOther() ? "It is a link, and links are not followed."
-                    : TAKEN.contains(name) ? "The map has addresses of its own that begin like this. Give the folder another name."
+                    : TAKEN.contains(name) ? "The map uses this name itself. Rename the folder."
                     : FOLDER_NAME.matcher(directory.getFileName().toString()).matches() ? null
-                    : "Names may have small letters, digits, dashes and underscores.";
+                    : "Names can only have lowercase letters, digits, dashes and underscores.";
             if (why == null) {
                 return FileVisitResult.CONTINUE;
             }
@@ -176,25 +176,25 @@ record OwnFiles(@NotNull Map<String, OwnFile> files, @NotNull List<String> probl
                 return "It is a link, and links are not followed.";
             }
             if (about.isDirectory()) {
-                return "It lies too deep: there may be " + (DEEPEST - 1) + " folders in each other.";
+                return "It is too many folders deep. The limit is " + (DEEPEST - 1) + ".";
             }
             if (!about.isRegularFile()) {
-                return "It is no file.";
+                return "It is not a file.";
             }
             if (path.equals(STYLE)) {
-                return "This one lies one folder up: settings/" + STYLE + ".";
+                return "Move it to settings/" + STYLE + ".";
             }
             if (TAKEN.contains(path)) {
-                return "The map answers at this address itself. Give the file another name.";
+                return "The map uses this name itself. Rename the file.";
             }
             if (!FILE_NAME.matcher(name).matches()) {
-                return "Names may have small letters, digits, dashes and underscores, and need an ending.";
+                return "Names can only have lowercase letters, digits, dashes and underscores, and need an ending.";
             }
             if (!ENDINGS.contains(name.substring(name.lastIndexOf('.') + 1))) {
-                return "The page can load only " + String.join(", ", ENDINGS.stream().sorted().toList()) + ".";
+                return "The page can only load " + String.join(", ", ENDINGS.stream().sorted().toList()) + ".";
             }
             int largest = largest(path);
-            return about.size() <= largest ? null : "It may have " + (largest < 1024 * 1024 ? largest / 1024 + " KB." : largest / 1024 / 1024 + " MB.");
+            return about.size() <= largest ? null : "It is too large. The limit is " + (largest < 1024 * 1024 ? largest / 1024 + " KB." : largest / 1024 / 1024 + " MB.");
         }
     }
 }

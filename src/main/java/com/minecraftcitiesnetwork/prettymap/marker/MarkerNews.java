@@ -180,7 +180,7 @@ public final class MarkerNews implements Runnable {
                 }
             }
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.SEVERE, "Could not tell pages about a change of the markers.", ex);
+            this.logger.log(Level.SEVERE, "Could not send a change of the markers to open pages.", ex);
         }
     }
 

@@ -1,24 +1,24 @@
 # Changing the page yourself
 
-For those who know HTML, CSS and JavaScript. You can add to the page of the map, and you can change every file that it is made of. There is nothing to build: write a file, run `/prettymap reload`, and pages that are open load anew.
+This is for people who know HTML, CSS and JavaScript. You can add to the map's page, and you can change every file it is made of. There is no build step: write a file and run `/prettymap reload`. Open pages reload by themselves.
 
-**Whoever can write into this folder runs code in the browser of everybody who opens your map.** Give access only to people you trust with that, and put in no script that you do not understand.
+**Anybody who can write to this folder can run code in the browser of everybody who opens your map.** Only give access to people you trust with that, and do not add scripts you do not understand.
 
 ## Which way to take
 
-Take the first one that does what you want. The further down, the more an update can get in its way.
+Use the first one that does what you need. Updates are more likely to break the later ones.
 
 | What | Good for | After an update |
 | --- | --- | --- |
-| `settings/style.css` | Colours, sizes, hiding things | Goes on, unless a part of the page has another name |
-| `settings/page/extra.html` and `extra.js` | A banner, a button, a part of your own in the panel | Goes on, if you keep to [what stays](#what-your-script-can-count-on) |
-| A changed copy of a file of the page | Everything else | Made anew whenever an update changes that file |
+| `settings/style.css` | Colours, sizes, hiding things | Keeps working, unless a part of the page was renamed |
+| `settings/page/extra.html` and `extra.js` | A banner, a button, your own part in the panel | Keeps working if you only use [what stays the same](#what-your-script-can-count-on) |
+| A changed copy of a file of the page | Everything else | You must redo it whenever an update changes that file |
 
-All paths are from `plugins/PrettyMap/`. The folder `page` is not there at first: make it, or let the first `/prettymap page <file>` do it.
+All paths are relative to `plugins/PrettyMap/`. The `page` folder does not exist at first. Create it, or let the first `/prettymap page <file>` do it.
 
 ## Adding something
 
-`extra.html` goes to the end of the page. `extra.js` is a module, and starts when the map is there. Put everything else into a folder named `own`: no update and no module will ever use that name.
+`extra.html` is added at the end of the page. `extra.js` is a module and starts once the map is ready. Put everything else into a folder named `own`. No update or module will ever use that name.
 
 ```html
 <!-- extra.html -->
@@ -68,30 +68,30 @@ import './own/rules.js';
 import './own/hello.js';
 ```
 
-Remember that `style.css` lies in `settings/`, and the others in `settings/page/`. The scripts in `own` follow below.
+`style.css` goes into `settings/`, the other files into `settings/page/`. The scripts in `own` are shown below.
 
-- **Names** have small letters, digits, `-` and `_`. Folders may lie in each other, up to four deep. Links are not followed, and nothing outside of the folder is ever given out.
-- **Endings:** `js`, `css`, `html`, `json`, `svg`, `png`, `jpg`, `jpeg`, `webp`, `avif`, `gif`, `woff2`, `woff`, `ttf`.
-- **Sizes:** 5 MB for a file, 20 MB for all, 1 MB for `style.css`, and 200 KB for `extra.html` and `index.html`, which come anew with each visit. A `style.css` of up to 20 KB shows on open pages without loading them anew.
-- **Naming a file:** write `own/castle.svg` in `extra.html` and `style.css`. In a script write `new URL('./castle.svg', import.meta.url)`, and in other styles count from where they lie. Never begin with `/`, as the map may be in a folder of a website.
+- **Names** can have lowercase letters, digits, `-` and `_`. Folders can be nested up to four deep. Symbolic links are not followed, and nothing outside the folder is ever served.
+- **File types:** `js`, `css`, `html`, `json`, `svg`, `png`, `jpg`, `jpeg`, `webp`, `avif`, `gif`, `woff2`, `woff`, `ttf`.
+- **Limits:** 5 MB per file, 20 MB and 500 files in total, 1 MB for `style.css`, and 200 KB each for `extra.html` and `index.html`, which are sent with every visit. Open pages take over a `style.css` of up to 20 KB without reloading.
+- **Linking to a file:** write `own/castle.svg` in `extra.html` and `style.css`. In a script, write `new URL('./castle.svg', import.meta.url)`. In other style sheets, paths are relative to the style sheet. Never start a path with `/`, because the map can be in a subfolder of a website.
 
 ## What your script can count on
 
-Your script can load everything that the page itself loads, but most of that may change with any update. This stays:
+Your script can load everything that the page itself loads, but most of that can change with any update. These stay the same:
 
-| What | Where it is from | What it does |
+| What | Import from | What it does |
 | --- | --- | --- |
-| `view.about.id`, `view.about.name` | Everywhere | Which world is open, and its title |
-| `view.cam.x`, `.z`, `.d`, `.p`, `.r` | Everywhere | Where the camera looks, how many blocks away it is, how far it leans and where it is turned, both in degrees. In free flight `.x` and `.z` are where the camera itself is, `.d` is about how high above the land, and `.p` is over 90 when it looks up. Only for reading |
-| `view.enter(world, [x, z, distance, lean, turn])` | Everywhere | Opens a world at a place. The numbers are those in the address |
-| `travel.to(x, z, distance)` | `travel.js` | Glides there. Without a distance it stays as far away |
-| `onClick(({ x, y, z }) => { })` | `land.js` | Hears of [clicks on the land](modules.md#hearing-clicks-on-the-map). Return `true` to keep a click for yourself |
-| `panel.add(name, element)`, `panel.open(element)`, `panel.close()` | `panel.js` | Adds a button to the start of the panel. The element opens in place of that, with its name and a way back, and needs an `id` |
-| `listLayers(group, layers, onSwitch)`, `isShown(layer)` | `layers.js` | Adds switches to the layers in the panel, or with `over: true` in a layer to those under "Map look". The browser remembers what was chosen |
+| `view.about.id`, `view.about.name` | Nothing to import | The open world and its title |
+| `view.cam.x`, `.z`, `.d`, `.p`, `.r` | Nothing to import | Where the camera looks, its distance in blocks, its tilt and its direction, both in degrees. In free flight, `.x` and `.z` are the position of the camera itself, `.d` is roughly its height above the land, and `.p` is over 90 when it looks up. Read only |
+| `view.enter(world, [x, z, distance, lean, turn])` | Nothing to import | Opens a world at a place. The numbers are the same as in the address |
+| `travel.to(x, z, distance)` | `travel.js` | Glides to a place. Without a distance, the camera stays as far away as it is |
+| `onClick(({ x, y, z }) => { })` | `land.js` | Runs on [clicks on the land](modules.md#hearing-clicks-on-the-map). Return `true` to keep the click for yourself |
+| `panel.add(name, element)`, `panel.open(element)`, `panel.close()` | `panel.js` | Adds a button to the start of the panel. It opens your element there, with its name and a back button. The element needs an `id` |
+| `listLayers(group, layers, onSwitch)`, `isShown(layer)` | `layers.js` | Adds switches to the layers in the panel. Layers with `over: true` go under "Map look" instead. The browser remembers what the visitor chose |
 
-In styles the colours stay: `--box`, `--text`, `--quiet`, `--fill`, `--line`, `--action` and `--chosen`. `:root[data-theme=dark]` says that the page is dark.
+These colours stay available in styles: `--box`, `--text`, `--quiet`, `--fill`, `--line`, `--action` and `--chosen`. `:root[data-theme=dark]` matches when the page is dark.
 
-Each of these scripts is a file in `own`, so everything of the page is one folder up. Never load `view.js`: `view` is there when your script starts.
+Each of the following scripts is a file in `own`, so the page's own files are one folder up. Never import `view.js`. `view` already exists when your script starts.
 
 ```js
 // own/castle.js
@@ -128,29 +128,31 @@ listLayers('own', [layer], show);
 show();
 ```
 
-Points, lines and areas need no script: see [Markers](markers.md). For players, heights and markers as data there is the [web API](api.md).
+Points, lines and areas need no script: see [Markers](markers.md). To get players, heights and markers as data, use the [web API](api.md).
 
-**Names of players, warps, claims and signs are written by players.** Put them into the page with `textContent`, never with `innerHTML`, or a player can run code in the browsers of all others.
+**Names of players, warps and claims and the text on signs are written by players.** Put them into the page with `textContent`, never with `innerHTML`, or a player can run code in everybody's browser.
 
 ## Changing a file of the page
 
-`/prettymap page map.css` puts a copy of `map.css` into `settings/page/`, and the map uses it in place of its own from the next reload on. While you type, the command lists all files, also those of modules, such as `players/players.css`. It never overwrites a file. `/prettymap page` alone says which files of yours the page has.
+`/prettymap page map.css` puts a copy of `map.css` into `settings/page/`. After the next reload the map uses your copy instead of its own. Tab completion lists all files, including those of modules, such as `players/players.css`. The command never overwrites a file. `/prettymap page` without a file lists which files of yours the page uses.
 
-The first line of a copy says which version it was made from. When an update brings another version of that file, yours could break the map. It is not used then, but stays as it is, and the log and `/prettymap reload` say so. Rename it, get a new copy, and make your changes again. If you take the first line out, your file is always used, and you have to look after updates yourself.
+The first line of a copy says which version it was made from. If an update changes the original, your copy is no longer used, because it could break the map. The file stays, and the log and `/prettymap reload` tell you. Rename it, get a new copy and make your changes again. If you remove the first line, your file is always used, and you must check it yourself after updates.
 
-A changed script may need another changed script, or something in your `index.html`. So as soon as one of those cannot be used, none of them is until it is right. `extra.js`, styles and pictures go on.
+Changed scripts and `index.html` can depend on each other. If one of them cannot be used, none of them is used until you fix it. `extra.js`, styles and pictures keep working.
 
-- **Often changed by updates:** `index.html`, `map.css`, `view.js`, `camera.js`, and whatever draws, such as `shaders.js` and `painter.js`. For a few colours do not copy `map.css`, but write a `style.css`.
-- **In `index.html`** keep the comments and lines that the server fills in, such as `<!-- styles of modules -->` and `const known = null;`. Names of files in quotes, such as `"camera.js"`, get an address with the version by themselves.
-- **Reading files from disk** while you try things: the page is in the jar in the folder `web`, or [on GitHub](https://github.com/MCCitiesNetwork/pretty-map/tree/master/src/main/resources/web).
+- **Updates often change** `index.html`, `map.css`, `view.js`, `camera.js`, and the files that draw, such as `shaders.js` and `painter.js`. To change a few colours, write a `style.css` instead of copying `map.css`.
+- **In `index.html`**, keep the comments and lines that the server fills in, such as `<!-- styles of modules -->` and `const known = null;`. File names in quotes, such as `"camera.js"`, automatically get an address with the version.
+- **To read the original files**, open the jar and look in the folder `web`, or see them [on GitHub](https://github.com/MCCitiesNetwork/pretty-map/tree/master/src/main/resources/web).
 
 ## When something is wrong
 
-- **What the server can see** it checks before anybody gets the file: names, sizes, links, places missing in `index.html`, and scripts that load what is not there. It goes on with its own file and says why in the log, after `/prettymap reload` and with `/prettymap page`.
-- **What only a browser can see**, such as a typing mistake in a script, is in the console of the browser. When the map does not start for that reason, the page says that you have changed files, and has a button to open it without them.
-- **To compare**, open the map with `?page=built-in` at the end of the address. That page has nothing of yours but a `style.css` of up to 20 KB. Everybody can open it like that, so your files cannot hide anything from visitors.
-- **To take everything back**, rename the folder `page` and run `/prettymap reload`.
+- **The server checks** names, sizes, links, missing lines in `index.html`, and scripts that import something that does not exist. If a file fails, visitors get the original instead. The reason is in the log, after `/prettymap reload` and in `/prettymap page`.
+- **Other mistakes**, such as a typo in a script, show up in the browser console. If one stops the map from starting, the page says that you have changed files and has a button to open it without them.
+- **To compare**, open the map with `?page=built-in` at the end of the address. That page has none of your files except a `style.css` of up to 20 KB. Everybody can open it, so you cannot use your files to hide anything from visitors.
+- **To undo everything**, rename the `page` folder and run `/prettymap reload`.
 
 ## Browsers and web servers in front
 
-You need not empty any cache. The addresses of all files have a version, as in `page/1a2b3c4d/map.css`, and it changes with every change of yours, so browsers and [Cloudflare](https.md#cloudflare) can keep each for good. Only what you name in `style.css` has no version, and is asked for again after ten seconds. Without any files of yours the page is, to the byte, what it is for everybody else.
+You do not need to clear any cache. Every file has a version in its address, as in `page/1a2b3c4d/map.css`, which changes with every change you make. So browsers and [Cloudflare](https.md#cloudflare) can keep files forever. Only files linked in `style.css` have no version. Browsers ask for those again after ten seconds.
+
+Without files of yours, the page is byte for byte the original.

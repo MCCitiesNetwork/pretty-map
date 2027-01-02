@@ -180,6 +180,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   (`changedFiles`). A choice by command while the map runs reads them with `load` alone, as nothing moves the web server or the worlds then.
 - What visitors and players read goes through `messages.yml` (`Messages`): `say('name', 'English')` or `data-say` on the page, `GameTexts` in the game, `cards.` in modules. The English of the page stands
   in both places, and `MessagesTest` fails when they differ. Write such a text into the page as text, never as HTML. Answers that only admins get stay in the code.
+- Every line in the console names the plugin. What goes through the logger of the plugin does by itself, and answers to commands do through `PrettyMapCommand.tell`, never through `sendMessage` alone.
 - Worlds have their settings by id (`PrettyMap.Wish`), never by place: the list may be in another order after a reload.
 - `PluginFolder` says what lies where: `settings/` is the owner's, `generated/` can be made again. Never write anything into `settings/` but a file that is missing, or
   put anything into `generated/` that an owner would miss. `OldFolder` moves what version 0.1.4 left; each step can be the last before a crash, and `OldFolderTest` tries that.

@@ -1,16 +1,16 @@
-# The layers, and whether people see each before they switch it on. The map can be looked at by town or by nation.
+# Name of each layer, and whether it is on when the map opens.
 layers:
   towns: {name: Towns, shown-at-first: true}
   nations: {name: Nations, shown-at-first: false}
   for-sale: {name: Plots for sale, shown-at-first: false}
   plots: {name: Town plots, shown-at-first: false}
 
-# What everybody who opens the map may see: who leads towns and nations, the names and ranks of residents, banks and taxes.
+# Show leaders and founders, names and ranks of residents, and banks and taxes. Everyone who can open the map sees them.
 leaders: true
 residents: false
 money: false
 
-# Which kinds of plots are there up close. "others" are kinds that another plugin has added. You can name those here as well.
+# Kinds of plots to show up close. others is for kinds added by another plugin. You can also list those here by name.
 plots:
   for-sale: true
   shop: true
@@ -24,11 +24,11 @@ plots:
   default: false
   others: false
 
-# What is on the map: town:Oakford, nation:Northern_Isles or world:world_nether. An empty "only" means all.
+# Filter by town:Oakford, nation:Northern_Isles or world:world_nether. An empty "only" shows all.
 only: []
 hide: []
 
-# Towns and nations have the colours that Towny gives them, or with false one of their own that never changes.
+# of-towny uses the colours from Towny. With false, each town and nation gets a fixed colour.
 colours:
   of-towny: true
   without-nation: "#868e96"
@@ -44,29 +44,29 @@ colours:
   default: "#1c7ed6"
   others: "#868e96"
 
-# A picture of the module (town, capital, ruined, outpost) or of your folder "icons", dot, none, or a colour for a dot.
+# town, capital, ruined, outpost, the name of a picture in settings/icons, dot, none, or a colour for a coloured dot.
 icons:
   town: town
   capital: capital
   ruined: ruined
   outpost: outpost
 
-# When the names at icons show: always, where there is room, or hover, under the mouse only.
+# Show names next to icons: always (where there is room) or hover (under the mouse only).
 icon-names: always
 
-# The outline in pixels, how much the colour covers from 0 to 1, and how large icons are, from 0.5 to 3.
+# Outline width in pixels, fill opacity from 0 to 1, and icon size from 0.5 to 3.
 width: 2
 opacity: 0.25
 size: 1
 
-# From how near icons and plots show, in blocks. Names of nations show from this far away and farther.
+# In blocks. Icons and plots show up to "farthest" away. Names of nations show from "nearest-nations" on.
 farthest:
   towns: 5000
   outposts: 2500
   plots: 600
 nearest-nations: 3000
 
-# A line is left out when something in it is not known or not to be shown. docs/settings.md lists all words in braces.
+# Lines with a placeholder that is empty or hidden are left out. docs/settings.md lists all placeholders.
 texts:
   town: "{town}"
   nation: "{nation}"
@@ -101,11 +101,11 @@ texts:
     - "**Name:** {plot}"
     - "**Owner:** {owner}"
     - "**Town:** {town}"
-  # Other names for kinds of plots, such as shop: Market.
+  # Rename kinds of plots, such as shop: Market.
   kinds: {}
 
-# How prices look, such as "{amount} coins".
+# Price format, such as "{amount} coins".
 currency: "${amount}"
 
-# Most changes show within two seconds. For the others everything is read again after so many seconds.
+# Most changes show within two seconds. Everything is read again this often to catch the rest, in seconds.
 read-again-after: 10

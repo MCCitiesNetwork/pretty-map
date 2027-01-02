@@ -54,7 +54,7 @@ final class ShopMap implements AutoCloseable {
         ShopQueryApi shops = plugin.getServer().getServicesManager().load(ShopQueryApi.class);
         TreasuryApi money = plugin.getServer().getServicesManager().load(TreasuryApi.class);
         if (shops == null || money == null) {
-            throw new IllegalStateException("Treasury runs, but does not let others ask for its shops");
+            throw new IllegalStateException("Treasury is running, but does not share its shops with other plugins");
         }
         return new ShopMap(plugin, map, shops, money, settings);
     }
@@ -124,7 +124,7 @@ final class ShopMap implements AutoCloseable {
     private synchronized void say(@NotNull Throwable problem) {
         if (!this.isClosed && !this.lastProblem.equals(problem.toString())) {
             this.lastProblem = problem.toString();
-            this.plugin.getLogger().log(Level.WARNING, "Could not read the shops. The map keeps those it has.", problem);
+            this.plugin.getLogger().log(Level.WARNING, "Could not read the shops. The old ones stay on the map.", problem);
         }
     }
 

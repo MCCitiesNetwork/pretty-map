@@ -62,10 +62,10 @@ class OwnFilesTest {
 
     @Test
     void oddNamesAreLeftOutAndSaid() throws IOException {
-        Assertions.assertTrue(whyNot("Map.css", "a").contains("small letters"));
-        Assertions.assertTrue(whyNot("Own/map.css", "a").contains("small letters"));
+        Assertions.assertTrue(whyNot("Map.css", "a").contains("lowercase letters"));
+        Assertions.assertTrue(whyNot("Own/map.css", "a").contains("lowercase letters"));
         Files.delete(this.settings.resolve("page/Own"));
-        Assertions.assertTrue(whyNot("a b.css", "a").contains("small letters"));
+        Assertions.assertTrue(whyNot("a b.css", "a").contains("lowercase letters"));
         Assertions.assertTrue(whyNot("notes.php", "a").contains("php"));
         Assertions.assertTrue(whyNot("LICENSE", "a").contains("LICENSE"));
         // The map answers there itself

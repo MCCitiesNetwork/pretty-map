@@ -137,7 +137,7 @@ final class ShopWork {
         this.reading = null;
         this.ticksSinceShow = 0;
         this.hasFailed = true;
-        tell("Could not read the shops of QuickShop-Hikari. The map keeps those it has.", problem);
+        tell("Could not read the shops of QuickShop-Hikari. The old ones stay on the map.", problem);
     }
 
     /** Ends what is being read. */
@@ -195,7 +195,7 @@ final class ShopWork {
             }
         } catch (RuntimeException | Error ex) {
             this.hasFailed = true;
-            tell("Could not show the shops of QuickShop-Hikari. The map keeps those it has.", ex);
+            tell("Could not show the shops of QuickShop-Hikari. The old ones stay on the map.", ex);
         } finally {
             this.isShowing = false;
         }

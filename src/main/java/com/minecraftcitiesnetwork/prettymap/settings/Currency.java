@@ -24,7 +24,7 @@ public record Currency(@NotNull String form) {
         if (form.contains(AMOUNT)) {
             return new Currency(form);
         }
-        reader.problems().accept("currency needs " + AMOUNT + " where the number belongs");
+        reader.problems().accept("currency needs " + AMOUNT + " in the place of the number");
         return new Currency(usual);
     }
 

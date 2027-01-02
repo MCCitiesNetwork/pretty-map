@@ -1,22 +1,22 @@
-# Agrees that the server downloads Minecraft's textures from Mojang, as they are not part of this plugin.
+# Allow the server to download Minecraft's textures from Mojang. The map does not start without this.
 # /prettymap accept does the same.
 accept-mojang-download: false
 
-# How much of one processor core drawing may use. More than 100 uses several: 1000 is ten cores.
-# While a tick of the server takes longer than pause-above-mspt (10 to 50), new land and the pictures of links wait.
+# CPU limit for drawing, in percent of one core. 100 is one core, 1000 is ten.
+# New land and link previews wait while the server's MSPT is above pause-above-mspt (10 to 50).
 core-percent: 50
 pause-above-mspt: 45
 
-# Names of blocks that are never drawn, such as cobweb. Without common ones such as stone one sees into the caves.
+# Blocks that are never drawn, such as cobweb. Hiding common blocks such as stone exposes the caves.
 hide-blocks: []
 
-# Packs with your own textures, as folders or zips, from the server's folder. The first one wins.
+# Your resource packs, as folders or zips, relative to the server folder. The first one wins.
 #  - packs/city.zip
 resource-packs: []
 
-# The name of the map in the game's pause menu, or '' for none. Without this it is the title of the page.
+# Name of the map in the game's pause menu. '' leaves it out. The default is the title in page.yml.
 # game-menu: Our city
 
-# Other names for the command /prettymap. They change with a restart.
+# Other names for /prettymap. Changes need a restart.
 aliases:
   - map

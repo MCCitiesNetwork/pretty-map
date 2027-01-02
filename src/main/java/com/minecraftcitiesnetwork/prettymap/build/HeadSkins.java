@@ -140,7 +140,7 @@ public final class HeadSkins implements AutoCloseable {
             }
         } catch (IOException | RuntimeException ex) {
             this.logger.log(this.hasWarned ? Level.FINE : Level.WARNING,
-                    "Could not get the skin of a head, so it looks like all others for now: " + ex.getMessage());
+                    "Could not get the skin of a head, so it looks like Steve for now: " + ex.getMessage());
             this.hasWarned = true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -189,7 +189,7 @@ public final class HeadSkins implements AutoCloseable {
         }
         if (this.book.count() >= MOST && !this.isFull) {
             this.isFull = true;
-            this.logger.warning("The map knows " + MOST + " skins of heads. All further ones look like the usual head.");
+            this.logger.warning("The map has reached its limit of " + MOST + " head skins, so new ones look like Steve.");
         }
     }
 

@@ -91,7 +91,7 @@ function renew() {
 	if (now === known) return;
 	known = now;
 	const nothing = document.createElement('p'), { scrollTop } = part;
-	nothing.textContent = say('nothing-here', 'Nothing here. Move the map, or switch on more layers.');
+	nothing.textContent = say('nothing-here', 'Nothing here. Move the map or switch on more layers.');
 	part.replaceChildren(...kinds.length ? kinds.map(sectionFor) : [nothing]);
 	part.scrollTop = scrollTop;
 }

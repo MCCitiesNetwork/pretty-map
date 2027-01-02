@@ -144,14 +144,14 @@ public final class MapPictures {
                 this.news++;
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not keep what a map shows. Trying again later.", ex);
+            this.logger.log(Level.WARNING, "Could not save the picture of a map. Trying again later.", ex);
         }
     }
 
     private void warn() {
         if (!this.hasWarned) {
             this.hasWarned = true;
-            this.logger.warning("The map knows " + this.most + " pictures of maps in item frames. All further ones stay empty.");
+            this.logger.warning("The map has reached its limit of " + this.most + " pictures of maps in item frames, so new ones stay empty.");
         }
     }
 

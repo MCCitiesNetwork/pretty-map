@@ -41,7 +41,7 @@ final class CertificateReader {
         Matcher key = KEY.matcher(keyText);
         if (!key.find()) {
             throw new IOException(OLDER_KEY.matcher(keyText).find()
-                    ? files.key() + " holds a key in another format. This turns it into the right one:"
+                    ? files.key() + " holds a key in another format. Convert it with"
                             + " openssl pkcs8 -topk8 -nocrypt -in " + files.key().getFileName() + " -out key.pem"
                     : "There is no private key in " + files.key());
         }
@@ -90,7 +90,7 @@ final class CertificateReader {
         } catch (NoSuchFileException ex) {
             throw new IOException("There is no file " + file, ex);
         } catch (IOException ex) {
-            throw new IOException("The server may not read " + file, ex);
+            throw new IOException("The server has no permission to read " + file, ex);
         }
     }
 }

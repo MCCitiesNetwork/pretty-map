@@ -1,18 +1,18 @@
 # Https and reverse proxies
 
-The map works over plain http, but give it https. Browsers then use HTTP/2, which loads the map faster from far away and lets people open any number of map tabs. With plain http the seventh tab waits for ever. Safari also runs the map several times slower without https.
+The map works over plain http, but https is better. Browsers then use HTTP/2, which loads the map faster over long distances and allows any number of open map tabs. Over plain http, the seventh tab never loads. Safari also runs the map several times slower without https.
 
-There are three ways. Pick the first one that you can use.
+There are several ways to set it up. Use the first one that works for you.
 
-After any change to `web.yml`, `/prettymap reload` is enough. The map moves to its new address at once. If that does not work, it stays at the old one and says why.
+After any change to `web.yml`, run `/prettymap reload`. The map moves to its new address at once. If that fails, it stays at the old one and tells you why.
 
-With any of them, set `link` in `web.yml` to the address that visitors use. Without it, the [pictures that chats show](using.md#links-to-a-place) may not be found: the map then names the address at which the web server in front asked for it. Chats keep what they saw for a while, so try it with a link that is new to them, such as `https://map.example.com/?try=1`.
+Also set `link` in `web.yml` to the address that visitors use. Without it, the map guesses its address from the proxy's request, and the [pictures in chats](using.md#links-to-a-place) can be missing. Chats remember a link for a while, so test with one they have not seen, such as `https://map.example.com/?try=1`.
 
 ## Cloudflare
 
-For servers whose website is on Cloudflare already, also when your host runs nothing but Minecraft for you.
+Use this if your domain is already on Cloudflare. It also works if your host only runs Minecraft for you.
 
-1. In Cloudflare, under SSL/TLS, Origin Server, create a certificate for `map.example.com`. Save its two parts next to your server as `map-cert.pem` and `map-key.pem`.
+1. In Cloudflare, under SSL/TLS, Origin Server, create a certificate for `map.example.com`. Save its two parts in your server's folder as `map-cert.pem` and `map-key.pem`.
 2. Name them in `web.yml`:
 
    ```yaml
@@ -23,8 +23,7 @@ For servers whose website is on Cloudflare already, also when your host runs not
 3. Under DNS, add `map` with the address of your server, and leave the proxy on.
 4. Under Rules, Origin Rules, send `map.example.com` to the port of the map, 8110.
 5. Under SSL/TLS, set the encryption to Full (strict).
-
-6. Under Caching, Cache Rules, create a rule, so that Cloudflare keeps copies of the map's files. They then come from near the visitor, and your server sends out less. Edit the expression:
+6. Under Caching, Cache Rules, create a rule so that Cloudflare caches the map's files. They then load from near the visitor, and your server sends less. Edit the expression:
 
    ```
    (http.host eq "map.example.com" and (starts_with(http.request.uri.path, "/data/") or starts_with(http.request.uri.path, "/page/")))
@@ -32,11 +31,11 @@ For servers whose website is on Cloudflare already, also when your host runs not
 
    Choose "Eligible for cache", and as Edge TTL "Use cache-control header if present, bypass cache if not". Put the rule last.
 
-What changes on the map still shows up at once: a new version of a file has a new address. Markers, and where players are, never come from a copy.
+Changes on the map still show at once, because a new version of a file has a new address. Markers and player positions are never cached.
 
 ### Who visits
 
-The [API](api.md#limits-and-errors) counts how often each visitor asks. To tell visitors apart behind Cloudflare, write all ranges from [cloudflare.com/ips](https://www.cloudflare.com/ips/) into `web.yml`:
+The [API](api.md#limits-and-errors) limits how often each visitor can ask. To tell visitors apart behind Cloudflare, add all ranges from [cloudflare.com/ips](https://www.cloudflare.com/ips/) to `web.yml`:
 
 ```yaml
 trusted-proxies:
@@ -47,7 +46,7 @@ trusted-proxies:
 
 ## Caddy
 
-For a computer on which you can run other programs. Caddy gets and renews the certificate by itself. This is the whole `Caddyfile`:
+Use this if you can run other programs on the computer. Caddy gets and renews the certificate by itself. This is the whole `Caddyfile`:
 
 ```
 map.example.com {
@@ -55,9 +54,9 @@ map.example.com {
 }
 ```
 
-Set `address: 127.0.0.1` in `web.yml`, so that nobody gets past Caddy. If Caddy runs on another computer, protect the way between the two.
+Set `address: 127.0.0.1` in `web.yml`, so that nobody can bypass Caddy. If Caddy runs on another computer, secure the connection between the two.
 
-The map can also live in a folder of a website:
+To put the map in a subfolder of a website:
 
 ```
 example.com {
@@ -79,17 +78,17 @@ location /map/ {
 }
 ```
 
-The last line tells the map who asks, for the limits of its [API](api.md#limits-and-errors). With Cloudflare in front of nginx, write `$proxy_add_x_forwarded_for` instead of `$remote_addr`, and [name Cloudflare](#who-visits) in `web.yml`.
+The last line tells the map who the visitor is, for the limits of the [API](api.md#limits-and-errors). If Cloudflare is in front of nginx, write `$proxy_add_x_forwarded_for` instead of `$remote_addr`, and [add Cloudflare's addresses](#who-visits) to `web.yml`.
 
-nginx has to allow HTTP/2 for its visitors: `http2 on;` next to `listen 443 ssl;`.
+Turn on HTTP/2 for visitors: `http2 on;` next to `listen 443 ssl;`.
 
 ## A certificate of your own
 
-Without anything in front, name the files of your certificate in `web.yml`, such as those that certbot makes:
+Without a proxy, name your certificate files in `web.yml`, for example those from certbot:
 
 ```yaml
 certificate: /etc/letsencrypt/live/map.example.com/fullchain.pem
 certificate-key: /etc/letsencrypt/live/map.example.com/privkey.pem
 ```
 
-The Minecraft server has to be allowed to read both. A renewed certificate is taken within an hour, without a restart. Who comes to the port with plain http is sent on to https.
+The Minecraft server must be able to read both files. It picks up a renewed certificate within an hour, without a restart. Visitors who open the port with plain http are redirected to https.

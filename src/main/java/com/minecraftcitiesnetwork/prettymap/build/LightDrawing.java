@@ -241,7 +241,7 @@ final class LightDrawing {
         try {
             this.files.forgetNotes();
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Some lamps will stay as they are on the map at night", ex);
+            this.logger.log(Level.WARNING, "Could not delete the old lights, so some lamps may stay wrong at night.", ex);
         }
         lookAgain();
     }

@@ -24,7 +24,7 @@ record Round<W>(@NotNull Supplier<List<W>> worlds, @NotNull Executor worker, @No
             try {
                 this.work.accept(now);
             } catch (RuntimeException ex) {
-                this.logger.log(Level.WARNING, "Could not read the plots from Realty. The map keeps those it has.", ex);
+                this.logger.log(Level.WARNING, "Could not read the plots from Realty. The old ones stay on the map.", ex);
             }
         });
     }

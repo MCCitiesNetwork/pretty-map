@@ -108,7 +108,7 @@ final class TownMap implements AutoCloseable {
             } catch (RuntimeException | Error ex) {
                 TownMap.this.isShowing = false;
                 TownMap.this.toRead.failed();
-                tell("Could not read the towns of Towny. The map keeps those it has.", ex);
+                tell("Could not read the towns of Towny. The old ones stay on the map.", ex);
             }
             TownMap.this.reading = null;
             return false;
@@ -139,7 +139,7 @@ final class TownMap implements AutoCloseable {
                 tell("", null);
             } catch (RuntimeException | Error ex) {
                 TownMap.this.toRead.failed();
-                tell("Could not show the towns of Towny. The map keeps those it has.", ex);
+                tell("Could not show the towns of Towny. The old ones stay on the map.", ex);
             } finally {
                 TownMap.this.isShowing = false;
             }
@@ -205,7 +205,7 @@ final class TownMap implements AutoCloseable {
         } catch (RuntimeException | Error ex) {
             this.reading = null;
             this.toRead.failed();
-            tell("Could not read the towns of Towny. The map keeps those it has.", ex);
+            tell("Could not read the towns of Towny. The old ones stay on the map.", ex);
         }
     }
 

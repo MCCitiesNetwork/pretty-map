@@ -125,7 +125,7 @@ public final class Packs {
             if (added.isEmpty()) {
                 throw ex;
             }
-            this.logger.log(Level.WARNING, "Drawing without the resource packs of modules, as one cannot be read.", ex);
+            this.logger.log(Level.WARNING, "Could not read a resource pack of a module, so the map is drawn without those packs.", ex);
             return new Assets(own, this.logger);
         }
     }

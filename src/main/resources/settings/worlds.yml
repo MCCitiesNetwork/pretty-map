@@ -1,4 +1,4 @@
-# The worlds on the map, and the piece of each that is shown. The page opens with the first one.
+# Worlds on the map, and the area of each, in blocks. The page opens with the first one.
 worlds:
   - world: world
     title: Overworld
@@ -6,24 +6,24 @@ worlds:
     middle-z: 0
     radius: 3000
 
-# Another world goes below the first one. This one has most of what a world can have; only its name is needed.
+# Add more worlds below the first one. Only "world" is required. Most of the other settings are in this example.
 #  - world: minecraft:the_nether
 #    title: Nether
 #    middle-x: 0
 #    middle-z: 0
 #    radius: 500
-#    radius-z: 300      # gives the map corners: radius then goes west and east, and radius-z north and south
-#    kind: roofed       # land, roofed as the Nether, or floating as the End. Without it the map finds out itself
-#    roof: 100          # a roofed world is cut open at this height
-#    caves-deep: 30     # how many blocks you can look into caves, 1 to 30
-#    globe: part        # curves into a ball from afar. whole is for the map of a whole planet
-#    start:             # how it looks when somebody opens it: the place in the middle, and how many blocks fit in
+#    radius-z: 300      # makes the area a rectangle: radius is then west and east, radius-z north and south
+#    kind: roofed       # land, roofed (like the Nether) or floating (like the End). Detected if left out
+#    roof: 100          # roofed worlds are cut open at this height
+#    caves-deep: 30     # how many blocks deep you can see into caves, 1 to 30
+#    globe: part        # curves the world into a ball when zoomed out. Use whole for a map of a whole planet
+#    start:             # the view when someone opens the world: its centre, and how many blocks fit in the window
 #      x: 0
 #      z: 0
 #      blocks: 1500
 #      view: flat       # flat, angled, 3d or free-flight
-#      turn: 0          # degrees to the right, unless the map is only flat
-#    sky: '#a9cdea'     # around the city and far away
-#    brightness: 100    # in percent
-#    nearest: 20        # how close and how far away anybody can go, counted like blocks above
+#      turn: 0          # degrees clockwise from north: 90 puts east at the top. Ignored with only-flat
+#    sky: '#a9cdea'     # colour around the world and in the distance
+#    brightness: 100    # percent
+#    nearest: 20        # closest and farthest zoom, in blocks like "blocks" above
 #    farthest: 4000

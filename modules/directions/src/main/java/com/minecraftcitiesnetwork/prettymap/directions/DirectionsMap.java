@@ -76,7 +76,7 @@ final class DirectionsMap implements AutoCloseable {
             // Said once, not every minute
             if (!this.lastProblem.equals(ex.toString())) {
                 this.lastProblem = ex.toString();
-                this.plugin.getLogger().log(Level.WARNING, "Could not read the lines of Directions. The map keeps those it has.", ex);
+                this.plugin.getLogger().log(Level.WARNING, "Could not read the lines of Directions. The old ones stay on the map.", ex);
             }
         }
     }

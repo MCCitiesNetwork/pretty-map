@@ -24,8 +24,8 @@ class SkinWebsitesTest {
     @Test
     void whatMakesNoSenseIsTheUsualOne() {
         Assertions.assertEquals(SkinWebsites.USUAL, SkinWebsites.of("https://example.org/{skin}", "https://example.org/{player}", this.problems::add));
-        Assertions.assertEquals(List.of("heads-from has to be an address with {player} in it, or none",
-                "skins-from has to be an address with {skin} in it, or none"), this.problems);
+        Assertions.assertEquals(List.of("heads-from must be an address with {player} in it, or none",
+                "skins-from must be an address with {skin} in it, or none"), this.problems);
     }
 
     @Test

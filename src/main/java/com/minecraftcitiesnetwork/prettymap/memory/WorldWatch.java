@@ -48,8 +48,8 @@ public final class WorldWatch {
                 plugin.getServer().getPluginManager().registerEvents(watch, plugin);
                 return watch;
             } catch (ReflectiveOperationException | RuntimeException ex) {
-                plugin.getLogger().log(Level.INFO, "This server keeps its chunks in a way that the map does not know."
-                        + " Changes by commands and some plugins show later.", ex);
+                plugin.getLogger().log(Level.INFO, "Changes by commands and some plugins will show on the map later,"
+                        + " because this server version stores its chunks differently.", ex);
             }
         }
         EventWatch watch = new EventWatch(world, names, details);
@@ -67,8 +67,8 @@ public final class WorldWatch {
         try {
             return ServerMaps.find();
         } catch (ReflectiveOperationException | RuntimeException ex) {
-            plugin.getLogger().log(Level.INFO, "This server keeps what maps show in a way that is not known."
-                    + " Maps in item frames show what is on them once the server has saved them.", ex);
+            plugin.getLogger().log(Level.INFO, "Maps in item frames will change only after the server has saved them,"
+                    + " because this server version stores them differently.", ex);
             return null;
         }
     }

@@ -36,7 +36,7 @@ public final class ChunkyBorderModule extends SimplePluginModule<PrettyMapPlugin
         try {
             this.shown = BorderMap.start(plugin, this.settings.now());
         } catch (LinkageError error) {
-            throw new IllegalStateException("This version of ChunkyBorder does not fit the module", error);
+            throw new IllegalStateException("The module chunkyborder does not support this version of ChunkyBorder", error);
         }
     }
 

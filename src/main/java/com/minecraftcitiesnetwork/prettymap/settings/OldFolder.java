@@ -51,8 +51,7 @@ public final class OldFolder {
             delete(unfinished);
             writeSettings(unfinished);
             Files.move(unfinished, this.folder.settings(), StandardCopyOption.ATOMIC_MOVE);
-            this.logger.info("Your settings are now in " + this.folder.settings() + ", in a file for each subject. The files from before are in "
-                    + this.folder.settings().resolve(AWAY) + ". Whatever the plugin makes itself is in " + this.folder.generated() + ".");
+            this.logger.info("Moved your settings to " + this.folder.settings() + ". The old files are in " + this.folder.settings().resolve(AWAY) + ".");
         }
         moveGenerated();
         putAway();
@@ -127,7 +126,7 @@ public final class OldFolder {
             Files.createDirectories(to.getParent());
             Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException ex) {
-            this.logger.warning("Could not move " + from + " to " + to + ", so it stays there. (" + ex + ")");
+            this.logger.warning("Could not move " + from + " to " + to + ". (" + ex + ")");
         }
     }
 
@@ -150,7 +149,7 @@ public final class OldFolder {
 
     private void putAway(@NotNull Path from, @NotNull Path to) {
         if (Files.exists(from) && Files.exists(to)) {
-            this.logger.warning("Nothing reads " + from + " any more. Your settings are in " + this.folder.settings() + ".");
+            this.logger.warning(from + " is no longer used. Your settings are in " + this.folder.settings() + ".");
         } else {
             moveTo(from, to);
         }

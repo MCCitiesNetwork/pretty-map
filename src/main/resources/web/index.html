@@ -33,7 +33,7 @@ const sorry = (text, details = '') => {
 	// <own files>
 	if (ownFiles?.names.length) {
 		const { names } = ownFiles, few = 6;
-		add(box, 'p', `${say('own-files', 'The owner of this page has changed it with files of their own:')} ${names.slice(0, few).join(', ')}${names.length > few ? ' …' : ''}`);
+		add(box, 'p', `${say('own-files', 'The owner of this server has changed this page with these files:')} ${names.slice(0, few).join(', ')}${names.length > few ? ' …' : ''}`);
 		row.style.flexWrap = 'wrap';
 		add(row, 'button', say('without-own-files', 'Open it without them')).onclick = () => {
 			location.search = [...location.search.slice(1).split('&').filter(Boolean), 'page=built-in'].join('&');

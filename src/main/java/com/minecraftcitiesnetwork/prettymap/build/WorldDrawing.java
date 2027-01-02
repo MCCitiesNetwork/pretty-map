@@ -249,7 +249,7 @@ final class WorldDrawing {
         List<ChunkLedger.Place> lost = this.ledger.drawn().stream()
                 .filter(patch -> withoutProps.contains(patch) || this.ground.isLost(patch.x(), patch.z())).toList();
         if (!lost.isEmpty()) {
-            this.logger.warning("A file of the map of " + this.world.id() + " was broken or gone. Drawing " + lost.size() + " places again.");
+            this.logger.warning("A file of the map of " + this.world.id() + " was broken or missing. Drawing " + lost.size() + " places again.");
             // The files of that land are written before the ledger is, so after a kill in between only this tells of it
             note(lost.stream().map(patch -> new ChunkPlace(patch.x() * CHUNKS + CHUNKS / 2, patch.z() * CHUNKS + CHUNKS / 2)).collect(Collectors.toSet()));
             for (ChunkLedger.Place patch : lost) {
@@ -959,7 +959,7 @@ final class WorldDrawing {
         this.broken.add(place);
         this.ledger.drawn().remove(place);
         this.logger.log(Level.SEVERE, "Could not draw " + this.world.id() + " at block " + place.x() * Patch.SIZE
-                + ", " + place.z() * Patch.SIZE + ". Drawing the rest without it.", ex);
+                + ", " + place.z() * Patch.SIZE + ", so the map leaves that place out.", ex);
     }
 
     /**
@@ -1096,7 +1096,7 @@ final class WorldDrawing {
         if (fail(place) < TRIES) {
             return true;
         }
-        this.logger.log(Level.WARNING, "Drawing the map without some chunks that cannot be read.", chunks.failure());
+        this.logger.log(Level.WARNING, "Could not read some chunks, so the map leaves them out.", chunks.failure());
         return false;
     }
 
@@ -1147,7 +1147,7 @@ final class WorldDrawing {
             fail(place);
             // What was written before that counts as the same the next time
             this.pictures.touch(place.x(), place.z());
-            this.logger.log(Level.WARNING, "Could not write a piece of the map. Trying again later.", ex);
+            this.logger.log(Level.WARNING, "Could not write a file of the map. Trying again later.", ex);
             return false;
         }
     }
@@ -1271,7 +1271,7 @@ final class WorldDrawing {
                 drawFromAfar(false);
             }
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not write the map from afar. Trying again later.", ex);
+            this.logger.log(Level.WARNING, "Could not write the distant view of the map. Trying again later.", ex);
         }
         if (!this.areLooksUnsent && this.unsentTops.isEmpty() && (this.unsent.isEmpty() || now < showDue())) {
             return;
@@ -1321,12 +1321,12 @@ final class WorldDrawing {
                     this.isUnsaved = true;
                 }
                 if (this.outside.isEmpty()) {
-                    this.logger.info("Deleted what the map of " + this.world.id() + " had of land that is outside of it now.");
+                    this.logger.info("Deleted everything outside the new area of the map of " + this.world.id() + ".");
                 }
             }
             return !this.outside.isEmpty();
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not delete all land that is outside the map now. Trying again after the next start.", ex);
+            this.logger.log(Level.WARNING, "Could not delete everything outside the new area of the map. Trying again after the next start.", ex);
             return true;
         }
     }
@@ -1387,7 +1387,7 @@ final class WorldDrawing {
         try {
             return this.store.tidy(now);
         } catch (IOException ex) {
-            this.logger.log(Level.WARNING, "Could not pack a file of the map again. It stays as it is.", ex);
+            this.logger.log(Level.WARNING, "Could not compress a file of the map, so it stays as it is.", ex);
             return true;
         }
     }

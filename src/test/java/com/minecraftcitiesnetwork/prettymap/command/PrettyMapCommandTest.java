@@ -20,7 +20,9 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -125,8 +127,8 @@ class PrettyMapCommandTest {
         dispatcher.execute("prettymap layers", moderator.source());
         dispatcher.execute("prettymap pause", moderator.source());
         dispatcher.execute("prettymap", moderator.source());
-        Assertions.assertEquals(List.of("The layers of the map, by their ids:\n:shops  Shops\nrealty:plots  Plots", "The map is starting.",
-                "You may not do this."), moderator.heard.stream().map(PrettyMapCommandTest::text).toList());
+        Assertions.assertEquals(List.of("[PrettyMap] Layers of the map:\n[PrettyMap] :shops  Shops\n[PrettyMap] realty:plots  Plots",
+                "[PrettyMap] The map is starting.", "[PrettyMap] You don't have permission to do this."), moderator.heard.stream().map(PrettyMapCommandTest::text).toList());
     }
 
     private static @NotNull List<String> answers(@NotNull MapOwner owner, @NotNull String command, @NotNull String... permissions)
@@ -141,15 +143,32 @@ class PrettyMapCommandTest {
     @Test
     void adminsHearOfFilesThatTheMapDoesNotFollowYet() throws CommandSyntaxException {
         String[] admin = {"prettymap.use", "prettymap.moderate", "prettymap.admin"};
-        String one = "web.yml has changed since the last start or reload. For the map to follow it, use /prettymap reload";
+        String one = "[PrettyMap] web.yml changed since the last start or reload. To apply that, use /prettymap reload";
         for (String command : new String[] {"prettymap", "prettymap status"}) {
-            Assertions.assertEquals(List.of("The map is starting.", one), answers(owner("web.yml"), command, admin));
-            Assertions.assertEquals(List.of("The map is starting."), answers(owner(), command, admin));
+            Assertions.assertEquals(List.of("[PrettyMap] The map is starting.", one), answers(owner("web.yml"), command, admin));
+            Assertions.assertEquals(List.of("[PrettyMap] The map is starting."), answers(owner(), command, admin));
         }
-        Assertions.assertEquals("page.yml, web.yml have changed since the last start or reload. For the map to follow them, use /prettymap reload",
+        Assertions.assertEquals("[PrettyMap] page.yml, web.yml changed since the last start or reload. To apply that, use /prettymap reload",
                 answers(owner("page.yml", "web.yml"), "prettymap status", admin).getLast());
-        Assertions.assertEquals(List.of("The map is starting."), answers(owner("web.yml"), "prettymap status", "prettymap.moderate"),
+        Assertions.assertEquals(List.of("[PrettyMap] The map is starting."), answers(owner("web.yml"), "prettymap status", "prettymap.moderate"),
                 "who cannot reload hears nothing of it");
+    }
+
+    /** Players see who answers by what they typed. */
+    @Test
+    void onlyTheConsoleReadsTheNameOfThePlugin() {
+        Component lines = Component.text("One").appendNewline().append(Component.text("Two\nThree", NamedTextColor.AQUA));
+        Assertions.assertEquals("[PrettyMap] One\n[PrettyMap] Two\n[PrettyMap] Three", told(CommandSender.class, lines));
+        Assertions.assertEquals("One\nTwo\nThree", told(Player.class, lines));
+    }
+
+    private static @NotNull String told(@NotNull Class<? extends CommandSender> kind, @NotNull Component text) {
+        List<Component> heard = new ArrayList<>();
+        PrettyMapCommand.tell(kind.cast(Proxy.newProxyInstance(kind.getClassLoader(), new Class<?>[] {kind}, (proxy, method, arguments) -> {
+            heard.add((Component) arguments[0]);
+            return null;
+        })), text);
+        return text(heard.getFirst());
     }
 
     private static @NotNull String text(@NotNull Component component) {

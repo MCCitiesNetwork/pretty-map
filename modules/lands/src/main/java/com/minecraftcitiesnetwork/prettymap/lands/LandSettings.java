@@ -59,7 +59,7 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
                     return which;
                 }
             }
-            reader.problems().accept("admin-lands has to be all, listed or none");
+            reader.problems().accept("admin-lands must be all, listed or none");
             return LISTED;
         }
     }
@@ -68,7 +68,7 @@ record LandSettings(@NotNull Map<LandLayer, Head> layers, boolean showsOwners, b
     private static int secondsHeld(@NotNull ConfigurationNode from, @NotNull SettingReader reader) {
         int seconds = from.empty() ? 0 : from.getInt(-1);
         if (seconds < 0) {
-            reader.problems().accept("show-changes-every has to be a number of seconds, or 0, so changes show at once");
+            reader.problems().accept("show-changes-every must be a number of seconds or 0, so 0 is used");
         }
         return Math.max(0, seconds);
     }

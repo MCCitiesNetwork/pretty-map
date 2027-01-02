@@ -18,16 +18,16 @@ class VisitsTest {
     void anAddressOfTheInternetCountsAsOutside() {
         Assertions.assertTrue(new Visits().describe().startsWith("Nobody"));
         for (String outside : new String[] {"8.8.8.8", "100.1.2.3", "2606:4700::1"}) {
-            Assertions.assertEquals("It was opened from outside.", after(outside, null), outside);
-            Assertions.assertEquals("It was opened from outside.", after("127.0.0.1", outside + ", 10.0.0.1"), outside);
+            Assertions.assertEquals("It was opened from outside your network.", after(outside, null), outside);
+            Assertions.assertEquals("It was opened from outside your network.", after("127.0.0.1", outside + ", 10.0.0.1"), outside);
         }
     }
 
     @Test
     void privateNetworksDoNot() {
         for (String inside : new String[] {"127.0.0.1", "10.0.0.162", "192.168.1.4", "172.17.0.1", "100.64.0.9", "::1", "fd00::7", "fe80::1"}) {
-            Assertions.assertTrue(after(inside, null).startsWith("So far only"), inside);
+            Assertions.assertTrue(after(inside, null).startsWith("Nobody outside"), inside);
         }
-        Assertions.assertTrue(after("127.0.0.1", "nobody knows").startsWith("So far only"));
+        Assertions.assertTrue(after("127.0.0.1", "nobody knows").startsWith("Nobody outside"));
     }
 }

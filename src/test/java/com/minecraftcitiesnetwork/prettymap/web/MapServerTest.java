@@ -462,9 +462,9 @@ class MapServerTest {
         get("/map.json");
         Assertions.assertTrue(this.server.visits().describe().startsWith("Nobody"));
         get("/");
-        Assertions.assertTrue(this.server.visits().describe().startsWith("So far only"));
+        Assertions.assertTrue(this.server.visits().describe().startsWith("Nobody outside"));
         get("/", "X-Forwarded-For", "8.8.8.8");
-        Assertions.assertEquals("It was opened from outside.", this.server.visits().describe());
+        Assertions.assertEquals("It was opened from outside your network.", this.server.visits().describe());
     }
 
     @Test

@@ -145,7 +145,7 @@ final class WarpMap implements AutoCloseable {
                 WarpMap.this.toRead.succeeded(this.when);
             } catch (RuntimeException | Error ex) {
                 WarpMap.this.toRead.failed();
-                WarpMap.this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The map keeps those it has.", ex);
+                WarpMap.this.logger.log(Level.WARNING, "Could not show the warps of PlayerWarps. The old ones stay on the map.", ex);
             }
         }
     }
@@ -242,7 +242,7 @@ final class WarpMap implements AutoCloseable {
     private void tell(@NotNull Throwable problem) {
         if (!this.lastProblem.equals(problem.toString())) {
             this.lastProblem = problem.toString();
-            this.logger.log(Level.WARNING, "Could not read the warps of PlayerWarps. The map keeps those it has.", problem);
+            this.logger.log(Level.WARNING, "Could not read the warps of PlayerWarps. The old ones stay on the map.", problem);
         }
     }
 

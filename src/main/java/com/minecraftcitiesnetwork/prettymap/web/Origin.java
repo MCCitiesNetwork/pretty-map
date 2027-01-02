@@ -42,7 +42,7 @@ record Origin(@NotNull String version, @NotNull String hash) {
             return original;
         }
         String said = "Made from " + name + " of PrettyMap " + version + ", " + hashOf(original)
-                + ". Leave this line here: by it the map knows when an update has another one";
+                + ". Keep this line. It tells the map when an update changes the original";
         byte[] line = ((isMarkup ? "<!-- " + said + " -->" : "/* " + said + " */") + "\n").getBytes(StandardCharsets.UTF_8);
         byte[] copy = Arrays.copyOf(line, line.length + original.length);
         System.arraycopy(original, 0, copy, line.length, original.length);

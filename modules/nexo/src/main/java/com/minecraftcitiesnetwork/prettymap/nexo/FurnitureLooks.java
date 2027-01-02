@@ -65,7 +65,7 @@ final class FurnitureLooks {
             return this.known.computeIfAbsent(this.notes.of(stranger.getPersistentDataContainer()),
                     key -> Optional.ofNullable(ask(asIfInWorld(stranger)))).orElse(null);
         } catch (IOException | RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Left out a piece of furniture whose notes cannot be read.", ex);
+            this.logger.log(Level.WARNING, "Could not read a piece of furniture, so the map leaves it out.", ex);
             return null;
         }
     }
@@ -86,7 +86,7 @@ final class FurnitureLooks {
             return new Look(mechanic.getItemID(), lookOf(item, own, properties.getDisplayTransform().name()).toString(),
                     FurnitureMechanic.Companion.placedLocalOffset(entity), pose);
         } catch (RuntimeException ex) {
-            this.logger.log(Level.WARNING, "Left out a kind of furniture that Nexo could not describe.", ex);
+            this.logger.log(Level.WARNING, "Nexo could not describe a kind of furniture, so the map leaves it out.", ex);
             return null;
         }
     }

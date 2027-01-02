@@ -78,8 +78,8 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
         ConfigurationNode settings = Files.notExists(this.live) ? bundled.copy() : readLive();
         List<String> missing = ConfigKeyGaps.missingKeys(bundled, settings);
         if (!missing.isEmpty()) {
-            this.logger.warning(this.live + " is missing settings added in this version: " + missing + ". See "
-                    + this.reference + ".");
+            this.logger.warning(this.live + " does not have these new settings, so their defaults are used: " + String.join(", ", missing) + ". "
+                    + this.reference + " explains them.");
         }
         return settings;
     }
@@ -136,8 +136,8 @@ public record SettingsFile(@NotNull Path live, @NotNull Path reference,
             Files.createDirectories(file.getParent());
             Files.write(file, bytes);
         } catch (IOException ex) {
-            this.logger.warning("The server may not write " + file + ". Make its folder belong to the user that the server "
-                    + "runs as. (" + ex + ")");
+            this.logger.warning("The server has no permission to write " + file + ". Make the user that runs the server the owner of its "
+                    + "folder. (" + ex + ")");
         }
     }
 }

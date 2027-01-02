@@ -27,10 +27,10 @@ public final class Visits {
     /** For the owner of the server. */
     public @NotNull String describe() {
         if (this.fromOutside) {
-            return "It was opened from outside.";
+            return "It was opened from outside your network.";
         }
-        return this.fromInside ? "So far only its own network has opened it."
-                : "Nobody has opened it since the start. On a rented server, your host may have to give you a port for it.";
+        return this.fromInside ? "Nobody outside your network has opened it yet."
+                : "Nobody has opened it since the start.";
     }
 
     /** Whether it is neither on this computer nor in its own network. */

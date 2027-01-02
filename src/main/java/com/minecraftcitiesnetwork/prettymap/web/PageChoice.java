@@ -52,7 +52,7 @@ final class PageChoice {
         if (wrong != null) {
             for (String name : together) {
                 if (this.used.containsKey(name)) {
-                    leaveOut(name, "It waits until " + wrong + " is right, as scripts and index.html may need each other.");
+                    leaveOut(name, "It is used once " + wrong + " is fixed, because scripts and index.html may need each other.");
                 }
             }
         }
@@ -78,19 +78,19 @@ final class PageChoice {
 
     private @Nullable String whyNot(@NotNull String name, @NotNull OwnFile file, byte @NotNull [] original) {
         if (file.origin() != null && !file.origin().hash().equals(Origin.hashOf(original))) {
-            return "It was made from the one of version " + file.origin().version() + ", and there is a newer one now. Rename yours, use /prettymap page "
-                    + name + ", and make your changes again in the new file.";
+            return "It is a copy from version " + file.origin().version() + ", and the original has changed since. Rename it, get a new copy with /prettymap page "
+                    + name + ", and make your changes there again.";
         }
         if (name.equals(PageEdition.INDEX)) {
             String page = PageEdition.textOf(file.content());
             String place = PageEdition.missingPlace(page);
             if (place != null) {
-                return "It lacks the line " + place + ", where the server fills something in.";
+                return "The line " + place + " is missing.";
             }
             Matcher names = PageEdition.SCRIPT.matcher(page);
             while (names.find()) {
                 if (find(names.group(3)) == null) {
-                    return "It loads " + names.group(3) + ", which is not there.";
+                    return "It loads " + names.group(3) + ", which does not exist.";
                 }
             }
         }
@@ -110,14 +110,14 @@ final class PageChoice {
         for (OwnFile.Load load : file.loads()) {
             byte[] content = find(load.file());
             if (content == null) {
-                return name + " loads " + load.file() + ", which is not there.";
+                return name + " loads " + load.file() + ", which does not exist.";
             }
             String text = new String(content, StandardCharsets.UTF_8);
             // Browsers make a script out of other files themselves
             for (String wanted : load.file().endsWith(".js") ? load.names() : List.<String>of()) {
                 // It may give out a name in many ways, but never without writing it down, unless it hands on all of another one
                 if (!text.contains("export *") && !Pattern.compile("(?<![\\w$])" + Pattern.quote(wanted) + "(?![\\w$])").matcher(text).find()) {
-                    return name + " takes " + wanted + " from " + load.file() + ", which has nothing of that name.";
+                    return name + " imports " + wanted + " from " + load.file() + ", which does not export it.";
                 }
             }
             OwnFile next = this.used.get(load.file());

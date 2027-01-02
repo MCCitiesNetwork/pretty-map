@@ -1,15 +1,15 @@
-# For each kind of transport: a picture of the module (train, bus) or of your folder "icons", dot, none, or a colour.
+# Icon for each kind of transport: train, bus, the name of a picture in settings/icons, dot, none, or a colour for a coloured dot.
 icons:
   train: train
   bus: bus
   other: dot
 
-# How large they are, from 0.5 to 3, and from how near they show, in blocks.
+# Icon size from 0.5 to 3, and the distance in blocks up to which stops show.
 size:
   other: 1
 farthest:
   train: 8000
   other: 2000
 
-# The files of Directions are read again after so many seconds, at least 10.
+# How often stops are updated, in seconds. At least 10.
 read-again-after: 60

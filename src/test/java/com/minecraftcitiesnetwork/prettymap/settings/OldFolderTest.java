@@ -95,7 +95,7 @@ class OldFolderTest {
                 "settings/worlds.yml"), List.copyOf(now.keySet()));
         Assertions.assertEquals("other-plots: true # mine", now.get("settings/modules/realty.yml"), "as its owner wrote it");
         Assertions.assertEquals("layers: {} # mine", now.get("settings/markers.yml"));
-        Assertions.assertTrue(now.get("settings/web.yml").contains("# Where the map can be opened"), "with what it says about each setting");
+        Assertions.assertTrue(now.get("settings/web.yml").contains("# Address that players open"), "with what it says about each setting");
         PrettyMapSettings settings = new SettingsLoader(this.folder, LOGGER).load().with(new Choices(this.folder));
         Assertions.assertEquals("it's $1", settings.page().title());
         Assertions.assertTrue(settings.server().acceptMojangDownload());

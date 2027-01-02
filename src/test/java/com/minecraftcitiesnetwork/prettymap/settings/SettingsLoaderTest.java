@@ -102,7 +102,7 @@ class SettingsLoaderTest {
         } finally {
             Assertions.assertTrue(this.folder.toFile().setWritable(true));
         }
-        Assertions.assertTrue(warnings.stream().anyMatch(warning -> warning.contains("may not write")), warnings.toString());
+        Assertions.assertTrue(warnings.stream().anyMatch(warning -> warning.contains("no permission to write")), warnings.toString());
     }
 
     @Test
