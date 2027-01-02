@@ -9,6 +9,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   every push. Its two files run at once, each with a Chrome and a city of its own. Keep it to about ten checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
 - Tests run side by side in one JVM (`atOnce` in `build.gradle.kts`): classes at once, and the methods of those that say `@Execution(CONCURRENT)`. What works against the clock gets
   `@Tag("clock")`, as `MapWorkerTest` has: then it runs in `./gradlew clockTest`, part of `build`, after the others and all at once, as it mostly waits.
+- `PluginStandIn` runs a module in tests without a server, and `StandIn` stands in for classes of other plugins as well. `tickUntil` passes millions of ticks in a second, so such a test needs
+  `read-again-after: 100000000`, or the regular reading hides that an event did nothing. Do not go higher: times 20 it has to fit into an int.
 - On GitHub five parts run on five computers (`.github/workflows/build.yml`), and the job `build` says whether all have passed. `-Pprettymap.part` picks one of the parts of `test`.
 - `anvil` reads region files, `city` finds out what can be seen, `shape` reads models and textures, `store` writes the
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
