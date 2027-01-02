@@ -171,7 +171,6 @@ final class WorldDrawing {
     private long lastGround;
     private boolean isChangeUnsent;
     private boolean isUnsaved;
-    private int missed;
 
     /**
      * @param isWatched whether any page is open that shows this world
@@ -885,7 +884,6 @@ final class WorldDrawing {
                     notice(now);
                 }
                 if (check(new ChunkPlace(x, z), now) && !isFirst) {
-                    this.missed++;
                     this.logger.fine("Only the saved file showed what was built in chunk " + x + ", " + z);
                 }
             } catch (IOException ex) {
@@ -894,11 +892,6 @@ final class WorldDrawing {
             }
         }
         return isComplete;
-    }
-
-    /** How often a change was only found after the server had saved it. */
-    int missed() {
-        return this.missed;
     }
 
     private static @NotNull ChunkLedger.Place patchOf(int chunkX, int chunkZ) {

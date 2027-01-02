@@ -459,12 +459,11 @@ class MapServerTest {
 
     @Test
     void theOwnerHearsWhoCouldOpenIt() throws IOException, InterruptedException {
-        get("/map.json");
-        Assertions.assertTrue(this.server.visits().describe().startsWith("Nobody"));
+        get("/map.json", "X-Forwarded-For", "8.8.8.8");
         get("/");
-        Assertions.assertTrue(this.server.visits().describe().startsWith("Nobody outside"));
+        Assertions.assertFalse(this.server.visits().fromOutside());
         get("/", "X-Forwarded-For", "8.8.8.8");
-        Assertions.assertEquals("It was opened from outside your network.", this.server.visits().describe());
+        Assertions.assertTrue(this.server.visits().fromOutside());
     }
 
     @Test

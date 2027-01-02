@@ -122,7 +122,6 @@ public final class MapWorker implements Runnable {
     private volatile int left;
     private volatile boolean hasCounted;
     private volatile int done;
-    private volatile int missed;
     private volatile Progress progress = Progress.NONE;
     private final Forecast forecast = new Forecast();
     private volatile boolean hasEnded;
@@ -250,11 +249,6 @@ public final class MapWorker implements Runnable {
     /** Whether something went wrong in the last minute that is tried again. */
     public boolean isInTrouble() {
         return this.troubles.isRecent(System.currentTimeMillis());
-    }
-
-    /** Changes that were only found after the server had saved them. */
-    public int missed() {
-        return this.missed;
     }
 
     /** How far each world is, and how long the rest will probably take. Any thread may ask. */
@@ -467,7 +461,6 @@ public final class MapWorker implements Runnable {
                 .min(Comparator.comparingDouble(WorldDrawing.Task::rank)).orElse(null);
         this.left = this.worlds.stream().mapToInt(WorldDrawing::left).sum();
         this.hasCounted = this.orders.isEmpty() && this.worlds.stream().allMatch(WorldDrawing::hasCounted);
-        this.missed = this.worlds.stream().mapToInt(WorldDrawing::missed).sum();
         if (this.isPaused || !this.hasCounted) {
             this.forecast.forget();
         }

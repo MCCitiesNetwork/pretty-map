@@ -703,9 +703,9 @@ public final class PrettyMap implements AutoCloseable {
         return this.worlds.values().stream().mapToInt(shown -> shown.feed.pages()).sum();
     }
 
-    /** Who could open the page so far, in words. */
-    public @NotNull String visits() {
-        return this.server.visits().describe();
+    /** Whether anybody from outside the owner's network has opened the page since the start. */
+    public boolean wasOpenedFromOutside() {
+        return this.server.visits().fromOutside();
     }
 
     /** Whether this place of a world is on the map. */

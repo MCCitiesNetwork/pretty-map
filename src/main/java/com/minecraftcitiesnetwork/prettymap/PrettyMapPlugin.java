@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -105,6 +106,8 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     private BlockDefaults defaults;
     private MarkerService markers;
     private Modules modules;
+    /** The last time somebody asked for it, which may still go on. Main thread only. */
+    private @Nullable CompletableFuture<Long> diskUse;
     /** The worlds that are on the map or on their way, by their ids. Main thread only. */
     private final Map<String, Shown> shown = new HashMap<>();
     /** Areas that would delete land, by the ids of their worlds, until somebody says so once more. */
@@ -314,29 +317,29 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     @Override
-    public @NotNull String version() {
-        return getPluginMeta().getVersion();
-    }
-
-    @Override
     public @NotNull Map<String, Boolean> modules() {
         return this.modules.states();
     }
 
     @Override
-    public void measure(@NotNull Consumer<Long> answer) {
+    public void measure(@NotNull Consumer<@Nullable Long> answer) {
         PrettyMap measured = this.map;
         if (measured == null) {
+            answer.accept(null);
             return;
         }
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                long bytes = measured.diskUse();
-                onMainThread(() -> answer.accept(bytes));
-            } catch (IOException ex) {
-                getLogger().log(Level.WARNING, "Could not find out how much room the map takes on the disk.", ex);
-            }
-        });
+        if (this.diskUse == null || this.diskUse.isDone()) {
+            this.diskUse = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return measured.diskUse();
+                } catch (IOException ex) {
+                    getLogger().log(Level.WARNING, "Could not find out how much room the map takes on the disk.", ex);
+                    return null;
+                }
+            }, task -> getServer().getScheduler().runTaskAsynchronously(this, task));
+        }
+        // With a million files on a slow disk it takes many seconds, and everything else is known at once
+        this.diskUse.copy().completeOnTimeout(null, 1, TimeUnit.SECONDS).whenComplete((bytes, problem) -> onMainThread(() -> answer.accept(bytes)));
     }
 
     @Override

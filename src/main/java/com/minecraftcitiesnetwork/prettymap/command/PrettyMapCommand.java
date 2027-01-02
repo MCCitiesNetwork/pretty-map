@@ -3,8 +3,6 @@ package com.minecraftcitiesnetwork.prettymap.command;
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorker;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
-import com.minecraftcitiesnetwork.prettymap.build.Progress;
-import com.minecraftcitiesnetwork.prettymap.settings.ServerSettings;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -71,9 +69,16 @@ public final class PrettyMapCommand {
                                 })))
                 .then(Commands.literal("status").requires(PrettyMapCommand::isModerator)
                         .executes(context -> {
-                            say(context.getSource(), status());
-                            sayDiskUse(context.getSource());
-                            return sayWhatChanged(context.getSource());
+                            if (this.owner.map() == null) {
+                                say(context.getSource(), status());
+                                return sayWhatChanged(context.getSource());
+                            }
+                            this.owner.measure(bytes -> {
+                                PrettyMap map = this.owner.map();
+                                say(context.getSource(), map == null ? status() : status(map, bytes));
+                                sayWhatChanged(context.getSource());
+                            });
+                            return 1;
                         }))
                 .then(Commands.literal("redraw").requires(PrettyMapCommand::isModerator)
                         .executes(context -> say(context.getSource(), redraw())))
@@ -284,7 +289,7 @@ public final class PrettyMapCommand {
     private @NotNull Component status() {
         PrettyMap map = this.owner.map();
         if (map != null) {
-            return status(map);
+            return status(map, null);
         }
         return switch (this.owner.state()) {
             case NOT_ACCEPTED -> askToAccept(this.owner.settings().web().port());
@@ -293,18 +298,12 @@ public final class PrettyMapCommand {
         };
     }
 
-    private @NotNull Component status(@NotNull PrettyMap map) {
+    private @NotNull Component status(@NotNull PrettyMap map, @Nullable Long bytes) {
         MapWorker worker = map.worker();
-        ServerSettings server = this.owner.settings().server();
-        String link = this.owner.settings().web().link();
-        Progress progress = worker.progress();
         List<Component> lines = new ArrayList<>();
-        lines.add(line("Version", this.owner.version()));
-        lines.add(line("Drawing", Status.drawing(new Status.Drawing(worker.hasEnded(), worker.isPaused(), worker.isWaiting(), worker.isInTrouble(),
-                worker.hasCounted(), worker.done(), worker.missed(), progress, server.corePercent(), server.pauseAboveMspt()))));
-        progress.worlds().forEach(world -> lines.add(line(map.titleOf(world.id()), Status.world(world))));
-        lines.add(line("Web server", Status.web(map.port(), map.pages(), map.visits())));
-        lines.add(line("Link", "").append(link.isEmpty() ? Component.text("not set. Set it with " + LINK + "<address>") : toOpen(link)));
+        lines.add(line("Map", Status.map(new Status.Drawing(worker.hasEnded(), worker.isPaused(), worker.isWaiting(), worker.isInTrouble(),
+                worker.hasCounted(), worker.progress(), this.owner.settings().server().pauseAboveMspt()), map::titleOf, bytes)));
+        lines.add(line("Web server", Status.web(map.port(), map.pages(), map.wasOpenedFromOutside())));
         Map<String, Boolean> modules = this.owner.modules();
         if (!modules.isEmpty()) {
             lines.add(line("Modules", Status.modules(modules)));
@@ -314,12 +313,5 @@ public final class PrettyMapCommand {
 
     private static @NotNull Component line(@NotNull String name, @NotNull String text) {
         return Component.text().append(Component.text(name + ": ", NamedTextColor.GRAY)).append(Component.text(text)).build();
-    }
-
-    /** Comes a moment after the rest, as all folders of the map have to be read for it. */
-    private void sayDiskUse(@NotNull CommandSourceStack source) {
-        if (this.owner.map() != null) {
-            this.owner.measure(bytes -> say(source, line("Disk", Status.disk(bytes))));
-        }
     }
 }

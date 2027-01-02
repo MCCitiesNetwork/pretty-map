@@ -40,18 +40,15 @@ public interface MapOwner {
     /** The names of all layers that the map has now, by their ids. */
     @NotNull Map<String, String> layers();
 
-    /** The version of the plugin. */
-    @NotNull String version();
-
     /** Whether each module runs, by their names. */
     @NotNull Map<String, Boolean> modules();
 
     /**
-     * Finds out how much room the map takes on the disk, which may take some seconds.
+     * Finds out how much room the map takes on the disk.
      *
-     * @param answer hears it in bytes, and nothing when it cannot be found out
+     * @param answer hears it in bytes within a second, or null when that takes longer or fails
      */
-    void measure(@NotNull Consumer<Long> answer);
+    void measure(@NotNull Consumer<@Nullable Long> answer);
 
     /**
      * Looks which files with settings are no longer as they were at the last start or reload, as nothing follows them until the next one.

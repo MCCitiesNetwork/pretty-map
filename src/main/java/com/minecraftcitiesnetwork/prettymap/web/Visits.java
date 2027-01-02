@@ -4,10 +4,9 @@ import java.net.InetAddress;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Whether anybody could open the page since the start, and from where. It keeps no addresses. */
+/** Whether anybody from outside could open the page since the start. It keeps no addresses. */
 public final class Visits {
 
-    private volatile boolean fromInside;
     private volatile boolean fromOutside;
 
     /**
@@ -19,18 +18,12 @@ public final class Visits {
     void add(@Nullable InetAddress from, @Nullable String forwarded, @NotNull Proxies proxies) {
         if (isOutside(proxies.visitor(from, forwarded))) {
             this.fromOutside = true;
-        } else {
-            this.fromInside = true;
         }
     }
 
-    /** For the owner of the server. */
-    public @NotNull String describe() {
-        if (this.fromOutside) {
-            return "It was opened from outside your network.";
-        }
-        return this.fromInside ? "Nobody outside your network has opened it yet."
-                : "Nobody has opened it since the start.";
+    /** Then the port is open, which an owner cannot see from inside. */
+    public boolean fromOutside() {
+        return this.fromOutside;
     }
 
     /** Whether it is neither on this computer nor in its own network. */
