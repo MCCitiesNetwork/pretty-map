@@ -35,7 +35,7 @@ class ReadAheadTest {
 
     @Test
     void whatWasSavedAgainIsReadAgain() throws IOException {
-        ReadAhead ahead = new ReadAhead(this.folder, this.threads);
+        ReadAhead ahead = new ReadAhead(this.folder, this.threads, new WholeRegions());
         TestWorld.write(this.folder, 7, "stone", "stone");
         ahead.need(List.of(CHUNK));
         Assertions.assertEquals("stone[a=1,b=2]", firstKind(ahead));
@@ -47,7 +47,7 @@ class ReadAheadTest {
     @Test
     void theThreadThatDrawsNeedNotWorkOutFingerprints() throws IOException {
         TestWorld.write(this.folder, 7, "stone", "stone");
-        ReadAhead ahead = new ReadAhead(this.folder, this.threads);
+        ReadAhead ahead = new ReadAhead(this.folder, this.threads, new WholeRegions());
         ahead.need(List.of(CHUNK));
         ReadAhead.Saved saved = ahead.take(CHUNK);
         Assertions.assertNotNull(saved);
@@ -64,7 +64,7 @@ class ReadAheadTest {
         byte[] bad = good.clone();
         Arrays.fill(bad, 2 * 4096 + 8, 2 * 4096 + 40, (byte) 99);
         Files.write(file, bad);
-        ReadAhead ahead = new ReadAhead(this.folder, this.threads);
+        ReadAhead ahead = new ReadAhead(this.folder, this.threads, new WholeRegions());
         ahead.need(List.of(CHUNK));
         Assertions.assertThrows(IOException.class, () -> ahead.take(CHUNK));
         Files.write(file, good);
@@ -75,7 +75,7 @@ class ReadAheadTest {
     @Test
     void whatNobodyNeedsOrSavedIsNotThere() throws IOException {
         TestWorld.write(this.folder, 7, "stone", "stone");
-        ReadAhead ahead = new ReadAhead(this.folder, this.threads);
+        ReadAhead ahead = new ReadAhead(this.folder, this.threads, new WholeRegions());
         ahead.need(List.of(CHUNK, new ChunkPlace(40, 0)));
         Assertions.assertNull(ahead.take(new ChunkPlace(40, 0)));
         ahead.need(List.of(new ChunkPlace(1, 1)));

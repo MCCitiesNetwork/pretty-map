@@ -106,6 +106,7 @@ final class WorldDrawing {
     private final RegionFolder regions;
     private final ReadAhead readAhead;
     private final SharedChunks shared = new SharedChunks();
+    private final WholeRegions whole = new WholeRegions();
     private final Path folder;
     private final PieceStore store;
     /** Only under an open sky does it get dark. */
@@ -196,7 +197,7 @@ final class WorldDrawing {
                 .sorted(Comparator.<ChunkPlace>comparingInt(region -> region.z() >> 1).thenComparingInt(region -> region.x() >> 1)).toList();
         this.unseenRegions = this.regionsInOrder.size();
         this.details = new WorldDetails(world.regions(), new RegionFolder(world.regions()), DetailNotes.ofBlocks(folder), this.patches, skins, maps, logger);
-        this.readAhead = new ReadAhead(world.regions(), threads);
+        this.readAhead = new ReadAhead(world.regions(), threads, this.whole);
         this.entityFiles = new EntityDetails(world.regions(), live::paintings);
         this.entities = new WorldDetails(world.regions(), this.entityFiles, DetailNotes.ofEntities(folder), this.patches, skins, maps, logger);
         this.banners = banners;
@@ -1051,6 +1052,9 @@ final class WorldDrawing {
         // Taken away, so that a view that is only half up to date is never used again
         PatchView known = isChange ? this.views.take(place) : null;
         int cut = this.ledger.cut(place);
+        if (!isChange && ahead == null && cut != LandCut.NOTHING) {
+            chunksOf(place).stream().map(ReadAhead::regionOf).distinct().forEach(region -> this.whole.bring(region, this.regions::readWhole));
+        }
         PatchView view = known == null ? new PatchView(place.x(), place.z(), this.world.sight(),
                 cut == LandCut.WHOLE ? null : this.cut.leftOut(place.x(), place.z())) : known;
         PatchBuilder.Chunks source = (x, z) -> {
@@ -1201,6 +1205,7 @@ final class WorldDrawing {
     /** Gives back the memory that only reading, drawing and packing need. */
     void relax() {
         this.readAhead.clear();
+        this.whole.clear();
         this.regions.relax();
         this.details.relax();
         this.entities.relax();

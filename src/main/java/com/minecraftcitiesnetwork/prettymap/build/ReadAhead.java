@@ -61,16 +61,18 @@ final class ReadAhead {
     private final Path folder;
     private final RegionFolder times;
     private final ReadThreads threads;
+    private final WholeRegions whole;
     /** Each reads one chunk at a time, and keeps its room for the next. */
     private final Queue<Reader> readers = new ConcurrentLinkedQueue<>();
     private final Map<ChunkPlace, Coming> coming = new HashMap<>();
     private Sought sought = Sought.NOTHING;
 
     /** @param folder with the region files */
-    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads) {
+    ReadAhead(@NotNull Path folder, @NotNull ReadThreads threads, @NotNull WholeRegions whole) {
         this.folder = folder;
         this.times = new RegionFolder(folder);
         this.threads = threads;
+        this.whole = whole;
     }
 
     void seek(@NotNull Sought sought) {
@@ -111,7 +113,7 @@ final class ReadAhead {
         }
     }
 
-    private static @NotNull ChunkPlace regionOf(@NotNull ChunkPlace chunk) {
+    static @NotNull ChunkPlace regionOf(@NotNull ChunkPlace chunk) {
         return new ChunkPlace(chunk.x() >> 5, chunk.z() >> 5);
     }
 
@@ -119,6 +121,7 @@ final class ReadAhead {
         Reader spare = this.readers.poll();
         Reader reader = spare == null ? new Reader(this.folder) : spare;
         try {
+            this.whole.bring(regionOf(chunk), reader.regions::readWhole);
             int now = (int) (System.currentTimeMillis() / SECOND);
             RegionFolder.Detailed<LightDrawing.Found> all = reader.regions.detailedChunk(chunk.x(), chunk.z(), wanted.kinds(), LightDrawing.Found.with(reader.light(lamps), savedAt));
             List<ChunkSection> sections = all == null ? null : all.sections();
