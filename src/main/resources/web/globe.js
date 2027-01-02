@@ -23,8 +23,8 @@ const MOUNTAIN = 100, STANDS_OUT = .006;
 /** What lies on the ball fades away towards its edge between these two: how much it faces the eye. */
 const HIDDEN = .03, SEEN = .2;
 
-/** Whether any world may become a ball, so that others need not load anything for it. */
-export const mayCurve = typeof known === 'undefined' || !known || known.about.worlds.some(({ globe }) => globe);
+/** Whether any world may become a ball, so that others need not load anything for it. Right after a start of the server the page knows none yet, and hears of them later. */
+export const mayCurve = typeof known === 'undefined' || !known?.about.worlds.length || known.about.worlds.some(({ globe }) => globe);
 
 /** The radius of the ball that a world becomes. */
 export function radiusOf({ globe, radius, half }) {

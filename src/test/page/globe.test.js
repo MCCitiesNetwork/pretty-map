@@ -25,3 +25,13 @@ test('on the way to a pole it only gets rounder, without a jump', () => {
 		last = now;
 	}
 });
+
+test('a page that came before its worlds were open may still curve', async () => {
+	const mayCurveWith = async worlds => {
+		globalThis.known = { about: { worlds } };
+		try { return (await import(`../../main/resources/web/globe.js?worlds=${JSON.stringify(worlds)}`)).mayCurve; } finally { delete globalThis.known; }
+	};
+	assert.equal(await mayCurveWith([]), true, 'nobody knows yet which worlds there will be');
+	assert.equal(await mayCurveWith([{ globe: 'whole' }]), true);
+	assert.equal(await mayCurveWith([{}]), false, 'a flat world need not load anything for it');
+});
