@@ -101,6 +101,7 @@ Modules are separate jars for `plugins/PrettyMap/modules/`. Install only the one
 - [API](docs/api.md): heights for plugins; worlds, heights, markers and players for websites
 - [https and reverse proxies](docs/https.md)
 - [How it works](docs/how-it-works.md)
+- [Building](docs/building.md): commands, folders, and how to add a platform
 
 The map shows heights from -64 to 319. Visitors can read signs up close, unless you [turn that off](docs/settings.md).
 

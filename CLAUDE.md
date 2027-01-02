@@ -2,19 +2,26 @@
 
 Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `com.minecraftcitiesnetwork.prettymap`.
 
-- `./gradlew build` builds, tests and checks the style. The jar is `build/libs/prettymap-<version>.jar`.
-- `src/test/page` tests scripts of the page in Node, without a browser: `./gradlew pageTest`, which is part of `build`. Write one there for whatever
+- `./gradlew build` builds, tests and checks the style. `./gradlew collectJars` puts the plugin and all modules into `build/jars`.
+- Where things lie, for several platforms of which only Paper is there yet (Fabric is to be the next):
+  - `api`: what plugins and mods of all platforms may use, such as `Marker`. `core`: the map itself with its page, settings files and nearly all tests. Neither has a platform's API on its
+    classpath, so a class that needs Bukkit does not compile there. What the server brings along anyway, such as Adventure and Gson, is listed in `core/build.gradle.kts`.
+  - `platforms/paper/plugin` (`:paper`): all that needs Paper. `platforms/paper/modules/<name>` (`:paper-<name>`): its modules, whose jars are still named `prettymap-<name>`.
+  - Another platform goes beside it as `platforms/<platform>/plugin` and `modules`, in `settings.gradle.kts`, with a configuration `distribution` that the root project collects.
+- Packages did not change with that: `memory`, `steps`, `command`, `marker` and `api` have classes in two projects, and the published `prettymap-api` has the classes of both. Plugins were built
+  against those names, so never move a class of `api` to another package. `PrettyMapApi` is in `:paper`, as it takes a Bukkit `Plugin`.
+- `core/src/test/page` tests scripts of the page in Node, without a browser: `./gradlew pageTest`, which is part of `build`. Write one there for whatever
   works things out. What draws needs a real browser.
-- `src/test/browser` opens the page of a tiny made-up city (`SmallMap`) in Chrome, without a Minecraft server: `./gradlew browserTest`, on GitHub with
+- `core/src/test/browser` opens the page of a tiny made-up city (`SmallMap`) in Chrome, without a Minecraft server: `./gradlew browserTest`, on GitHub with
   every push. Its two files run at once, each with a Chrome and a city of its own. Keep it to about ten checks. It never waits for a fixed time and never compares with a stored picture, or it would fail at random.
-- Tests run side by side in one JVM (`atOnce` in `build.gradle.kts`): classes at once, and the methods of those that say `@Execution(CONCURRENT)`. What works against the clock gets
+- Tests run side by side in one JVM (`atOnce` in `core/build.gradle.kts`): classes at once, and the methods of those that say `@Execution(CONCURRENT)`. What works against the clock gets
   `@Tag("clock")`, as `MapWorkerTest` has: then it runs in `./gradlew clockTest`, part of `build`, after the others and all at once, as it mostly waits.
 - `PluginStandIn` runs a module in tests without a server, and `StandIn` stands in for classes of other plugins as well. `tickUntil` passes millions of ticks in a second, so such a test needs
   `read-again-after: 100000000`, or the regular reading hides that an event did nothing. Do not go higher: times 20 it has to fit into an int.
 - On GitHub five parts run on five computers (`.github/workflows/build.yml`), and the job `build` says whether all have passed. `-Pprettymap.part` picks one of the parts of `test`.
 - `anvil` reads region files, `city` finds out what can be seen, `shape` reads models and textures, `store` writes the
   files, `build` is the thread that keeps them up to date, `web` serves it all. The
-  page is in `src/main/resources/web`.
+  page is in `core/src/main/resources/web`.
 - `MapWorker` is the one thread that draws all worlds; `WorldDrawing` is the state of one of them.
 - What only drawing needs is large, so `MapWorker` gives it back (`relax`) once nothing was drawn for a minute: the builders and models read from packs at once, and buffers for reading, packing and differences
   once nothing was packed for some seconds either. Whoever keeps more than some kB for that needs a `relax` that `WorldDrawing.relax` calls, and makes it anew when it is needed. `PackFiles` keeps the lists of the packs, which are small.
@@ -37,7 +44,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   the same seed, so a failure comes from what was pushed. Try other seeds by hand after changes to drawing. Before cutting them shorter, plant a few faults and see whether they are still found.
 - Browsers keep each version of a file for good, so a version must never be used for other content. That is why a new map does not
   begin at 1: somebody may have deleted the one before.
-- Only `PrettyMapPlugin`, `Modules`, `Worlds`, `command`, `api`, `memory` and `marker.bukkit` may use Bukkit. Everything else runs and
+- Only what is in `platforms/paper` may use Bukkit. Everything else runs and
   tests without a server.
 - `DrawingCostTest` fails when the map takes over 5 percent more space, or drawing over 10 percent more memory, than its numbers say, or as much less. When a change is
   worth it, put the new numbers there. It says nothing about time.
@@ -210,11 +217,11 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   It starts while the shapes are still on their way (`awaitShapes`), or they come 160 ms later.
   The workers also fetch and unpack what heads, banners, signs, maps, texts, lamps and props need: take `load` from `aside.js` for such files. Browsers do part of
   unpacking on the thread that asks, and on a phone that cost every fifth picture in flight.
-- The faces of real blocks are found twice: by `src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
-  where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `src/main/faces`, which
+- The faces of real blocks are found twice: by `core/src/main/faces/faces.ts`, a program for WebAssembly that `quick-faces.js` runs, and by `meshSlowly` in `mesh-blocks.js`,
+  where a browser forbids that or a piece is very large. Both have to give the same bytes: change them together, then `npm ci` and `npm run make` in `core/src/main/faces`, which
   writes `quick-program.js`. `faces.test.js` compares them on made-up land. After larger changes compare all files of a real map, too.
   `./gradlew facesTest` says whether the program is the one its source makes; GitHub asks that with every push.
-- Guessed files are read in three places that have to make the very same guesses: `Guesses.java`, which also writes them, `src/main/faces/guesses.ts` in the same program as the
+- Guessed files are read in three places that have to make the very same guesses: `Guesses.java`, which also writes them, `core/src/main/faces/guesses.ts` in the same program as the
   faces, and `web/guesses.js` where that cannot run. Change all three together, with whole numbers only, and raise the number in the letters `LMG1`, or files on disk come out wrong.
   `PageReadsTest` compares them on made-up land. The program finds faces straight from the runs it has read (`readQuickly`), so nothing is laid out twice.
 - Never throw such a program away to save memory: browsers give it back only much later, and a page took 60 to 160 MB more. It has a limit for each piece instead (`LIMIT`).
@@ -224,7 +231,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   pixel. How a look is written stands in both files: change them together. A pixel takes the average of four places, or it flickers when the camera
   moves. That part of the shader decides how long pictures with many pixels take: time them at 3200 pixels, also from straight above.
 - PrettyMap itself knows nothing of players: all of that is in the module `players`, also its part of the page
-  (`modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
+  (`platforms/paper/modules/players/src/main/resources/page/players`). There `roster.js` holds who is on the map, `names.js` decides who is a little person and who a pin, and draws pins and names,
   `list.js` the faces that the panel starts with, `follow.js` moves the camera with a player, `following.js` says so at the top and ends it, and `player-card.js` shows who it is and where. Changes that need no new picture must not call `touch()`.
   Somebody whose way does not touch the picture (`isBeside` in `names.js`) keeps no page awake, so news of players must not call `wake()` of `redraw.js` for everybody.
 - `Doing` is what the server tells of how a player gets about, as one number; `poses.js` has the same numbers and how each looks. Of whoever is only a pin pages get `UNTOLD`, no direction, and the height of the ground: what a page hears, anybody can read.
@@ -305,7 +312,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   Each part that opens is a step in the history of the browser, so its way back closes it; the search is not. A new part is an element in `index.html`, or `panel.add` from a module, which gives it a button, or `panel.join` for a button
   elsewhere on the page, and `panel.putFirst` is for what a module shows above all else. Whoever takes a click on the map calls `preventDefault()` on its `pointerup`, or the panel closes.
 - On a phone `sheet.js` makes the panel a sheet with three heights. It says how high it is in `--sheet`, and what lies at the bottom of the window counts with that.
-- `modules/*` are modules of plugin-infrastructure, loaded from `plugins/PrettyMap/modules/`. `Modules` owns their lifecycle:
+- `platforms/paper/modules/*` are modules of plugin-infrastructure, loaded from `plugins/PrettyMap/modules/`. `Modules` owns their lifecycle:
   jars are read in `onEnable`, and start in the tick after the map begins. PrettyMap knows nothing of them.
   The entry class names no type of another plugin; a second class does. Their jars have to go through
   `prettymap-shared-relocation`, and the `-unshaded` jars are no use to anybody. Markers go through `api`.
@@ -424,7 +431,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
   from what was built, and their rough cells even when their real blocks look the same.
 - `DrawingSpeed` times each step of drawing. It runs only when `PRETTYMAP_SPEED` is set as well.
   Its last line stands for all that was drawn: it only changes when something looks different.
-- `docs/tried-and-left-out.md` says what was measured and did not go in, and why. Look there before trying it again.
+- `docs/tried-and-left-out.md` says what was measured and did not go in, and why. Look there before trying it again. `docs/building.md` describes the folders for people: keep it in step with this file.
 - Release: set the version in `gradle.properties` without `-SNAPSHOT`, commit, push, and wait for `Build` on GitHub. Then publish a
   GitHub release with the bare version as its tag, and the plugin and all modules attached. `Deploy Maven` publishes the API.
   Afterwards open the next `-SNAPSHOT`. A new library in the jar needs its licence in `META-INF/licenses`.

@@ -60,7 +60,7 @@ public void onEnable() {
 - Markers are not saved. Add them again each time your plugin starts.
 - The API also has [the height of the land](api.md#heights-for-plugins).
 
-`src/sample` has a plugin that tries out everything (`./gradlew sampleJar`).
+`platforms/paper/plugin/src/sample` has a plugin that tries out everything (`./gradlew sampleJar`).
 
 | You want | Use |
 | --- | --- |

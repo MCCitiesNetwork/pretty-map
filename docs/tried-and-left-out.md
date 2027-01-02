@@ -194,7 +194,7 @@ having without a packer of our own, too.
 All four new ways but one were compared with today's faces in all 3616 files of level 0 of both maps, and gave the same to the byte. The light packer with faces in JavaScript was compared
 in a few dozen files only.
 
-The faces in WebAssembly went into the page, for gzip as it is (`src/main/faces`). There it does one piece at a time, which takes 1.0 to 1.2 ms instead of 3.6 in Node, and a quarter of
+The faces in WebAssembly went into the page, for gzip as it is (`core/src/main/faces`). There it does one piece at a time, which takes 1.0 to 1.2 ms instead of 3.6 in Node, and a quarter of
 the memory. All 14,464 pieces of both maps still get the same faces to the byte; 15 of them are too large for its memory and are made as before.
 
 Until nothing in the picture is missing any more, in the page itself, on an M4 with files that come at once. Six steps of a visit together, the middle one of five visits:
@@ -301,6 +301,7 @@ What would change this: WebGPU, where the chip can decide by itself what it draw
 ### The rough city behind walls (January 2027)
 
 What nobody sees was not missing this time, but drawn by the rough city of level 3, which is in memory anyway, so that answers may come late. It worked, and the picture stayed the same while the camera stood still.
+The code is on the branch `rough-behind-walls`.
 Measured on an M4 in Chrome:
 
 | View | Faces nobody sees, laptop | The same, phone |
@@ -493,6 +494,30 @@ Left out:
 - Lamps, signs and other details that learn from the region files which chunks changed: they look at the times of all 73,728 files once a minute. That was not measured at this size with all files there.
 
 What would change this: a server that runs such a world for good.
+
+## Reading saved chunks with the server's own code (December 2026)
+
+A trial let the server read its region files instead of PrettyMap's own reader. "Unpacks" means that the server finds and unpacks a chunk and PrettyMap
+reads what is in it. "Does everything" means that the server makes its own chunk of it, as when it loads one. Each drew the same new map of 476 patches on a Paper
+server with 3 GB on a Mac, without players. These are the medians of three runs:
+
+| | PrettyMap's reader | The server unpacks | The server does everything |
+| --- | --- | --- | --- |
+| Until all is drawn | 86.8 s | 82.6 s | 124.6 s |
+| Time of the processor | 80.7 s | 78.5 s | 142.7 s |
+| Memory asked for in all | 8.4 GB | 11.2 GB | 87.0 GB |
+| Most memory of the server at once | 1,376 MB | 1,426 MB | 2,005 MB |
+
+With ten players flying around, ticks took 11.7 to 12.2 ms on average with each of them, and also with no drawing at all.
+
+Why it stayed out:
+
+- Letting the server do everything is slower and needs ten times the memory.
+- Letting it unpack brings no clear gain: the three runs took 81 to 92 s, and those with our reader 85 to 88 s. It also needs names from inside the server that change between versions, and is risky: when a thread is interrupted while it reads, Java shuts the
+  file, and the server loses what it still had to save there.
+
+What went in from this trial: reading the chunks of the next patches ahead on two other threads, with PrettyMap's own reader (`ReadAhead`). That took 51.4 instead of 86.8 s. Our reader
+also learned to read chunks that are packed with LZ4.
 
 ## Smaller savings that were not worth it (December 2026)
 

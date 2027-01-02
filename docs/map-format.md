@@ -128,7 +128,7 @@ already. The file only says whether each guess was right:
 
 Each answer takes the less room the more likely it was, down to a fiftieth of a bit (a range coder). How likely it was is learned on the way, from the
 answers to the same question in two kinds of surroundings. Reading has to learn the very same, in whole numbers only. `Guesses.java` has all of
-them, and `src/main/faces/guesses.ts` and `web/guesses.js` read by them.
+them, and `core/src/main/faces/guesses.ts` and `web/guesses.js` read by them.
 
 ### What cells of level 1 wear on top
 

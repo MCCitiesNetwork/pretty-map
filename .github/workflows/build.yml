@@ -25,15 +25,15 @@ jobs:
       matrix:
         include:
           - part: maps
-            tasks: :test -Pprettymap.part=maps
+            tasks: :core:test -Pprettymap.part=maps
           - part: patches
-            tasks: :test -Pprettymap.part=patches
+            tasks: :core:test -Pprettymap.part=patches
           - part: other tests
-            tasks: :test -Pprettymap.part=rest :clockTest
-          # The jars, the style, and the tests of the modules and of the scripts of the page. Also whether the program that finds faces is the one its
+            tasks: :core:test -Pprettymap.part=rest :core:clockTest
+          # The jars, the style, and the tests of the plugin, its modules and the scripts of the page. Also whether the program that finds faces is the one its
           # source makes
           - part: jars
-            tasks: build facesTest collectJars -x :test -x :clockTest
+            tasks: build facesTest collectJars -x :core:test -x :core:clockTest
           # In the Chrome that GitHub's computers come with
           - part: browser
             tasks: browserTest

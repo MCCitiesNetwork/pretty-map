@@ -142,7 +142,7 @@ Changed scripts and `index.html` can depend on each other. If one of them cannot
 
 - **Updates often change** `index.html`, `map.css`, `view.js`, `camera.js`, and the files that draw, such as `shaders.js` and `painter.js`. To change a few colours, write a `style.css` instead of copying `map.css`.
 - **In `index.html`**, keep the comments and lines that the server fills in, such as `<!-- styles of modules -->` and `const known = null;`. File names in quotes, such as `"camera.js"`, automatically get an address with the version.
-- **To read the original files**, open the jar and look in the folder `web`, or see them [on GitHub](https://github.com/MCCitiesNetwork/pretty-map/tree/master/src/main/resources/web).
+- **To read the original files**, open the jar and look in the folder `web`, or see them [on GitHub](https://github.com/MCCitiesNetwork/pretty-map/tree/master/core/src/main/resources/web).
 
 ## When something is wrong
 

@@ -72,7 +72,7 @@ Shops are left out if visitors cannot find them with `/qs find` or are not allow
 
 ## Writing a module
 
-Modules use [plugin-infrastructure](https://github.com/MCCitiesNetwork/plugin-infrastructure). To write one, start from a folder in `modules/`. A separate plugin can also put markers on the map: see [Markers](markers.md).
+Modules use [plugin-infrastructure](https://github.com/MCCitiesNetwork/plugin-infrastructure). To write one, start from a folder in `platforms/paper/modules/`. A separate plugin can also put markers on the map: see [Markers](markers.md).
 
 ## Hearing clicks on the map
 

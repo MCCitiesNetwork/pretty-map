@@ -1,10 +1,13 @@
 .gradle/
 /build/
-/modules/*/build/
+/api/build/
+/core/build/
+/platforms/*/plugin/build/
+/platforms/*/modules/*/build/
 /buildSrc/build/
 /run/
 .idea/
 *.iml
 .DS_Store
-/src/test/browser/node_modules/
-/src/main/faces/node_modules/
+/core/src/test/browser/node_modules/
+/core/src/main/faces/node_modules/
