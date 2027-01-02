@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 public final class DrawnArea {
 
     private static final String FILE = "area.txt";
-    /** Before version 0.1.6 a map ended here, whatever the settings said, and before 0.1.5 there. Nobody heard of it. */
+    /** Before version 0.2.0 a map ended here, whatever the settings said, and before 0.1.5 there. Nobody heard of it. */
     private static final int ENDED_AT = 40_000;
     private static final int ENDED_BEFORE = 30_000;
 

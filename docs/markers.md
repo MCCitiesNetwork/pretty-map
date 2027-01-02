@@ -22,7 +22,7 @@ dependencies {
 }
 ```
 
-`heights` needs version 0.1.5 or newer, and `setNamesShown` needs 0.1.6.
+`heights` needs version 0.1.5 or newer, and `setNamesShown` needs 0.2.0.
 
 `./gradlew apiJar` builds the same jar. Your plugin must load after PrettyMap. In `paper-plugin.yml`:
 
