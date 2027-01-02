@@ -156,7 +156,7 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - What the first picture needs comes before all else on the line: `index.html` sends for the coarsest pieces and a few
   heights. Small files come at the end of `index.html` itself (`PrettyMap.brought`), so that nobody waits for a second answer.
   The shapes of blocks are sent for once real blocks are close to being drawn (`Chooser.isNearBlocks`).
-- `AppManifest` tells browsers how to install the map as an app. Its icon is `web/app.png`, made from `docs/images/logo.svg` without its round corners, or
+- `AppManifest` tells browsers how to install the map as an app. Its icon is `web/app.png`, made from `docs/images/app-icon.svg` without its round corners, or
   the owner's `app-icon.png`, which `Icons` reads. Ours may be cut to a circle, so keep its edges empty.
 - `heights.js` knows exact heights only of some places. `at` gives null and sends for them when they are not here, `atLeast`
   something lower, `rangeIn` the lowest and highest of a rectangle, roughly but always at once, and `when` waits for exact ones. Never ask for all heights: large worlds have hundreds of MB.
