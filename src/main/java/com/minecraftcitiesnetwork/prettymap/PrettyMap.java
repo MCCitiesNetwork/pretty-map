@@ -28,6 +28,7 @@ import com.minecraftcitiesnetwork.prettymap.store.GroundMap;
 import com.minecraftcitiesnetwork.prettymap.store.LightFiles;
 import com.minecraftcitiesnetwork.prettymap.store.MapFile;
 import com.minecraftcitiesnetwork.prettymap.store.MapFolders;
+import com.minecraftcitiesnetwork.prettymap.store.DiskUse;
 import com.minecraftcitiesnetwork.prettymap.store.PieceStore;
 import com.minecraftcitiesnetwork.prettymap.web.LiveFeed;
 import com.minecraftcitiesnetwork.prettymap.web.MapServer;
@@ -684,6 +685,17 @@ public final class PrettyMap implements AutoCloseable {
 
     public @NotNull MapWorker worker() {
         return this.worker;
+    }
+
+    /** The name of a world for people. */
+    public @NotNull String titleOf(@NotNull String worldId) {
+        Shown shown = this.worlds.get(worldId);
+        return shown == null ? worldId : shown.wish.get().settings.title();
+    }
+
+    /** How many bytes all worlds take on the disk, roughly. Reads folders, so not for the main thread. */
+    public long diskUse() throws IOException {
+        return DiskUse.of(this.folder);
     }
 
     /** How many pages are open. */

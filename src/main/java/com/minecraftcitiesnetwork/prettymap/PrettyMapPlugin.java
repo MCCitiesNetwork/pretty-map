@@ -314,6 +314,32 @@ public final class PrettyMapPlugin extends JavaPlugin implements Listener, MapOw
     }
 
     @Override
+    public @NotNull String version() {
+        return getPluginMeta().getVersion();
+    }
+
+    @Override
+    public @NotNull Map<String, Boolean> modules() {
+        return this.modules.states();
+    }
+
+    @Override
+    public void measure(@NotNull Consumer<Long> answer) {
+        PrettyMap measured = this.map;
+        if (measured == null) {
+            return;
+        }
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                long bytes = measured.diskUse();
+                onMainThread(() -> answer.accept(bytes));
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "Could not find out how much room the map takes on the disk.", ex);
+            }
+        });
+    }
+
+    @Override
     public @NotNull Map<String, String> layers() {
         Map<String, String> layers = new LinkedHashMap<>();
         if (this.parts.containsKey("players")) {

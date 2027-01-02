@@ -3,6 +3,8 @@ package com.minecraftcitiesnetwork.prettymap.command;
 import com.minecraftcitiesnetwork.prettymap.PrettyMap;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorker;
 import com.minecraftcitiesnetwork.prettymap.build.MapWorld;
+import com.minecraftcitiesnetwork.prettymap.build.Progress;
+import com.minecraftcitiesnetwork.prettymap.settings.ServerSettings;
 import com.minecraftcitiesnetwork.prettymap.web.WebAddress;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -14,6 +16,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -69,6 +72,7 @@ public final class PrettyMapCommand {
                 .then(Commands.literal("status").requires(PrettyMapCommand::isModerator)
                         .executes(context -> {
                             say(context.getSource(), status());
+                            sayDiskUse(context.getSource());
                             return sayWhatChanged(context.getSource());
                         }))
                 .then(Commands.literal("redraw").requires(PrettyMapCommand::isModerator)
@@ -280,7 +284,7 @@ public final class PrettyMapCommand {
     private @NotNull Component status() {
         PrettyMap map = this.owner.map();
         if (map != null) {
-            return Component.text(status(map));
+            return status(map);
         }
         return switch (this.owner.state()) {
             case NOT_ACCEPTED -> askToAccept(this.owner.settings().web().port());
@@ -289,23 +293,33 @@ public final class PrettyMapCommand {
         };
     }
 
-    private static @NotNull String status(@NotNull PrettyMap map) {
+    private @NotNull Component status(@NotNull PrettyMap map) {
         MapWorker worker = map.worker();
-        return progress(worker) + " Drawn since the start: " + PrettyMap.inWords(worker.done()) + ". Open pages: " + map.pages() + ". "
-                + (map.port() < 0 ? "The web server is not running. See the server log." : "Port: " + map.port() + ". " + map.visits())
-                + (worker.missed() == 0 ? "" : " Changes found only in saved files: " + worker.missed() + ".");
+        ServerSettings server = this.owner.settings().server();
+        String link = this.owner.settings().web().link();
+        Progress progress = worker.progress();
+        List<Component> lines = new ArrayList<>();
+        lines.add(line("Version", this.owner.version()));
+        lines.add(line("Drawing", Status.drawing(new Status.Drawing(worker.hasEnded(), worker.isPaused(), worker.isWaiting(), worker.isInTrouble(),
+                worker.hasCounted(), worker.done(), worker.missed(), progress, server.corePercent(), server.pauseAboveMspt()))));
+        progress.worlds().forEach(world -> lines.add(line(map.titleOf(world.id()), Status.world(world))));
+        lines.add(line("Web server", Status.web(map.port(), map.pages(), map.visits())));
+        lines.add(line("Link", "").append(link.isEmpty() ? Component.text("not set. Set it with " + LINK + "<address>") : toOpen(link)));
+        Map<String, Boolean> modules = this.owner.modules();
+        if (!modules.isEmpty()) {
+            lines.add(line("Modules", Status.modules(modules)));
+        }
+        return Component.join(JoinConfiguration.newlines(), lines);
     }
 
-    private static @NotNull String progress(@NotNull MapWorker worker) {
-        if (worker.hasEnded()) {
-            return "The map has stopped updating. See the server log, then restart the server.";
+    private static @NotNull Component line(@NotNull String name, @NotNull String text) {
+        return Component.text().append(Component.text(name + ": ", NamedTextColor.GRAY)).append(Component.text(text)).build();
+    }
+
+    /** Comes a moment after the rest, as all folders of the map have to be read for it. */
+    private void sayDiskUse(@NotNull CommandSourceStack source) {
+        if (this.owner.map() != null) {
+            this.owner.measure(bytes -> say(source, line("Disk", Status.disk(bytes))));
         }
-        if (!worker.hasCounted()) {
-            return "The map is checking what is left to draw.";
-        }
-        return (worker.isPaused() ? "Drawing is paused with " + PrettyMap.inWords(worker.left()) + " left. Use /prettymap resume to continue."
-                : worker.left() == 0 ? "The map is up to date."
-                : (worker.isWaiting() ? "New land waits because the server is busy: " : "Drawing: ") + PrettyMap.inWords(worker.left()) + " left.")
-                + (worker.isInTrouble() ? " Something keeps going wrong. See the server log." : "");
     }
 }

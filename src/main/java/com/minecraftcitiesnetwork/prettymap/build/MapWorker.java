@@ -123,6 +123,8 @@ public final class MapWorker implements Runnable {
     private volatile boolean hasCounted;
     private volatile int done;
     private volatile int missed;
+    private volatile Progress progress = Progress.NONE;
+    private final Forecast forecast = new Forecast();
     private volatile boolean hasEnded;
     private long lastLook;
     private long lastNotice;
@@ -253,6 +255,11 @@ public final class MapWorker implements Runnable {
     /** Changes that were only found after the server had saved them. */
     public int missed() {
         return this.missed;
+    }
+
+    /** How far each world is, and how long the rest will probably take. Any thread may ask. */
+    public @NotNull Progress progress() {
+        return this.progress;
     }
 
     /** Patches drawn since the start. */
@@ -461,6 +468,11 @@ public final class MapWorker implements Runnable {
         this.left = this.worlds.stream().mapToInt(WorldDrawing::left).sum();
         this.hasCounted = this.orders.isEmpty() && this.worlds.stream().allMatch(WorldDrawing::hasCounted);
         this.missed = this.worlds.stream().mapToInt(WorldDrawing::missed).sum();
+        if (this.isPaused || !this.hasCounted) {
+            this.forecast.forget();
+        }
+        this.progress = new Progress(this.worlds.stream().map(WorldDrawing::progress).toList(),
+                this.isPaused || !this.hasCounted ? Forecast.UNKNOWN : this.forecast.after(now, this.left));
         return next;
     }
 
@@ -535,6 +547,7 @@ public final class MapWorker implements Runnable {
     private void followOrders() throws InterruptedException {
         for (Order next = this.orders.poll(); next != null; next = this.orders.poll()) {
             this.hasCounted = false;
+            this.forecast.forget();
             switch (next) {
                 case Added added -> open(added);
                 case Removed removed -> close(removed.id);

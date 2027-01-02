@@ -200,7 +200,7 @@ A link in a chat such as Discord shows the `title` from `page.yml` and a picture
 | `/prettymap here` | Gives a link to where you stand. Only you see it | `prettymap.here` |
 | `/prettymap accept` | Agrees to the download of Minecraft's textures and starts the map. Also tries again after a failed start | `prettymap.admin` |
 | `/prettymap link <address>` | Sets the address that players get | `prettymap.admin` |
-| `/prettymap status` | Shows how many chunks are left to draw, how many pages are open, and whether somebody from outside has opened the map. Admins also see which settings files wait for a reload | `prettymap.moderate` |
+| `/prettymap status` | Shows how much of each world is drawn and about how long the rest takes, the port and link, how many pages are open, whether somebody from outside has opened the map, which modules run, and how much disk space the map takes. Admins also see which settings files wait for a reload | `prettymap.moderate` |
 | `/prettymap redraw` | Draws everything again. The old map stays visible meanwhile | `prettymap.moderate` |
 | `/prettymap pause` | Stops drawing, even after a restart. The map stays open | `prettymap.moderate` |
 | `/prettymap resume` | Continues drawing, including what was built during the pause | `prettymap.moderate` |

@@ -534,6 +534,11 @@ final class WorldDrawing {
         return this.left;
     }
 
+    /** How far it is, as of the last {@link #next}. */
+    @NotNull Progress.World progress() {
+        return new Progress.World(this.world.id(), this.patches.size(), this.left, this.broken.size(), this.hasCounted);
+    }
+
     /** False until {@link #left} says something, such as while it is not known yet what stands in the world without being a block. */
     boolean hasCounted() {
         return this.hasCounted;

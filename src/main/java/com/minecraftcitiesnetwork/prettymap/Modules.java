@@ -11,10 +11,15 @@ import io.papermc.paper.command.brigadier.Commands;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +30,7 @@ final class Modules {
     private final PrettyMapPlugin plugin;
     private final Path folder;
     private final ModuleLifecycleManager<PrettyMapPlugin> manager;
+    private final List<String> loaded = new ArrayList<>();
 
     Modules(@NotNull PrettyMapPlugin plugin) {
         this.plugin = plugin;
@@ -45,11 +51,17 @@ final class Modules {
     void load() {
         try {
             Files.createDirectories(this.folder);
-            this.manager.load();
+            this.manager.load().forEach(module -> this.loaded.add(module.manifest().moduleName()));
         } catch (IOException | LinkageError ex) {
             // The map is worth more than what a module adds to it
             this.plugin.getLogger().log(Level.SEVERE, "Could not load the modules.", ex);
         }
+    }
+
+    /** Whether each one runs, by their names. */
+    @NotNull Map<String, Boolean> states() {
+        Set<String> active = this.manager.getActiveModules().keySet();
+        return this.loaded.stream().distinct().collect(Collectors.toMap(Function.identity(), active::contains));
     }
 
     /** Starts them in the server's next tick: after their commands, and after all plugins. */

@@ -196,6 +196,7 @@ class MapWorkerTest {
                     (store, ground) -> { }, () -> counted.add(worker.hasCounted()));
             waitFor(() -> !counted.isEmpty() && worker.hasCounted() && worker.left() == 0);
             Assertions.assertEquals(List.of(false), counted);
+            waitFor(() -> worker.progress().worlds().stream().filter(world -> world.hasCounted() && world.all() > 0 && world.left() == 0 && world.broken() == 0).count() == 2);
             Assertions.assertEquals(2, worker.done());
         });
     }
