@@ -43,3 +43,69 @@ test('a sign stands where the server says, turned and lit as it is', async () =>
 	const [x, y, z, east, south] = placeOfSign(WALL_TO_WEST);
 	assert.deepEqual(handed, [...Float32Array.from([X + x, Y + y, Z + z, LIGHT, east, south, 0, 1])]);
 });
+
+/** Draws pictures with these numbers, all in one piece, and says which of them stand on the sheet. */
+function looksOf(bring) {
+	const names = new Map(), numbers = new Float32Array(16 * 8);
+	return makeOwnLooks(gl, { corners: new Float32Array(6 * 8), wide: 8, high: 8, across: 2, down: 1, bring: async wanted => {
+		const there = await bring(wanted);
+		return { pictures: wanted.map(name => there.includes(name) ? new Uint8Array(256) : null), all: [] };
+	} }).then(looks => ({ looks, draw: list => {
+		const id = list.join();
+		names.set(id, list.map((name, i) => ({ at: i * 16, name })));
+		return looks.draw([{ id, x: 0, z: 0, amount: 1, end: numbers.length, numbers, own: names.get(id) }], { eye: [0, 0, 0] }, () => ({ at: {} }), [0, 0]);
+	} }));
+}
+const soon = () => new Promise(done => setTimeout(done, 5));
+
+test('a picture that is not there yet comes once the server has it, though nobody has moved', async () => {
+	const asked = [], there = [1];
+	const { looks, draw } = await looksOf(async names => { asked.push(names.join()); return there; });
+	draw([1, 2]);
+	await soon();
+	for (let i = 0; i < 5; i++) assert.equal(draw([1, 2]), 1);
+	assert.deepEqual(asked, ['1,2'], 'nobody asks for the second again');
+	there.push(2);
+	looks.hear([2]);
+	draw([1, 2]);
+	await soon();
+	assert.equal(draw([1, 2]), 2);
+	assert.deepEqual(asked, ['1,2', '2']);
+});
+
+test('what was heard of while it was on its way is asked for again', async () => {
+	let isFirst = true;
+	const { looks, draw } = await looksOf(async () => { await soon(); const is = isFirst; isFirst = false; return is ? [] : [7]; });
+	draw([7]);
+	looks.hear([7]);
+	await soon(); await soon();
+	draw([7]);
+	await soon(); await soon();
+	assert.equal(draw([7]), 1);
+});
+
+test('a picture that failed to come is asked for again after a while, though nobody has moved', async context => {
+	context.mock.method(console, 'warn', () => 0);
+	let asked = 0;
+	const { draw } = await looksOf(async () => { if (!asked++) throw new Error('gone'); return [3]; });
+	draw([3]);
+	await soon();
+	draw([3]);
+	assert.equal(asked, 1, 'not at once');
+	const now = Date.now();
+	context.mock.method(Date, 'now', () => now + 60_000);
+	draw([3]);
+	await soon();
+	assert.equal(draw([3]), 1);
+	assert.equal(asked, 2);
+});
+
+test('pictures without room come once others are no longer in the picture', async () => {
+	const { draw } = await looksOf(async names => names);
+	draw([1, 2, 3]);
+	await soon();
+	for (let i = 0; i < 3; i++) assert.equal(draw([1, 2, 3]), 2, 'there is room for two');
+	draw([2, 3]);
+	await soon();
+	assert.equal(draw([2, 3]), 2);
+});

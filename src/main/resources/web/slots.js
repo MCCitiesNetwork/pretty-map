@@ -23,6 +23,8 @@ export class Slots {
 	coming = 0;
 	/** Whether something had no room that is in the picture. */
 	isShort = false;
+	/** Whether all that was wanted last is here, on its way, or not there yet. Until something else is wanted, nobody has to ask again. */
+	isSettled = false;
 
 	/**
 	 * @param most how many places there are
@@ -60,19 +62,25 @@ export class Slots {
 			if (one && !one.isHere) one.isNews = true;
 			if (this.#absent.delete(name)) isWanted = true;
 		}
+		if (isWanted) this.isSettled = false;
 		return isWanted;
 	}
 
 	/** Sends for all that are wanted and have room. */
 	send(frame, now = Date.now()) {
+		this.isSettled = true;
 		if (!this.#wanted.size) return;
 		const names = [];
 		for (const name of this.#wanted) {
 			const failed = this.#failed.get(name);
-			if (failed && failed.until > now) continue;
+			if (failed && failed.until > now) {
+				this.isSettled = false;
+				continue;
+			}
 			const slot = this.#takeSlot(frame);
 			if (slot === undefined) {
 				this.isShort = true;
+				this.isSettled = false;
 				break;
 			}
 			this.#here.set(name, { slot, used: frame, isHere: false });
@@ -105,7 +113,8 @@ export class Slots {
 			}
 			for (const name of absent) {
 				const { slot, isNews } = this.#here.get(name);
-				if (!isNews) this.#absent.add(name);
+				if (isNews) this.isSettled = false;
+				else this.#absent.add(name);
 				this.#free.push(slot);
 				this.#here.delete(name);
 			}
@@ -113,6 +122,7 @@ export class Slots {
 			show();
 		} catch (error) {
 			console.warn(error);
+			this.isSettled = false;
 			for (const name of names) {
 				const times = (this.#failed.get(name)?.times ?? 0) + 1, wait = Math.min(TRY_AGAIN * 2 ** (times - 1), LONGEST);
 				this.#free.push(this.#here.get(name).slot);

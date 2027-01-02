@@ -120,20 +120,22 @@ export function readSigns(piece) {
  * @param isSeen whether something is in the picture that is so many blocks from the eye: x, y and z
  */
 export function nearest(parts, eye, version, isSeen = () => true, most = ACROSS * ACROSS) {
-	const all = [], far = REACH + STRIDE + 1;
+	const all = [], far = REACH + STRIDE + 1, reach = (REACH + STRIDE) ** 2;
 	for (const part of parts) {
 		const { x, z, areRoomsSeen, signs } = part, count = areRoomsSeen ? signs.count : signs.outside;
 		const east = x * 64 - eye[0], south = z * 64 - eye[2];
+		if (east > far || east < -far - 64 || south > far || south < -far - 64) continue;
 		for (let i = 0; i < count; i++) {
 			// Most of a town is too far away, and this happens in each picture while somebody moves
-			const a = signs.x[i] + east, b = signs.y[i] - eye[1], c = signs.z[i] + south;
-			if (Math.abs(a) > far || Math.abs(b) > far || Math.abs(c) > far) continue;
-			const place = PLACES[signs.stand[i]] ??= placeOfSign(signs.stand[i]);
-			const distance = Math.hypot(a + place[0], b + place[1], c + place[2]);
-			if (distance < REACH + STRIDE) all.push({ part, i, place, distance, isSeen: isSeen(a + place[0], b + place[1], c + place[2]) });
+			const a = signs.x[i] + east, c = signs.z[i] + south;
+			if (a > far || a < -far || c > far || c < -far) continue;
+			const place = PLACES[signs.stand[i]] ??= placeOfSign(signs.stand[i]), dx = a + place[0], dy = signs.y[i] - eye[1] + place[1], dz = c + place[2];
+			const square = dx * dx + dy * dy + dz * dz;
+			// Those in the picture come before all others
+			if (square < reach) all.push({ part, i, place, order: isSeen(dx, dy, dz) ? square : square + reach });
 		}
 	}
-	return all.sort((a, b) => b.isSeen - a.isSeen || a.distance - b.distance).slice(0, most).map(({ part, i, place }) => {
+	return all.sort((a, b) => a.order - b.order).slice(0, most).map(({ part, i, place }) => {
 		const { x, z, signs } = part;
 		return { at: [x * 64 + signs.x[i] + place[0], signs.y[i] + place[1], z * 64 + signs.z[i] + place[2]], place, light: signs.light[i], name: nameOf(part, i, version) };
 	});
