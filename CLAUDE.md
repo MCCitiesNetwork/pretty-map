@@ -411,6 +411,8 @@ Paper plugin, Java 25, Minecraft 26.2 to 26.4.1, built against 26.3. Package `co
 - `ReadAhead` reads the chunks of the next patches on `ReadThreads`, only for land that is new and only above 100 percent.
   Never read through the server's own region file objects: when a thread that does so is interrupted, Java shuts the file,
   and the server loses what it still had to save there.
+- `WholeRegions` has each region file of new land read once from its start to its end before its chunks are, as a disk takes many times as long for a thousand small pieces. Time drawing from a disk that
+  Linux has nothing of in memory as well, or such things do not show: most first maps are drawn like that.
 - `RegionFolder` and `ChunkNbt` use their buffers again for the next chunk, so nothing may keep a part of them.
 - `SharedChunks` keeps the chunks at the edge of a patch for its neighbours while new land is drawn without `ReadAhead`. A
   `RegionFolder` leaves its last file open, so whoever reads calls `close()` when done; it can be used again afterwards.

@@ -87,6 +87,26 @@ public final class RegionFolder implements DetailSource {
         }
     }
 
+    /**
+     * Reads a file from its start to its end and keeps nothing of it, so that the system has it in memory when its chunks are asked for. A disk takes many times as long for a
+     * thousand small pieces. Returns how many bytes there are, 0 without such a file.
+     */
+    public long readWhole(int regionX, int regionZ) throws IOException {
+        if (this.packed == null) {
+            this.packed = new byte[PACKED];
+        }
+        ByteBuffer part = ByteBuffer.wrap(this.packed);
+        long all = 0;
+        try (FileChannel file = FileChannel.open(file(regionX, regionZ), StandardOpenOption.READ)) {
+            for (int more = file.read(part); more >= 0; more = file.read(part.clear())) {
+                all += more;
+            }
+        } catch (NoSuchFileException ex) {
+            return 0;
+        }
+        return all;
+    }
+
     /** The blocks of a chunk, or null when it has not been saved yet. */
     public @Nullable List<ChunkSection> chunk(int chunkX, int chunkZ) throws IOException {
         return read(chunkX, chunkZ, nbt -> reader().sections(nbt));
