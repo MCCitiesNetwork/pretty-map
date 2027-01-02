@@ -111,6 +111,8 @@ class OwnLooks {
 	#total = 0;
 	#slots;
 	#version;
+	/** Of which parts all pictures were wanted last, and how often there were others. */
+	#wanted = '';
 	#frame = 0;
 	#isSheetOld = false;
 	/** How many pictures lie above each other now. */
@@ -169,7 +171,6 @@ class OwnLooks {
 			const slots = this.#slots = new Slots(this.#kind.across * this.#down, names => this.#fetch(names, slots, version));
 			this.#shown = '';
 		}
-		this.#frame++;
 		this.#place(parts, origin);
 		if (!this.#total) return 0;
 		const gl = this.#gl, at = use(this.#program), { wide, high, across } = this.#kind, down = this.#down;
@@ -196,11 +197,17 @@ class OwnLooks {
 
 	/** Hands over where those stand whose pictures are here, when that is not the same as in the last picture. */
 	#place(parts, origin) {
-		for (const { own, end } of parts) {
-			for (const { at, name } of own) if (at < end) this.#slots.want(name, this.#frame);
+		const wanted = parts.map(part => part.id).join();
+		// A town can have thousands of these, and mostly they are the same as in the last picture
+		if (wanted !== this.#wanted || !this.#slots.isSettled) {
+			this.#wanted = wanted;
+			this.#frame++;
+			for (const { own, end } of parts) {
+				for (const { at, name } of own) if (at < end) this.#slots.want(name, this.#frame);
+			}
+			this.#slots.send(this.#frame);
+			if (this.#slots.isShort) this.#grow();
 		}
-		this.#slots.send(this.#frame);
-		if (this.#slots.isShort) this.#grow();
 		const shown = `${origin} ${this.#slots.version} ${parts.map(part => `${part.id} ${part.amount}`).join()}`;
 		if (shown === this.#shown) return;
 		this.#shown = shown;

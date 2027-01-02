@@ -148,6 +148,8 @@ export class City {
 	#parts = new Map();
 	/** The address of each file when it was loaded first, by the same without a version. */
 	#first = new Map();
+	/** What the addresses of the files of a world begin with, and its folder. */
+	#home;
 	/** The highest version of any file that this page has heard of. */
 	version;
 	/** How high everything is in the open world. */
@@ -197,7 +199,7 @@ export class City {
 			part.coming = loadPart(this.about, part.name, isWanted).then(list => {
 				if (!isWanted()) return;
 				// News that came meanwhile know more than this
-				readList(list, (...file) => file[4] > (this.#versionOf(...file) || 0) && this.note(file));
+				readList(list, (...file) => file[4] > (this.versionOf(...file) || 0) && this.note(file));
 				part.isHere = true;
 				touch();
 			});
@@ -249,7 +251,7 @@ export class City {
 		this.#files[level].set(placeOf(x, z), version * 16 + pieces);
 	}
 
-	#versionOf(level, x, z) {
+	versionOf(level, x, z) {
 		return Math.floor(this.#files[level].get(placeOf(x, z)) / 16);
 	}
 
@@ -279,7 +281,14 @@ export class City {
 
 	/** The version is part of the address, so browsers keep a file until it changes. */
 	address(level, x, z) {
-		return new URL(`data/${this.about.folder}${level}/${x}_${z}.gz?v=${this.#versionOf(level, x, z)}`, location).href;
+		return `${this.home}${level}/${x}_${z}.gz?v=${this.versionOf(level, x, z)}`;
+	}
+
+	/** What the addresses of all its files begin with. Kept, as the picture asks all the time and browsers take long to put one together. */
+	get home() {
+		const { folder } = this.about;
+		if (this.#home?.folder !== folder) this.#home = { folder, url: new URL(`data/${folder}`, location).href };
+		return this.#home.url;
 	}
 
 	/** They are large, and nobody needs them who only looks from afar. */
@@ -330,7 +339,7 @@ export class City {
 		const files = [];
 		for (const one of [list, ...parts]) {
 			readList(one ?? {}, (level, x, z, pieces, version) => {
-				if (this.#versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
+				if (this.versionOf(level, x, z) !== version) files.push([level, x, z, pieces, version]);
 			});
 		}
 		return { shapes: about.shapes, props: about.props, banners: about.banners, signs: about.signs, displayTexts: about.displayTexts, files, version: list.version };

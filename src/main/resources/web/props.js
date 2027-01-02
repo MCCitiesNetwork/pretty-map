@@ -3,7 +3,7 @@
 import { giveBack, load } from './aside.js';
 import { loadChange } from './file.js';
 import { cornerOrder, makeProgramAside } from './graphics.js';
-import { PROPS } from './levels.js';
+import { placeOf, PROPS } from './levels.js';
 import { nameOfMap } from './map-names.js';
 import { touch } from './redraw.js';
 import { FADE, FRAGMENT_START, LIGHT } from './shaders.js';
@@ -126,6 +126,9 @@ function closeSigns(parts) {
 		.map(part => ({ ...part, areRoomsSeen: part.reach === 2 }));
 }
 
+/** The next number for what stands in a piece and how much of it shows. Short, as all of them together are compared in each picture. */
+let ids = 0;
+
 class Props {
 	#gl;
 	#city;
@@ -142,7 +145,7 @@ class Props {
 	#amounts = new Float32Array(MOST_PIECES * 4);
 	#shown = '';
 	#origin = [0, 0];
-	/** By their place without a version: { url, parts, used }. While `url` is not the newest, a newer one is on its way. */
+	/** By their place: { home, version, parts, used }. While `version` is not the newest, a newer one is on its way. */
 	#files = new Map();
 	#frame = 0;
 	#comingFiles = 0;
@@ -219,18 +222,19 @@ class Props {
 	/** What stands in a piece, as { id, folder, x, z, distance, amount, reach, end, numbers, models, outside, owns, signs }. Those in rooms come last in the list. */
 	#partOf({ piece: { x, z }, distance, amount }) {
 		if (!this.#city.has(PROPS, x, z)) return null;
-		const url = this.#city.address(PROPS, x >> 1, z >> 1), path = url.split('?')[0];
-		let file = this.#files.get(path);
-		if (!file) this.#files.set(path, file = { url: null, parts: [] });
+		const fileX = x >> 1, fileZ = z >> 1, place = placeOf(fileX, fileZ), { home } = this.#city, version = this.#city.versionOf(PROPS, fileX, fileZ);
+		let file = this.#files.get(place);
+		// Each world has its own home
+		if (file?.home !== home) this.#files.set(place, file = { home, version: null, parts: [] });
 		file.used = this.#frame;
-		if (file.url !== url && !file.isComing) this.#fetch(file, url);
+		if (file.version !== version && !file.isComing) this.#fetch(file, version, this.#city.address(PROPS, fileX, fileZ));
 		const numbers = file.parts[x & 1 | (z & 1) << 1];
 		const reach = distance < ROOMS_UNTIL ? 2 : distance < SMALL_UNTIL ? 1 : 0;
-		return numbers && { id: `${file.url} ${x} ${z} ${reach}`, folder: path.replace(/7\/[^/]*$/, ''), x, z, distance, amount, reach, ...numbers,
+		return numbers && { id: numbers.ids[reach], folder: home, x, z, distance, amount, reach, ...numbers,
 			end: reach === 2 ? numbers.numbers.length : numbers.outside * NUMBERS };
 	}
 
-	async #fetch(file, url) {
+	async #fetch(file, version, url) {
 		file.isComing = true;
 		this.#comingFiles++;
 		try {
@@ -244,10 +248,10 @@ class Props {
 				if (!length) return null;
 				const [outside, inside] = new Uint32Array(whole, start, 2), count = (outside + inside) * NUMBERS;
 				const models = new Uint32Array(whole, start + 8, count), numbers = new Float32Array(whole, start + 8, count);
-				return { outside, numbers, models, owns: ownIn(models, numbers),
+				return { ids: [0, 1, 2].map(() => ids++), outside, numbers, models, owns: ownIn(models, numbers),
 					signs: new Uint8Array(whole, start + 8 + count * 4, length - 8 - count * 4) };
 			});
-			file.url = url;
+			file.version = version;
 			file.isComing = false;
 		} catch (error) {
 			console.warn(error);
@@ -265,7 +269,7 @@ class Props {
 		if (this.#files.size <= FILES_KEPT) return;
 		const old = [...this.#files].filter(([, file]) => !file.isComing && file.used < this.#frame - 60);
 		old.sort(([, a], [, b]) => a.used - b.used);
-		for (const [path] of old.slice(0, this.#files.size - FILES_KEPT)) this.#files.delete(path);
+		for (const [place] of old.slice(0, this.#files.size - FILES_KEPT)) this.#files.delete(place);
 	}
 
 	async #refreshModels() {

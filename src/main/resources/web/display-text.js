@@ -173,13 +173,13 @@ class DisplayTexts {
 		if (version !== this.#version) this.#begin(version);
 		const { eye } = camera, zoom = camera.reach / camera.d;
 		const key = `${eye.map(at => Math.round(at / STRIDE))} ${Math.round(Math.log2(zoom) * 8)} ${parts.map(({ id, amount }) => `${id} ${amount}`).join()}`;
-		if (key !== this.#key) {
+		if (key !== this.#key || !this.#slots.isSettled) {
+			if (key !== this.#key) this.#near = nearest(parts, eye, zoom);
 			this.#key = key;
-			this.#near = nearest(parts, eye, zoom);
+			this.#frame++;
+			for (const { name } of this.#near) this.#slots.want(name, this.#frame);
+			this.#slots.send(this.#frame);
 		}
-		this.#frame++;
-		for (const { name } of this.#near) this.#slots.want(name, this.#frame);
-		this.#slots.send(this.#frame);
 		const seen = [];
 		for (const one of this.#near) {
 			const look = this.#looks[this.#slots.at(one.name)];
