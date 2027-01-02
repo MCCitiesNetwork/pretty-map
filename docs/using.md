@@ -49,7 +49,7 @@ A long, narrow area needs more memory, because the server and each open page kee
 
 If an area could need more than half of the server's memory, the map of that world does not open, and the console says why. If that world already has a map, it keeps its old area instead.
 
-Versions before 0.1.6 ended every map 40,000 blocks from its middle, even with a larger `radius`. Such a map keeps its size after the update. To let it grow, run `/prettymap reload` twice within five minutes. The first time tells you how much larger it would become.
+Versions before 0.2.0 ended every map 40,000 blocks from its middle, even with a larger `radius`. Such a map keeps its size after the update. To let it grow, run `/prettymap reload` twice within five minutes. The first time tells you how much larger it would become.
 
 ## As an app
 

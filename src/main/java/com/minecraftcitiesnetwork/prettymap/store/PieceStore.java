@@ -281,7 +281,7 @@ public final class PieceStore {
         delete(key);
     }
 
-    /** Before version 0.1.6 each file of props lay on its own. After a kill in between, those that are in the one file already count. */
+    /** Before version 0.2.0 each file of props lay on its own. After a kill in between, those that are in the one file already count. */
     private void takeLooseProps() throws IOException {
         Path folder = this.folder.resolve(String.valueOf(TOGETHER));
         if (!Files.isDirectory(folder)) {

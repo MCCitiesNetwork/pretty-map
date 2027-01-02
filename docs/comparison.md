@@ -2,18 +2,18 @@
 
 ## Drawing the same city
 
-One world, a circle 6 km across with a large city, drawn from scratch on the same computer (Apple M4, Paper 26.3, 3 GB of memory for the server) in December 2026.
+One world, a circle 6 km across with a large city, drawn from scratch on the same computer (Apple M4, Paper 26.3, 3 GB of memory for the server). We measured PrettyMap 0.2.0 in January 2027 and the others in December 2026.
 
 | | PrettyMap | BlueMap 5.31 | squaremap 1.4.4 |
 | --- | --- | --- | --- |
 | View | 3D | 3D | Flat |
-| Time | 67 s | 1 h 16 min | 15 s |
-| Processor time | 1.1 min | 153 min | 0.8 min |
-| Space on disk | 58 MB | 2.2 GB | 16 MB |
+| Time | 50 s | 1 h 16 min | 15 s |
+| Processor time | 1.0 min | 153 min | 0.8 min |
+| Space on disk | 49 MB | 2.2 GB | 16 MB |
 
-- PrettyMap could use one whole processor core (`core-percent: 100`). The default is half a core, which takes about twice as long. More cores are faster: 200 took 32 s and 400 took 18 s.
-- Right after drawing, PrettyMap's map takes 90 MB. Once there is nothing left to draw, the plugin packs it to 58 MB and finds the lamps for the night. That took another 0.6 min of processor time.
-- BlueMap used its default of one thread. We measured it once, while the computer was doing other work, so it would take somewhat less time on an idle one. Processor time is the fairer figure. The figures for the other two are the mean of two runs each on an idle computer.
+- PrettyMap could use one whole processor core (`core-percent: 100`). The default is half a core, which took 108 s. More cores are faster: 200 took 32 s and 400 took 19 s.
+- Right after drawing, PrettyMap's map takes 96 MB. Once there is nothing left to draw, the plugin packs it to 49 MB. That took another 1.5 min of processor time.
+- BlueMap used its default of one thread. We measured it once, while the computer was doing other work, so it would take somewhat less time on an idle one. Processor time is the fairer figure. The other figures come from an idle computer: the middle of three runs for PrettyMap, and the mean of two for squaremap.
 - squaremap used several cores, its default.
 - Pl3xMap ran out of memory with 3 GB, and we did not try it with more. We did not measure dynmap.
 - We measured this ourselves on one world. Your figures will differ.

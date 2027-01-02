@@ -18,7 +18,7 @@ A fast 3D web map of your Minecraft world, for Paper
 | **With markers** | **As a globe** |
 | <img src="docs/images/markers.jpg" alt="Train lines, stations and places on the map"> | <img src="docs/images/globe.jpg" alt="Another world as a planet, from far away"> |
 
-- **Fast to draw:** a city 6 km across takes about a minute and 58 MB of disk space.
+- **Fast to draw:** a city 6 km across takes less than a minute and 49 MB of disk space.
 - **Always up to date:** a new block shows up in less than a second, even on pages that are already open.
 - **Easy on your server:** drawing uses half a CPU core unless you allow more, and pauses while the server is busy.
 - **One jar:** no database and no second program to run.
@@ -49,14 +49,14 @@ Optional:
 
 ## Compared with other maps
 
-The same city, a circle 6 km across, drawn from scratch on the same computer (Apple M4, 3 GB of memory for the server, December 2026):
+The same city, a circle 6 km across, drawn from scratch on the same computer (Apple M4, 3 GB of memory for the server). We measured PrettyMap 0.2.0 in January 2027 and the others in December 2026.
 
 | | PrettyMap | BlueMap 5.31 | squaremap 1.4.4 |
 | --- | --- | --- | --- |
 | View | 3D | 3D | Flat |
-| Time | **67 s** | 1 h 16 min | 15 s |
-| CPU time | **1.1 min** | 153 min | 0.8 min |
-| Disk space | **58 MB** | 2.2 GB | 16 MB |
+| Time | **50 s** | 1 h 16 min | 15 s |
+| CPU time | **1.0 min** | 153 min | 0.8 min |
+| Disk space | **49 MB** | 2.2 GB | 16 MB |
 
 PrettyMap was allowed one CPU core, and BlueMap used its default of one thread. We measured this ourselves on one world, so your numbers will differ. [How we measured, and when another map is the better choice](docs/comparison.md).
 
