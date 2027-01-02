@@ -18,7 +18,7 @@ A fast 3D web map of your Minecraft world, for Paper
 | **With markers** | **As a globe** |
 | <img src="docs/images/markers.jpg" alt="Train lines, stations and places on the map"> | <img src="docs/images/globe.jpg" alt="Another world as a planet, from far away"> |
 
-- **Fast to draw:** a city 6 km across takes less than a minute and 49 MB of disk space.
+- **Fast to draw:** a city 6 km across takes less than a minute with one CPU core, and 49 MB of disk space.
 - **Always up to date:** a new block shows up in less than a second, even on pages that are already open.
 - **Easy on your server:** drawing uses half a CPU core unless you allow more, and pauses while the server is busy.
 - **One jar:** no database and no second program to run.
