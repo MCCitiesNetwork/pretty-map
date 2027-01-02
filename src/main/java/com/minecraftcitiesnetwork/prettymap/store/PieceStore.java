@@ -63,8 +63,11 @@ public final class PieceStore {
     private static final int GUESSED = 0;
     /** Disks give files whole blocks of so many bytes. A gzip is quicker to read, so it stays unless a block is saved. */
     private static final int BLOCK = 4096;
-    /** {@link Squeezer} makes one in a hundred files smaller than this share of those of Java. */
-    private static final double SMALLEST = 0.8;
+    /**
+     * Where a guessed file takes fewer blocks of the disk than this share of the gzip of Java, nobody looks for a smaller one. {@link Squeezer} makes a
+     * quarter of all files smaller than that, but then guessing them was still better.
+     */
+    private static final double SMALLEST = 0.9;
     /** The level of props. A file there has some hundred bytes, and each would take a whole block. */
     private static final int TOGETHER = 7;
     /** What the page needs only near by: real blocks and what stands there, and fine cells. Nearly all files are of these. */
@@ -627,7 +630,7 @@ public final class PieceStore {
         }
         ByteBuffer small = tools().dense.shrink(this.unzipped);
         if (this.guessed != null && blocks(this.guessed.length) < blocks(tools().packer.zip(small, false).length * SMALLEST)) {
-            // Hardly any gzip can be as small, and looking for it takes ten times as long as all of this
+            // A smaller gzip would hardly ever win, and looking for it takes longer than all of this
             write(key, this.guessed);
             return null;
         }
