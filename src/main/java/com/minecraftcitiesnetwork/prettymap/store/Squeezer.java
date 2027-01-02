@@ -21,6 +21,8 @@ final class Squeezer {
     private static final int ROUNDS = 8;
     /** Parts are found anew only in some of the rounds, and only their borders move in the others. */
     private static final int ROUNDS_WITH_PARTS = 4;
+    /** A round that saves less than one of so many bits is the last one with these parts. */
+    private static final int WORTH_IT = 2000;
     /** Then so often with the codes that are really written, which cannot make it larger. */
     private static final int LAST_ROUNDS = 2;
 
@@ -169,7 +171,12 @@ final class Squeezer {
             this.hasParts = false;
             count();
             moveBorders();
+            long before = this.bestBits;
             keepIfBetter();
+            if (before != Long.MAX_VALUE && before - this.bestBits < before / WORTH_IT) {
+                this.round = Math.min(ROUNDS, (this.round / ROUNDS_WITH_PARTS + 1) * ROUNDS_WITH_PARTS);
+                return true;
+            }
             for (int part = 0; part < this.way.parts; part++) {
                 price(part);
             }
