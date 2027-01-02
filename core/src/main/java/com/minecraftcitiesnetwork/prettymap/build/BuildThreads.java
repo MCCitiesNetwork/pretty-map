@@ -66,7 +66,7 @@ final class BuildThreads implements AutoCloseable {
     /** How many patches may be built at once. Below two it is not worth it: then the one thread draws all by itself. */
     static int count(int percent, int cores, long memory) {
         long wanted = Math.ceilDiv((long) percent * SHARE, WHOLE * WHOLE);
-        return percent <= WHOLE ? 1 : (int) Math.clamp(Math.min(wanted, memory / MEMORY_EACH), 1, Math.max(1, cores - 1));
+        return percent <= WHOLE ? 1 : Math.clamp(Math.min(wanted, memory / MEMORY_EACH), 1, Math.max(1, cores - 1));
     }
 
     static int count(int percent) {

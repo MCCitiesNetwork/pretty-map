@@ -51,7 +51,9 @@ final class ShopReading {
     static @NotNull ShopReading ofAll(@NotNull ShopManager shops, @NotNull ShopReader reader, @NotNull ShopNews news,
                                       @NotNull BiConsumer<String, Throwable> problems) {
         List<Map<?, ?>> chunks = new ArrayList<>();
-        shops.getShops().values().forEach(world -> chunks.addAll(world.values()));
+        for (Map<?, ? extends Map<?, ?>> world : shops.getShops().values()) {
+            chunks.addAll(world.values());
+        }
         return new ShopReading(true, chunks, Map.of(), reader, news, problems);
     }
 

@@ -763,7 +763,6 @@ class MapUpdateTest {
         Assertions.assertTrue(this.threads.worked() > 0);
     }
 
-    /** Things are built, and the border moves, while patches are built that were read before and are written later. */
     /** After drawing one of them the ledger knows the new blocks, so only what waits tells that the other one is behind. */
     @Test
     void aStopBetweenTwoPatchesThatShowTheSameChangeLosesNothing() throws IOException {
@@ -805,7 +804,10 @@ class MapUpdateTest {
         }
     }
 
-    /** Twice, as most of what goes wrong here only does so when a change comes at the right moment. */
+    /**
+     * Things are built, and the border moves, while patches are built that were read before and are written later. Twice, as most of what goes wrong here
+     * only does so when a change comes at the right moment.
+     */
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void whatChangesWhilePatchesAreBuiltIsNotLost(int part) throws IOException {

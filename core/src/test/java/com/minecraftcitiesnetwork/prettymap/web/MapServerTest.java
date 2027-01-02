@@ -199,7 +199,7 @@ class MapServerTest {
         Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
         this.server.onTheWay().allow(20 << 20);
         CompletableFuture<HttpResponse<String>> next;
-        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+        try (Socket _ = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
             next = this.client.sendAsync(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.server.port() + "/data/0/-1_2.gz?v=5"))
                     .header("X-Forwarded-For", "192.0.2.1").build(), HttpResponse.BodyHandlers.ofString());
             while (this.server.onTheWay().waiting() == 0) {
@@ -350,7 +350,7 @@ class MapServerTest {
             }
             return 0;
         });
-        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+        try (Socket _ = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
             this.onRead = () -> isRead.set(true);
             Assertions.assertEquals(8 << 20, get("/data/0/7_7.gz?v=5", "X-Forwarded-For", "192.0.2.2").body().length());
         }
@@ -363,7 +363,7 @@ class MapServerTest {
         this.isApiOn = true;
         Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
         this.server.onTheWay().allow(8 << 20);
-        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+        try (Socket _ = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
             HttpResponse<String> refused = get("/api/v1/worlds", "X-Forwarded-For", "192.0.2.1");
             Assertions.assertEquals(503, refused.statusCode());
             Assertions.assertEquals("", refused.body());
@@ -379,7 +379,7 @@ class MapServerTest {
     void thePageItselfComesAlsoWhenTheMapHasToWait() throws IOException, InterruptedException {
         Files.write(this.folder.resolve("map/0/7_7.gz"), new byte[8 << 20]);
         this.server.onTheWay().allow(12 << 20);
-        try (Socket ignored = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
+        try (Socket _ = hold("/data/0/7_7.gz?v=5", "192.0.2.1")) {
             Assertions.assertEquals(200, get("/", "X-Forwarded-For", "192.0.2.2").statusCode());
             Assertions.assertEquals(200, get("/view.js", "X-Forwarded-For", "192.0.2.2").statusCode());
             // So are pictures that a page asks for only once

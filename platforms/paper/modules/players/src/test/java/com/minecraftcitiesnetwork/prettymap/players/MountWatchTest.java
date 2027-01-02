@@ -145,6 +145,7 @@ class MountWatchTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void aMountIsToldOnlyWhileAllOnItShowInFull() throws Exception {
         Map<String, Map.Entry<String, Object>> reasons = Map.of("spectator", Map.entry("getGameMode", GameMode.SPECTATOR),
                 "invisible", Map.entry("isInvisible", true), "without the permission", Map.entry("hasPermission", false),

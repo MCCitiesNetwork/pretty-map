@@ -25,7 +25,7 @@ public record Progress(@NotNull List<World> worlds, long millisLeft) {
 
         /** How much is drawn, in percent. 100 only when nothing is left. */
         public int percent() {
-            return this.left <= 0 || this.all <= 0 ? 100 : (int) Math.clamp((this.all - this.left) * 100L / this.all, 0, 99);
+            return this.left <= 0 || this.all <= 0 ? 100 : Math.clamp((this.all - this.left) * 100L / this.all, 0, 99);
         }
     }
 }

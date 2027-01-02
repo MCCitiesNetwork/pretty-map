@@ -3,7 +3,7 @@ plugins {
 }
 
 /** What owners of servers get: the plugin or mod of each platform, and its modules. */
-val distributions: Configuration by configurations.creating {
+val distributions: Configuration = configurations.create("distributions") {
     isCanBeConsumed = false
 }
 

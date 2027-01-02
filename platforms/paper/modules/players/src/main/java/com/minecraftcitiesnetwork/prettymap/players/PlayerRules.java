@@ -53,6 +53,8 @@ record PlayerRules(@NotNull MapChoices choices, @NotNull Supplier<PlayerSettings
                 player.getGameMode().name().toLowerCase(Locale.ROOT), player.isSneaking(), () -> isUnderground(player));
     }
 
+    /** Vanish plugins have no other way in common. Paper deprecates it for keeping data, and names nothing else for reading that of others. */
+    @SuppressWarnings("deprecation")
     private static boolean isVanished(@NotNull Player player) {
         for (MetadataValue note : player.getMetadata("vanished")) {
             if (note.asBoolean()) {

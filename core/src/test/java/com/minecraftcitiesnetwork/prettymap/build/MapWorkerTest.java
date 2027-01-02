@@ -590,8 +590,11 @@ class MapWorkerTest {
                     Thread.sleep(10);
                 }
                 Assertions.assertEquals(0, worker.left());
-                // The last changes have a rest first
-                Thread.sleep(3000);
+                // The last changes have a rest first, of up to four seconds when drawing was slow. So all is drawn once nothing has changed for longer
+                MapWorker.Change last;
+                do {
+                    last = this.changes.poll(6, TimeUnit.SECONDS);
+                } while (last != null);
             });
             Assertions.assertEquals(0, this.log.count("Could not"));
             maps.add(pieces());

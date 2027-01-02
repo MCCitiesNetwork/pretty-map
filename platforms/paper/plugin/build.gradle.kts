@@ -17,12 +17,12 @@ val sample: SourceSet = sourceSets.create("sample") {
     compileClasspath += sourceSets.main.get().output
 }
 
-val modules: Configuration by configurations.creating {
+val modules: Configuration = configurations.create("modules") {
     isCanBeConsumed = false
 }
 
 /** The part of the API that all platforms share. */
-val sharedApi: Configuration by configurations.creating {
+val sharedApi: Configuration = configurations.create("sharedApi") {
     isCanBeConsumed = false
     isTransitive = false
     // The classes themselves, not a jar with them
@@ -33,7 +33,7 @@ val sharedApi: Configuration by configurations.creating {
 }
 
 /** What the root project collects. */
-val distribution: Configuration by configurations.creating {
+val distribution: Configuration = configurations.create("distribution") {
     isCanBeConsumed = true
     isCanBeResolved = false
     extendsFrom(modules)

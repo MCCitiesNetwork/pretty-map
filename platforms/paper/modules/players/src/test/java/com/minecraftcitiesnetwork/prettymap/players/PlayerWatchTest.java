@@ -198,6 +198,7 @@ class PlayerWatchTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void invisiblePlayersShowWhenTheOwnerWantsThatButNeverThoseWhoVanished() {
         this.ann.put("isInvisible", true);
         Assertions.assertEquals("", hear());

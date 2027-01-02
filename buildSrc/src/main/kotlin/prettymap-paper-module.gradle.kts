@@ -47,7 +47,7 @@ tasks {
 }
 
 // PrettyMap takes the module's jar from here for its test server.
-val moduleJar: Configuration by configurations.creating {
+val moduleJar: Configuration = configurations.create("moduleJar") {
     isCanBeConsumed = true
     isCanBeResolved = false
 }
