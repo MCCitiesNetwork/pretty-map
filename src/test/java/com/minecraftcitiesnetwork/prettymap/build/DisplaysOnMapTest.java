@@ -168,7 +168,7 @@ class DisplaysOnMapTest {
             this.clock += 100_000;
             map.look(this.clock);
             map.notice(this.clock);
-            for (WorldDrawing.Task task = map.next(LATER * 2); task != null; task = map.next(LATER * 2)) {
+            for (WorldDrawing.Task task = NextTask.of(map, LATER * 2); task != null; task = NextTask.of(map, LATER * 2)) {
                 Assertions.assertTrue(map.draw(task, this.builder, () -> DrawnLooks.of(this.shapes, 0), false));
                 quiet = 0;
                 drawn++;

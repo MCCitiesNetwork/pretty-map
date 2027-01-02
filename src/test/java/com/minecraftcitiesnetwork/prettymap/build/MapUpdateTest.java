@@ -137,7 +137,7 @@ class MapUpdateTest {
     private void drawNow(@NotNull WorldDrawing map) throws IOException {
         map.look(0);
         map.notice(0);
-        for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
+        for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null; task = NextTask.of(map, LATER)) {
             Assertions.assertTrue(map.draw(task, this.builder, NO_NAMES, false));
         }
     }
@@ -239,8 +239,8 @@ class MapUpdateTest {
                 // Killed right after the border moved, before or after some of it was drawn
                 case 1 -> {
                     map.showOnly(this.land);
-                    for (int left = this.random.nextInt(4); left > 0 && map.next(LATER) != null; left--) {
-                        map.draw(map.next(LATER), this.builder, NO_NAMES, false);
+                    for (int left = this.random.nextInt(4); left > 0 && NextTask.of(map, LATER) != null; left--) {
+                        map.draw(NextTask.of(map, LATER), this.builder, NO_NAMES, false);
                     }
                     show(map);
                     saveWorld();
@@ -366,7 +366,7 @@ class MapUpdateTest {
             // Only what is close to the middle, as there is no world beyond
             map.look(0);
             map.notice(0);
-            for (WorldDrawing.Task task = map.next(LATER); task != null && task.isChange(); task = map.next(LATER)) {
+            for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null && task.isChange(); task = NextTask.of(map, LATER)) {
                 map.draw(task, this.builder, NO_NAMES, false);
             }
             show(map);
@@ -516,7 +516,7 @@ class MapUpdateTest {
         if (isInOnePatch) {
             map.look(0);
             map.notice(0);
-            Assertions.assertTrue(map.draw(map.next(LATER), this.builder, NO_NAMES, false));
+            Assertions.assertTrue(map.draw(NextTask.of(map, LATER), this.builder, NO_NAMES, false));
             this.world.fill(120, 100, 110, 126, 130, 116, 5);
         } else {
             this.world.fill(310, 100, 110, 316, 130, 116, 5);
@@ -593,7 +593,7 @@ class MapUpdateTest {
             }
             // Patches around it may have nothing to write
             boolean hasFailed = false;
-            for (WorldDrawing.Task task = map.next(LATER); task != null && !hasFailed; task = map.next(LATER)) {
+            for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null && !hasFailed; task = NextTask.of(map, LATER)) {
                 hasFailed = !map.draw(task, this.builder, NO_NAMES, false);
             }
             failures += hasFailed ? 1 : 0;
@@ -615,9 +615,9 @@ class MapUpdateTest {
         this.props.change();
         map.look(0);
         map.notice(0);
-        map.draw(map.next(LATER), this.builder, NO_NAMES, false);
+        map.draw(NextTask.of(map, LATER), this.builder, NO_NAMES, false);
         long now = System.currentTimeMillis();
-        map.next(LATER);
+        NextTask.of(map, LATER);
         Assertions.assertFalse(map.isSaveDue(now + 50_000));
         Assertions.assertTrue(map.isSaveDue(now + 70_000));
         // It should not write all the time in a large world, but a disk that hung for a minute must not put it off for an hour
@@ -653,14 +653,14 @@ class MapUpdateTest {
         long start = LATER - 100_000;
         this.world.fill(0, 100, 0, 9, 200, 9, 7);
         map.notice(start);
-        Assertions.assertNull(map.next(start + 25_000));
+        Assertions.assertNull(NextTask.of(map, start + 25_000));
         this.world.fill(0, 100, 0, 9, 200, 9, 1);
         map.notice(start + 25_000);
-        WorldDrawing.Task task = map.next(start + 35_000);
+        WorldDrawing.Task task = NextTask.of(map, start + 35_000);
         Assertions.assertNotNull(task, "it does not wait longer because of the second one");
         Assertions.assertTrue(task.isChange());
         this.isWatched = true;
-        Assertions.assertNotNull(map.next(start + 5_000), "at once when somebody opens the map");
+        Assertions.assertNotNull(NextTask.of(map, start + 5_000), "at once when somebody opens the map");
         Assertions.assertTrue(map.isNoticeDue(start + 25_200));
         this.isWatched = false;
         Assertions.assertFalse(map.isNoticeDue(start + 29_000));
@@ -720,7 +720,7 @@ class MapUpdateTest {
             this.stopAfter = this.random.nextInt(1, 1500);
             map.look(0);
             map.notice(0);
-            for (WorldDrawing.Task task = map.next(LATER); task != null && this.stopAfter > 0; task = map.next(LATER)) {
+            for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null && this.stopAfter > 0; task = NextTask.of(map, LATER)) {
                 map.draw(task, this.builder, NO_NAMES, false);
             }
             map.save(0);
@@ -746,7 +746,7 @@ class MapUpdateTest {
             saveWorld();
             WorldDrawing map = open("map", LiveChunks.NONE);
             map.redraw();
-            for (WorldDrawing.Task task = map.next(LATER); task != null; task = map.next(LATER)) {
+            for (WorldDrawing.Task task = NextTask.of(map, LATER); task != null; task = NextTask.of(map, LATER)) {
                 map.draw(task, this.builder, NO_NAMES, true);
                 if (this.random.nextInt(4) == 0) {
                     this.world.change(this.random.nextInt(-300, 300), this.random.nextInt(-300, 300));
@@ -774,8 +774,8 @@ class MapUpdateTest {
         for (int round = 0; round < 4; round++) {
             this.world.fill(-10, 100, 100, 9, 120 + round, 111, 7);
             map.notice(0);
-            Assertions.assertTrue(map.draw(map.next(LATER), this.builder, NO_NAMES, false));
-            Assertions.assertNotNull(map.next(LATER), "the other one");
+            Assertions.assertTrue(map.draw(NextTask.of(map, LATER), this.builder, NO_NAMES, false));
+            Assertions.assertNotNull(NextTask.of(map, LATER), "the other one");
             map.save(0);
             saveWorld();
             this.world.built();
@@ -798,7 +798,7 @@ class MapUpdateTest {
             map.notice(0);
             // So far away that it is read for the light, but not drawn. And nobody has said so yet
             this.world.fill(146, 100, 100, 157, 130 + round, 111, 7);
-            Assertions.assertTrue(map.draw(map.next(LATER), this.builder, NO_NAMES, false));
+            Assertions.assertTrue(map.draw(NextTask.of(map, LATER), this.builder, NO_NAMES, false));
             drawNow(map);
             map.show(this.clock += 100_000, change -> { });
             compareFiles(map, round);
@@ -818,7 +818,7 @@ class MapUpdateTest {
         for (int round = 0; round < ROUNDS / 2 + 1; round++) {
             map.redraw();
             List<Flight> flights = new ArrayList<>();
-            WorldDrawing.Task task = map.next(LATER);
+            WorldDrawing.Task task = NextTask.of(map, LATER);
             while (task != null || !flights.isEmpty()) {
                 if (task != null && task.isChange()) {
                     map.draw(task, this.builder, NO_NAMES, false);
@@ -826,7 +826,7 @@ class MapUpdateTest {
                     map.draw(task, this.builder, NO_NAMES, false);
                 } else if (task != null && flights.size() < 3) {
                     flights.add(map.takeOff(task, 3));
-                    map.next(LATER);
+                    NextTask.of(map, LATER);
                     Assertions.assertTrue(map.left() > 0, "it is not up to date yet");
                 } else {
                     // Whichever is finished first
@@ -844,7 +844,7 @@ class MapUpdateTest {
                     this.land = this.random.nextBoolean() ? null : (x, z) -> x < edge;
                     map.showOnly(this.land);
                 }
-                task = map.next(LATER);
+                task = NextTask.of(map, LATER);
             }
             map.show(this.clock += 100_000, change -> { });
             compareFiles(map, round);
@@ -860,8 +860,8 @@ class MapUpdateTest {
         map.notice(0);
         Semaphore finished = new Semaphore(0);
         try (BuildThreads builders = new BuildThreads(finished::release)) {
-            Flight first = map.takeOff(map.next(LATER), 1);
-            Flight second = map.takeOff(map.next(LATER), 1);
+            Flight first = map.takeOff(NextTask.of(map, LATER), 1);
+            Flight second = map.takeOff(NextTask.of(map, LATER), 1);
             Assertions.assertNotNull(first);
             Assertions.assertNotNull(second);
             builders.submit(first, new RandomWorld.KnownLooks(), 2);
@@ -886,15 +886,15 @@ class MapUpdateTest {
     void aPatchThatIsThrownAwayIsDrawnAgain() throws IOException {
         saveWorld();
         WorldDrawing map = open("map", new Memory());
-        Flight old = map.takeOff(map.next(LATER), 1);
+        Flight old = map.takeOff(NextTask.of(map, LATER), 1);
         Assertions.assertNotNull(old);
         map.forgetFlights();
-        Assertions.assertEquals(old.place(), map.next(LATER).place());
+        Assertions.assertEquals(old.place(), NextTask.of(map, LATER).place());
         Assertions.assertFalse(map.land(old, old.build(this.builder, this.packer), null, 0, NO_NAMES));
-        Flight failed = map.takeOff(map.next(LATER), 1);
+        Flight failed = map.takeOff(NextTask.of(map, LATER), 1);
         Assertions.assertNotNull(failed);
         Assertions.assertFalse(map.land(failed, null, new IllegalStateException("made up by a test"), 0, NO_NAMES));
-        Assertions.assertNotEquals(failed.place(), map.next(LATER).place(), "it is left out");
+        Assertions.assertNotEquals(failed.place(), NextTask.of(map, LATER).place(), "it is left out");
         // Until something in it is another one
         this.world.fill(failed.place().x() * 256 + 100, 100, failed.place().z() * 256 + 100,
                 failed.place().x() * 256 + 109, 120, failed.place().z() * 256 + 109, 7);
