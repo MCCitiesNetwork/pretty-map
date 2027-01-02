@@ -120,7 +120,7 @@ class WebServerTest {
         // An address that this computer does not have, so the old one has to be opened again
         WebAddress elsewhere = new WebAddress("192.0.2.1", port, null);
         IOException problem = Assertions.assertThrows(IOException.class, () -> this.server.moveTo(elsewhere));
-        Assertions.assertEquals("The map could not be opened because this computer does not have the address 192.0.2.1. Change host in web.yml, then use /prettymap reload.",
+        Assertions.assertEquals("The map could not be opened because this computer does not have the address 192.0.2.1. Change address in web.yml, then use /prettymap reload.",
                 elsewhere.explain(problem));
         Assertions.assertEquals(port, this.server.port());
         Assertions.assertEquals(201, get("http://127.0.0.1:" + port + "/", null).statusCode());

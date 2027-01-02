@@ -45,7 +45,7 @@ public record WebAddress(@NotNull String host, int port, @Nullable Certificate c
                 ? "The map could not be opened because something else on this computer is already using port " + this.port
                 + ". Choose a different port in web.yml" + todo
                 : "The map could not be opened because this computer does not have the address " + this.host
-                + ". Change host in web.yml" + todo;
+                + ". Change address in web.yml" + todo;
     }
 
     /** Whether the port or the address is the trouble, so that nobody needs to know where in the code it happened. */
